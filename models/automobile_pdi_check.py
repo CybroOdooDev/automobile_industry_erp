@@ -35,8 +35,23 @@ class AutomobilePdiCheck(models.Model):
     checked_date = fields.Datetime(string='Checked On', readonly=True)
     remarks = fields.Char(string='Remarks')
 
+    @api.model_create_multi
+    def create(self, vals_list):
+        records = super().create(vals_list)
+        records.mapped('sale_order_id')._sync_pdi_status_from_checklist()
+        return records
+
     def write(self, vals):
         if 'status' in vals and vals['status'] in ('passed', 'failed'):
             vals.setdefault('checked_by_id', self.env.uid)
             vals.setdefault('checked_date', fields.Datetime.now())
-        return super().write(vals)
+        res = super().write(vals)
+        if 'status' in vals:
+            self.mapped('sale_order_id')._sync_pdi_status_from_checklist()
+        return res
+
+    def unlink(self):
+        orders = self.mapped('sale_order_id')
+        res = super().unlink()
+        orders._sync_pdi_status_from_checklist()
+        return res

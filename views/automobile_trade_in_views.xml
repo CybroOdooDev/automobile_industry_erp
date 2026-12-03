@@ -1,0 +1,94 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+
+    <record id="action_automobile_trade_in" model="ir.actions.act_window">
+        <field name="name">Trade-In Evaluations</field>
+        <field name="res_model">automobile.trade.in</field>
+        <field name="view_mode">list,form</field>
+    </record>
+
+
+
+
+    <record id="view_automobile_trade_in_form" model="ir.ui.view">
+        <field name="name">automobile.trade.in.form</field>
+        <field name="model">automobile.trade.in</field>
+        <field name="arch" type="xml">
+            <form string="Trade-In Vehicle Evaluation">
+                <header>
+                    <button name="action_create_inspector_todo"
+                            string="Generate Inspector To-Do"
+                            type="object"
+                            class="btn-secondary"
+                            invisible="task_id or status != 'draft'"/>
+                    <button name="action_submit_inspection"
+                            string="Submit Inspection &amp; Files"
+                            type="object"
+                            class="btn-primary"
+                            groups="automobile_sales.group_trade_in_inspector"
+                            invisible="status not in ['draft', 'pending_inspection']"/>
+                    <button name="action_apply_to_sale_order"
+                            string="Apply Credit to Quotation"
+                            type="object"
+                            class="btn-primary"
+                            groups="sales_team.group_sale_salesman"
+                            invisible="status != 'inspected' or not sale_order_id"/>
+                    <field name="status" widget="statusbar" statusbar_visible="draft,pending_inspection,inspected,applied"/>
+                </header>
+                <sheet>
+                    <div class="oe_title">
+                        <h1><field name="name"/></h1>
+                    </div>
+                    <group>
+                        <group string="Trade-In Vehicle Details">
+                            <field name="partner_id"/>
+                            <field name="vehicle_make_model"/>
+                            <field name="vehicle_year"/>
+                            <field name="registration_number"/>
+                            <field name="vin_number"/>
+                            <field name="odometer_km"/>
+                        </group>
+                        <group string="Valuation &amp; Links">
+                            <field name="currency_id" invisible="1"/>
+                            <field name="company_id" groups="base.group_multi_company"/>
+                            <field name="expected_value"/>
+                            <field name="assessed_value" groups="automobile_sales.group_trade_in_inspector,sales_team.group_sale_manager"/>
+                            <field name="inspector_id"/>
+                            <field name="task_id" readonly="1"/>
+                            <field name="lead_id" readonly="1"/>
+                            <field name="sale_order_id" readonly="1"/>
+                        </group>
+                    </group>
+                    <group string="Inspection Documents &amp; Notes">
+                        <field name="attachment_ids" widget="many2many_binary"/>
+                        <field name="notes"/>
+                    </group>
+                </sheet>
+                <chatter/>
+            </form>
+        </field>
+    </record>
+
+
+
+    <record id="view_automobile_trade_in_list" model="ir.ui.view">
+        <field name="name">automobile.trade.in.list</field>
+        <field name="model">automobile.trade.in</field>
+        <field name="arch" type="xml">
+            <list string="Trade-In Evaluations">
+                <field name="name"/>
+                <field name="partner_id"/>
+                <field name="vehicle_make_model"/>
+                <field name="registration_number"/>
+                <field name="expected_value"/>
+                <field name="assessed_value"/>
+                <field name="inspector_id"/>
+                <field name="sale_order_id"/>
+                <field name="status" widget="badge"/>
+            </list>
+        </field>
+    </record>
+
+</odoo>
+
+
