@@ -3,7 +3,7 @@ access_automobile_trade_in_salesman,automobile.trade.in salesman,automobile.trad
 access_automobile_trade_in_inspector,automobile.trade.in inspector,automobile.trade.in,automobile_sales.group_trade_in_inspector,crud,
 access_automobile_trade_in_manager,automobile.trade.in manager,automobile.trade.in,sales_team.group_sale_manager,crud,
 automobile_trade_in_comp_rule,Automobile Trade-In multi-company,automobile.trade.in,,crud,"[('company_id', 'in', company_ids)]"
-access_automobile_pdi_check_salesman,automobile.pdi.check salesman,automobile.pdi.check,sales_team.group_sale_salesman,r,
+access_automobile_pdi_check_salesman,automobile.pdi.check salesman,automobile.pdi.check,sales_team.group_sale_salesman,cru,
 access_automobile_pdi_check_coordinator,automobile.pdi.check coordinator,automobile.pdi.check,automobile_sales.group_pdi_rto_coordinator,crud,
 access_automobile_pdi_check_stock,automobile.pdi.check stock user,automobile.pdi.check,stock.group_stock_user,r,
 access_automobile_pdi_check_manager,automobile.pdi.check manager,automobile.pdi.check,sales_team.group_sale_manager,crud,

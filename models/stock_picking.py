@@ -34,20 +34,22 @@ class StockPicking(models.Model):
                 and not getattr(picking.sale_id, 'auto_generated', False)
             )
 
-    def _compute_state(self):
-        res = super()._compute_state()
-        for picking in self:
-            if (
-                picking.id
-                and picking.state == 'assigned'
-                and picking.picking_type_code == 'outgoing'
-                and picking.sale_id
-                and picking.sale_id.is_automobile_order
-                and not getattr(picking.sale_id, 'auto_generated', False)
-                and not picking.sale_id.pdi_email_sent
-                and not picking.sale_id.customization_ticket_id
-            ):
-                picking.sale_id.sudo()._handle_vehicle_ready_at_showroom(picking)
+    def _action_done(self):
+        res = super()._action_done()
+        incoming_po_pickings = self.filtered(
+            lambda p: p.state == 'done' and p.picking_type_code == 'incoming' and p.purchase_id
+        )
+        if incoming_po_pickings:
+            po_ids = incoming_po_pickings.mapped('purchase_id').ids
+            orders = self.env['sale.order'].sudo().search([
+                ('intercompany_po_ids', 'in', po_ids),
+                ('is_automobile_order', '=', True),
+            ])
+            for order in orders:
+                matching_picking = incoming_po_pickings.filtered(
+                    lambda p, o=order: p.purchase_id in o.intercompany_po_ids
+                )[:1]
+                order._handle_vehicle_ready_at_showroom(arrival_picking=matching_picking)
         return res
 
     def button_validate(self):

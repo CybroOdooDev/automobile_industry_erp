@@ -55,6 +55,7 @@ Implements the end-to-end automobile dealership sales workflow in Odoo 20:
         'views/stock_picking_views.xml',
         'views/repair_order_views.xml',
         'views/project_task_views.xml',
+        'views/automobile_trade_in_views.xml',
         'views/automobile_sales_menus.xml',
         'views/calender_event_views.xml',
     ],

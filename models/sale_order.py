@@ -164,7 +164,7 @@ class SaleOrder(models.Model):
         'sale_order_id',
         string='Customization Repair Orders',
     )
-    customization_repair_count = fields.Integer(compute='_compute_customization_repair_count')
+
 
     # PDI & RTO Registration
     pdi_ready_to_notify = fields.Boolean(string='Ready to Notify Customer for PDI', copy=False)
@@ -181,7 +181,6 @@ class SaleOrder(models.Model):
         copy=False,
         tracking=True,
     )
-    pdi_appointment_id = fields.Many2one('calendar.event', string='PDI Appointment', copy=False)
     pdi_check_ids = fields.One2many('automobile.pdi.check', 'sale_order_id', string='PDI Checklist')
 
     rto_status = fields.Selection(
@@ -200,6 +199,10 @@ class SaleOrder(models.Model):
     rto_temp_reg_no = fields.Char(string='Temporary Registration No.', tracking=True)
     rto_reg_no = fields.Char(string='Permanent Registration No.', tracking=True)
     rto_fee_paid = fields.Monetary(string='RTO Registration Fee Paid', currency_field='currency_id', tracking=True)
+    has_customer_delivery = fields.Boolean(
+        string='Customer Delivery Created',
+        compute='_compute_has_customer_delivery',
+    )
 
     # === COMPUTES ===
 
@@ -286,9 +289,21 @@ class SaleOrder(models.Model):
         for order in self:
             order.automobile_mo_count = len(order.automobile_mo_ids)
 
-    def _compute_customization_repair_count(self):
+
+    @api.depends('picking_ids.picking_type_code', 'picking_ids.state')
+    def _compute_has_customer_delivery(self):
         for order in self:
-            order.customization_repair_count = len(order.customization_repair_ids)
+            order.has_customer_delivery = bool(
+                order.picking_ids.filtered(
+                    lambda p: p.picking_type_code == 'outgoing' and p.state != 'cancel'
+                )
+            )
+
+    @api.onchange('has_customization')
+    def _onchange_has_customization_clear(self):
+        for order in self:
+            if not order.has_customization:
+                order.customization_product_ids = [Command.clear()]
 
     # === LIFECYCLE & STRUCTURED SO LINE BUILDER ===
 
@@ -298,6 +313,8 @@ class SaleOrder(models.Model):
         for order in orders:
             if order.vehicle_product_id and not order.order_line:
                 order.action_build_automobile_lines()
+            elif order.customization_product_ids and order.state in ('draft', 'sent'):
+                order._sync_customization_lines()
             if order.has_trade_in and not order.trade_in_id:
                 order._ensure_trade_in_record()
         return orders
@@ -308,6 +325,10 @@ class SaleOrder(models.Model):
             for order in self:
                 if order.has_trade_in and not order.trade_in_id:
                     order._ensure_trade_in_record()
+        if 'customization_product_ids' in vals and not self.env.context.get('skip_cust_sync'):
+            for order in self:
+                if order.state in ('draft', 'sent') and (order.is_automobile_order or order.order_line):
+                    order.with_context(skip_cust_sync=True)._sync_customization_lines(remove_unselected=True)
         return res
 
     def _ensure_trade_in_record(self):
@@ -329,6 +350,69 @@ class SaleOrder(models.Model):
         self.trade_in_id = trade_in.id
         return trade_in
 
+    def _sync_customization_lines(self, base_seq=50, remove_unselected=False):
+        """Ensure customization accessories appear once under the Customization section."""
+        self.ensure_one()
+        selected = self.customization_product_ids
+        cust_sections = self.order_line.filtered(
+            lambda l: l.display_type == 'line_section' and 'Customization' in (l.name or '')
+        )
+
+        if not selected:
+            if remove_unselected:
+                to_remove = self.order_line.filtered(lambda l: l.automobile_line_type == 'customization')
+                (to_remove | cust_sections).unlink()
+            return
+
+        if cust_sections:
+            section = cust_sections[:1]
+            section.sequence = base_seq
+            extra_sections = cust_sections - section
+            if extra_sections:
+                extra_sections.unlink()
+        else:
+            self.write({'order_line': [Command.create({
+                'sequence': base_seq,
+                'display_type': 'line_section',
+                'name': _('Customization & Extra Accessories'),
+            })]})
+
+        if remove_unselected:
+            stale_lines = self.order_line.filtered(
+                lambda l: l.automobile_line_type == 'customization' and l.product_id not in selected
+            )
+            if stale_lines:
+                stale_lines.unlink()
+
+        seq = base_seq + 10
+        lines_cmds = []
+        dup_lines = self.env['sale.order.line']
+        for acc in selected:
+            matching = self.order_line.filtered(
+                lambda l, p=acc: not l.display_type and l.product_id == p
+            )
+            if matching:
+                keep = matching[:1]
+                keep.write({
+                    'automobile_line_type': 'customization',
+                    'sequence': seq,
+                })
+                dup_lines |= (matching - keep)
+            else:
+                lines_cmds.append(Command.create({
+                    'sequence': seq,
+                    'product_id': acc.id,
+                    'name': acc.display_name,
+                    'product_uom_qty': 1.0,
+                    'automobile_line_type': 'customization',
+                }))
+            seq += 10
+
+        if dup_lines:
+            dup_lines.unlink()
+        if lines_cmds:
+            self.write({'order_line': lines_cmds})
+
     def action_build_automobile_lines(self):
         """Populate structured SO lines: Vehicle (Ex-Showroom), Road Tax, Insurance, RTO Charges, and Customization section."""
         for order in self:
@@ -336,25 +420,29 @@ class SaleOrder(models.Model):
                 raise UserError(_('Cannot rebuild lines on a confirmed or cancelled order.'))
             company = order.company_id
             lines_cmds = []
-            seq = 10
 
-            if order.vehicle_product_id and not order.order_line.filtered(lambda l: l.automobile_line_type == 'vehicle'):
+            vehicle_line = order.order_line.filtered(lambda l: l.automobile_line_type == 'vehicle')[:1]
+            if vehicle_line:
+                vehicle_line.sequence = 10
+            elif order.vehicle_product_id:
                 lines_cmds.append(Command.create({
-                    'sequence': seq,
+                    'sequence': 10,
                     'product_id': order.vehicle_product_id.id,
                     'name': _('%s (Ex-Showroom Price)', order.vehicle_product_id.display_name),
                     'product_uom_qty': 1.0,
                     'automobile_line_type': 'vehicle',
                 }))
-                seq += 10
 
             statutory_charges = [
-                ('road_tax', company.automobile_road_tax_product_id, _('Road Tax')),
-                ('insurance', company.automobile_insurance_product_id, _('Vehicle Insurance')),
-                ('rto_charge', company.automobile_rto_charge_product_id, _('RTO Registration Charges')),
+                (20, 'road_tax', company.automobile_road_tax_product_id, _('Road Tax')),
+                (30, 'insurance', company.automobile_insurance_product_id, _('Vehicle Insurance')),
+                (40, 'rto_charge', company.automobile_rto_charge_product_id, _('RTO Registration Charges')),
             ]
-            for line_type, product, label in statutory_charges:
-                if product and not order.order_line.filtered(lambda l, lt=line_type: l.automobile_line_type == lt):
+            for seq, line_type, product, label in statutory_charges:
+                existing_stat = order.order_line.filtered(lambda l, lt=line_type: l.automobile_line_type == lt)[:1]
+                if existing_stat:
+                    existing_stat.sequence = seq
+                elif product:
                     lines_cmds.append(Command.create({
                         'sequence': seq,
                         'product_id': product.id,
@@ -362,35 +450,10 @@ class SaleOrder(models.Model):
                         'product_uom_qty': 1.0,
                         'automobile_line_type': line_type,
                     }))
-                    seq += 10
-
-            if order.customization_product_ids:
-                has_section = order.order_line.filtered(
-                    lambda l: l.display_type == 'line_section' and 'Customization' in (l.name or '')
-                )
-                if not has_section:
-                    lines_cmds.append(Command.create({
-                        'sequence': seq,
-                        'display_type': 'line_section',
-                        'name': _('Customization & Extra Accessories'),
-                    }))
-                    seq += 10
-                existing_cust_products = order.order_line.filtered(
-                    lambda l: l.automobile_line_type == 'customization'
-                ).mapped('product_id')
-                for acc in order.customization_product_ids:
-                    if acc not in existing_cust_products:
-                        lines_cmds.append(Command.create({
-                            'sequence': seq,
-                            'product_id': acc.id,
-                            'name': acc.display_name,
-                            'product_uom_qty': 1.0,
-                            'automobile_line_type': 'customization',
-                        }))
-                        seq += 10
 
             if lines_cmds:
                 order.write({'order_line': lines_cmds})
+            order.with_context(skip_cust_sync=True)._sync_customization_lines(base_seq=50)
         return True
 
     # === CONFIRMATION GATES & BOOKING TOKEN ===
@@ -407,11 +470,11 @@ class SaleOrder(models.Model):
         return False
 
     def _action_confirm(self):
-        # Record local stock deficit BEFORE super() creates pickings/reservations
+        # Record local stock deficit BEFORE allocation
         deficit_by_line = {}
-        for order in self:
-            if not order.is_automobile_order or getattr(order, 'auto_generated', False):
-                continue
+        auto_orders = self.filtered(lambda o: o.is_automobile_order and not getattr(o, 'auto_generated', False))
+        other_orders = self - auto_orders
+        for order in auto_orders:
             for line in order._get_vehicle_lines():
                 avail = self.env['stock.quant']._get_available_quantity(
                     line.product_id, order.warehouse_id.lot_stock_id
@@ -419,20 +482,20 @@ class SaleOrder(models.Model):
                 if avail < line.product_uom_qty:
                     deficit_by_line[line.id] = line.product_uom_qty - max(avail, 0.0)
 
-        res = super()._action_confirm()
+        res = True
+        if auto_orders:
+            # Do NOT create customer delivery on SO confirmation; deferred until after PDI & RTO
+            res = super(SaleOrder, auto_orders.with_context(skip_procurement=True))._action_confirm()
+        if other_orders:
+            res = super(SaleOrder, other_orders)._action_confirm()
 
-        for order in self:
-            if not order.is_automobile_order or getattr(order, 'auto_generated', False):
-                continue
+        for order in auto_orders:
             order._create_default_pdi_checklist()
             order._allocate_vehicle_sources(deficit_by_line)
             order._create_token_downpayment_invoice()
-            # If local stock immediately reserved the delivery picking, evaluate customization/PDI readiness
-            outgoing_ready = order.picking_ids.filtered(
-                lambda p: p.picking_type_code == 'outgoing' and p.state == 'assigned'
-            )
-            if outgoing_ready:
-                order._handle_vehicle_ready_at_showroom(outgoing_ready[:1])
+            # If vehicle is already in local showroom stock, trigger workshop repair or PDI notification
+            if order.allocation_status == 'local_stock':
+                order._handle_vehicle_ready_at_showroom()
         return res
 
     def _get_vehicle_lines(self):
@@ -617,8 +680,8 @@ class SaleOrder(models.Model):
 
     # === VEHICLE ARRIVAL, CUSTOMIZATION HELPDESK/REPAIR & PDI GATE ===
 
-    def _handle_vehicle_ready_at_showroom(self, picking):
-        """Orchestrate Customization Helpdesk/Repair Order or release PDI notification when vehicle is ready."""
+    def _handle_vehicle_ready_at_showroom(self, arrival_picking=False, finished_lot=False):
+        """Orchestrate Customization Helpdesk/Repair Order or release PDI notification when vehicle is at showroom."""
         self.ensure_one()
         if not self.is_automobile_order or getattr(self, 'auto_generated', False):
             return
@@ -628,17 +691,21 @@ class SaleOrder(models.Model):
         cust_lines = self._get_customization_lines()
         if cust_lines:
             if not self.customization_ticket_id:
-                self._create_customization_helpdesk_and_repair(picking, cust_lines)
+                self._create_customization_helpdesk_and_repair(
+                    arrival_picking=arrival_picking,
+                    cust_lines=cust_lines,
+                    finished_lot=finished_lot,
+                )
         elif not self.pdi_email_sent:
             self.pdi_ready_to_notify = True
 
-    def _create_customization_helpdesk_and_repair(self, picking, cust_lines):
+    def _create_customization_helpdesk_and_repair(self, arrival_picking, cust_lines, finished_lot=False):
         self.ensure_one()
         vehicle_line = self._get_vehicle_lines()[:1]
         vehicle_product = vehicle_line.product_id or self.vehicle_product_id
-        lot_id = False
-        if picking:
-            vehicle_moves = picking.move_ids.filtered(lambda m: m.product_id == vehicle_product)
+        lot_id = finished_lot.id if finished_lot else False
+        if not lot_id and arrival_picking:
+            vehicle_moves = arrival_picking.move_ids.filtered(lambda m: m.product_id == vehicle_product)
             lots = vehicle_moves.move_line_ids.mapped('lot_id')
             lot_id = lots[:1].id if lots else False
 
@@ -669,6 +736,7 @@ class SaleOrder(models.Model):
                 'product_uom_qty': acc.product_uom_qty,
                 'uom_id': acc.product_uom_id.id,
                 'company_id': self.company_id.id,
+                'sale_line_id': acc.id,
             })
             for acc in cust_lines
         ]
@@ -677,7 +745,6 @@ class SaleOrder(models.Model):
             'company_id': self.company_id.id,
             'ticket_id': ticket.id,
             'sale_order_id': self.id,
-            'picking_id': picking.id if (picking and lot_id) else False,
             'product_id': vehicle_product.id if vehicle_product else False,
             'product_qty': 1.0,
             'lot_id': lot_id,
@@ -712,6 +779,14 @@ class SaleOrder(models.Model):
                     )
                     if closed_stage:
                         order.customization_ticket_id.sudo().stage_id = closed_stage.id
+                if not order.pdi_check_ids.filtered(lambda c: 'Customization' in (c.name or '')):
+                    order.write({
+                        'pdi_check_ids': [Command.create({
+                            'sequence': 60,
+                            'name': _('Verify Installed Customization Accessories & Fittings'),
+                            'status': 'pending',
+                        })]
+                    })
                 if not order.pdi_email_sent:
                     order.pdi_ready_to_notify = True
 
@@ -760,6 +835,15 @@ class SaleOrder(models.Model):
             },
         }
 
+    def _sync_pdi_status_from_checklist(self):
+        """Keep pdi_status consistent when additional checklist items are added or modified."""
+        for order in self:
+            if not order.pdi_check_ids:
+                continue
+            if order.pdi_check_ids.filtered(lambda c: c.status == 'failed'):
+                if order.pdi_status != 'failed':
+                    order.pdi_status = 'failed'
+
     def action_mark_pdi_passed(self):
         for order in self:
             if order.customization_status == 'pending_fitting':
@@ -775,6 +859,24 @@ class SaleOrder(models.Model):
             if not order.rto_reg_no:
                 raise UserError(_('Please enter the Permanent Registration Number before marking RTO as Registered.'))
             order.rto_status = 'registered'
+        return True
+
+    def action_create_customer_delivery(self):
+        """Create the outgoing customer delivery picking only after PDI and RTO registration complete."""
+        for order in self:
+            if not order.is_automobile_order or order.state != 'sale':
+                raise UserError(_('Customer delivery can only be created for confirmed automobile Sales Orders.'))
+            if order.customization_status == 'pending_fitting':
+                raise UserError(_('Cannot create customer delivery while Customization Repair Order is still pending.'))
+            if order.pdi_status != 'passed':
+                raise UserError(_('Pre-Delivery Inspection (PDI) must be marked as Passed before creating customer delivery.'))
+            if order.rto_status != 'registered':
+                raise UserError(_('RTO Registration must be completed before creating customer delivery.'))
+            if order.has_customer_delivery:
+                raise UserError(_('A customer delivery order already exists for %s.', order.name))
+            order.order_line.with_context(skip_procurement=False)._action_launch_stock_rule()
+        if len(self) == 1:
+            return self.action_view_delivery()
         return True
 
     # === SMART BUTTON ACTIONS ===
@@ -799,15 +901,7 @@ class SaleOrder(models.Model):
             'domain': [('id', 'in', self.automobile_mo_ids.ids)],
         }
 
-    def action_view_customization_repairs(self):
-        self.ensure_one()
-        return {
-            'name': _('Customization Repair Orders'),
-            'type': 'ir.actions.act_window',
-            'res_model': 'repair.order',
-            'view_mode': 'list,form',
-            'domain': [('id', 'in', self.customization_repair_ids.ids)],
-        }
+
 
     def action_create_trade_in(self):
         self.ensure_one()

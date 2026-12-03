@@ -11,6 +11,7 @@ from . import project_task
 from . import sale_order_line
 from . import sale_order
 from . import stock_picking
+from . import mrp_production
 from . import repair_order
 from . import helpdesk_ticket
 from . import mail_activity
