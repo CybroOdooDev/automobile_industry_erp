@@ -1,0 +1,326 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <!-- ========================================================= -->
+    <!-- TRADE-IN EVALUATION VIEWS & ACTION                         -->
+    <!-- ========================================================= -->
+    <record id="view_automobile_trade_in_list" model="ir.ui.view">
+        <field name="name">automobile.trade.in.list</field>
+        <field name="model">automobile.trade.in</field>
+        <field name="arch" type="xml">
+            <list string="Trade-In Evaluations">
+                <field name="name"/>
+                <field name="partner_id"/>
+                <field name="vehicle_make_model"/>
+                <field name="registration_number"/>
+                <field name="expected_value"/>
+                <field name="assessed_value"/>
+                <field name="inspector_id"/>
+                <field name="sale_order_id"/>
+                <field name="status" widget="badge"/>
+            </list>
+        </field>
+    </record>
+
+    <record id="view_automobile_trade_in_form" model="ir.ui.view">
+        <field name="name">automobile.trade.in.form</field>
+        <field name="model">automobile.trade.in</field>
+        <field name="arch" type="xml">
+            <form string="Trade-In Vehicle Evaluation">
+                <header>
+                    <button name="action_create_inspector_todo"
+                            string="Generate Inspector To-Do"
+                            type="object"
+                            class="btn-secondary"
+                            invisible="task_id or status != 'draft'"/>
+                    <button name="action_submit_inspection"
+                            string="Submit Inspection &amp; Files"
+                            type="object"
+                            class="btn-primary"
+                            groups="automobile_sales.group_trade_in_inspector"
+                            invisible="status not in ['draft', 'pending_inspection']"/>
+                    <button name="action_apply_to_sale_order"
+                            string="Apply Credit to Quotation"
+                            type="object"
+                            class="btn-primary"
+                            groups="sales_team.group_sale_salesman"
+                            invisible="status != 'inspected' or not sale_order_id"/>
+                    <field name="status" widget="statusbar" statusbar_visible="draft,pending_inspection,inspected,applied"/>
+                </header>
+                <sheet>
+                    <div class="oe_title">
+                        <h1><field name="name"/></h1>
+                    </div>
+                    <group>
+                        <group string="Trade-In Vehicle Details">
+                            <field name="partner_id"/>
+                            <field name="vehicle_make_model"/>
+                            <field name="vehicle_year"/>
+                            <field name="registration_number"/>
+                            <field name="vin_number"/>
+                            <field name="odometer_km"/>
+                        </group>
+                        <group string="Valuation &amp; Links">
+                            <field name="currency_id" invisible="1"/>
+                            <field name="company_id" groups="base.group_multi_company"/>
+                            <field name="expected_value"/>
+                            <field name="assessed_value" groups="automobile_sales.group_trade_in_inspector,sales_team.group_sale_manager"/>
+                            <field name="inspector_id"/>
+                            <field name="task_id" readonly="1"/>
+                            <field name="lead_id" readonly="1"/>
+                            <field name="sale_order_id" readonly="1"/>
+                        </group>
+                    </group>
+                    <group string="Inspection Documents &amp; Notes">
+                        <field name="attachment_ids" widget="many2many_binary"/>
+                        <field name="notes"/>
+                    </group>
+                </sheet>
+                <chatter/>
+            </form>
+        </field>
+    </record>
+
+    <record id="action_automobile_trade_in" model="ir.actions.act_window">
+        <field name="name">Trade-In Evaluations</field>
+        <field name="res_model">automobile.trade.in</field>
+        <field name="view_mode">list,form</field>
+    </record>
+
+    <!-- ========================================================= -->
+    <!-- DEDICATED AUTOMOBILE APP WINDOW ACTIONS                    -->
+    <!-- ========================================================= -->
+    <record id="action_automobile_quotations" model="ir.actions.act_window">
+        <field name="name">Vehicle Quotations</field>
+        <field name="res_model">sale.order</field>
+        <field name="view_mode">list,kanban,form,calendar,pivot,graph,activity</field>
+        <field name="search_view_id" ref="sale.sale_order_view_search_inherit_quotation"/>
+        <field name="context">{'search_default_automobile_orders': 1, 'search_default_draft': 1}</field>
+    </record>
+
+    <record id="action_automobile_orders" model="ir.actions.act_window">
+        <field name="name">Vehicle Sales Orders</field>
+        <field name="res_model">sale.order</field>
+        <field name="view_mode">list,kanban,form,calendar,pivot,graph,activity</field>
+        <field name="search_view_id" ref="sale.view_sales_order_filter"/>
+        <field name="domain">[('is_automobile_order', '=', True), ('state', 'not in', ('draft', 'sent', 'cancel'))]</field>
+    </record>
+
+    <record id="action_automobile_test_drives" model="ir.actions.act_window">
+        <field name="name">Test Drives &amp; PDI Appointments</field>
+        <field name="res_model">calendar.event</field>
+        <field name="view_mode">calendar,list,form</field>
+        <field name="domain">[('res_model', 'in', ('crm.lead', 'sale.order'))]</field>
+    </record>
+
+    <record id="action_automobile_customization_tickets" model="ir.actions.act_window">
+        <field name="name">Customization Tickets</field>
+        <field name="res_model">helpdesk.ticket</field>
+        <field name="view_mode">kanban,list,form</field>
+        <field name="domain">[('sale_order_id.is_automobile_order', '=', True)]</field>
+    </record>
+
+    <record id="action_automobile_repair_orders" model="ir.actions.act_window">
+        <field name="name">Customization Repair Orders</field>
+        <field name="res_model">repair.order</field>
+        <field name="view_mode">list,form,activity</field>
+        <field name="domain">[('sale_order_id.is_automobile_order', '=', True)]</field>
+    </record>
+
+    <record id="action_automobile_deliveries" model="ir.actions.act_window">
+        <field name="name">Vehicle Deliveries (PDI &amp; RTO)</field>
+        <field name="res_model">stock.picking</field>
+        <field name="view_mode">list,kanban,form,calendar</field>
+        <field name="domain">[('is_automobile_delivery', '=', True)]</field>
+    </record>
+
+    <record id="action_automobile_vehicles" model="ir.actions.act_window">
+        <field name="name">Vehicles</field>
+        <field name="res_model">product.template</field>
+        <field name="view_mode">kanban,list,form</field>
+        <field name="domain">[('is_vehicle', '=', True)]</field>
+        <field name="context">{'default_is_vehicle': True, 'default_type': 'consu', 'default_is_storable': True}</field>
+    </record>
+
+    <record id="action_automobile_accessories" model="ir.actions.act_window">
+        <field name="name">Customization Accessories</field>
+        <field name="res_model">product.template</field>
+        <field name="view_mode">kanban,list,form</field>
+        <field name="domain">[('is_vehicle_accessory', '=', True)]</field>
+        <field name="context">{'default_is_vehicle_accessory': True, 'default_type': 'consu', 'default_is_storable': True}</field>
+    </record>
+
+    <record id="action_automobile_studio_approvals" model="ir.actions.act_window">
+        <field name="name">Discount Approval Rules</field>
+        <field name="res_model">studio.approval.rule</field>
+        <field name="view_mode">list,form</field>
+        <field name="domain">[('model_name', '=', 'sale.order')]</field>
+    </record>
+
+    <!-- ========================================================= -->
+    <!-- STANDALONE AUTOMOBILE SALES APP ROOT MENU                  -->
+    <!-- ========================================================= -->
+    <menuitem id="menu_automobile_sales_root"
+              name="Automobile Sales"
+              web_icon="automobile_sales,static/description/icon.png"
+              groups="sales_team.group_sale_salesman,automobile_sales.group_trade_in_inspector,automobile_sales.group_pdi_rto_coordinator,sales_team.group_sale_manager"
+              sequence="22">
+
+        <!-- 1. CRM & INQUIRIES -->
+        <menuitem id="menu_auto_crm"
+                  name="CRM &amp; Inquiries"
+                  groups="sales_team.group_sale_salesman"
+                  sequence="10">
+            <menuitem id="menu_auto_crm_pipeline"
+                      name="Vehicle Pipeline"
+                      action="crm.crm_lead_action_pipeline"
+                      sequence="10"/>
+            <menuitem id="menu_auto_crm_leads"
+                      name="All Inquiries &amp; Leads"
+                      action="crm.crm_lead_all_leads"
+                      groups="crm.group_use_lead"
+                      sequence="20"/>
+            <menuitem id="menu_auto_crm_test_drives"
+                      name="Test Drives &amp; Appointments"
+                      action="action_automobile_test_drives"
+                      sequence="30"/>
+            <menuitem id="menu_auto_crm_activities"
+                      name="My Follow-Up Activities"
+                      action="crm.crm_lead_action_my_activities"
+                      sequence="40"/>
+            <menuitem id="menu_auto_crm_teams"
+                      name="Sales Teams"
+                      action="sales_team.crm_team_action_pipeline"
+                      sequence="50"/>
+        </menuitem>
+
+        <!-- 2. SALES & BOOKINGS -->
+        <menuitem id="menu_auto_sales"
+                  name="Sales &amp; Bookings"
+                  groups="sales_team.group_sale_salesman,automobile_sales.group_trade_in_inspector"
+                  sequence="20">
+            <menuitem id="menu_auto_quotations"
+                      name="Vehicle Quotations"
+                      action="action_automobile_quotations"
+                      groups="sales_team.group_sale_salesman"
+                      sequence="10"/>
+            <menuitem id="menu_auto_orders"
+                      name="Vehicle Sales Orders"
+                      action="action_automobile_orders"
+                      groups="sales_team.group_sale_salesman"
+                      sequence="20"/>
+            <menuitem id="menu_auto_trade_in"
+                      name="Trade-In Evaluations"
+                      action="action_automobile_trade_in"
+                      groups="sales_team.group_sale_salesman,automobile_sales.group_trade_in_inspector"
+                      sequence="30"/>
+            <menuitem id="menu_auto_customers"
+                      name="Customers"
+                      action="account.res_partner_action_customer"
+                      groups="sales_team.group_sale_salesman"
+                      sequence="40"/>
+            <menuitem id="menu_auto_commissions_achievement"
+                      name="Commission Adjustments"
+                      action="sale_commission.sale_commission_action_achievement"
+                      groups="sales_team.group_sale_salesman"
+                      sequence="50"/>
+        </menuitem>
+
+        <!-- 3. WORKSHOP, PDI & DELIVERY -->
+        <menuitem id="menu_auto_workshop_delivery"
+                  name="Workshop, PDI &amp; RTO"
+                  groups="sales_team.group_sale_salesman,automobile_sales.group_pdi_rto_coordinator,helpdesk.group_helpdesk_user,stock.group_stock_user"
+                  sequence="30">
+            <menuitem id="menu_auto_customization_tickets"
+                      name="Customization Tickets"
+                      action="action_automobile_customization_tickets"
+                      groups="sales_team.group_sale_salesman,automobile_sales.group_pdi_rto_coordinator,helpdesk.group_helpdesk_user"
+                      sequence="10"/>
+            <menuitem id="menu_auto_customization_repairs"
+                      name="Customization Repair Orders"
+                      action="action_automobile_repair_orders"
+                      groups="sales_team.group_sale_salesman,automobile_sales.group_pdi_rto_coordinator,stock.group_stock_user"
+                      sequence="20"/>
+            <menuitem id="menu_auto_deliveries"
+                      name="Vehicle Deliveries (PDI &amp; RTO)"
+                      action="action_automobile_deliveries"
+                      groups="sales_team.group_sale_salesman,automobile_sales.group_pdi_rto_coordinator,stock.group_stock_user"
+                      sequence="30"/>
+        </menuitem>
+
+        <!-- 4. VEHICLES & CATALOG -->
+        <menuitem id="menu_auto_catalog"
+                  name="Vehicles &amp; Catalog"
+                  groups="sales_team.group_sale_salesman"
+                  sequence="40">
+            <menuitem id="menu_auto_vehicles"
+                      name="Vehicles"
+                      action="action_automobile_vehicles"
+                      sequence="10"/>
+            <menuitem id="menu_auto_accessories"
+                      name="Customization Accessories"
+                      action="action_automobile_accessories"
+                      sequence="20"/>
+            <menuitem id="menu_auto_pricelists"
+                      name="Pricelists"
+                      action="product.product_pricelist_action2"
+                      groups="product.group_product_pricelist"
+                      sequence="30"/>
+            <menuitem id="menu_auto_festival_offers"
+                      name="Festival Offers &amp; Promotions"
+                      action="loyalty.loyalty_program_discount_loyalty_action"
+                      sequence="40"/>
+        </menuitem>
+
+        <!-- 5. REPORTING -->
+        <menuitem id="menu_auto_reporting"
+                  name="Reporting"
+                  groups="sales_team.group_sale_salesman"
+                  sequence="50">
+            <menuitem id="menu_auto_report_pipeline"
+                      name="CRM Pipeline Analysis"
+                      action="crm.crm_opportunity_report_action"
+                      sequence="10"/>
+            <menuitem id="menu_auto_report_sales"
+                      name="Vehicle Sales Analysis"
+                      action="sale.action_order_report_all"
+                      groups="sales_team.group_sale_manager"
+                      sequence="20"/>
+            <menuitem id="menu_auto_report_commissions"
+                      name="Commissions"
+                      action="sale_commission.sale_commission_action_report"
+                      groups="sales_team.group_sale_manager"
+                      sequence="30"/>
+        </menuitem>
+
+        <!-- 6. CONFIGURATION -->
+        <menuitem id="menu_auto_config"
+                  name="Configuration"
+                  groups="sales_team.group_sale_manager"
+                  sequence="60">
+            <menuitem id="menu_auto_settings"
+                      name="Settings"
+                      action="action_automobile_sales_config_settings"
+                      groups="base.group_system"
+                      sequence="10"/>
+            <menuitem id="menu_auto_crm_stages"
+                      name="CRM Pipeline Stages"
+                      action="crm.crm_stage_action"
+                      sequence="20"/>
+            <menuitem id="menu_auto_commission_plans"
+                      name="Commission Plans"
+                      action="sale_commission.sale_commission_action_plan"
+                      sequence="30"/>
+            <menuitem id="menu_auto_studio_approvals"
+                      name="Discount Approval Rules"
+                      action="action_automobile_studio_approvals"
+                      groups="base.group_system"
+                      sequence="40"/>
+            <menuitem id="menu_auto_automations"
+                      name="Automation Rules"
+                      action="base_automation.base_automation_act"
+                      groups="base.group_system"
+                      sequence="50"/>
+        </menuitem>
+
+    </menuitem>
+</odoo>

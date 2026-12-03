@@ -1,0 +1,16 @@
+id,name,model_id,group_id/id,operation,domain
+access_automobile_trade_in_salesman,automobile.trade.in salesman,automobile.trade.in,sales_team.group_sale_salesman,cru,
+access_automobile_trade_in_inspector,automobile.trade.in inspector,automobile.trade.in,automobile_sales.group_trade_in_inspector,crud,
+access_automobile_trade_in_manager,automobile.trade.in manager,automobile.trade.in,sales_team.group_sale_manager,crud,
+automobile_trade_in_comp_rule,Automobile Trade-In multi-company,automobile.trade.in,,crud,"[('company_id', 'in', company_ids)]"
+access_automobile_pdi_check_salesman,automobile.pdi.check salesman,automobile.pdi.check,sales_team.group_sale_salesman,r,
+access_automobile_pdi_check_coordinator,automobile.pdi.check coordinator,automobile.pdi.check,automobile_sales.group_pdi_rto_coordinator,crud,
+access_automobile_pdi_check_stock,automobile.pdi.check stock user,automobile.pdi.check,stock.group_stock_user,r,
+access_automobile_pdi_check_manager,automobile.pdi.check manager,automobile.pdi.check,sales_team.group_sale_manager,crud,
+automobile_pdi_check_comp_rule,Automobile PDI Check multi-company,automobile.pdi.check,,crud,"[('company_id', 'in', company_ids)]"
+access_sale_order_trade_in_inspector,sale.order trade in inspector,sale.order,automobile_sales.group_trade_in_inspector,r,
+access_crm_lead_trade_in_inspector,crm.lead trade in inspector,crm.lead,automobile_sales.group_trade_in_inspector,r,
+access_helpdesk_ticket_salesman,helpdesk.ticket automobile salesman,helpdesk.ticket,sales_team.group_sale_salesman,r,
+access_helpdesk_ticket_pdi_coordinator,helpdesk.ticket pdi coordinator,helpdesk.ticket,automobile_sales.group_pdi_rto_coordinator,r,
+access_repair_order_salesman,repair.order automobile salesman,repair.order,sales_team.group_sale_salesman,r,
+access_repair_order_pdi_coordinator,repair.order pdi coordinator,repair.order,automobile_sales.group_pdi_rto_coordinator,r,

@@ -1,0 +1,98 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="res_config_settings_view_form_automobile" model="ir.ui.view">
+        <field name="name">res.config.settings.view.form.inherit.automobile.sales</field>
+        <field name="model">res.config.settings</field>
+        <field name="priority" eval="20"/>
+        <field name="inherit_id" ref="base.res_config_settings_view_form"/>
+        <field name="arch" type="xml">
+            <xpath expr="//form" position="inside">
+                <app data-string="Automobile Sales" string="Automobile Sales" name="automobile_sales" groups="sales_team.group_sale_manager">
+                    <block title="Multi-Company Vehicle Allocation" name="automobile_allocation_settings">
+                        <setting id="automobile_stock_allocation"
+                                 string="Stock Sourcing Strategy"
+                                 help="Choose how vehicles are sourced from sister showrooms when unavailable locally.">
+                            <field name="stock_allocation_strategy" widget="radio"/>
+                            <div class="content-group mt8">
+                                <div class="row">
+                                    <label for="showroom_priority" class="col-lg-5 o_light_label"/>
+                                    <field name="showroom_priority" class="col-lg-3"/>
+                                </div>
+                                <div class="row mt4">
+                                    <label for="automobile_manufacturing_company_id" class="col-lg-5 o_light_label"/>
+                                    <field name="automobile_manufacturing_company_id" class="col-lg-6"/>
+                                </div>
+                            </div>
+                        </setting>
+                    </block>
+                    <block title="CRM Follow-Up, Discounts &amp; Booking Token" name="automobile_discount_token_settings">
+                        <setting id="automobile_discount_token"
+                                 string="Discounts, Token % &amp; Test-Drive Stagnation"
+                                 help="Configure Studio manager approval discount limit, token booking %, and test-drive follow-up window.">
+                            <div class="content-group">
+                                <div class="row">
+                                    <label for="discount_approval_limit" class="col-lg-6 o_light_label"/>
+                                    <field name="discount_approval_limit" class="col-lg-3"/>
+                                </div>
+                                <div class="row mt4">
+                                    <label for="token_percentage" class="col-lg-6 o_light_label"/>
+                                    <field name="token_percentage" class="col-lg-3"/>
+                                </div>
+                                <div class="row mt4">
+                                    <label for="lead_followup_days" class="col-lg-6 o_light_label"/>
+                                    <field name="lead_followup_days" class="col-lg-3"/>
+                                </div>
+                            </div>
+                        </setting>
+                    </block>
+                    <block title="Quotation Breakdown &amp; Workshop" name="automobile_products_teams_settings">
+                        <setting id="automobile_default_products"
+                                 string="Default Statutory &amp; Trade-In Products"
+                                 help="Products used automatically when populating structured vehicle quotations.">
+                            <div class="content-group">
+                                <div class="row">
+                                    <label for="automobile_road_tax_product_id" class="col-lg-5 o_light_label"/>
+                                    <field name="automobile_road_tax_product_id" class="col-lg-6"/>
+                                </div>
+                                <div class="row mt4">
+                                    <label for="automobile_insurance_product_id" class="col-lg-5 o_light_label"/>
+                                    <field name="automobile_insurance_product_id" class="col-lg-6"/>
+                                </div>
+                                <div class="row mt4">
+                                    <label for="automobile_rto_charge_product_id" class="col-lg-5 o_light_label"/>
+                                    <field name="automobile_rto_charge_product_id" class="col-lg-6"/>
+                                </div>
+                                <div class="row mt4">
+                                    <label for="automobile_trade_in_product_id" class="col-lg-5 o_light_label"/>
+                                    <field name="automobile_trade_in_product_id" class="col-lg-6"/>
+                                </div>
+                            </div>
+                        </setting>
+                        <setting id="automobile_teams_inspectors"
+                                 string="Customization Workshop &amp; Trade-In Inspector"
+                                 help="Default Helpdesk Team for accessory fittings and Trade-In Inspector assignee.">
+                            <div class="content-group">
+                                <div class="row">
+                                    <label for="automobile_customization_team_id" class="col-lg-5 o_light_label"/>
+                                    <field name="automobile_customization_team_id" class="col-lg-6"/>
+                                </div>
+                                <div class="row mt4">
+                                    <label for="automobile_trade_in_inspector_id" class="col-lg-5 o_light_label"/>
+                                    <field name="automobile_trade_in_inspector_id" class="col-lg-6"/>
+                                </div>
+                            </div>
+                        </setting>
+                    </block>
+                </app>
+            </xpath>
+        </field>
+    </record>
+
+    <record id="action_automobile_sales_config_settings" model="ir.actions.act_window">
+        <field name="name">Settings</field>
+        <field name="res_model">res.config.settings</field>
+        <field name="view_id" ref="res_config_settings_view_form_automobile"/>
+        <field name="view_mode">form</field>
+        <field name="context">{'module': 'automobile_sales'}</field>
+    </record>
+</odoo>

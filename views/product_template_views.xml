@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="product_template_form_view_automobile" model="ir.ui.view">
+        <field name="name">product.template.form.inherit.automobile.sales</field>
+        <field name="model">product.template</field>
+        <field name="inherit_id" ref="product.product_template_form_view"/>
+        <field name="arch" type="xml">
+            <xpath expr="//div[@name='options']" position="inside">
+                <span name="vehicle_option" class="d-inline-flex">
+                    <field name="is_vehicle" widget="boolean_checkbox" class="w-auto"/>
+                    <label for="is_vehicle"/>
+                </span>
+                <span name="accessory_option" class="d-inline-flex">
+                    <field name="is_vehicle_accessory" widget="boolean_checkbox" class="w-auto"/>
+                    <label for="is_vehicle_accessory"/>
+                </span>
+            </xpath>
+        </field>
+    </record>
+</odoo>

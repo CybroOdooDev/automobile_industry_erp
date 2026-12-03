@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="crm_lead_view_form_automobile" model="ir.ui.view">
+        <field name="name">crm.lead.form.inherit.automobile.sales</field>
+        <field name="model">crm.lead</field>
+        <field name="inherit_id" ref="crm.crm_lead_view_form"/>
+        <field name="arch" type="xml">
+            <xpath expr="//header" position="inside">
+                <button name="action_schedule_test_drive"
+                        string="Book Test Drive"
+                        type="object"
+                        class="btn-secondary"
+                        invisible="type == 'lead' or not active"/>
+                <button name="action_create_trade_in_evaluation"
+                        string="Evaluate Trade-In"
+                        type="object"
+                        class="btn-secondary"
+                        invisible="not has_trade_in or trade_in_id"/>
+            </xpath>
+            <xpath expr="//notebook" position="inside">
+                <page string="Automobile Details" name="automobile_details">
+                    <group>
+                        <group string="Vehicle Interest &amp; Test Drive">
+                            <field name="vehicle_template_id"/>
+                            <field name="vehicle_variant_id"/>
+                            <field name="showroom_warehouse_id"/>
+                            <field name="test_drive_completed"/>
+                            <field name="test_drive_date"/>
+                            <field name="test_drive_appointment_id" readonly="1" invisible="not test_drive_appointment_id"/>
+                        </group>
+                        <group string="Trade-In &amp; Customization">
+                            <field name="has_trade_in"/>
+                            <field name="trade_in_vehicle_info" invisible="not has_trade_in"/>
+                            <field name="trade_in_expected_value" invisible="not has_trade_in"/>
+                            <field name="trade_in_id" readonly="1" invisible="not trade_in_id"/>
+                            <field name="has_customization"/>
+                            <field name="customization_product_ids" widget="many2many_tags" invisible="not has_customization"/>
+                            <field name="customization_notes" invisible="not has_customization"/>
+                        </group>
+                    </group>
+                </page>
+            </xpath>
+        </field>
+    </record>
+</odoo>

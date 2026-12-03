@@ -1,0 +1,42 @@
+# Part of Odoo. See LICENSE file for full copyright and licensing details.
+
+from odoo import api, fields, models
+
+
+DEFAULT_PDI_ITEMS = [
+    (10, 'Exterior Body, Paint & Glass Inspection'),
+    (20, 'Interior Trim, Electronics & Infotainment Check'),
+    (30, 'Engine / Battery, Fluids & Diagnostics Check'),
+    (40, 'Lights, Brakes, Tires & Road Test'),
+    (50, 'Spare Wheel, Toolkit, First-Aid & Owner Manual'),
+]
+
+
+class AutomobilePdiCheck(models.Model):
+    _name = 'automobile.pdi.check'
+    _description = 'Pre-Delivery Inspection Checklist Item'
+    _order = 'sequence, id'
+
+    name = fields.Char(string='Check Item', required=True)
+    sequence = fields.Integer(default=10)
+    sale_order_id = fields.Many2one('sale.order', string='Sales Order', required=True, ondelete='cascade', index=True)
+    company_id = fields.Many2one('res.company', related='sale_order_id.company_id', store=True)
+    status = fields.Selection(
+        selection=[
+            ('pending', 'Pending'),
+            ('passed', 'Passed'),
+            ('failed', 'Failed'),
+        ],
+        string='Status',
+        default='pending',
+        required=True,
+    )
+    checked_by_id = fields.Many2one('res.users', string='Checked By', readonly=True)
+    checked_date = fields.Datetime(string='Checked On', readonly=True)
+    remarks = fields.Char(string='Remarks')
+
+    def write(self, vals):
+        if 'status' in vals and vals['status'] in ('passed', 'failed'):
+            vals.setdefault('checked_by_id', self.env.uid)
+            vals.setdefault('checked_date', fields.Datetime.now())
+        return super().write(vals)

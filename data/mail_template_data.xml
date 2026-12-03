@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo noupdate="1">
+    <record id="mail_template_pdi_ready" model="mail.template">
+        <field name="name">Automobile: Vehicle Ready for Pre-Delivery Inspection (PDI)</field>
+        <field name="model_id" ref="sale.model_sale_order"/>
+        <field name="subject">{{ object.company_id.name }}: Your Vehicle for Order {{ object.name }} is Ready for PDI</field>
+        <field name="email_from">{{ (object.user_id.email_formatted or object.company_id.email_formatted or user.email_formatted) }}</field>
+        <field name="partner_to" eval="False"/>
+        <field name="use_default_to" eval="True"/>
+        <field name="description">Automatically sent to the customer when their vehicle (and any requested customizations) is ready for Pre-Delivery Inspection.</field>
+        <field name="email_layout_xmlid">mail.mail_notification_layout_with_responsible_signature</field>
+        <field name="body_html" type="html">
+<div style="margin: 0px; padding: 0px;">
+    <p style="margin: 0px; padding: 0px; font-size: 13px;">
+        Dear <t t-out="object.partner_id.name or 'Customer'">Customer</t>,
+        <br/><br/>
+        Great news! Your vehicle for Sales Order <strong t-out="object.name or ''">S0001</strong>
+        <t t-if="object.vehicle_product_id">
+            (<strong t-out="object.vehicle_product_id.display_name">Vehicle</strong>)
+        </t>
+        <t t-if="object.customization_status == 'done'">
+            with all requested customization accessories and fittings installed
+        </t>
+        is now ready at our showroom for your <strong>Pre-Delivery Inspection (PDI)</strong>.
+        <br/><br/>
+        Please reply to this email or contact your sales advisor
+        (<t t-out="object.user_id.name or 'Sales Team'">Sales Advisor</t>)
+        with your preferred date and time so we can book your PDI appointment and complete RTO registration for delivery.
+        <br/><br/>
+        Best regards,<br/>
+        <t t-out="object.company_id.name or ''">Showroom</t>
+    </p>
+</div>
+        </field>
+    </record>
+</odoo>

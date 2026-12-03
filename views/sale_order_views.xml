@@ -1,0 +1,148 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="view_order_form_automobile" model="ir.ui.view">
+        <field name="name">sale.order.form.inherit.automobile.sales</field>
+        <field name="model">sale.order</field>
+        <field name="inherit_id" ref="sale.view_order_form"/>
+        <field name="arch" type="xml">
+            <xpath expr="//header" position="inside">
+                <button name="action_build_automobile_lines"
+                        string="Populate Vehicle &amp; Charges"
+                        type="object"
+                        class="btn-secondary"
+                        invisible="state not in ['draft', 'sent'] or not vehicle_product_id"/>
+            </xpath>
+            <xpath expr="//div[@name='button_box']" position="inside">
+                <button name="action_view_intercompany_pos"
+                        type="object"
+                        class="oe_stat_button"
+                        icon="swap_horiz"
+                        invisible="intercompany_po_count == 0">
+                    <field name="intercompany_po_count" widget="statinfo" string="Inter-Co POs"/>
+                </button>
+                <button name="action_view_automobile_mos"
+                        type="object"
+                        class="oe_stat_button"
+                        icon="precision_manufacturing"
+                        invisible="automobile_mo_count == 0">
+                    <field name="automobile_mo_count" widget="statinfo" string="Vehicle MOs"/>
+                </button>
+                <button name="action_view_customization_repairs"
+                        type="object"
+                        class="oe_stat_button"
+                        icon="build"
+                        invisible="customization_repair_count == 0">
+                    <field name="customization_repair_count" widget="statinfo" string="Customizations"/>
+                </button>
+            </xpath>
+            <xpath expr="//group[@name='order_details']" position="inside">
+                <field name="is_automobile_order" invisible="1"/>
+                <field name="requires_discount_approval" invisible="1"/>
+                <field name="vehicle_product_id" readonly="state in ['cancel', 'sale']"/>
+                <field name="has_customization" readonly="state in ['cancel', 'sale']" invisible="not is_automobile_order"/>
+                <field name="customization_product_ids" widget="many2many_tags"
+                       readonly="state in ['cancel', 'sale']"
+                       invisible="not has_customization"/>
+                <field name="has_trade_in" readonly="state in ['cancel', 'sale']" invisible="not is_automobile_order"/>
+                <field name="token_percentage" readonly="state in ['cancel', 'sale']" invisible="not is_automobile_order"/>
+                <field name="token_amount" invisible="not is_automobile_order"/>
+            </xpath>
+            <xpath expr="//field[@name='order_line']/list/field[@name='discount']" position="after">
+                <field name="automobile_line_type" optional="hide"/>
+            </xpath>
+            <xpath expr="//notebook" position="inside">
+                <page string="Automobile, PDI &amp; RTO" name="automobile_pdi_rto" invisible="not is_automobile_order">
+                    <group>
+                        <group string="Customer RTO Credentials &amp; Discount">
+                            <field name="rto_id_proof_type" readonly="state == 'sale'"/>
+                            <field name="rto_id_proof_number" readonly="state == 'sale'"/>
+                            <field name="max_discount_percent" readonly="1"/>
+                            <field name="requires_discount_approval" readonly="1"/>
+                            <field name="vehicle_sale_price" readonly="1"/>
+                            <field name="token_invoiced" readonly="1"/>
+                        </group>
+                        <group string="Allocation &amp; Customization Workshop">
+                            <field name="allocation_status" readonly="1"/>
+                            <field name="customization_status" readonly="1"/>
+                            <field name="customization_ticket_id" readonly="1" invisible="not customization_ticket_id"/>
+                            <field name="customization_notes" readonly="state == 'sale'" invisible="not has_customization"/>
+                        </group>
+                    </group>
+                    <group>
+                        <group string="Pre-Delivery Inspection (PDI)">
+                            <field name="pdi_ready_to_notify" readonly="1"/>
+                            <field name="pdi_email_sent" readonly="1"/>
+                            <field name="pdi_status" readonly="1"/>
+                            <field name="pdi_appointment_id"/>
+                            <div colspan="2" class="d-flex gap-2 mt-2">
+                                <button name="action_schedule_pdi_appointment"
+                                        string="Schedule PDI Appointment"
+                                        type="object"
+                                        class="btn-secondary"
+                                        groups="automobile_sales.group_pdi_rto_coordinator,sales_team.group_sale_salesman"
+                                        invisible="state != 'sale'"/>
+                                <button name="action_mark_pdi_passed"
+                                        string="Mark PDI Passed"
+                                        type="object"
+                                        class="btn-primary"
+                                        groups="automobile_sales.group_pdi_rto_coordinator"
+                                        invisible="state != 'sale' or pdi_status == 'passed'"/>
+                            </div>
+                        </group>
+                        <group string="RTO Registration &amp; Trade-In">
+                            <field name="rto_status" groups="automobile_sales.group_pdi_rto_coordinator,sales_team.group_sale_manager"/>
+                            <field name="rto_office"/>
+                            <field name="rto_application_no"/>
+                            <field name="rto_temp_reg_no"/>
+                            <field name="rto_reg_no"/>
+                            <field name="rto_fee_paid"/>
+                            <div colspan="2" class="mt-2">
+                                <button name="action_mark_rto_registered"
+                                        string="Mark RTO Registered"
+                                        type="object"
+                                        class="btn-primary"
+                                        groups="automobile_sales.group_pdi_rto_coordinator"
+                                        invisible="state != 'sale' or rto_status == 'registered'"/>
+                            </div>
+                            <field name="trade_in_id" invisible="not has_trade_in" readonly="1"/>
+                            <field name="trade_in_status" invisible="not has_trade_in"/>
+                            <field name="trade_in_assessed_value" invisible="not has_trade_in"/>
+                            <div colspan="2" class="mt-2" invisible="not has_trade_in">
+                                <button name="action_create_trade_in"
+                                        string="Open Trade-In Evaluation"
+                                        type="object"
+                                        class="btn-secondary"/>
+                            </div>
+                        </group>
+                    </group>
+                    <separator string="PDI Checklist"/>
+                    <field name="pdi_check_ids" groups="automobile_sales.group_pdi_rto_coordinator,sales_team.group_sale_salesman">
+                        <list editable="bottom">
+                            <field name="sequence" widget="handle"/>
+                            <field name="name"/>
+                            <field name="status"/>
+                            <field name="checked_by_id" readonly="1"/>
+                            <field name="checked_date" readonly="1"/>
+                            <field name="remarks"/>
+                        </list>
+                    </field>
+                </page>
+            </xpath>
+        </field>
+    </record>
+
+    <record id="view_sales_order_filter_automobile" model="ir.ui.view">
+        <field name="name">sale.order.search.inherit.automobile.sales</field>
+        <field name="model">sale.order</field>
+        <field name="inherit_id" ref="sale.view_sales_order_filter"/>
+        <field name="arch" type="xml">
+            <xpath expr="//search" position="inside">
+                <separator/>
+                <filter string="Automobile Orders" name="automobile_orders" domain="[('is_automobile_order', '=', True)]"/>
+                <filter string="With Customization" name="automobile_customization" domain="[('has_customization', '=', True)]"/>
+                <filter string="Pending PDI" name="automobile_pending_pdi" domain="[('is_automobile_order', '=', True), ('pdi_status', '!=', 'passed')]"/>
+                <filter string="Pending RTO" name="automobile_pending_rto" domain="[('is_automobile_order', '=', True), ('rto_status', '!=', 'registered')]"/>
+            </xpath>
+        </field>
+    </record>
+</odoo>

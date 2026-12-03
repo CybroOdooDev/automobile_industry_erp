@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo noupdate="1">
+    <!-- Cron: Check Stagnant Post-Test-Drive Leads & Escalate Skipped Follow-Ups -->
+    <record id="ir_cron_automobile_lead_stagnation" model="ir.cron">
+        <field name="name">Automobile CRM: Check Test-Drive Lead Stagnation &amp; Skipped Follow-ups</field>
+        <field name="model_id" ref="crm.model_crm_lead"/>
+        <field name="state">code</field>
+        <field name="code">model._cron_process_test_drive_stagnation()</field>
+        <field name="interval_number">1</field>
+        <field name="interval_type">days</field>
+        <field name="active" eval="True"/>
+    </record>
+
+    <!-- Server Action: Manually or automatically escalate skipped lead follow-up to urgent CRM team activity -->
+    <record id="action_server_crm_urgent_followup" model="ir.actions.server">
+        <field name="name">Automobile CRM: Schedule Urgent Customer Follow-Up</field>
+        <field name="model_id" ref="crm.model_crm_lead"/>
+        <field name="binding_model_id" ref="crm.model_crm_lead"/>
+        <field name="state">code</field>
+        <field name="code">records.action_schedule_urgent_customer_followup()</field>
+    </record>
+
+    <!-- Automation Rule: Send Automatic PDI Readiness Email to Customer -->
+    <record id="automation_pdi_ready_email" model="base.automation">
+        <field name="name">Automobile Sales: Send Automatic PDI Ready Email</field>
+        <field name="model_id" ref="sale.model_sale_order"/>
+        <field name="trigger">on_create_or_write</field>
+        <field name="filter_pre_domain">[('pdi_ready_to_notify', '=', False)]</field>
+        <field name="filter_domain">[('pdi_ready_to_notify', '=', True), ('pdi_email_sent', '=', False)]</field>
+        <field name="active" eval="True"/>
+    </record>
+
+    <record id="action_server_send_pdi_ready_email" model="ir.actions.server">
+        <field name="name">Send Automatic PDI Ready Email</field>
+        <field name="model_id" ref="sale.model_sale_order"/>
+        <field name="base_automation_id" ref="automation_pdi_ready_email"/>
+        <field name="state">code</field>
+        <field name="code">records.action_send_pdi_ready_email()</field>
+    </record>
+</odoo>
