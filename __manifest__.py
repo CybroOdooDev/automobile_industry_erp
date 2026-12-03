@@ -3,6 +3,7 @@
 {
     'name': 'Automobile Sales Management',
     'version': '20.0.1.0.0',
+    'author':'Cybrosys Techno Solutions',
     'category': 'Sales/Sales',
     'summary': 'Automobile Industry ERP Sales Flow: CRM, Test Drive, Trade-In, Studio Approval, Inter-Company/MO Allocation, Customization Repair, PDI & RTO',
     'description': """
