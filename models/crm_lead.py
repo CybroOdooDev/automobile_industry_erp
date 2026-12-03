@@ -3,6 +3,7 @@
 from datetime import timedelta
 
 from odoo import Command, api, fields, models, _
+from odoo.exceptions import UserError
 
 
 class CrmLead(models.Model):
@@ -84,8 +85,31 @@ class CrmLead(models.Model):
             })
         return ctx
 
+    def _has_open_test_drive_appointment(self):
+        self.ensure_one()
+        domain = [('state', '=', 'new')]
+        if self.partner_id:
+            domain += [
+                '|',
+                ('id', '=', self.test_drive_appointment_id.id),
+                '&',
+                ('opportunity_id.partner_id', '=', self.partner_id.id),
+                ('opportunity_id.test_drive_appointment_id.state', '=', 'new'),
+            ]
+        else:
+            if not self.test_drive_appointment_id:
+                return False
+            domain.append(('id', '=', self.test_drive_appointment_id.id))
+
+        return bool(self.env['calendar.event'].search_count(domain))
+
     def action_schedule_test_drive(self):
         self.ensure_one()
+        if self._has_open_test_drive_appointment():
+            raise UserError(_(
+                'This customer already has an appointment in "New" status. '
+                'Mark it as "Done" before creating a new appointment.'
+            ))
         return {
             'name': _('Schedule Test Drive'),
             'type': 'ir.actions.act_window',
@@ -93,7 +117,8 @@ class CrmLead(models.Model):
             'view_mode': 'form',
             'target': 'new',
             'context': {
-                'default_name': _('Test Drive: %s (%s)', self.vehicle_variant_id.display_name or self.name, self.partner_id.display_name or self.contact_name or ''),
+                'default_name': _('Test Drive: %s (%s)', self.vehicle_variant_id.display_name or self.name,
+                                  self.partner_id.display_name or self.contact_name or ''),
                 'default_opportunity_id': self.id,
                 'default_res_id': self.id,
                 'default_res_model': 'crm.lead',
@@ -137,7 +162,8 @@ class CrmLead(models.Model):
 
     def action_schedule_urgent_customer_followup(self):
         """Create an urgent customer follow-up activity assigned to the CRM team member."""
-        todo_type = self.env.ref('mail.mail_activity_data_call', raise_if_not_found=False) or self.env.ref('mail.mail_activity_data_todo')
+        todo_type = self.env.ref('mail.mail_activity_data_call', raise_if_not_found=False) or self.env.ref(
+            'mail.mail_activity_data_todo')
         today = fields.Date.context_today(self)
         for lead in self:
             assignee = lead._get_crm_team_member_assignee()
@@ -198,7 +224,8 @@ class CrmLead(models.Model):
                     activity_type_id=call_type.id,
                     date_deadline=today + timedelta(days=1),
                     summary=_('Follow up after Product Presentation / Test Drive'),
-                    note=_('Lead has remained in %s for more than %s days. Please contact the customer.', test_drive_stage.name, days),
+                    note=_('Lead has remained in %s for more than %s days. Please contact the customer.',
+                           test_drive_stage.name, days),
                     user_id=assignee.id,
                 )
                 lead.stagnation_notified = True

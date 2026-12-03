@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="calendar_event_view_form_automobile" model="ir.ui.view">
+        <field name="name">calendar.event.form.inherit.automobile.sales</field>
+        <field name="model">calendar.event</field>
+        <field name="inherit_id" ref="calendar.view_calendar_event_form"/>
+        <field name="arch" type="xml">
+            <xpath expr="//sheet" position="before">
+                <header>
+                    <field name="state" widget="statusbar" statusbar_visible="new,done"/>
+                </header>
+            </xpath>
+        </field>
+    </record>
+</odoo>

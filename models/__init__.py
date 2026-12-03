@@ -13,3 +13,5 @@ from . import sale_order
 from . import stock_picking
 from . import repair_order
 from . import helpdesk_ticket
+from . import mail_activity
+from . import calender_event
