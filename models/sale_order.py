@@ -665,7 +665,7 @@ class SaleOrder(models.Model):
             Command.create({
                 'repair_line_type': 'add',
                 'product_id': acc.product_id.id,
-                'name': acc.name,
+                'description_picking': acc.name,
                 'product_uom_qty': acc.product_uom_qty,
                 'uom_id': acc.product_uom_id.id,
                 'company_id': self.company_id.id,
@@ -677,7 +677,7 @@ class SaleOrder(models.Model):
             'company_id': self.company_id.id,
             'ticket_id': ticket.id,
             'sale_order_id': self.id,
-            'picking_id': picking.id if picking else False,
+            'picking_id': picking.id if (picking and lot_id) else False,
             'product_id': vehicle_product.id if vehicle_product else False,
             'product_qty': 1.0,
             'lot_id': lot_id,
