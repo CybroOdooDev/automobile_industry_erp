@@ -26,13 +26,6 @@ class CrmLead(models.Model):
         string='Preferred Showroom Warehouse',
         check_company=True,
     )
-    test_drive_completed = fields.Boolean(string='Test Drive Completed', tracking=True)
-    test_drive_date = fields.Datetime(string='Test Drive Date', tracking=True)
-    test_drive_appointment_id = fields.Many2one(
-        'calendar.event',
-        string='Test Drive Appointment',
-        copy=False,
-    )
 
     has_trade_in = fields.Boolean(string='Has Trade-In Vehicle', tracking=True)
     trade_in_vehicle_info = fields.Char(string='Trade-In Vehicle (Make/Model/Year)')
@@ -40,7 +33,7 @@ class CrmLead(models.Model):
     trade_in_id = fields.Many2one('automobile.trade.in', string='Trade-In Record', copy=False)
 
     has_customization = fields.Boolean(string='Needs Vehicle Customization / Accessories', tracking=True)
-    customization_notes = fields.Text(string='Customization Requirements')
+    customization_notes = fields.Html(string='Customization Requirements')
     customization_product_ids = fields.Many2many(
         'product.product',
         'crm_lead_customization_product_rel',
@@ -86,28 +79,16 @@ class CrmLead(models.Model):
         return ctx
 
     def _has_open_test_drive_appointment(self):
+        """Check if the current lead has an appointment in 'new' status."""
         self.ensure_one()
-        domain = [('state', '=', 'new')]
-        if self.partner_id:
-            domain += [
-                '|',
-                ('id', '=', self.test_drive_appointment_id.id),
-                '&',
-                ('opportunity_id.partner_id', '=', self.partner_id.id),
-                ('opportunity_id.test_drive_appointment_id.state', '=', 'new'),
-            ]
-        else:
-            if not self.test_drive_appointment_id:
-                return False
-            domain.append(('id', '=', self.test_drive_appointment_id.id))
-
-        return bool(self.env['calendar.event'].search_count(domain))
+        return bool(self.calendar_event_ids.filtered(lambda event: event.state == 'new'))
 
     def action_schedule_test_drive(self):
+        """create an appointment for the test drive"""
         self.ensure_one()
         if self._has_open_test_drive_appointment():
             raise UserError(_(
-                'This customer already has an appointment in "New" status. '
+                'This lead already has an appointment in "New" status. '
                 'Mark it as "Done" before creating a new appointment.'
             ))
         return {
@@ -128,6 +109,7 @@ class CrmLead(models.Model):
         }
 
     def action_create_trade_in_evaluation(self):
+        """create a trade in doc if the client have a car to trade"""
         self.ensure_one()
         if not self.trade_in_id:
             trade_in = self.env['automobile.trade.in'].create({

@@ -22,10 +22,8 @@ class CalendarEvent(models.Model):
         for event, vals in zip(events, vals_list):
             lead = self._resolve_test_drive_lead(event, vals)
             if lead:
-                lead_vals = {'test_drive_appointment_id': event.id}
-                if event.start and not lead.test_drive_date:
-                    lead_vals['test_drive_date'] = event.start
-                lead.write(lead_vals)
+                if not event.opportunity_id:
+                    event.opportunity_id = lead.id
 
         return events
 
@@ -43,5 +41,4 @@ class CalendarEvent(models.Model):
         if not lead_id:
             return self.env['crm.lead']
 
-        lead = self.env['crm.lead'].browse(lead_id).exists()
-        return lead if lead and lead._is_in_appointment_stage() else self.env['crm.lead']
+        return self.env['crm.lead'].browse(lead_id).exists()

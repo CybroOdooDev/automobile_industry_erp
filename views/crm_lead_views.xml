@@ -17,6 +17,20 @@
                         class="btn-secondary"
                         invisible="not has_trade_in or trade_in_id"/>
             </xpath>
+            <xpath expr="//div[@name='button_box']" position="inside">
+                <button name="action_create_trade_in_evaluation"
+                        type="object"
+                        class="oe_stat_button"
+                        icon="swap_horiz"
+                        invisible="not trade_in_id">
+                    <div class="o_stat_info">
+                        <span class="o_stat_text">Trade-In</span>
+                        <span class="o_stat_value">
+                            <field name="trade_in_id" readonly="1" options="{'no_open': True}"/>
+                        </span>
+                    </div>
+                </button>
+            </xpath>
             <xpath expr="//notebook" position="inside">
                 <page string="Automobile Details" name="automobile_details">
                     <group>
@@ -24,19 +38,25 @@
                             <field name="vehicle_template_id"/>
                             <field name="vehicle_variant_id"/>
                             <field name="showroom_warehouse_id"/>
-                            <field name="test_drive_completed"/>
-                            <field name="test_drive_date"/>
-                            <field name="test_drive_appointment_id" readonly="1" invisible="not test_drive_appointment_id"/>
                         </group>
-                        <group string="Trade-In &amp; Customization">
-                            <field name="has_trade_in"/>
+                        <group string="Trade-In">
+                            <field name="has_trade_in" readonly="trade_in_id"/>
                             <field name="trade_in_vehicle_info" invisible="not has_trade_in"/>
                             <field name="trade_in_expected_value" invisible="not has_trade_in"/>
-                            <field name="trade_in_id" readonly="1" invisible="not trade_in_id"/>
+                        </group>
+
+                    </group>
+                    <group string="Customization">
+                        <group>
                             <field name="has_customization"/>
-                            <field name="customization_product_ids" widget="many2many_tags" invisible="not has_customization"/>
+                            <field name="customization_product_ids" widget="many2many_tags"
+                                   context="{'default_is_vehicle_accessory': True, 'default_type': 'consu'}"
+                                   invisible="not has_customization"/>
+                        </group>
+                        <group>
                             <field name="customization_notes" invisible="not has_customization"/>
                         </group>
+
                     </group>
                 </page>
             </xpath>
