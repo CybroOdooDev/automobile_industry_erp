@@ -33,8 +33,6 @@ class AutomobileTradeIn(models.Model):
     partner_id = fields.Many2one(
         'res.partner',
         string='Customer',
-        compute='_compute_partner_id',
-        store=True,
         readonly=False,
     )
     vehicle_make_model = fields.Char(string='Trade-In Make & Model', required=True, tracking=True)
@@ -176,4 +174,37 @@ class AutomobileTradeIn(models.Model):
             rec.status = 'cancelled'
             rec.task_id.message_post(body=_('The vehicle (%s) inspection is cancelled.', rec.name,))
             rec.task_id.action_archive()
+
+    def action_open_task(self):
+        """Open the linked inspector To-Do task."""
+        self.ensure_one()
+        return {
+            'name': _('Inspector To-Do'),
+            'type': 'ir.actions.act_window',
+            'res_model': 'project.task',
+            'res_id': self.task_id.id,
+            'view_mode': 'form',
+        }
+
+    def action_open_lead(self):
+        """Open the linked CRM opportunity."""
+        self.ensure_one()
+        return {
+            'name': _('CRM Opportunity'),
+            'type': 'ir.actions.act_window',
+            'res_model': 'crm.lead',
+            'res_id': self.lead_id.id,
+            'view_mode': 'form',
+        }
+
+    def action_open_sale_order(self):
+        """Open the linked sales order."""
+        self.ensure_one()
+        return {
+            'name': _('Sales Order'),
+            'type': 'ir.actions.act_window',
+            'res_model': 'sale.order',
+            'res_id': self.sale_order_id.id,
+            'view_mode': 'form',
+        }
 

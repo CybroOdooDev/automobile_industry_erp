@@ -26,6 +26,15 @@ class CrmLead(models.Model):
         string='Preferred Showroom Warehouse',
         check_company=True,
     )
+    win_chance = fields.Selection(
+        selection=[
+            ('low', 'Low'),
+            ('mid', 'Mid'),
+            ('high', 'High'),
+        ],
+        string='Chance to Win',
+        tracking=True,
+    )
 
     has_trade_in = fields.Boolean(string='Has Trade-In Vehicle', tracking=True)
     trade_in_vehicle_info = fields.Char(string='Trade-In Vehicle (Make/Model/Year)')
@@ -88,7 +97,7 @@ class CrmLead(models.Model):
         self.ensure_one()
         if self._has_open_test_drive_appointment():
             raise UserError(_(
-                'This lead already has an appointment in "New" status. '
+                'This lead already has an appointment That have not done. '
                 'Mark it as "Done" before creating a new appointment.'
             ))
         return {

@@ -82,49 +82,49 @@
 
         <!-- 1. CRM & INQUIRIES -->
         <menuitem id="menu_auto_crm"
-                  name="CRM &amp; Inquiries"
+                  name="Inquiries"
                   groups="sales_team.group_sale_salesman"
                   sequence="10">
             <menuitem id="menu_auto_crm_pipeline"
-                      name="Vehicle Pipeline"
+                      name="Pipeline"
                       action="crm.crm_lead_action_pipeline"
                       sequence="10"/>
             <menuitem id="menu_auto_crm_leads"
-                      name="All Inquiries &amp; Leads"
+                      name="Leads"
                       action="crm.crm_lead_all_leads"
                       groups="crm.group_use_lead"
                       sequence="20"/>
             <menuitem id="menu_auto_crm_test_drives"
-                      name="Test Drives &amp; Appointments"
+                      name="Appointments"
                       action="action_automobile_test_drives"
                       sequence="30"/>
             <menuitem id="menu_auto_crm_activities"
-                      name="My Follow-Up Activities"
+                      name="My Activities"
                       action="crm.crm_lead_action_my_activities"
                       sequence="40"/>
             <menuitem id="menu_auto_crm_teams"
                       name="Sales Teams"
-                      action="sales_team.crm_team_action_pipeline"
+                      action="sales_team.crm_team_action_config"
                       sequence="50"/>
         </menuitem>
 
         <!-- 2. SALES & BOOKINGS -->
         <menuitem id="menu_auto_sales"
-                  name="Sales &amp; Bookings"
+                  name="Sales"
                   groups="sales_team.group_sale_salesman,automobile_sales.group_trade_in_inspector"
                   sequence="20">
             <menuitem id="menu_auto_quotations"
-                      name="Vehicle Quotations"
+                      name="Quotations"
                       action="action_automobile_quotations"
                       groups="sales_team.group_sale_salesman"
                       sequence="10"/>
             <menuitem id="menu_auto_orders"
-                      name="Vehicle Sales Orders"
+                      name="Orders"
                       action="action_automobile_orders"
                       groups="sales_team.group_sale_salesman"
                       sequence="20"/>
             <menuitem id="menu_auto_trade_in"
-                      name="Trade-In Evaluations"
+                      name="Trade-Ins"
                       action="action_automobile_trade_in"
                       groups="sales_team.group_sale_salesman,automobile_sales.group_trade_in_inspector"
                       sequence="30"/>
@@ -134,7 +134,7 @@
                       groups="sales_team.group_sale_salesman"
                       sequence="40"/>
             <menuitem id="menu_auto_commissions_achievement"
-                      name="Commission Adjustments"
+                      name="Commissions"
                       action="sale_commission.sale_commission_action_achievement"
                       groups="sales_team.group_sale_salesman"
                       sequence="50"/>
@@ -142,21 +142,21 @@
 
         <!-- 3. WORKSHOP, PDI & DELIVERY -->
         <menuitem id="menu_auto_workshop_delivery"
-                  name="Workshop, PDI &amp; RTO"
+                  name="Operations"
                   groups="sales_team.group_sale_salesman,automobile_sales.group_pdi_rto_coordinator,helpdesk.group_helpdesk_user,stock.group_stock_user"
                   sequence="30">
             <menuitem id="menu_auto_customization_tickets"
-                      name="Customization Tickets"
+                      name="Tickets"
                       action="action_automobile_customization_tickets"
                       groups="sales_team.group_sale_salesman,automobile_sales.group_pdi_rto_coordinator,helpdesk.group_helpdesk_user"
                       sequence="10"/>
             <menuitem id="menu_auto_customization_repairs"
-                      name="Customization Repair Orders"
+                      name="Repairs"
                       action="action_automobile_repair_orders"
                       groups="sales_team.group_sale_salesman,automobile_sales.group_pdi_rto_coordinator,stock.group_stock_user"
                       sequence="20"/>
             <menuitem id="menu_auto_deliveries"
-                      name="Vehicle Deliveries (PDI &amp; RTO)"
+                      name="Deliveries"
                       action="action_automobile_deliveries"
                       groups="sales_team.group_sale_salesman,automobile_sales.group_pdi_rto_coordinator,stock.group_stock_user"
                       sequence="30"/>
@@ -164,7 +164,7 @@
 
         <!-- 4. VEHICLES & CATALOG -->
         <menuitem id="menu_auto_catalog"
-                  name="Vehicles &amp; Catalog"
+                  name="Catalog"
                   groups="sales_team.group_sale_salesman"
                   sequence="40">
             <menuitem id="menu_auto_vehicles"
@@ -172,7 +172,7 @@
                       action="action_automobile_vehicles"
                       sequence="10"/>
             <menuitem id="menu_auto_accessories"
-                      name="Customization Accessories"
+                      name="Accessories"
                       action="action_automobile_accessories"
                       sequence="20"/>
             <menuitem id="menu_auto_pricelists"
@@ -181,7 +181,7 @@
                       groups="product.group_product_pricelist"
                       sequence="30"/>
             <menuitem id="menu_auto_festival_offers"
-                      name="Festival Offers &amp; Promotions"
+                      name="Promotions"
                       action="loyalty.loyalty_program_discount_loyalty_action"
                       sequence="40"/>
         </menuitem>
@@ -197,7 +197,7 @@
                       groups="base.group_system"
                       sequence="10"/>
             <menuitem id="menu_auto_crm_stages"
-                      name="CRM Pipeline Stages"
+                      name="Stages"
                       action="crm.crm_stage_action"
                       sequence="20"/>
             <menuitem id="menu_auto_commission_plans"
@@ -205,12 +205,12 @@
                       action="sale_commission.sale_commission_action_plan"
                       sequence="30"/>
             <menuitem id="menu_auto_studio_approvals"
-                      name="Discount Approval Rules"
+                      name="Approval Rules"
                       action="action_automobile_studio_approvals"
                       groups="base.group_system"
                       sequence="40"/>
             <menuitem id="menu_auto_automations"
-                      name="Automation Rules"
+                      name="Automations"
                       action="base_automation.base_automation_act"
                       groups="base.group_system"
                       sequence="50"/>

@@ -31,6 +31,9 @@
                     </div>
                 </button>
             </xpath>
+            <xpath expr="//field[@name='tag_ids']" position="after">
+                <field name="win_chance"/>
+            </xpath>
             <xpath expr="//notebook" position="inside">
                 <page string="Automobile Details" name="automobile_details">
                     <group>

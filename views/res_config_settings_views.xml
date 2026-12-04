@@ -12,73 +12,98 @@
                         <setting id="automobile_stock_allocation"
                                  string="Stock Sourcing Strategy"
                                  help="Choose how vehicles are sourced from sister showrooms when unavailable locally.">
-                            <field name="stock_allocation_strategy" widget="radio"/>
-                            <div class="content-group mt8">
-                                <div class="row">
-                                    <label for="showroom_priority" class="col-lg-5 o_light_label"/>
-                                    <field name="showroom_priority" class="col-lg-3"/>
+                            <div class="content-group mt-2">
+                                <field name="stock_allocation_strategy" widget="radio"/>
+                            </div>
+                        </setting>
+                        <setting id="automobile_showroom_plant"
+                                 string="Showroom &amp; Manufacturing Plant"
+                                 help="Set fallback showroom priority and optional manufacturing plant company.">
+                            <div class="content-group mt-2">
+                                <div class="row align-items-baseline">
+                                    <label for="showroom_priority" string="Showroom Priority" class="col-lg-5 o_light_label"/>
+                                    <div class="col-lg-7">
+                                        <field name="showroom_priority" class="oe_inline"/>
+                                    </div>
                                 </div>
-                                <div class="row mt4">
-                                    <label for="automobile_manufacturing_company_id" class="col-lg-5 o_light_label"/>
-                                    <field name="automobile_manufacturing_company_id" class="col-lg-6"/>
+                                <div class="row align-items-baseline mt-2">
+                                    <label for="automobile_manufacturing_company_id" string="Manufacturing Plant" class="col-lg-5 o_light_label"/>
+                                    <field name="automobile_manufacturing_company_id" class="col-lg-7"/>
                                 </div>
                             </div>
                         </setting>
                     </block>
+
                     <block title="CRM Follow-Up, Discounts &amp; Booking Token" name="automobile_discount_token_settings">
                         <setting id="automobile_discount_token"
-                                 string="Discounts, Token % &amp; Test-Drive Stagnation"
-                                 help="Configure Studio manager approval discount limit, token booking %, and test-drive follow-up window.">
-                            <div class="content-group">
-                                <div class="row">
-                                    <label for="discount_approval_limit" class="col-lg-6 o_light_label"/>
-                                    <field name="discount_approval_limit" class="col-lg-3"/>
+                                 string="Discounts &amp; Booking Token"
+                                 help="Configure manager discount approval threshold and booking token percentage.">
+                            <div class="content-group mt-2">
+                                <div class="row align-items-baseline">
+                                    <label for="discount_approval_limit" string="Discount Limit" class="col-lg-5 o_light_label"/>
+                                    <div class="col-lg-7 d-flex align-items-baseline gap-1">
+                                        <field name="discount_approval_limit" class="oe_inline"/>
+                                        <span class="text-muted">%</span>
+                                    </div>
                                 </div>
-                                <div class="row mt4">
-                                    <label for="token_percentage" class="col-lg-6 o_light_label"/>
-                                    <field name="token_percentage" class="col-lg-3"/>
+                                <div class="row align-items-baseline mt-2">
+                                    <label for="token_percentage" string="Booking Token" class="col-lg-5 o_light_label"/>
+                                    <div class="col-lg-7 d-flex align-items-baseline gap-1">
+                                        <field name="token_percentage" class="oe_inline"/>
+                                        <span class="text-muted">%</span>
+                                    </div>
                                 </div>
-                                <div class="row mt4">
-                                    <label for="lead_followup_days" class="col-lg-6 o_light_label"/>
-                                    <field name="lead_followup_days" class="col-lg-3"/>
+                            </div>
+                        </setting>
+                        <setting id="automobile_lead_followup"
+                                 string="Test-Drive Lead Stagnation"
+                                 help="Days a lead can remain unchanged in Test Drive before scheduling a follow-up.">
+                            <div class="content-group mt-2">
+                                <div class="row align-items-baseline">
+                                    <label for="lead_followup_days" string="Follow-Up After" class="col-lg-5 o_light_label"/>
+                                    <div class="col-lg-7 d-flex align-items-baseline gap-1">
+                                        <field name="lead_followup_days" class="oe_inline"/>
+                                        <span class="text-muted">days</span>
+                                    </div>
                                 </div>
                             </div>
                         </setting>
                     </block>
+
                     <block title="Quotation Breakdown &amp; Workshop" name="automobile_products_teams_settings">
                         <setting id="automobile_default_products"
                                  string="Default Statutory &amp; Trade-In Products"
                                  help="Products used automatically when populating structured vehicle quotations.">
-                            <div class="content-group">
-                                <div class="row">
-                                    <label for="automobile_road_tax_product_id" class="col-lg-5 o_light_label"/>
-                                    <field name="automobile_road_tax_product_id" class="col-lg-6"/>
+                            <div class="content-group mt-2">
+                                <div class="row align-items-baseline">
+                                    <label for="automobile_road_tax_product_id" string="Road Tax" class="col-lg-5 o_light_label"/>
+                                    <field name="automobile_road_tax_product_id" class="col-lg-7"/>
                                 </div>
-                                <div class="row mt4">
-                                    <label for="automobile_insurance_product_id" class="col-lg-5 o_light_label"/>
-                                    <field name="automobile_insurance_product_id" class="col-lg-6"/>
+                                <div class="row align-items-baseline mt-2">
+                                    <label for="automobile_insurance_product_id" string="Insurance" class="col-lg-5 o_light_label"/>
+                                    <field name="automobile_insurance_product_id" class="col-lg-7"/>
                                 </div>
-                                <div class="row mt4">
-                                    <label for="automobile_rto_charge_product_id" class="col-lg-5 o_light_label"/>
-                                    <field name="automobile_rto_charge_product_id" class="col-lg-6"/>
+                                <div class="row align-items-baseline mt-2">
+                                    <label for="automobile_rto_charge_product_id" string="RTO Charges" class="col-lg-5 o_light_label"/>
+                                    <field name="automobile_rto_charge_product_id" class="col-lg-7"/>
                                 </div>
-                                <div class="row mt4">
-                                    <label for="automobile_trade_in_product_id" class="col-lg-5 o_light_label"/>
-                                    <field name="automobile_trade_in_product_id" class="col-lg-6"/>
+                                <div class="row align-items-baseline mt-2">
+                                    <label for="automobile_trade_in_product_id" string="Trade-In Credit" class="col-lg-5 o_light_label"/>
+                                    <field name="automobile_trade_in_product_id" class="col-lg-7"/>
                                 </div>
                             </div>
                         </setting>
                         <setting id="automobile_teams_inspectors"
                                  string="Customization Workshop &amp; Trade-In Inspector"
                                  help="Default Helpdesk Team for accessory fittings and Trade-In Inspector assignee.">
-                            <div class="content-group">
-                                <div class="row">
-                                    <label for="automobile_customization_team_id" class="col-lg-5 o_light_label"/>
-                                    <field name="automobile_customization_team_id" class="col-lg-6"/>
+                            <div class="content-group mt-2">
+                                <div class="row align-items-baseline">
+                                    <label for="automobile_customization_team_id" string="Helpdesk Team" class="col-lg-5 o_light_label"/>
+                                    <field name="automobile_customization_team_id" class="col-lg-7"/>
                                 </div>
-                                <div class="row mt4">
-                                    <label for="automobile_trade_in_inspector_id" class="col-lg-5 o_light_label"/>
-                                    <field name="automobile_trade_in_inspector_id" class="col-lg-6"/>
+                                <div class="row align-items-baseline mt-2">
+                                    <label for="automobile_trade_in_inspector_id" string="Trade-In Inspector" class="col-lg-5 o_light_label"/>
+                                    <field name="automobile_trade_in_inspector_id" class="col-lg-7"/>
                                 </div>
                             </div>
                         </setting>

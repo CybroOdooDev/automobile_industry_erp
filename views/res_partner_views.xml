@@ -5,9 +5,15 @@
         <field name="model">res.partner</field>
         <field name="inherit_id" ref="base.view_partner_form"/>
         <field name="arch" type="xml">
-            <xpath expr="//div[@name='identifiers']" position="after">
-                <field name="rto_id_proof_type"/>
-                <field name="rto_id_proof_number"/>
+            <xpath expr="//notebook" position="inside">
+                <page string="RTO Credentials" name="automobile_rto">
+                    <group>
+                        <group string="Customer RTO ID Proof">
+                            <field name="rto_id_proof_type"/>
+                            <field name="rto_id_proof_number"/>
+                        </group>
+                    </group>
+                </page>
             </xpath>
         </field>
     </record>
