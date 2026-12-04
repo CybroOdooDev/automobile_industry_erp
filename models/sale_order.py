@@ -86,6 +86,8 @@ class SaleOrder(models.Model):
         string='Assessed Trade-In Value',
     )
 
+    trade_in_count = fields.Integer(compute='_compute_trade_in_count')
+
     # Percentage Booking Token
     token_percentage = fields.Float(
         string='Token Amount (%)',
@@ -245,23 +247,12 @@ class SaleOrder(models.Model):
     def _compute_discount_approval_needed(self):
         for order in self:
             limit = order.company_id.discount_approval_limit or 0.0
-            max_disc = 0.0
-            positive_gross = 0.0
-            reward_discount = 0.0
-            for line in order.order_line:
-                if line.display_type or line.is_downpayment or line.automobile_line_type == 'trade_in':
-                    continue
-                if line.discount > max_disc:
-                    max_disc = line.discount
-                if line.price_subtotal < 0:
-                    reward_discount += abs(line.price_subtotal)
-                else:
-                    positive_gross += (line.price_unit * line.product_uom_qty)
-            if positive_gross > 0 and reward_discount > 0:
-                effective_reward_pct = (reward_discount / positive_gross) * 100.0
-                max_disc = max(max_disc, effective_reward_pct)
-            order.max_discount_percent = round(max_disc, 2)
-            order.requires_discount_approval = bool(limit > 0 and max_disc >= limit)
+            order_line = order.order_line.filtered(lambda l:
+                                           not l.display_type and
+                                           (not l.is_downpayment and not l.automobile_line_type =='trade_in'  ))
+
+            order.max_discount_percent = round(sum(order_line.mapped('discount')), 2)
+            order.requires_discount_approval = bool(limit > 0 and order.max_discount_percent >= limit)
 
     @api.depends(
         'token_percentage',
@@ -298,6 +289,13 @@ class SaleOrder(models.Model):
                     lambda p: p.picking_type_code == 'outgoing' and p.state != 'cancel'
                 )
             )
+
+
+    @api.depends('trade_in_id')
+    def _compute_trade_in_count(self):
+        for record in self:
+            record.trade_in_count = len(self.trade_in_id)
+
 
     @api.onchange('has_customization')
     def _onchange_has_customization_clear(self):
@@ -848,7 +846,7 @@ class SaleOrder(models.Model):
                 if order.pdi_status != 'failed':
                     order.pdi_status = 'failed'
 
-    def action_mark_pdi_passed(self):
+    def action_mark_pdi_complete(self):
         for order in self:
             if order.customization_status == 'pending_fitting':
                 raise UserError(_('Customization Repair Order must be completed before marking PDI as Passed.'))
@@ -907,7 +905,7 @@ class SaleOrder(models.Model):
 
 
 
-    def action_create_trade_in(self):
+    def action_open_trade_in(self):
         self.ensure_one()
         trade_in = self._ensure_trade_in_record()
         return {

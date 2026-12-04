@@ -28,6 +28,15 @@
                         invisible="automobile_mo_count == 0">
                     <field name="automobile_mo_count" widget="statinfo" string="Vehicle MOs"/>
                 </button>
+
+                <button name="action_open_trade_in"
+                        type="object"
+                        icon="assignment"
+                        invisible="not trade_in_id">
+                    <field name="trade_in_count" widget="statinfo" string="Trade Inspection"/>
+                </button>
+
+
             </xpath>
             <xpath expr="//field[@name='order_line']/list/field[@name='discount']" position="after">
                 <field name="automobile_line_type" optional="hide"/>
@@ -35,27 +44,27 @@
             <xpath expr="//notebook" position="inside">
                 <page string="Credentials &amp; RTO" name="automobile_rto" invisible="not is_automobile_order">
                     <group>
-                        <group string="Customer RTO Credentials &amp; Discount">
+                        <group invisible="1">
 
-                            <field name="is_automobile_order" invisible="1"/>
-                            <field name="has_customer_delivery" invisible="1"/>
-                            <field name="requires_discount_approval" invisible="1"/>
-                            <field name="vehicle_product_id" invisible="1"/>
-                            <field name="has_customization" invisible="1"/>
+                            <field name="is_automobile_order"/>
+                            <field name="has_customer_delivery" />
+                            <field name="requires_discount_approval" />
+                            <field name="vehicle_product_id" />
+                            <field name="has_customization"/>
                             <field name="customization_product_ids" widget="many2many_tags"
                                    readonly="state in ['cancel', 'sale']"
-                                   invisible="1"/>
-                            <field name="has_trade_in" readonly="state in ['cancel', 'sale']" invisible="1"/>
-                            <field name="token_percentage" readonly="state in ['cancel', 'sale']" invisible="1"/>
-                            <field name="token_amount" invisible="1"/>
-
-
+                                   />
+                            <field name="has_trade_in" readonly="state in ['cancel', 'sale']" />
+                            <field name="token_percentage" readonly="state in ['cancel', 'sale']" />
+                            <field name="token_amount" />
+                            <field name="max_discount_percent" />
+                            <field name="requires_discount_approval" />
+                            <field name="vehicle_sale_price" />
+                            <field name="token_invoiced" />
+                        </group>
+                        <group string="Customer RTO Credentials &amp; Discount">
                             <field name="rto_id_proof_type" readonly="state == 'sale'"/>
                             <field name="rto_id_proof_number" readonly="state == 'sale'"/>
-                            <field name="max_discount_percent" readonly="1"/>
-                            <field name="requires_discount_approval" readonly="1"/>
-                            <field name="vehicle_sale_price" readonly="1"/>
-                            <field name="token_invoiced" readonly="1"/>
                         </group>
                         <group string="Allocation &amp; Customization Workshop">
                             <field name="allocation_status" readonly="1"/>
@@ -86,15 +95,6 @@
                                         groups="automobile_sales.group_pdi_rto_coordinator,stock.group_stock_user,sales_team.group_sale_manager"
                                         invisible="state != 'sale' or pdi_status != 'passed' or rto_status != 'registered' or customization_status == 'pending_fitting' or has_customer_delivery"/>
                             </div>
-                            <field name="trade_in_id" invisible="not has_trade_in" readonly="1"/>
-                            <field name="trade_in_status" invisible="not has_trade_in"/>
-                            <field name="trade_in_assessed_value" invisible="not has_trade_in"/>
-                            <div colspan="2" class="mt-2" invisible="not has_trade_in">
-                                <button name="action_create_trade_in"
-                                        string="Open Trade-In Evaluation"
-                                        type="object"
-                                        class="btn-secondary"/>
-                            </div>
                         </group>
                     </group>
                 </page>
@@ -110,8 +110,8 @@
                                         type="object"
                                         class="btn-secondary"
                                         groups="automobile_sales.group_pdi_rto_coordinator,sales_team.group_sale_salesman"
-                                        invisible="state != 'sale'"/>
-                                <button name="action_mark_pdi_passed"
+                                        invisible="state != 'sale' or pdi_status !='pending'"/>
+                                <button name="action_mark_pdi_complete"
                                         string="Mark PDI Passed"
                                         type="object"
                                         class="btn-primary"

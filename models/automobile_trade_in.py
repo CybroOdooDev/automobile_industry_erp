@@ -29,12 +29,10 @@ class AutomobileTradeIn(models.Model):
         store=True,
     )
     lead_id = fields.Many2one('crm.lead', string='CRM Opportunity', ondelete='set null')
-    sale_order_id = fields.Many2one('sale.order', string='Sales Order', ondelete='cascade')
+    sale_order_id = fields.Many2one('sale.order', string='Sales Order', ondelete='cascade',compute='_compute_order_id')
     partner_id = fields.Many2one(
         'res.partner',
         string='Customer',
-        compute='_compute_partner_id',
-        store=True,
         readonly=False,
     )
     vehicle_make_model = fields.Char(string='Trade-In Make & Model', required=True, tracking=True)
@@ -94,6 +92,14 @@ class AutomobileTradeIn(models.Model):
                 vehicle = vals.get('vehicle_make_model') or _('Vehicle')
                 vals['name'] = _('Trade-In: %s', vehicle)
         return super().create(vals_list)
+
+
+
+    @api.depends('lead_id.order_ids')
+    def _compute_order_id(self):
+        for rec in self:
+            rec.sale_order_id = rec.lead_id.order_ids[:1]
+
 
     def action_create_inspector_todo(self):
         """Generate a To-Do task in project_todo for the Trade-In Inspector."""
