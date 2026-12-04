@@ -2,7 +2,6 @@
 
 from odoo import api, fields, models
 
-
 DEFAULT_PDI_ITEMS = [
     (10, 'Exterior Body, Paint & Glass Inspection'),
     (20, 'Interior Trim, Electronics & Infotainment Check'),
