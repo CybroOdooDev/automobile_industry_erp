@@ -1,4 +1,4 @@
-# Part of Odoo. See LICENSE file for full copyright and licensing details.
+# -*- coding: utf-8 -*-
 
 from datetime import timedelta
 
@@ -103,6 +103,7 @@ class CrmLead(models.Model):
         }
 
     def action_create_trade_in_evaluation(self):
+        """function used create a trade evaluation"""
         self.ensure_one()
         if not self.trade_in_id:
             trade_in = self.env['automobile.trade.in'].create({
@@ -114,13 +115,6 @@ class CrmLead(models.Model):
             })
             trade_in.action_create_inspector_todo()
             self.write({'has_trade_in': True, 'trade_in_id': trade_in.id})
-        return {
-            'name': _('Trade-In Evaluation'),
-            'type': 'ir.actions.act_window',
-            'res_model': 'automobile.trade.in',
-            'res_id': self.trade_in_id.id,
-            'view_mode': 'form',
-        }
 
     def _get_crm_team_member_assignee(self):
         """Return responsible salesperson or fallback CRM team member for urgent follow-up."""

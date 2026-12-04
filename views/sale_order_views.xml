@@ -6,11 +6,6 @@
         <field name="inherit_id" ref="sale.view_order_form"/>
         <field name="arch" type="xml">
             <xpath expr="//header" position="inside">
-                <button name="action_build_automobile_lines"
-                        string="Populate Vehicle &amp; Charges"
-                        type="object"
-                        class="btn-secondary"
-                        invisible="state not in ['draft', 'sent'] or not vehicle_product_id"/>
                 <button name="action_create_customer_delivery"
                         string="Create Customer Delivery"
                         type="object"
@@ -136,8 +131,8 @@
                             <field name="sequence" widget="handle"/>
                             <field name="name"/>
                             <field name="status"/>
-                            <field name="checked_by_id" readonly="1"/>
-                            <field name="checked_date" readonly="1"/>
+                            <field name="verified_by"/>
+                            <field name="checked_date"/>
                             <field name="remarks"/>
                         </list>
                     </field>

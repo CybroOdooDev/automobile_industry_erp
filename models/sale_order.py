@@ -1,4 +1,4 @@
-# Part of Odoo. See LICENSE file for full copyright and licensing details.
+# -*- coding: utf-8 -*-
 
 import math
 
@@ -466,6 +466,10 @@ class SaleOrder(models.Model):
             if not self.partner_id.rto_id_proof_type or not self.partner_id.rto_id_proof_number:
                 return _(
                     'Customer RTO ID Proof Type and ID Proof Number are mandatory before confirming an automobile Sales Order.'
+                )
+            if self.trade_in_id and self.trade_in_status in ['draft','pending_inspection'] :
+                return _(
+                    'Customer Trade in evaluation is still pending'
                 )
         return False
 

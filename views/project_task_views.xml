@@ -1,30 +1,22 @@
 <?xml version="1.0" encoding="utf-8"?>
 <odoo>
-    <record id="project_task_view_todo_form_automobile" model="ir.ui.view">
+    <record id="view_task_form2" model="ir.ui.view">
         <field name="name">project.task.todo.form.inherit.automobile.sales</field>
         <field name="model">project.task</field>
-        <field name="inherit_id" ref="project_todo.project_task_view_todo_form"/>
+        <field name="inherit_id" ref="project.view_task_form2"/>
         <field name="arch" type="xml">
-            <xpath expr="//header" position="inside">
-                <button name="action_submit_trade_in_inspection"
-                        string="Submit Trade-In Inspection"
-                        type="object"
-                        class="btn-primary"
-                        invisible="not trade_in_id or trade_in_status in ['inspected', 'applied', 'cancelled']"/>
-            </xpath>
-            <xpath expr="//field[@name='description']" position="before">
-                <field name="trade_in_id" invisible="1"/>
-                <field name="trade_in_currency_id" invisible="1"/>
-                <group string="Trade-In Vehicle Evaluation" invisible="not trade_in_id">
+            <xpath expr="//page[@name='extra_info']" position="after">
+                <page string="Trade in" name="trade_in" invisible="not trade_in_id">
                     <group>
-                        <field name="trade_in_sale_order_id" readonly="1"/>
-                        <field name="trade_in_status" readonly="1"/>
-                        <field name="trade_in_assessed_value"/>
+                        <group string="Trade-In Vehicle Evaluation">
+                            <group>
+                                <field name="trade_in_id" readonly="1"/>
+                                <field name="trade_in_status" readonly="1"/>
+                            </group>
+                        </group>
                     </group>
-                    <group>
-                        <field name="trade_in_attachment_ids" widget="many2many_binary"/>
-                    </group>
-                </group>
+                </page>
+
             </xpath>
         </field>
     </record>

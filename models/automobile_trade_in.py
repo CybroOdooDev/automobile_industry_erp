@@ -1,4 +1,4 @@
-# Part of Odoo. See LICENSE file for full copyright and licensing details.
+# -*- coding: utf-8 -*-
 
 from odoo import Command, api, fields, models, _
 from odoo.exceptions import UserError
@@ -76,6 +76,7 @@ class AutomobileTradeIn(models.Model):
 
     @api.model
     def _default_inspector_id(self):
+        """this function to fetch trade inspector from current company"""
         company_inspector = self.env.company.automobile_trade_in_inspector_id
         if company_inspector:
             return company_inspector.id
@@ -84,11 +85,7 @@ class AutomobileTradeIn(models.Model):
             return group.user_ids.filtered(lambda u: not u.share)[:1].id
         return self.env.user.id
 
-    @api.depends('sale_order_id.partner_id', 'lead_id.partner_id')
-    def _compute_partner_id(self):
-        for rec in self:
-            if not rec.partner_id:
-                rec.partner_id = rec.sale_order_id.partner_id or rec.lead_id.partner_id
+
 
     @api.model_create_multi
     def create(self, vals_list):
@@ -115,7 +112,7 @@ class AutomobileTradeIn(models.Model):
                 "<p>Please inspect the vehicle, upload inspection photos/documents, set the assessed value, and submit.</p>",
             ]
             task = Task.create({
-                'name': _('Inspect Trade-In: %s', rec.vehicle_make_model),
+                'name': _('Inspect Trade-In of %s: %s', rec.partner_id.name ,rec.vehicle_make_model),
                 'project_id': False,
                 'user_ids': [Command.set(inspector.ids)] if inspector else [],
                 'partner_id': rec.partner_id.id,
@@ -172,3 +169,11 @@ class AutomobileTradeIn(models.Model):
                 self.env['sale.order.line'].create(line_vals)
             rec.status = 'applied'
         return True
+
+    def action_cancel(self):
+        """this methods will cancel the trade in evaluation"""
+        for rec in self:
+            rec.status = 'cancelled'
+            rec.task_id.message_post(body=_('The vehicle (%s) inspection is cancelled.', rec.name,))
+            rec.task_id.action_archive()
+
