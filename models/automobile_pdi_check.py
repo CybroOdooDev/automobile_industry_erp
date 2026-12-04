@@ -1,4 +1,4 @@
-# Part of Odoo. See LICENSE file for full copyright and licensing details.
+# -*- coding: utf-8 -*-
 
 from odoo import api, fields, models
 
@@ -31,7 +31,11 @@ class AutomobilePdiCheck(models.Model):
         default='pending',
         required=True,
     )
-    checked_by_id = fields.Many2one('res.users', string='Checked By', readonly=True)
+    checked_by_id = fields.Many2one('res.users', string='', readonly=True)
+    verified_by =fields.Selection(selection=[
+        ('user', 'Employee'),
+        ('cus', 'Customer'),
+    ],string='Verified By',required=True)
     checked_date = fields.Datetime(string='Checked On', readonly=True)
     remarks = fields.Char(string='Remarks')
 
@@ -43,7 +47,6 @@ class AutomobilePdiCheck(models.Model):
 
     def write(self, vals):
         if 'status' in vals and vals['status'] in ('passed', 'failed'):
-            vals.setdefault('checked_by_id', self.env.uid)
             vals.setdefault('checked_date', fields.Datetime.now())
         res = super().write(vals)
         if 'status' in vals:

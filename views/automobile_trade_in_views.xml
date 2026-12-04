@@ -33,6 +33,11 @@
                             class="btn-primary"
                             groups="sales_team.group_sale_salesman"
                             invisible="status != 'inspected' or not sale_order_id"/>
+                    <button name="action_cancel"
+                            string="Cancel Inspection"
+                            type="object"
+                            groups="sales_team.group_sale_salesman"
+                            invisible="status not in ['draft','pending_inspection']"/>
                     <field name="status" widget="statusbar" statusbar_visible="draft,pending_inspection,inspected,applied"/>
                 </header>
                 <sheet>
