@@ -17,31 +17,25 @@
                             type="object"
                             class="btn-secondary"
                             groups="automobile_sales.group_automobile_salesperson,automobile_sales.group_automobile_sales_manager"
-                            invisible="not has_trade_in or trade_in_id or state in ('quoted', 'cancelled')"/>
-                    <button name="action_request_discount_approval"
-                            string="Request Discount Approval"
-                            type="object"
-                            class="btn-warning"
-                            groups="automobile_sales.group_automobile_salesperson,automobile_sales.group_automobile_sales_manager"
-                            invisible="not requires_discount_approval or discount_approval_state in ('pending', 'approved') or state in ('quoted', 'cancelled')"/>
-                    <button name="action_approve_discount"
-                            string="Approve Discount"
-                            type="object"
-                            class="btn-success"
-                            groups="automobile_sales.group_automobile_sales_manager"
-                            invisible="not requires_discount_approval or discount_approval_state == 'approved' or state == 'cancelled'"/>
-                    <button name="action_reject_discount"
-                            string="Reject Discount"
-                            type="object"
-                            class="btn-danger"
-                            groups="automobile_sales.group_automobile_sales_manager"
-                            invisible="not requires_discount_approval or discount_approval_state == 'rejected' or state == 'cancelled'"/>
+                            invisible="not has_trade_in or trade_in_id or state in ('quoted', 'done', 'cancelled')"/>
                     <button name="action_create_quotation"
                             string="Create Quotation"
                             type="object"
                             class="btn-primary"
                             groups="automobile_sales.group_automobile_salesperson,automobile_sales.group_automobile_sales_manager"
-                            invisible="state not in ('draft', 'negotiation')"/>
+                            invisible="state not in ('draft', 'negotiation') or active_sale_order_id"/>
+                    <button name="action_update_quotation"
+                            string="Update Quotation"
+                            type="object"
+                            class="btn-primary"
+                            groups="automobile_sales.group_automobile_salesperson,automobile_sales.group_automobile_sales_manager"
+                            invisible="state != 'negotiation' or not active_sale_order_id"/>
+                    <button name="action_confirm"
+                            string="Confirm"
+                            type="object"
+                            class="btn-primary"
+                            groups="automobile_sales.group_automobile_salesperson,automobile_sales.group_automobile_sales_manager"
+                            invisible="state != 'quoted'"/>
                     <button name="action_reopen_negotiation"
                             string="Reopen Negotiation"
                             type="object"
@@ -52,13 +46,13 @@
                             string="Cancel"
                             type="object"
                             groups="automobile_sales.group_automobile_salesperson,automobile_sales.group_automobile_sales_manager"
-                            invisible="state in ('quoted', 'cancelled')"/>
-                    <field name="state" widget="statusbar" statusbar_visible="draft,negotiation,quoted"/>
+                            invisible="state in ('quoted', 'done', 'cancelled')"/>
+                    <field name="state" widget="statusbar" statusbar_visible="draft,negotiation,quoted,done"/>
                 </header>
                 <sheet>
                     <field name="is_editable" invisible="1"/>
+                    <field name="active_sale_order_id" invisible="1"/>
                     <field name="currency_id" invisible="1"/>
-                    <field name="requires_discount_approval" invisible="1"/>
                     <field name="selectable_customization_ids" invisible="1"/>
                     <div class="oe_button_box" name="button_box">
                         <button name="action_view_lead"
@@ -102,20 +96,20 @@
                     <group>
                         <group string="Customer &amp; Lead Details">
                             <field name="partner_id" readonly="not is_editable"/>
-                            <field name="contact_name" readonly="not is_editable"/>
                             <field name="email_from" widget="email" readonly="not is_editable"/>
                             <field name="phone" widget="phone" readonly="not is_editable"/>
                             <field name="user_id" readonly="not is_editable"/>
                             <field name="team_id" readonly="not is_editable"/>
                             <field name="tag_ids" widget="many2many_tags" readonly="not is_editable"/>
                             <field name="company_id" groups="base.group_multi_company" readonly="not is_editable"/>
+                            <field name="lead_id" invisble="lead_id" readonly="not is_editable"/>
                         </group>
                         <group string="Vehicle Selection &amp; Budget">
                             <field name="fleet_model_id" readonly="not is_editable"/>
                             <field name="vehicle_product_id" readonly="not is_editable"/>
                             <field name="vehicle_list_price" readonly="1"/>
+                            <field name="discount_requested_pct" readonly="state != 'negotiation'"/>
                             <field name="customer_budget" readonly="not is_editable"/>
-                            <field name="expected_revenue" readonly="not is_editable"/>
                             <field name="customisation_total" readonly="1"/>
                             <field name="estimated_net_total" readonly="1"/>
                         </group>
@@ -140,19 +134,6 @@
                             </field>
                             <group string="Customisation Specifications">
                                 <field name="customisation_notes" nolabel="1" placeholder="Enter colour trim requests, interior/exterior customisation notes, fitting instructions..." readonly="not is_editable"/>
-                            </group>
-                        </page>
-
-                        <page string="Negotiation &amp; Discount Approval" name="discount_negotiation">
-                            <group>
-                                <group string="Discount Request">
-                                    <field name="discount_requested_pct" readonly="not is_editable"/>
-                                    <field name="discount_approval_state" readonly="1" invisible="not requires_discount_approval"/>
-                                </group>
-                                <group string="Manager Approval">
-                                    <field name="discount_approved_by_id" readonly="1" invisible="not discount_approved_by_id"/>
-                                    <field name="discount_manager_notes" groups="automobile_sales.group_automobile_sales_manager" invisible="not requires_discount_approval"/>
-                                </group>
                             </group>
                         </page>
 
@@ -188,20 +169,6 @@
                             </field>
                         </page>
 
-                        <page string="Lead Inquiry Notes &amp; Marketing" name="lead_info">
-                            <group string="Inquiry Notes">
-                                <field name="lead_description" nolabel="1" readonly="not is_editable"/>
-                            </group>
-                            <group string="Marketing Attribution">
-                                <group>
-                                    <field name="campaign_id" readonly="not is_editable"/>
-                                    <field name="medium_id" readonly="not is_editable"/>
-                                </group>
-                                <group>
-                                    <field name="source_id" readonly="not is_editable"/>
-                                </group>
-                            </group>
-                        </page>
                     </notebook>
                 </sheet>
                 <chatter/>
@@ -220,7 +187,6 @@
                 <field name="fleet_model_id"/>
                 <field name="vehicle_product_id"/>
                 <field name="discount_requested_pct"/>
-                <field name="discount_approval_state" widget="badge" optional="show"/>
                 <field name="has_trade_in" optional="show"/>
                 <field name="user_id"/>
                 <field name="state" widget="badge"/>
@@ -241,8 +207,8 @@
                 <field name="user_id"/>
                 <filter string="Draft" name="draft" domain="[('state', '=', 'draft')]"/>
                 <filter string="Negotiation &amp; Customisation" name="negotiation" domain="[('state', '=', 'negotiation')]"/>
-                <filter string="Pending Discount Approval" name="pending_discount" domain="[('discount_approval_state', '=', 'pending')]"/>
                 <filter string="Quotation Created" name="quoted" domain="[('state', '=', 'quoted')]"/>
+                <filter string="Done" name="done" domain="[('state', '=', 'done')]"/>
                 <separator/>
                 <filter string="Has Trade-In" name="has_trade_in" domain="[('has_trade_in', '=', True)]"/>
                 <group>

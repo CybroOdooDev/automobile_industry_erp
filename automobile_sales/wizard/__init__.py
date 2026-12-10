@@ -1,3 +1,4 @@
 # -*- coding: utf-8 -*-
 
 from . import automobile_pdi_override_wizard
+from . import sale_order_discount

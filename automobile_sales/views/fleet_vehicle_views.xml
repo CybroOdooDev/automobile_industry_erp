@@ -21,7 +21,6 @@
                 <group string="Customer &amp; Dealership" name="automobile_dealership_group">
                     <field name="customer_id" placeholder="Select Customer..."/>
                     <field name="vehicle_role"/>
-                    <field name="variant_trim" placeholder="e.g. Base, VX, ZX"/>
                     <field name="car_value" string="Ex-Showroom Price" widget="monetary" options="{'currency_field': 'currency_id'}"/>
                     <field name="product_tmpl_id"/>
                     <field name="product_id" domain="[('product_tmpl_id', '=?', product_tmpl_id), ('is_vehicle', '=', True)]"/>
@@ -148,7 +147,6 @@
             <xpath expr="//field[@name='model_id']" position="after">
                 <field name="currency_id" column_invisible="True"/>
                 <field name="customer_id" optional="show"/>
-                <field name="variant_trim" optional="show"/>
                 <field name="vehicle_role" optional="show"/>
                 <field name="fuel_capacity" optional="hide"/>
                 <field name="airbag_count" optional="hide"/>
@@ -281,6 +279,30 @@
                         </list>
                     </field>
                 </page>
+            </xpath>
+        </field>
+    </record>
+
+    <record id="fleet_vehicle_model_category_view_tree_automobile" model="ir.ui.view">
+        <field name="name">fleet.vehicle.model.category.list.inherit.automobile.sales</field>
+        <field name="model">fleet.vehicle.model.category</field>
+        <field name="inherit_id" ref="fleet.fleet_vehicle_model_category_view_tree"/>
+        <field name="arch" type="xml">
+            <xpath expr="//field[@name='name']" position="after">
+                <field name="seats"/>
+                <field name="doors"/>
+            </xpath>
+        </field>
+    </record>
+
+    <record id="fleet_vehicle_model_category_view_form_automobile" model="ir.ui.view">
+        <field name="name">fleet.vehicle.model.category.form.inherit.automobile.sales</field>
+        <field name="model">fleet.vehicle.model.category</field>
+        <field name="inherit_id" ref="fleet.fleet_vehicle_model_category_view_form"/>
+        <field name="arch" type="xml">
+            <xpath expr="//field[@name='name']" position="after">
+                <field name="seats"/>
+                <field name="doors"/>
             </xpath>
         </field>
     </record>
