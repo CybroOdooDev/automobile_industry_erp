@@ -1,0 +1,155 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="action_automobile_quotations" model="ir.actions.act_window">
+        <field name="name">Vehicle Quotations</field>
+        <field name="res_model">sale.order</field>
+        <field name="view_mode">list,kanban,form,calendar,pivot,graph,activity</field>
+        <field name="search_view_id" ref="sale.sale_order_view_search_inherit_quotation"/>
+        <field name="context">{'search_default_automobile_orders': 1, 'search_default_draft': 1}</field>
+    </record>
+
+    <record id="action_automobile_orders" model="ir.actions.act_window">
+        <field name="name">Vehicle Sales Orders</field>
+        <field name="res_model">sale.order</field>
+        <field name="view_mode">list,kanban,form,calendar,pivot,graph,activity</field>
+        <field name="search_view_id" ref="sale.view_sales_order_filter"/>
+        <field name="domain">[('is_automobile_order', '=', True), ('state', 'not in', ('draft', 'sent', 'cancel'))]</field>
+    </record>
+
+    <record id="action_automobile_deliveries" model="ir.actions.act_window">
+        <field name="name">Vehicle Deliveries</field>
+        <field name="res_model">stock.picking</field>
+        <field name="view_mode">list,kanban,form,calendar</field>
+        <field name="domain">[('is_automobile_delivery', '=', True)]</field>
+    </record>
+
+    <record id="action_automobile_mos" model="ir.actions.act_window">
+        <field name="name">Vehicle Manufacturing Orders</field>
+        <field name="res_model">mrp.production</field>
+        <field name="view_mode">list,kanban,form</field>
+        <field name="domain">[('automobile_sale_order_id', '!=', False)]</field>
+    </record>
+
+    <!-- DEALERSHIP APP ROOT MENU -->
+    <menuitem id="menu_automobile_sales_root"
+              name="Automobile Dealership"
+              groups="automobile_sales.group_automobile_salesperson,automobile_sales.group_trade_employee,automobile_sales.group_quality_team,automobile_sales.group_rto_registration,automobile_sales.group_automobile_fleet_mrp,automobile_sales.group_automobile_sales_manager,automobile_sales.group_automobile_admin"
+              sequence="22">
+
+        <!-- 1. CRM & TEST DRIVES -->
+        <menuitem id="menu_auto_crm"
+                  name="Inquiries &amp; Test Drives"
+                  groups="automobile_sales.group_automobile_salesperson"
+                  sequence="10">
+            <menuitem id="menu_auto_crm_pipeline"
+                      name="Pipeline"
+                      action="crm.crm_lead_action_pipeline"
+                      sequence="10"/>
+            <menuitem id="menu_auto_crm_leads"
+                      name="Leads"
+                      action="crm.crm_lead_all_leads"
+                      groups="crm.group_use_lead"
+                      sequence="20"/>
+            <menuitem id="menu_auto_test_drives"
+                      name="Test Drive Appointments"
+                      action="action_automobile_test_drives"
+                      sequence="30"/>
+        </menuitem>
+
+        <!-- 2. SALES, JOB CARDS & TRADE-INS -->
+        <menuitem id="menu_auto_sales"
+                  name="Sales &amp; Trade-In"
+                  groups="automobile_sales.group_automobile_salesperson,automobile_sales.group_trade_employee"
+                  sequence="20">
+            <menuitem id="menu_auto_job_cards"
+                      name="Job Cards"
+                      action="action_automobile_job_card"
+                      groups="automobile_sales.group_automobile_salesperson,automobile_sales.group_automobile_sales_manager"
+                      sequence="5"/>
+            <menuitem id="menu_auto_quotations"
+                      name="Quotations"
+                      action="action_automobile_quotations"
+                      groups="automobile_sales.group_automobile_salesperson"
+                      sequence="10"/>
+            <menuitem id="menu_auto_orders"
+                      name="Sales Orders"
+                      action="action_automobile_orders"
+                      groups="automobile_sales.group_automobile_salesperson"
+                      sequence="20"/>
+            <menuitem id="menu_auto_trade_in"
+                      name="Trade-In Evaluations"
+                      action="action_automobile_trade_in"
+                      groups="automobile_sales.group_automobile_salesperson,automobile_sales.group_trade_employee"
+                      sequence="30"/>
+        </menuitem>
+
+        <!-- 3. QUALITY (PDI), RTO & LOGISTICS -->
+        <menuitem id="menu_auto_operations"
+                  name="Quality, RTO &amp; Delivery"
+                  groups="automobile_sales.group_automobile_salesperson,automobile_sales.group_quality_team,automobile_sales.group_rto_registration,automobile_sales.group_automobile_fleet_mrp"
+                  sequence="30">
+            <menuitem id="menu_auto_pdi"
+                      name="PDI Checklists (Quality)"
+                      action="action_automobile_pdi"
+                      groups="automobile_sales.group_quality_team,automobile_sales.group_automobile_salesperson,automobile_sales.group_automobile_fleet_mrp"
+                      sequence="10"/>
+            <menuitem id="menu_auto_rto"
+                      name="RTO Registrations"
+                      action="action_automobile_rto"
+                      groups="automobile_sales.group_rto_registration,automobile_sales.group_automobile_salesperson,automobile_sales.group_automobile_fleet_mrp"
+                      sequence="20"/>
+            <menuitem id="menu_auto_mos"
+                      name="Manufacturing Orders"
+                      action="action_automobile_mos"
+                      groups="automobile_sales.group_automobile_fleet_mrp,automobile_sales.group_automobile_sales_manager"
+                      sequence="30"/>
+            <menuitem id="menu_auto_deliveries"
+                      name="Vehicle Deliveries"
+                      action="action_automobile_deliveries"
+                      groups="automobile_sales.group_automobile_salesperson,automobile_sales.group_automobile_sales_manager,automobile_sales.group_automobile_admin,base.group_system"
+                      sequence="40"/>
+        </menuitem>
+
+        <!-- 4. FLEET VEHICLES (SINGLE OPERATIONAL SCREEN) -->
+        <menuitem id="menu_auto_catalog"
+                  name="Vehicles &amp; Fleet"
+                  groups="automobile_sales.group_automobile_salesperson,automobile_sales.group_automobile_fleet_mrp,automobile_sales.group_trade_employee,automobile_sales.group_rto_registration"
+                  sequence="40">
+            <menuitem id="menu_auto_fleet_vehicles"
+                      name="Vehicles (Fleet)"
+                      action="action_automobile_fleet_vehicles"
+                      sequence="10"/>
+            <menuitem id="menu_auto_fleet_models"
+                      name="Vehicle Models"
+                      action="action_automobile_fleet_models"
+                      groups="automobile_sales.group_automobile_fleet_mrp,automobile_sales.group_automobile_sales_manager,automobile_sales.group_automobile_admin"
+                      sequence="20"/>
+            <menuitem id="menu_auto_vehicles"
+                      name="Vehicle Product Templates"
+                      action="action_automobile_vehicles"
+                      groups="base.group_no_one"
+                      sequence="30"/>
+            <menuitem id="menu_auto_accessories"
+                      name="Accessories"
+                      action="action_automobile_accessories"
+                      groups="automobile_sales.group_automobile_sales_manager,automobile_sales.group_automobile_fleet_mrp"
+                      sequence="40"/>
+        </menuitem>
+
+        <!-- 5. CONFIGURATION -->
+        <menuitem id="menu_auto_config"
+                  name="Configuration"
+                  groups="automobile_sales.group_automobile_sales_manager,automobile_sales.group_automobile_admin"
+                  sequence="60">
+            <menuitem id="menu_auto_settings"
+                      name="Settings"
+                      action="action_automobile_sales_config_settings"
+                      groups="base.group_system"
+                      sequence="10"/>
+            <menuitem id="menu_auto_crm_stages"
+                      name="CRM Stages"
+                      action="crm.crm_stage_action"
+                      sequence="20"/>
+        </menuitem>
+    </menuitem>
+</odoo>

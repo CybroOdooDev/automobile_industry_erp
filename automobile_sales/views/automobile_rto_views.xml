@@ -1,0 +1,101 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="view_automobile_rto_form" model="ir.ui.view">
+        <field name="name">automobile.rto.registration.form</field>
+        <field name="model">automobile.rto.registration</field>
+        <field name="arch" type="xml">
+            <form string="RTO Vehicle Registration">
+                <header>
+                    <button name="action_submit_rto"
+                            string="Submit RTO Application"
+                            type="object"
+                            class="btn-secondary"
+                            groups="automobile_sales.group_rto_registration"
+                            invisible="state != 'draft'"/>
+                    <button name="action_mark_registered"
+                            string="Mark Registered"
+                            type="object"
+                            class="btn-success"
+                            groups="automobile_sales.group_rto_registration"
+                            invisible="state not in ('draft', 'submitted')"/>
+                    <button name="action_cancel"
+                            string="Cancel"
+                            type="object"
+                            groups="automobile_sales.group_automobile_sales_manager"
+                            invisible="state in ('registered', 'cancelled')"/>
+                    <field name="state" widget="statusbar" statusbar_visible="draft,submitted,registered"/>
+                </header>
+                <sheet>
+                    <field name="is_editable" invisible="1"/>
+                    <div class="oe_button_box" name="button_box">
+                        <button name="action_view_sale_order" type="object" class="oe_stat_button" icon="show_chart">
+                            <div class="o_stat_info">
+                                <span class="o_stat_text">Sales Order</span>
+                                <span class="o_stat_value"><field name="sale_order_id" readonly="1" options="{'no_open': True}"/></span>
+                            </div>
+                        </button>
+                        <button name="action_view_fleet_vehicle" type="object" class="oe_stat_button" icon="directions_car" invisible="not fleet_vehicle_id">
+                            <div class="o_stat_info">
+                                <span class="o_stat_text">Fleet Unit</span>
+                                <span class="o_stat_value"><field name="fleet_vehicle_id" readonly="1" options="{'no_open': True}"/></span>
+                            </div>
+                        </button>
+                    </div>
+                    <div class="oe_title">
+                        <h1><field name="name" readonly="1"/></h1>
+                    </div>
+                    <group>
+                        <group string="Order &amp; Customer ID">
+                            <field name="currency_id" invisible="1"/>
+                            <field name="company_id" groups="base.group_multi_company" readonly="1"/>
+                            <field name="sale_order_id" readonly="1"/>
+                            <field name="partner_id" readonly="1"/>
+                            <field name="vehicle_product_id" readonly="1"/>
+                            <field name="fleet_vehicle_id" readonly="1"/>
+                            <field name="lot_id" readonly="1"/>
+                            <field name="id_proof_type" readonly="not is_editable"/>
+                            <field name="id_proof_number" readonly="not is_editable"/>
+                        </group>
+                        <group string="RTO Registration Details">
+                            <field name="rto_user_id" readonly="not is_editable"/>
+                            <field name="rto_office" readonly="not is_editable"/>
+                            <field name="application_no" readonly="not is_editable"/>
+                            <field name="temp_reg_no" readonly="not is_editable"/>
+                            <field name="perm_reg_no" readonly="not is_editable"/>
+                            <field name="rto_fee_paid" readonly="not is_editable"/>
+                            <field name="registration_date" readonly="not is_editable"/>
+                        </group>
+                    </group>
+                    <group string="RTO Documents &amp; Notes">
+                        <field name="attachment_ids" widget="many2many_binary" readonly="not is_editable"/>
+                        <field name="notes" readonly="not is_editable"/>
+                    </group>
+                </sheet>
+                <chatter/>
+            </form>
+        </field>
+    </record>
+
+    <record id="view_automobile_rto_list" model="ir.ui.view">
+        <field name="name">automobile.rto.registration.list</field>
+        <field name="model">automobile.rto.registration</field>
+        <field name="arch" type="xml">
+            <list string="RTO Registrations">
+                <field name="name"/>
+                <field name="sale_order_id"/>
+                <field name="partner_id"/>
+                <field name="vehicle_product_id"/>
+                <field name="rto_office"/>
+                <field name="perm_reg_no"/>
+                <field name="rto_fee_paid"/>
+                <field name="state" widget="badge"/>
+            </list>
+        </field>
+    </record>
+
+    <record id="action_automobile_rto" model="ir.actions.act_window">
+        <field name="name">RTO Registrations</field>
+        <field name="res_model">automobile.rto.registration</field>
+        <field name="view_mode">list,form</field>
+    </record>
+</odoo>

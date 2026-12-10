@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <data noupdate="1">
+        <record id="seq_automobile_job_card" model="ir.sequence">
+            <field name="name">Automobile Job Card</field>
+            <field name="code">automobile.job.card</field>
+            <field name="prefix">JC/%(year)s/</field>
+            <field name="padding">5</field>
+            <field name="company_id" eval="False"/>
+        </record>
+
+        <record id="seq_automobile_test_drive" model="ir.sequence">
+            <field name="name">Automobile Test Drive</field>
+            <field name="code">automobile.test.drive</field>
+            <field name="prefix">TD/%(year)s/</field>
+            <field name="padding">5</field>
+            <field name="company_id" eval="False"/>
+        </record>
+
+        <record id="seq_automobile_trade_in" model="ir.sequence">
+            <field name="name">Automobile Trade-In</field>
+            <field name="code">automobile.trade.in</field>
+            <field name="prefix">TI/%(year)s/</field>
+            <field name="padding">5</field>
+            <field name="company_id" eval="False"/>
+        </record>
+
+        <record id="seq_automobile_pdi" model="ir.sequence">
+            <field name="name">Automobile PDI</field>
+            <field name="code">automobile.pdi</field>
+            <field name="prefix">PDI/%(year)s/</field>
+            <field name="padding">5</field>
+            <field name="company_id" eval="False"/>
+        </record>
+
+        <record id="seq_automobile_rto" model="ir.sequence">
+            <field name="name">Automobile RTO Registration</field>
+            <field name="code">automobile.rto.registration</field>
+            <field name="prefix">RTO/%(year)s/</field>
+            <field name="padding">5</field>
+            <field name="company_id" eval="False"/>
+        </record>
+    </data>
+</odoo>

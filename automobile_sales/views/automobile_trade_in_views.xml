@@ -1,0 +1,143 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="view_automobile_trade_in_form" model="ir.ui.view">
+        <field name="name">automobile.trade.in.form</field>
+        <field name="model">automobile.trade.in</field>
+        <field name="arch" type="xml">
+            <form string="Trade-In Vehicle Evaluation">
+                <header>
+                    <button name="action_send_for_inspection"
+                            string="Assign &amp; Notify Trade Employee"
+                            type="object"
+                            class="btn-primary"
+                            groups="automobile_sales.group_trade_in_inspector"
+                            invisible="state != 'draft'"/>
+                    <button name="action_submit_inspection"
+                            string="Submit Inspection Documents"
+                            type="object"
+                            class="btn-primary"
+                            groups="automobile_sales.group_trade_employee"
+                            invisible="state != 'pending_inspection'"/>
+                    <button name="action_pass_trade_in"
+                            string="Pass &amp; Email Customer Offer"
+                            type="object"
+                            class="btn-success"
+                            groups="automobile_sales.group_trade_in_inspector"
+                            invisible="state != 'submitted'"/>
+                    <button name="action_reject_trade_in"
+                            string="Reject &amp; Notify Customer"
+                            type="object"
+                            class="btn-danger"
+                            groups="automobile_sales.group_trade_in_inspector"
+                            invisible="state != 'submitted'"/>
+                    <button name="action_apply_to_sale_order"
+                            string="Apply Credit to Quotation"
+                            type="object"
+                            class="btn-primary"
+                            groups="automobile_sales.group_automobile_salesperson"
+                            invisible="state != 'customer_accepted' or not sale_order_id"/>
+                    <button name="action_cancel"
+                            string="Cancel"
+                            type="object"
+                            groups="automobile_sales.group_trade_in_inspector,automobile_sales.group_automobile_sales_manager"
+                            invisible="state in ('applied', 'cancelled')"/>
+                    <field name="state" widget="statusbar" statusbar_visible="draft,pending_inspection,submitted,passed,customer_accepted,applied"/>
+                </header>
+                <sheet>
+                    <field name="is_editable" invisible="1"/>
+                    <field name="job_card_id" invisible="1"/>
+                    <field name="sale_order_id" invisible="1"/>
+                    <div class="oe_button_box" name="button_box">
+                        <button name="action_view_lead"
+                                type="object"
+                                class="oe_stat_button"
+                                icon="star"
+                                icon_class="oi-filled"
+                                invisible="not lead_id">
+                            <div class="o_stat_info">
+                                <span class="o_stat_text">Opportunity</span>
+                            </div>
+                        </button>
+                        <button name="action_view_job_card"
+                                type="object"
+                                class="oe_stat_button"
+                                icon="fact_check"
+                                invisible="not job_card_id">
+                            <div class="o_stat_info">
+                                <span class="o_stat_text">Job Card</span>
+                            </div>
+                        </button>
+                        <button name="action_view_sale_order"
+                                type="object"
+                                class="oe_stat_button"
+                                icon="show_chart"
+                                invisible="not sale_order_id">
+                            <div class="o_stat_info">
+                                <span class="o_stat_text">Sales Order</span>
+                            </div>
+                        </button>
+                    </div>
+                    <div class="oe_title">
+                        <h1><field name="name" readonly="1"/></h1>
+                    </div>
+                    <group>
+                        <group string="Customer &amp; Inspection Schedule">
+                            <field name="currency_id" invisible="1"/>
+                            <field name="company_id" groups="base.group_multi_company" readonly="not is_editable"/>
+                            <field name="lead_id" invisible="lead_id" readonly="not is_editable"/>
+                            <field name="partner_id" readonly="1"/>
+                            <field name="trade_employee_id" readonly="not is_editable"/>
+                            <field name="inspection_location" readonly="state!='draft'"/>
+                            <field name="inspection_datetime" readonly="state!='draft'"/>
+                            <field name="inspector_id" groups="automobile_sales.group_trade_in_inspector" readonly="not is_editable"/>
+                        </group>
+                        <group string="Vehicle Details &amp; Valuation">
+                            <field name="fleet_model_id" readonly="not is_editable"/>
+                            <field name="fleet_vehicle_id" readonly="1" invisible="not fleet_vehicle_id"/>
+                            <field name="trade_in_brand" readonly="not is_editable"/>
+                            <field name="trade_in_model" readonly="not is_editable"/>
+                            <field name="vehicle_year" readonly="not is_editable" placeholder="YYYY"/>
+                            <field name="registration_number" readonly="not is_editable"/>
+                            <field name="vin_number" readonly="not is_editable"/>
+                            <field name="odometer_km" readonly="not is_editable"/>
+                            <field name="expected_value" readonly="not is_editable"/>
+                            <field name="assessed_value" groups="automobile_sales.group_trade_in_inspector,automobile_sales.group_trade_employee" readonly="not is_editable"/>
+                            <field name="customer_response_date" readonly="1" invisible="not customer_response_date"/>
+                        </group>
+                    </group>
+                    <group string="Inspection Evidence &amp; Remarks">
+                        <field name="attachment_ids" widget="many2many_binary" readonly="not is_editable"/>
+                        <field name="employee_notes" readonly="not is_editable"/>
+                        <field name="inspector_remarks" groups="automobile_sales.group_trade_in_inspector" readonly="not is_editable"/>
+                    </group>
+                </sheet>
+                <chatter/>
+            </form>
+        </field>
+    </record>
+
+    <record id="view_automobile_trade_in_list" model="ir.ui.view">
+        <field name="name">automobile.trade.in.list</field>
+        <field name="model">automobile.trade.in</field>
+        <field name="arch" type="xml">
+            <list string="Trade-In Evaluations">
+                <field name="name"/>
+                <field name="partner_id"/>
+                <field name="trade_in_brand"/>
+                <field name="trade_in_model"/>
+                <field name="vehicle_year"/>
+                <field name="inspection_location"/>
+                <field name="inspection_datetime"/>
+                <field name="trade_employee_id"/>
+                <field name="assessed_value"/>
+                <field name="state" widget="badge"/>
+            </list>
+        </field>
+    </record>
+
+    <record id="action_automobile_trade_in" model="ir.actions.act_window">
+        <field name="name">Trade-In Evaluations</field>
+        <field name="res_model">automobile.trade.in</field>
+        <field name="view_mode">list,form</field>
+    </record>
+</odoo>

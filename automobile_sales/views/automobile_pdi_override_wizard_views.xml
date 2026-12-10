@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="view_automobile_pdi_override_wizard_form" model="ir.ui.view">
+        <field name="name">automobile.pdi.override.wizard.form</field>
+        <field name="model">automobile.pdi.override.wizard</field>
+        <field name="arch" type="xml">
+            <form string="Override Failed PDI Checks">
+                <div class="alert alert-warning mb-3" role="alert">
+                    One or more PDI checklist items have <strong>Failed</strong>. As Quality Inspector,
+                    you must enter a justification reason to override these failed items and approve the PDI.
+                </div>
+                <group>
+                    <field name="pdi_id" readonly="1"/>
+                    <field name="failed_line_summary" readonly="1"/>
+                    <field name="override_reason" placeholder="Enter detailed reason for overriding the failed PDI checks..."/>
+                </group>
+                <footer>
+                    <button name="action_confirm_override"
+                            string="Override &amp; Approve PDI"
+                            type="object"
+                            class="btn-primary"/>
+                    <button string="Cancel" class="btn-secondary" special="cancel"/>
+                </footer>
+            </form>
+        </field>
+    </record>
+</odoo>

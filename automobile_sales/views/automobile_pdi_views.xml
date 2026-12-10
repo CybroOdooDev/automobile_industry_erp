@@ -1,0 +1,121 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="view_automobile_pdi_form" model="ir.ui.view">
+        <field name="name">automobile.pdi.form</field>
+        <field name="model">automobile.pdi</field>
+        <field name="arch" type="xml">
+            <form string="Pre-Delivery Inspection (PDI)">
+                <header>
+                    <button name="action_start_inspection"
+                            string="Start Inspection"
+                            type="object"
+                            class="btn-secondary"
+                            groups="automobile_sales.group_quality_team"
+                            invisible="state != 'draft'"/>
+                    <button name="action_submit_pdi"
+                            string="Submit to Quality Inspector"
+                            type="object"
+                            class="btn-primary"
+                            groups="automobile_sales.group_quality_team"
+                            invisible="state not in ('draft', 'in_progress')"/>
+                    <button name="action_pass_pdi"
+                            string="Mark PDI Passed"
+                            type="object"
+                            class="btn-success"
+                            groups="automobile_sales.group_quality_inspector"
+                            invisible="state not in ('in_progress', 'submitted', 'failed')"/>
+                    <button name="action_fail_pdi"
+                            string="Mark PDI Failed"
+                            type="object"
+                            class="btn-danger"
+                            groups="automobile_sales.group_quality_inspector"
+                            invisible="state not in ('in_progress', 'submitted')"/>
+                    <field name="state" widget="statusbar" statusbar_visible="draft,in_progress,submitted,passed"/>
+                </header>
+                <sheet>
+                    <field name="is_editable" invisible="1"/>
+                    <div class="oe_button_box" name="button_box">
+                        <button name="action_view_sale_order" type="object" class="oe_stat_button" icon="show_chart">
+                            <div class="o_stat_info">
+                                <span class="o_stat_text">Sales Order</span>
+                                <span class="o_stat_value"><field name="sale_order_id" readonly="1" options="{'no_open': True}"/></span>
+                            </div>
+                        </button>
+                        <button name="action_view_fleet_vehicle" type="object" class="oe_stat_button" icon="directions_car" invisible="not fleet_vehicle_id">
+                            <div class="o_stat_info">
+                                <span class="o_stat_text">Fleet Unit</span>
+                                <span class="o_stat_value"><field name="fleet_vehicle_id" readonly="1" options="{'no_open': True}"/></span>
+                            </div>
+                        </button>
+                    </div>
+                    <div class="oe_title">
+                        <h1><field name="name" readonly="1"/></h1>
+                    </div>
+                    <group>
+                        <group string="Vehicle &amp; Order">
+                            <field name="company_id" groups="base.group_multi_company" readonly="1"/>
+                            <field name="sale_order_id" readonly="1"/>
+                            <field name="partner_id" readonly="1"/>
+                            <field name="vehicle_product_id" readonly="1"/>
+                            <field name="fleet_vehicle_id" readonly="1"/>
+                            <field name="lot_id" readonly="1"/>
+                        </group>
+                        <group string="Quality Control Sign-Off">
+                            <field name="quality_user_id" readonly="not is_editable"/>
+                            <field name="inspector_id" readonly="1"/>
+                            <field name="inspection_date" readonly="not is_editable"/>
+                            <field name="pdi_result_email_sent" readonly="1"/>
+                        </group>
+                    </group>
+                    <group string="Failed Check Override Audit" invisible="not override_reason">
+                        <group>
+                            <field name="overridden_by_id" readonly="1"/>
+                            <field name="override_date" readonly="1"/>
+                        </group>
+                        <group>
+                            <field name="override_reason" readonly="1"/>
+                        </group>
+                    </group>
+                    <separator string="PDI Inspection Checklist"/>
+                    <field name="line_ids" readonly="not is_editable">
+                        <list editable="bottom">
+                            <field name="sequence" widget="handle"/>
+                            <field name="name"/>
+                            <field name="status"/>
+                            <field name="verified_by_id" readonly="1"/>
+                            <field name="checked_date" readonly="1"/>
+                            <field name="remarks"/>
+                        </list>
+                    </field>
+                    <group string="Inspector Notes">
+                        <field name="notes" nolabel="1" readonly="not is_editable"/>
+                    </group>
+                </sheet>
+                <chatter/>
+            </form>
+        </field>
+    </record>
+
+    <record id="view_automobile_pdi_list" model="ir.ui.view">
+        <field name="name">automobile.pdi.list</field>
+        <field name="model">automobile.pdi</field>
+        <field name="arch" type="xml">
+            <list string="Pre-Delivery Inspections">
+                <field name="name"/>
+                <field name="sale_order_id"/>
+                <field name="partner_id"/>
+                <field name="vehicle_product_id"/>
+                <field name="quality_user_id"/>
+                <field name="inspector_id"/>
+                <field name="inspection_date"/>
+                <field name="state" widget="badge"/>
+            </list>
+        </field>
+    </record>
+
+    <record id="action_automobile_pdi" model="ir.actions.act_window">
+        <field name="name">Pre-Delivery Inspections (PDI)</field>
+        <field name="res_model">automobile.pdi</field>
+        <field name="view_mode">list,form</field>
+    </record>
+</odoo>

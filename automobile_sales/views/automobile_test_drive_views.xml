@@ -1,0 +1,116 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="view_automobile_test_drive_form" model="ir.ui.view">
+        <field name="name">automobile.test.drive.form</field>
+        <field name="model">automobile.test.drive</field>
+        <field name="arch" type="xml">
+            <form string="Test Drive Appointment">
+                <header>
+                    <button name="action_schedule"
+                            string="Schedule Appointment"
+                            type="object"
+                            class="btn-primary"
+                            groups="automobile_sales.group_automobile_salesperson"
+                            invisible="state != 'draft'"/>
+                    <button name="action_complete_test_drive"
+                            string="Complete &amp; Update Odometer"
+                            type="object"
+                            class="btn-success"
+                            groups="automobile_sales.group_automobile_salesperson"
+                            invisible="state != 'scheduled'"/>
+                    <button name="action_cancel"
+                            string="Cancel"
+                            type="object"
+                            groups="automobile_sales.group_automobile_salesperson"
+                            invisible="state in ('done', 'cancelled')"/>
+                    <field name="state" widget="statusbar" statusbar_visible="draft,scheduled,done"/>
+                </header>
+                <sheet>
+                    <field name="calendar_event_id" invisible="1"/>
+                    <div class="oe_button_box" name="button_box">
+                        <button name="action_view_lead"
+                                type="object"
+                                class="oe_stat_button"
+                                icon="star"
+                                icon_class="oi-filled"
+                                invisible="not lead_id">
+                            <div class="o_stat_info">
+                                <span class="o_stat_text">Opportunity</span>
+                            </div>
+                        </button>
+                        <button name="action_view_calendar_event"
+                                type="object"
+                                class="oe_stat_button"
+                                icon="calendar_today"
+                                icon_class="oi-filled"
+                                invisible="not calendar_event_id">
+                            <div class="o_stat_info">
+                                <span class="o_stat_text">Appointment</span>
+                            </div>
+                        </button>
+                    </div>
+                    <div class="alert alert-warning" role="alert" invisible="not km_limit_exceeded">
+                        <strong>KM Limit Exceeded!</strong> Distance driven (<field name="driven_km" class="oe_inline"/> km)
+                        exceeded the allowed limit (<field name="km_limit" class="oe_inline"/> km). Sales Manager notified in chatter.
+                    </div>
+                    <div class="oe_title">
+                        <h1><field name="name" readonly="1"/></h1>
+                    </div>
+                    <group>
+                        <group string="Appointment Details">
+                            <field name="company_id" groups="base.group_multi_company" readonly="state != 'draft'"/>
+                            <field name="lead_id" invisible="lead_id" readonly="state != 'draft'"/>
+                            <field name="partner_id" readonly="state != 'draft'"/>
+                            <field name="fleet_vehicle_id" readonly="state != 'draft'"/>
+                            <field name="employee_id" readonly="state != 'draft'"/>
+                            <field name="location" readonly="state != 'draft'" placeholder="e.g. Showroom / Customer Address"/>
+                            <field name="scheduled_start"
+                                   string="Appointment"
+                                   widget="daterange"
+                                   options="{'end_date_field': 'scheduled_end', 'always_range': True}"
+                                   readonly="state != 'draft'"/>
+                        </group>
+                        <group string="Odometer &amp; KM Limit Tracking">
+                            <field name="start_odometer" readonly="1"/>
+                            <field name="km_limit" readonly="state != 'draft'"/>
+                            <field name="end_odometer" invisible="state == 'draft'" readonly="state != 'scheduled'"/>
+                            <field name="driven_km" invisible="state == 'draft'" readonly="1"/>
+                            <field name="km_limit_exceeded" invisible="state == 'draft'" readonly="1"/>
+                        </group>
+                    </group>
+                    <group string="Notes">
+                        <field name="notes" nolabel="1" readonly="state != 'draft'"/>
+                    </group>
+                </sheet>
+                <chatter/>
+            </form>
+        </field>
+    </record>
+
+    <record id="view_automobile_test_drive_list" model="ir.ui.view">
+        <field name="name">automobile.test.drive.list</field>
+        <field name="model">automobile.test.drive</field>
+        <field name="arch" type="xml">
+            <list string="Test Drive Appointments" decoration-warning="km_limit_exceeded">
+                <field name="name"/>
+                <field name="partner_id"/>
+                <field name="fleet_vehicle_id"/>
+                <field name="employee_id"/>
+                <field name="location" optional="show"/>
+                <field name="scheduled_start"/>
+                <field name="start_odometer"/>
+                <field name="end_odometer"/>
+                <field name="driven_km"/>
+                <field name="km_limit"/>
+                <field name="km_limit_exceeded" optional="show"/>
+                <field name="state" widget="badge"/>
+            </list>
+        </field>
+    </record>
+
+    <record id="action_automobile_test_drives" model="ir.actions.act_window">
+        <field name="name">Test Drive Appointments</field>
+        <field name="res_model">automobile.test.drive</field>
+        <field name="view_mode">list,form</field>
+    </record>
+</odoo>

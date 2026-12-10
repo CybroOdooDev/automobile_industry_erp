@@ -1,0 +1,95 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <!-- Privilege Group for Dealership ERP -->
+    <record model="res.groups.privilege" id="res_groups_privilege_automobile_sales">
+        <field name="name">Automobile Dealership</field>
+        <field name="sequence">15</field>
+        <field name="category_id" ref="base.module_category_sales"/>
+    </record>
+
+    <!-- 1. Showroom Salesperson (Manager: Sales Manager) -->
+    <record id="group_automobile_salesperson" model="res.groups">
+        <field name="name">Showroom Salesperson</field>
+        <field name="sequence">10</field>
+        <field name="privilege_id" ref="res_groups_privilege_automobile_sales"/>
+        <field name="implied_ids" eval="[(4, ref('sales_team.group_sale_salesman')), (4, ref('crm.group_use_lead')), (4, ref('fleet.fleet_group_user'))]"/>
+        <field name="comment">Handles CRM inquiries, test drives, trade-in initiation, CRM negotiation discounts, and vehicle quotations.</field>
+    </record>
+
+    <!-- 2. Trade Employee (Manager: Trade-In Inspector) -->
+    <record id="group_trade_employee" model="res.groups">
+        <field name="name">Trade Employee</field>
+        <field name="sequence">20</field>
+        <field name="privilege_id" ref="res_groups_privilege_automobile_sales"/>
+        <field name="implied_ids" eval="[(4, ref('base.group_user')), (4, ref('fleet.fleet_group_user'))]"/>
+        <field name="comment">Executes physical trade-in vehicle inspections, uploads documents, and submits inspection data. Locked from editing after submission.</field>
+    </record>
+
+    <!-- 3. Trade-In Inspector (Manager of Trade Employee) -->
+    <record id="group_trade_in_inspector" model="res.groups">
+        <field name="name">Trade-In Inspector</field>
+        <field name="sequence">25</field>
+        <field name="privilege_id" ref="res_groups_privilege_automobile_sales"/>
+        <field name="implied_ids" eval="[(4, ref('group_trade_employee'))]"/>
+        <field name="comment">Reviews submitted trade-in inspections, can edit submitted records (tracked), and passes/rejects trade-ins with automatic customer notifications.</field>
+    </record>
+
+    <!-- 4. Quality Team (Manager: Quality Inspector) -->
+    <record id="group_quality_team" model="res.groups">
+        <field name="name">Quality Team (PDI)</field>
+        <field name="sequence">30</field>
+        <field name="privilege_id" ref="res_groups_privilege_automobile_sales"/>
+        <field name="implied_ids" eval="[(4, ref('base.group_user')), (4, ref('stock.group_stock_user'))]"/>
+        <field name="comment">Performs Pre-Delivery Inspection (PDI) checklist checks and submits results for Quality Inspector review. Locked after submission.</field>
+    </record>
+
+    <!-- 5. Quality Inspector (Manager of Quality Team) -->
+    <record id="group_quality_inspector" model="res.groups">
+        <field name="name">Quality Inspector (PDI Manager)</field>
+        <field name="sequence">35</field>
+        <field name="privilege_id" ref="res_groups_privilege_automobile_sales"/>
+        <field name="implied_ids" eval="[(4, ref('group_quality_team'))]"/>
+        <field name="comment">Manages Quality Team, edits submitted PDI records (tracked), and marks PDI Passed or Failed.</field>
+    </record>
+
+    <!-- 6. Registration Group (Manager: Sales Manager) -->
+    <record id="group_rto_registration" model="res.groups">
+        <field name="name">RTO Registration Team</field>
+        <field name="sequence">40</field>
+        <field name="privilege_id" ref="res_groups_privilege_automobile_sales"/>
+        <field name="implied_ids" eval="[(4, ref('base.group_user')), (4, ref('fleet.fleet_group_user'))]"/>
+        <field name="comment">Manages standalone RTO vehicle registrations, updates registration numbers/fees, and marks vehicles Registered. Managed by Sales Manager.</field>
+    </record>
+
+    <!-- 7. Fleet & Manufacturing Officer -->
+    <record id="group_automobile_fleet_mrp" model="res.groups">
+        <field name="name">Fleet &amp; Plant Officer</field>
+        <field name="sequence">50</field>
+        <field name="privilege_id" ref="res_groups_privilege_automobile_sales"/>
+        <field name="implied_ids" eval="[(4, ref('stock.group_stock_user')), (4, ref('mrp.group_mrp_user')), (4, ref('fleet.fleet_group_user'))]"/>
+        <field name="comment">Manages Fleet catalog variants, showroom VIN inventory, Manufacturing Orders, and customer delivery pickings.</field>
+    </record>
+
+    <!-- 8. Dealership Sales Manager (Manages Salespersons & Registration Group) -->
+    <record id="group_automobile_sales_manager" model="res.groups">
+        <field name="name">Sales Manager (Dealership)</field>
+        <field name="sequence">60</field>
+        <field name="privilege_id" ref="res_groups_privilege_automobile_sales"/>
+        <field name="implied_ids" eval="[(4, ref('group_automobile_salesperson')), (4, ref('group_rto_registration')), (4, ref('sales_team.group_sale_manager'))]"/>
+        <field name="comment">Approves CRM negotiation discounts, supervises Salespersons and RTO Registration Team, and can edit locked Sales/Test Drive/RTO records (tracked).</field>
+    </record>
+
+    <!-- 9. Dealership Director / Administrator -->
+    <record id="group_automobile_admin" model="res.groups">
+        <field name="name">Dealership Administrator</field>
+        <field name="sequence">70</field>
+        <field name="privilege_id" ref="res_groups_privilege_automobile_sales"/>
+        <field name="implied_ids" eval="[(4, ref('group_automobile_sales_manager')), (4, ref('group_trade_in_inspector')), (4, ref('group_quality_inspector')), (4, ref('group_automobile_fleet_mrp')), (4, ref('fleet.fleet_group_manager')), (4, ref('stock.group_stock_manager')), (4, ref('mrp.group_mrp_manager'))]"/>
+        <field name="comment">Full administrative oversight across all automobile dealership workflows, configurations, and vehicle catalog.</field>
+    </record>
+
+    <!-- Standard Sales Manager implies Dealership Sales Manager -->
+    <record id="sales_team.group_sale_manager" model="res.groups">
+        <field name="implied_ids" eval="[(4, ref('group_automobile_sales_manager'))]"/>
+    </record>
+</odoo>

@@ -1,0 +1,71 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="res_config_settings_view_form_automobile" model="ir.ui.view">
+        <field name="name">res.config.settings.view.form.inherit.automobile.sales</field>
+        <field name="model">res.config.settings</field>
+        <field name="priority" eval="20"/>
+        <field name="inherit_id" ref="base.res_config_settings_view_form"/>
+        <field name="arch" type="xml">
+            <xpath expr="//form" position="inside">
+                <app data-string="Automobile Dealership" string="Automobile Dealership" name="automobile_sales" groups="automobile_sales.group_automobile_sales_manager">
+                    <block title="Job Card Discounts &amp; Test Drive Limits" name="automobile_crm_limits">
+                        <setting id="automobile_discount_limit"
+                                 string="Job Card Discount Approval Limit"
+                                 help="Total discount % above which Sales Manager approval is required on a Job Card before Quotation creation.">
+                            <div class="content-group mt-2 d-flex align-items-baseline gap-1">
+                                <field name="discount_approval_limit" class="oe_inline"/>
+                                <span class="text-muted">%</span>
+                            </div>
+                        </setting>
+                        <setting id="automobile_test_drive_limit"
+                                 string="Default Test Drive KM Limit"
+                                 help="Default distance limit per Test Drive Appointment.">
+                            <div class="content-group mt-2 d-flex align-items-baseline gap-1">
+                                <field name="test_drive_km_limit" class="oe_inline"/>
+                                <span class="text-muted">km</span>
+                            </div>
+                        </setting>
+                    </block>
+
+                    <block title="Fleet &amp; Variant Synchronization" name="automobile_fleet_variant">
+                        <setting id="automobile_fleet_attributes"
+                                 string="Dynamic Variant Attributes"
+                                 help="Attributes used to resolve product.product variants from fleet.vehicle specs.">
+                            <div class="content-group mt-2">
+                                <div class="row align-items-baseline">
+                                    <label for="automobile_trim_attribute_id" string="Trim / Grade" class="col-lg-5 o_light_label"/>
+                                    <field name="automobile_trim_attribute_id" class="col-lg-7"/>
+                                </div>
+                                <div class="row align-items-baseline mt-2">
+                                    <label for="automobile_fuel_attribute_id" string="Fuel Type" class="col-lg-5 o_light_label"/>
+                                    <field name="automobile_fuel_attribute_id" class="col-lg-7"/>
+                                </div>
+                                <div class="row align-items-baseline mt-2">
+                                    <label for="automobile_transmission_attribute_id" string="Transmission" class="col-lg-5 o_light_label"/>
+                                    <field name="automobile_transmission_attribute_id" class="col-lg-7"/>
+                                </div>
+                                <div class="row align-items-baseline mt-2">
+                                    <label for="automobile_color_attribute_id" string="Color" class="col-lg-5 o_light_label"/>
+                                    <field name="automobile_color_attribute_id" class="col-lg-7"/>
+                                </div>
+                            </div>
+                        </setting>
+                        <setting id="automobile_fleet_stock"
+                                 string="Auto-Receive Showroom VIN Stock"
+                                 help="Automatically create serial lot and receive 1 unit when entering a Showroom Stock VIN.">
+                            <field name="automobile_auto_create_fleet_stock"/>
+                        </setting>
+                    </block>
+                </app>
+            </xpath>
+        </field>
+    </record>
+
+    <record id="action_automobile_sales_config_settings" model="ir.actions.act_window">
+        <field name="name">Dealership Settings</field>
+        <field name="res_model">res.config.settings</field>
+        <field name="view_id" ref="res_config_settings_view_form_automobile"/>
+        <field name="view_mode">form</field>
+        <field name="context">{'module': 'automobile_sales'}</field>
+    </record>
+</odoo>

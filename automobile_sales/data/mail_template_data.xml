@@ -1,0 +1,178 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo noupdate="1">
+    <!-- 1. Auto Email to Assigned Trade Employee for Trade-In Inspection -->
+    <record id="mail_template_trade_in_employee_notify" model="mail.template">
+        <field name="name">Automobile: Trade-In Inspection Assigned to Trade Employee</field>
+        <field name="model_id" ref="automobile_sales.model_automobile_trade_in"/>
+        <field name="subject">{{ object.company_id.name }}: Trade-In Inspection Assigned ({{ object.name }})</field>
+        <field name="email_from">{{ object.company_id.email_formatted or user.email_formatted }}</field>
+        <field name="partner_to">{{ object.trade_employee_id.partner_id.id }}</field>
+        <field name="body_html" type="html">
+<div style="margin: 0px; padding: 0px; font-size: 13px;">
+    <p>Hello <strong t-out="object.trade_employee_id.name or 'Team Member'">Trade Employee</strong>,</p>
+    <p>A new Trade-In vehicle inspection <strong t-out="object.name">TI/00001</strong> has been assigned to you:</p>
+    <ul>
+        <li><strong>Customer:</strong> <t t-out="object.partner_id.display_name or '-'"/></li>
+        <li><strong>Vehicle:</strong> <t t-out="object.vehicle_display or '-'"/></li>
+        <li><strong>Registration / VIN:</strong> <t t-out="object.registration_number or '-'"/> / <t t-out="object.vin_number or '-'"/></li>
+        <li><strong>Location:</strong> <t t-out="object.inspection_location or '-'"/></li>
+        <li><strong>Date &amp; Time:</strong> <t t-out="object.inspection_datetime or '-'"/></li>
+    </ul>
+    <p>Please complete the physical inspection, upload photos/documents, and submit in Odoo.</p>
+</div>
+        </field>
+    </record>
+
+    <!-- 2. Customer Email After Trade-In Inspector Passes (With Accept / Reject Buttons) -->
+    <record id="mail_template_trade_in_customer_offer" model="mail.template">
+        <field name="name">Automobile: Trade-In Valuation Offer (Customer Accept / Reject)</field>
+        <field name="model_id" ref="automobile_sales.model_automobile_trade_in"/>
+        <field name="subject">{{ object.company_id.name }}: Trade-In Valuation Offer Ready ({{ object.name }})</field>
+        <field name="email_from">{{ object.company_id.email_formatted or user.email_formatted }}</field>
+        <field name="partner_to">{{ object.partner_id.id }}</field>
+        <field name="report_template_ids" eval="[(4, ref('automobile_sales.action_report_trade_in_evaluation'))]"/>
+        <field name="body_html" type="html">
+<div style="margin: 0px; padding: 0px; font-size: 13px;">
+    <p>Dear <strong t-out="object.partner_id.name or 'Customer'">Customer</strong>,</p>
+    <p>Your trade-in vehicle <strong t-out="object.vehicle_display or ''">Vehicle</strong> (<t t-out="object.name"/>) has been inspected and approved by our Trade-In Inspector.</p>
+    <p><strong>Approved Trade-In Valuation:</strong> <span t-out="object.assessed_value"/> <span t-out="object.currency_id.name"/></p>
+    <p>Please find the full Trade-In Inspection &amp; Valuation Report attached as a PDF to this email.</p>
+    <t t-set="urls" t-value="object.get_customer_decision_urls()"/>
+    <p style="margin: 20px 0px;">
+        <a t-att-href="urls['accept_url']"
+           style="background-color: #198754; color: #ffffff; padding: 10px 18px; text-decoration: none; border-radius: 4px; font-weight: bold; margin-right: 12px;">
+            Accept Trade-In Offer
+        </a>
+        <a t-att-href="urls['reject_url']"
+           style="background-color: #dc3545; color: #ffffff; padding: 10px 18px; text-decoration: none; border-radius: 4px; font-weight: bold;">
+            Reject Trade-In Offer
+        </a>
+    </p>
+    <p>Regards,<br/><t t-out="object.company_id.name or 'Dealership'"/></p>
+</div>
+        </field>
+    </record>
+
+    <!-- 3. Customer Email After Trade-In Inspector Rejects -->
+    <record id="mail_template_trade_in_customer_rejected" model="mail.template">
+        <field name="name">Automobile: Trade-In Inspection Rejected Notice</field>
+        <field name="model_id" ref="automobile_sales.model_automobile_trade_in"/>
+        <field name="subject">{{ object.company_id.name }}: Update on Your Trade-In Request ({{ object.name }})</field>
+        <field name="email_from">{{ object.company_id.email_formatted or user.email_formatted }}</field>
+        <field name="partner_to">{{ object.partner_id.id }}</field>
+        <field name="report_template_ids" eval="[(4, ref('automobile_sales.action_report_trade_in_evaluation'))]"/>
+        <field name="body_html" type="html">
+<div style="margin: 0px; padding: 0px; font-size: 13px;">
+    <p>Dear <strong t-out="object.partner_id.name or 'Customer'">Customer</strong>,</p>
+    <p>Thank you for submitting your vehicle <strong t-out="object.vehicle_display or ''">Vehicle</strong> (<t t-out="object.name"/>) for trade-in evaluation.</p>
+    <p>Unfortunately, our Trade-In Inspector was unable to approve this trade-in request.</p>
+    <p><strong>Inspector Remarks:</strong> <t t-out="object.inspector_remarks or '-'"/></p>
+    <p>Please find the complete Trade-In Inspection Report attached as a PDF for your reference.</p>
+    <p>Your sales advisor will contact you to discuss alternative options.</p>
+    <p>Regards,<br/><t t-out="object.company_id.name or 'Dealership'"/></p>
+</div>
+        </field>
+    </record>
+
+    <!-- 4. Customer Email After Both PDI & RTO Complete: Vehicle Ready for Delivery -->
+    <record id="mail_template_delivery_ready" model="mail.template">
+        <field name="name">Automobile: Vehicle Ready for Customer Delivery (PDI &amp; RTO Complete)</field>
+        <field name="model_id" ref="sale.model_sale_order"/>
+        <field name="subject">{{ object.company_id.name }}: Your Vehicle for {{ object.name }} is Ready for Delivery!</field>
+        <field name="email_from">{{ object.user_id.email_formatted or object.company_id.email_formatted or user.email_formatted }}</field>
+        <field name="partner_to">{{ object.partner_id.id }}</field>
+        <field name="body_html" type="html">
+<div style="margin: 0px; padding: 0px; font-size: 13px;">
+    <p>Dear <strong t-out="object.partner_id.name or 'Customer'">Customer</strong>,</p>
+    <p>Great news! Your vehicle for order <strong t-out="object.name">S0001</strong>
+        <t t-if="object.vehicle_product_id">(<strong t-out="object.vehicle_product_id.display_name"/>)</t>
+        has successfully passed <strong>Pre-Delivery Inspection (PDI)</strong> and completed <strong>RTO Registration</strong>
+        <t t-if="object.rto_id and object.rto_id.perm_reg_no">(Registration No: <strong t-out="object.rto_id.perm_reg_no"/>)</t>.
+    </p>
+    <p>Your vehicle is now ready for final delivery at our showroom.</p>
+    <p>Best regards,<br/><t t-out="object.company_id.name or 'Dealership'"/></p>
+</div>
+        </field>
+    </record>
+
+    <!-- 5. Auto Email to Sales Manager When Test Drive KM Limit Is Exceeded -->
+    <record id="mail_template_test_drive_km_exceeded" model="mail.template">
+        <field name="name">Automobile: Test Drive KM Limit Exceeded Alert (Sales Manager)</field>
+        <field name="model_id" ref="automobile_sales.model_automobile_test_drive"/>
+        <field name="subject">{{ object.company_id.name }}: Alert — Test Drive KM Limit Exceeded ({{ object.name }})</field>
+        <field name="email_from">{{ object.company_id.email_formatted or user.email_formatted }}</field>
+        <field name="body_html" type="html">
+<div style="margin: 0px; padding: 0px; font-size: 13px;">
+    <p>Hello Sales Manager,</p>
+    <p>A completed Test Drive appointment has exceeded the allowed kilometer limit:</p>
+    <ul>
+        <li><strong>Test Drive Reference:</strong> <strong t-out="object.name">TD/00001</strong></li>
+        <li><strong>Customer:</strong> <t t-out="object.partner_id.display_name or '-'"/></li>
+        <li t-if="object.lead_id"><strong>CRM Inquiry:</strong> <t t-out="object.lead_id.name or '-'"/></li>
+        <li><strong>Demo Vehicle:</strong> <t t-out="object.fleet_vehicle_id.display_name or '-'"/></li>
+        <li><strong>Assigned Employee:</strong> <t t-out="object.employee_id.name or '-'"/></li>
+        <li><strong>Start Odometer:</strong> <t t-out="object.start_odometer"/> km</li>
+        <li><strong>Ending Odometer:</strong> <t t-out="object.end_odometer"/> km</li>
+        <li><strong>Distance Driven:</strong> <strong style="color: #dc3545;" t-out="object.driven_km"/> km (Limit: <t t-out="object.km_limit"/> km)</li>
+    </ul>
+    <p>Please review this test drive record in Odoo.</p>
+</div>
+        </field>
+    </record>
+
+    <!-- 6. Auto Email to Customer With PDI Inspection Check & Result -->
+    <record id="mail_template_pdi_result_customer" model="mail.template">
+        <field name="name">Automobile: Vehicle Pre-Delivery Inspection (PDI) Result</field>
+        <field name="model_id" ref="automobile_sales.model_automobile_pdi"/>
+        <field name="subject">{{ object.company_id.name }}: Pre-Delivery Inspection Result ({{ object.name }})</field>
+        <field name="email_from">{{ object.company_id.email_formatted or user.email_formatted }}</field>
+        <field name="partner_to">{{ object.partner_id.id }}</field>
+        <field name="body_html" type="html">
+<div style="margin: 0px; padding: 0px; font-size: 13px;">
+    <p>Dear <strong t-out="object.partner_id.name or 'Customer'">Customer</strong>,</p>
+    <p>The <strong>Pre-Delivery Inspection (PDI)</strong> (<strong t-out="object.name">PDI/00001</strong>) for your Sales Order
+        <strong t-out="object.sale_order_id.name">S0001</strong>
+        <t t-if="object.vehicle_product_id">(<strong t-out="object.vehicle_product_id.display_name"/>)</t>
+        has been completed.
+    </p>
+    <p>
+        <strong>Inspection Result:</strong>
+        <t t-if="object.state == 'passed'">
+            <span style="color: #198754; font-weight: bold;">PASSED</span>
+        </t>
+        <t t-else="">
+            <span style="color: #dc3545; font-weight: bold;" t-out="object.state"/>
+        </t>
+        <br/>
+        <strong>Inspected By:</strong> <t t-out="object.inspector_id.name or object.quality_user_id.name or '-'"/><br/>
+        <strong>Inspection Date &amp; Time:</strong> <t t-out="object.inspection_date or '-'"/>
+    </p>
+    <p t-if="object.override_reason">
+        <strong>Quality Inspector Override Note (<t t-out="object.overridden_by_id.name or '-'"/>):</strong>
+        <t t-out="object.override_reason"/>
+    </p>
+    <table style="border-collapse: collapse; width: 100%; margin: 12px 0;" border="1" cellpadding="6">
+        <thead>
+            <tr style="background-color: #f8f9fa;">
+                <th align="left">Check Item</th>
+                <th align="left">Result</th>
+                <th align="left">Checked By</th>
+                <th align="left">Checked Date &amp; Time</th>
+                <th align="left">Remarks</th>
+            </tr>
+        </thead>
+        <tbody>
+            <tr t-foreach="object.line_ids" t-as="line">
+                <td t-out="line.name or '-'"/>
+                <td t-out="line.status or '-'"/>
+                <td t-out="line.verified_by_id.name or '-'"/>
+                <td t-out="line.checked_date or '-'"/>
+                <td t-out="line.remarks or '-'"/>
+            </tr>
+        </tbody>
+    </table>
+    <p>Regards,<br/><t t-out="object.company_id.name or 'Dealership'"/></p>
+</div>
+        </field>
+    </record>
+</odoo>

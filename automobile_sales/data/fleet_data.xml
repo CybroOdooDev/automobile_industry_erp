@@ -1,0 +1,94 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <data noupdate="1">
+        <!-- Dynamic Product Attributes for Fleet -> Variant Sync -->
+        <record id="attr_vehicle_trim" model="product.attribute">
+            <field name="name">Trim / Grade</field>
+            <field name="create_variant">dynamic</field>
+            <field name="display_type">radio</field>
+            <field name="sequence">10</field>
+        </record>
+
+        <record id="attr_vehicle_fuel" model="product.attribute">
+            <field name="name">Fuel Type</field>
+            <field name="create_variant">dynamic</field>
+            <field name="display_type">radio</field>
+            <field name="sequence">20</field>
+        </record>
+
+        <record id="attr_vehicle_transmission" model="product.attribute">
+            <field name="name">Transmission</field>
+            <field name="create_variant">dynamic</field>
+            <field name="display_type">radio</field>
+            <field name="sequence">30</field>
+        </record>
+
+        <record id="attr_vehicle_color" model="product.attribute">
+            <field name="name">Color</field>
+            <field name="create_variant">dynamic</field>
+            <field name="display_type">pills</field>
+            <field name="sequence">40</field>
+        </record>
+
+        <!-- Default Vehicle Safety Features -->
+        <record id="safety_feature_airbags" model="automobile.safety.feature">
+            <field name="name">Airbags</field>
+            <field name="color">1</field>
+        </record>
+        <record id="safety_feature_abs_ebd" model="automobile.safety.feature">
+            <field name="name">ABS with EBD</field>
+            <field name="color">2</field>
+        </record>
+        <record id="safety_feature_esc" model="automobile.safety.feature">
+            <field name="name">Electronic Stability Control (ESC)</field>
+            <field name="color">3</field>
+        </record>
+        <record id="safety_feature_adas" model="automobile.safety.feature">
+            <field name="name">ADAS</field>
+            <field name="color">4</field>
+        </record>
+        <record id="safety_feature_hill_hold" model="automobile.safety.feature">
+            <field name="name">Hill Hold Assist</field>
+            <field name="color">5</field>
+        </record>
+        <record id="safety_feature_360_camera" model="automobile.safety.feature">
+            <field name="name">360° Camera</field>
+            <field name="color">6</field>
+        </record>
+        <record id="safety_feature_tpms" model="automobile.safety.feature">
+            <field name="name">TPMS (Tyre Pressure Monitoring)</field>
+            <field name="color">7</field>
+        </record>
+        <record id="safety_feature_isofix" model="automobile.safety.feature">
+            <field name="name">ISOFIX Child Seat Mounts</field>
+            <field name="color">8</field>
+        </record>
+
+        <!-- Dealership Fleet States -->
+        <record id="fleet_vehicle_state_showroom_stock" model="fleet.vehicle.state">
+            <field name="name">In Showroom Stock</field>
+            <field name="sequence">1</field>
+        </record>
+
+        <record id="fleet_vehicle_state_demo" model="fleet.vehicle.state">
+            <field name="name">Demo Test Drive</field>
+            <field name="sequence">2</field>
+        </record>
+
+        <record id="fleet_vehicle_state_reserved" model="fleet.vehicle.state">
+            <field name="name">Reserved for Order</field>
+            <field name="sequence">3</field>
+        </record>
+
+        <record id="fleet_vehicle_state_trade_in" model="fleet.vehicle.state">
+            <field name="name">Trade-In Yard</field>
+            <field name="sequence">4</field>
+        </record>
+
+        <record id="fleet_vehicle_state_delivered" model="fleet.vehicle.state">
+            <field name="name">Sold / Delivered</field>
+            <field name="sequence">9</field>
+            <field name="fold" eval="True"/>
+        </record>
+    </data>
+</odoo>

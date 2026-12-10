@@ -1,0 +1,18 @@
+# -*- coding: utf-8 -*-
+
+from . import res_company
+from . import res_config_settings
+from . import product_template
+from . import fleet_vehicle_model
+from . import fleet_vehicle
+from . import crm_stage
+from . import crm_lead
+from . import automobile_job_card
+from . import automobile_test_drive
+from . import automobile_trade_in
+from . import automobile_pdi
+from . import automobile_rto
+from . import sale_order_line
+from . import sale_order
+from . import mrp_production
+from . import stock_picking

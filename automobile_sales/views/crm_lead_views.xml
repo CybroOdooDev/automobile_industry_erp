@@ -1,0 +1,188 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="crm_lead_view_form_automobile" model="ir.ui.view">
+        <field name="name">crm.lead.form.inherit.automobile.sales</field>
+        <field name="model">crm.lead</field>
+        <field name="inherit_id" ref="sale_crm.crm_case_form_view_oppor"/>
+        <field name="arch" type="xml">
+            <!-- Hide direct Quotation creation from CRM Lead; Quotations are created from the Job Card once Won -->
+            <xpath expr="//button[@name='action_sale_quotations_new']" position="attributes">
+                <attribute name="invisible">1</attribute>
+            </xpath>
+            <xpath expr="//button[@name='action_set_won_rainbowman']" position="attributes">
+                <attribute name="class" add="oe_highlight" separator=" "/>
+            </xpath>
+            <xpath expr="//button[@name='action_view_sale_quotation']" position="attributes">
+                <attribute name="invisible">quotation_count == 0 or type == 'lead'</attribute>
+            </xpath>
+
+            <!-- Lock statusbar and all editable fields once inquiry is Won -->
+            <xpath expr="//header/field[@name='stage_id']" position="attributes">
+                <attribute name="readonly">won_status in ('won', 'lost') or not active</attribute>
+            </xpath>
+
+            <xpath expr="//header" position="inside">
+                <button name="action_schedule_test_drive"
+                        string="Book Test Drive"
+                        type="object"
+                        class="btn-secondary"
+                        groups="automobile_sales.group_automobile_salesperson,automobile_sales.group_automobile_sales_manager"
+                        invisible="won_status == 'won' or not active"/>
+                <button name="action_create_job_card"
+                        string="Create Job Card"
+                        type="object"
+                        class="btn-primary"
+                        groups="automobile_sales.group_automobile_salesperson,automobile_sales.group_automobile_sales_manager"
+                        invisible="won_status != 'won' or job_card_id"/>
+            </xpath>
+
+            <xpath expr="//field[@name='won_status']" position="after">
+                <field name="job_card_id" invisible="1"/>
+            </xpath>
+
+            <xpath expr="//div[@name='button_box']" position="inside">
+                <button name="action_view_job_card"
+                        type="object"
+                        class="oe_stat_button"
+                        icon="fact_check"
+                        invisible="not job_card_id">
+                    <div class="o_stat_info">
+                        <span class="o_stat_text">Job Card</span>
+                        <span class="o_stat_value"><field name="job_card_state" readonly="1"/></span>
+                    </div>
+                </button>
+                <button name="action_view_test_drives"
+                        type="object"
+                        class="oe_stat_button"
+                        icon="directions_car"
+                        invisible="test_drive_count == 0">
+                    <field name="test_drive_count" widget="statinfo" string="Test Drives"/>
+                </button>
+            </xpath>
+
+            <xpath expr="//div[contains(@class, 'oe_title')]//field[@name='name']" position="attributes">
+                <attribute name="readonly">won_status == 'won'</attribute>
+            </xpath>
+            <xpath expr="//h2//field[@name='expected_revenue']" position="attributes">
+                <attribute name="readonly">won_status == 'won'</attribute>
+            </xpath>
+            <xpath expr="//h2//field[@name='recurring_revenue']" position="attributes">
+                <attribute name="readonly">won_status == 'won'</attribute>
+            </xpath>
+            <xpath expr="//h2//field[@name='recurring_plan']" position="attributes">
+                <attribute name="readonly">won_status == 'won'</attribute>
+            </xpath>
+            <xpath expr="//h2//a[@name='action_set_automated_probability']" position="attributes">
+                <attribute name="invisible">is_automated_probability or won_status != 'pending'</attribute>
+            </xpath>
+            <xpath expr="//group[contains(@class, 'd-touch-flex')]//field[@name='expected_revenue']" position="attributes">
+                <attribute name="readonly">won_status == 'won'</attribute>
+            </xpath>
+            <xpath expr="//group[contains(@class, 'd-touch-flex')]//field[@name='recurring_revenue']" position="attributes">
+                <attribute name="readonly">won_status == 'won'</attribute>
+            </xpath>
+            <xpath expr="//group[contains(@class, 'd-touch-flex')]//field[@name='recurring_plan']" position="attributes">
+                <attribute name="readonly">won_status == 'won'</attribute>
+            </xpath>
+            <xpath expr="//group[contains(@class, 'd-touch-flex')]//a[@name='action_set_automated_probability']" position="attributes">
+                <attribute name="invisible">is_automated_probability or won_status != 'pending'</attribute>
+            </xpath>
+            <xpath expr="//group[@name='lead_partner']/field[@name='partner_id'][1]" position="attributes">
+                <attribute name="readonly">won_status == 'won'</attribute>
+            </xpath>
+            <xpath expr="//group[@name='lead_partner']/field[@name='partner_id'][2]" position="attributes">
+                <attribute name="readonly">won_status == 'won'</attribute>
+            </xpath>
+            <xpath expr="//field[@name='email_from']" position="attributes">
+                <attribute name="readonly">won_status == 'won'</attribute>
+            </xpath>
+            <xpath expr="//field[@name='phone']" position="attributes">
+                <attribute name="readonly">won_status == 'won'</attribute>
+            </xpath>
+            <xpath expr="//field[@name='user_id']" position="attributes">
+                <attribute name="readonly">won_status == 'won'</attribute>
+            </xpath>
+            <xpath expr="//field[@name='date_deadline']" position="attributes">
+                <attribute name="readonly">won_status == 'won'</attribute>
+            </xpath>
+            <xpath expr="//div/field[@name='priority']" position="attributes">
+                <attribute name="readonly">won_status == 'won'</attribute>
+            </xpath>
+            <xpath expr="//group/field[@name='priority']" position="attributes">
+                <attribute name="readonly">won_status == 'won'</attribute>
+            </xpath>
+            <xpath expr="//field[@name='tag_ids']" position="attributes">
+                <attribute name="readonly">won_status == 'won'</attribute>
+            </xpath>
+            <xpath expr="//field[@name='lead_properties']" position="attributes">
+                <attribute name="readonly">won_status == 'won'</attribute>
+            </xpath>
+            <xpath expr="//page[@name='internal_notes']//field[@name='description']" position="attributes">
+                <attribute name="readonly">won_status == 'won'</attribute>
+            </xpath>
+            <xpath expr="//page[@name='extra']//field[@name='partner_name']" position="attributes">
+                <attribute name="readonly">won_status == 'won'</attribute>
+            </xpath>
+            <xpath expr="//page[@name='extra']//field[@name='street']" position="attributes">
+                <attribute name="readonly">won_status == 'won'</attribute>
+            </xpath>
+            <xpath expr="//page[@name='extra']//field[@name='street2']" position="attributes">
+                <attribute name="readonly">won_status == 'won'</attribute>
+            </xpath>
+            <xpath expr="//page[@name='extra']//field[@name='city']" position="attributes">
+                <attribute name="readonly">won_status == 'won'</attribute>
+            </xpath>
+            <xpath expr="//page[@name='extra']//field[@name='state_id']" position="attributes">
+                <attribute name="readonly">won_status == 'won'</attribute>
+            </xpath>
+            <xpath expr="//page[@name='extra']//field[@name='zip']" position="attributes">
+                <attribute name="readonly">won_status == 'won'</attribute>
+            </xpath>
+            <xpath expr="//page[@name='extra']//field[@name='country_id']" position="attributes">
+                <attribute name="readonly">won_status == 'won'</attribute>
+            </xpath>
+            <xpath expr="//page[@name='extra']//field[@name='lang_id']" position="attributes">
+                <attribute name="readonly">won_status == 'won'</attribute>
+            </xpath>
+            <xpath expr="//page[@name='extra']//field[@name='contact_name']" position="attributes">
+                <attribute name="readonly">won_status == 'won'</attribute>
+            </xpath>
+            <xpath expr="//page[@name='extra']//field[@name='function']" position="attributes">
+                <attribute name="readonly">won_status == 'won'</attribute>
+            </xpath>
+            <xpath expr="//page[@name='extra']//field[@name='website']" position="attributes">
+                <attribute name="readonly">won_status == 'won'</attribute>
+            </xpath>
+            <xpath expr="//page[@name='extra']//field[@name='campaign_id']" position="attributes">
+                <attribute name="readonly">won_status == 'won'</attribute>
+            </xpath>
+            <xpath expr="//page[@name='extra']//field[@name='medium_id']" position="attributes">
+                <attribute name="readonly">won_status == 'won'</attribute>
+            </xpath>
+            <xpath expr="//page[@name='extra']//field[@name='source_id']" position="attributes">
+                <attribute name="readonly">won_status == 'won'</attribute>
+            </xpath>
+            <xpath expr="//page[@name='extra']//field[@name='referred']" position="attributes">
+                <attribute name="readonly">won_status == 'won'</attribute>
+            </xpath>
+            <xpath expr="//group[@name='Misc']/field[@name='company_id']" position="attributes">
+                <attribute name="readonly">won_status == 'won'</attribute>
+            </xpath>
+            <xpath expr="//group[@name='Misc']/field[@name='team_id']" position="attributes">
+                <attribute name="readonly">won_status == 'won'</attribute>
+            </xpath>
+
+            <xpath expr="//notebook" position="inside">
+                <page string="Vehicle Inquiry" name="automobile_inquiry">
+                    <group>
+                        <group string="Vehicle Requirement &amp; Budget">
+                            <field name="fleet_model_id" readonly="won_status == 'won'"/>
+                            <field name="vehicle_product_id" readonly="won_status == 'won'"/>
+                            <field name="customer_budget" widget="monetary" options="{'currency_field': 'company_currency'}" readonly="won_status == 'won'"/>
+                        </group>
+                    </group>
+                </page>
+            </xpath>
+        </field>
+    </record>
+</odoo>

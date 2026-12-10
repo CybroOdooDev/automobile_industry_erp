@@ -1,0 +1,55 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="view_picking_form_automobile" model="ir.ui.view">
+        <field name="name">stock.picking.form.inherit.automobile.sales</field>
+        <field name="model">stock.picking</field>
+        <field name="inherit_id" ref="stock.view_picking_form"/>
+        <field name="arch" type="xml">
+            <xpath expr="//header" position="inside">
+                <button name="action_validate_automobile_delivery"
+                        string="Validate Vehicle Delivery"
+                        type="object"
+                        class="oe_highlight"
+                        groups="automobile_sales.group_automobile_salesperson,automobile_sales.group_automobile_sales_manager,automobile_sales.group_automobile_admin,base.group_system"
+                        invisible="not is_automobile_delivery or not can_process_delivery or state in ('draft', 'done', 'cancel')"/>
+            </xpath>
+            <xpath expr="//div[@name='button_box']" position="inside">
+                <button name="action_open_pdi"
+                        type="object"
+                        class="oe_stat_button"
+                        icon="fact_check"
+                        invisible="not automobile_pdi_id">
+                    <div class="o_stat_info">
+                        <span class="o_stat_text">PDI Checklist</span>
+                        <span class="o_stat_value"><field name="pdi_state" readonly="1"/></span>
+                    </div>
+                </button>
+                <button name="action_open_rto"
+                        type="object"
+                        class="oe_stat_button"
+                        icon="badge"
+                        invisible="not automobile_rto_id">
+                    <div class="o_stat_info">
+                        <span class="o_stat_text">RTO Registration</span>
+                        <span class="o_stat_value"><field name="rto_state" readonly="1"/></span>
+                    </div>
+                </button>
+            </xpath>
+            <xpath expr="//header" position="after">
+                <field name="is_automobile_delivery" invisible="1"/>
+                <field name="can_process_delivery" invisible="1"/>
+                <field name="automobile_pdi_id" invisible="1"/>
+                <field name="automobile_rto_id" invisible="1"/>
+                <div class="alert alert-warning mb-2" role="alert"
+                     invisible="not is_automobile_delivery or state in ('done', 'cancel') or (pdi_state == 'passed' and rto_state == 'registered')">
+                    Delivery blocked until <strong>PDI Checklist</strong> is Passed (Current: <field name="pdi_state" class="oe_inline" readonly="1"/>)
+                    and <strong>RTO Registration</strong> is Registered (Current: <field name="rto_state" class="oe_inline" readonly="1"/>).
+                </div>
+                <div class="alert alert-danger mb-2" role="alert"
+                     invisible="not is_automobile_delivery or can_process_delivery or state in ('done', 'cancel')">
+                    Only an <strong>Administrator</strong>, <strong>Sales Manager</strong>, or the <strong>Responsible Person</strong> for this Sales Order can validate vehicle delivery.
+                </div>
+            </xpath>
+        </field>
+    </record>
+</odoo>

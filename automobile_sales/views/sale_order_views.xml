@@ -1,0 +1,118 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="view_order_form_automobile" model="ir.ui.view">
+        <field name="name">sale.order.form.inherit.automobile.sales</field>
+        <field name="model">sale.order</field>
+        <field name="inherit_id" ref="sale.view_order_form"/>
+        <field name="arch" type="xml">
+            <xpath expr="//header" position="inside">
+                <button name="action_build_automobile_lines"
+                        string="Populate Automobile Lines"
+                        type="object"
+                        class="btn-secondary"
+                        groups="automobile_sales.group_automobile_salesperson"
+                        invisible="not is_automobile_order or state not in ('draft', 'sent')"/>
+                <button name="action_create_customer_delivery"
+                        string="Create Customer Delivery"
+                        type="object"
+                        class="btn-primary"
+                        groups="automobile_sales.group_automobile_salesperson,automobile_sales.group_automobile_sales_manager,automobile_sales.group_automobile_admin,base.group_system"
+                        invisible="not is_automobile_order or not can_process_delivery or state != 'sale' or pdi_state != 'passed' or rto_state != 'registered' or delivery_count &gt; 0"/>
+                <field name="can_process_delivery" invisible="1"/>
+            </xpath>
+
+            <xpath expr="//div[@name='button_box']" position="inside">
+                <button name="action_view_job_card"
+                        type="object"
+                        class="oe_stat_button"
+                        icon="assignment"
+                        invisible="not job_card_id">
+                    <div class="o_stat_info">
+                        <span class="o_stat_text">Job Card</span>
+                    </div>
+                </button>
+                <button name="action_open_pdi"
+                        type="object"
+                        class="oe_stat_button"
+                        icon="fact_check"
+                        invisible="not pdi_id">
+                    <div class="o_stat_info">
+                        <span class="o_stat_text">PDI Checklist</span>
+                        <span class="o_stat_value"><field name="pdi_state" readonly="1"/></span>
+                    </div>
+                </button>
+                <button name="action_open_rto"
+                        type="object"
+                        class="oe_stat_button"
+                        icon="badge"
+                        invisible="not rto_id">
+                    <div class="o_stat_info">
+                        <span class="o_stat_text">RTO Registration</span>
+                        <span class="o_stat_value"><field name="rto_state" readonly="1"/></span>
+                    </div>
+                </button>
+                <button name="action_view_automobile_mos"
+                        type="object"
+                        class="oe_stat_button"
+                        icon="precision_manufacturing"
+                        invisible="mo_count == 0">
+                    <field name="mo_count" widget="statinfo" string="Manufacturing"/>
+                </button>
+                <button name="action_view_fleet_vehicle"
+                        type="object"
+                        class="oe_stat_button"
+                        icon="directions_car"
+                        invisible="not fleet_vehicle_id">
+                    <div class="o_stat_info">
+                        <span class="o_stat_text">Fleet VIN</span>
+                        <span class="o_stat_value"><field name="fleet_vin_sn" readonly="1"/></span>
+                    </div>
+                </button>
+            </xpath>
+
+            <xpath expr="//field[@name='order_line']/list/field[@name='discount']" position="after">
+                <field name="automobile_line_type" optional="hide"/>
+            </xpath>
+
+            <xpath expr="//notebook" position="inside">
+                <page string="Dealership Vehicle &amp; Allocation" name="automobile_dealership_info" invisible="not is_automobile_order">
+                    <group>
+                        <group string="Vehicle &amp; VIN Assignment">
+                            <field name="is_automobile_order" invisible="1"/>
+                            <field name="pdi_id" invisible="1"/>
+                            <field name="rto_id" invisible="1"/>
+                            <field name="job_card_id" readonly="1" invisible="not job_card_id"/>
+                            <field name="fleet_model_id" readonly="state in ('sale', 'cancel')"/>
+                            <field name="vehicle_product_id" readonly="state in ('sale', 'cancel')"/>
+                            <field name="fleet_vehicle_id" readonly="state in ('sale', 'cancel')"/>
+                            <field name="fleet_vin_sn" readonly="1" invisible="not fleet_vehicle_id"/>
+                            <field name="fleet_license_plate" readonly="1" invisible="not fleet_license_plate"/>
+                        </group>
+                        <group string="Negotiation, Trade-In &amp; Status">
+                            <field name="crm_approved_discount_pct" readonly="1"/>
+                            <field name="has_trade_in" readonly="state in ('sale', 'cancel')"/>
+                            <field name="trade_in_id" readonly="1" invisible="not trade_in_id"/>
+                            <field name="trade_in_state" readonly="1" invisible="not trade_in_id"/>
+                            <field name="allocation_status" readonly="1"/>
+                            <field name="delivery_ready_email_sent" readonly="1"/>
+                        </group>
+                    </group>
+                </page>
+            </xpath>
+        </field>
+    </record>
+
+    <record id="view_sales_order_filter_automobile" model="ir.ui.view">
+        <field name="name">sale.order.search.inherit.automobile.sales</field>
+        <field name="model">sale.order</field>
+        <field name="inherit_id" ref="sale.view_sales_order_filter"/>
+        <field name="arch" type="xml">
+            <xpath expr="//search" position="inside">
+                <separator/>
+                <filter string="Automobile Orders" name="automobile_orders" domain="[('is_automobile_order', '=', True)]"/>
+                <filter string="Manufacturing in Progress" name="automobile_mfg" domain="[('allocation_status', '=', 'manufacturing')]"/>
+                <filter string="Ready for PDI / RTO" name="automobile_ready" domain="[('allocation_status', '=', 'ready')]"/>
+            </xpath>
+        </field>
+    </record>
+</odoo>

@@ -1,0 +1,98 @@
+# -*- coding: utf-8 -*-
+
+from odoo import fields, models
+
+SERVICE_PRODUCT_DEFS = {
+    'road_tax': ('automobile_road_tax_product_id', 'automobile_sales.prod_service_road_tax', 'AUTO-ROAD-TAX', 'Road Tax (Statutory Service Fee)', 45000.0),
+    'insurance': ('automobile_insurance_product_id', 'automobile_sales.prod_service_insurance', 'AUTO-INSURANCE', 'Comprehensive Vehicle Insurance', 35000.0),
+    'rto_charge': ('automobile_rto_charge_product_id', 'automobile_sales.prod_service_rto_fee', 'AUTO-RTO-FEE', 'RTO Registration Service Fee', 12000.0),
+    'trade_in': ('automobile_trade_in_product_id', 'automobile_sales.prod_service_trade_in', 'AUTO-TRADE-IN', 'Used Vehicle Trade-In Deduction', 0.0),
+}
+
+
+class ResCompany(models.Model):
+    _inherit = 'res.company'
+
+    discount_approval_limit = fields.Float(
+        string='CRM Discount Approval Limit (%)',
+        default=5.0,
+        help='Total discount percentage threshold above which Sales Manager approval is required before creating a quotation.',
+    )
+    test_drive_km_limit = fields.Float(
+        string='Default Test Drive KM Limit',
+        default=15.0,
+        help='Default maximum distance allowed per test drive appointment.',
+    )
+    automobile_road_tax_product_id = fields.Many2one(
+        'product.product',
+        string='Road Tax Service Product',
+        domain="[('type', '=', 'service')]",
+        default=lambda self: self.env.ref('automobile_sales.prod_service_road_tax', raise_if_not_found=False),
+    )
+    automobile_insurance_product_id = fields.Many2one(
+        'product.product',
+        string='Vehicle Insurance Service Product',
+        domain="[('type', '=', 'service')]",
+        default=lambda self: self.env.ref('automobile_sales.prod_service_insurance', raise_if_not_found=False),
+    )
+    automobile_rto_charge_product_id = fields.Many2one(
+        'product.product',
+        string='RTO Registration Fee Product',
+        domain="[('type', '=', 'service')]",
+        default=lambda self: self.env.ref('automobile_sales.prod_service_rto_fee', raise_if_not_found=False),
+    )
+    automobile_trade_in_product_id = fields.Many2one(
+        'product.product',
+        string='Trade-In Deduction Product',
+        domain="[('type', '=', 'service')]",
+        default=lambda self: self.env.ref('automobile_sales.prod_service_trade_in', raise_if_not_found=False),
+    )
+    automobile_trim_attribute_id = fields.Many2one(
+        'product.attribute',
+        string='Trim / Grade Attribute',
+        default=lambda self: self.env.ref('automobile_sales.attr_vehicle_trim', raise_if_not_found=False),
+    )
+    automobile_fuel_attribute_id = fields.Many2one(
+        'product.attribute',
+        string='Fuel Type Attribute',
+        default=lambda self: self.env.ref('automobile_sales.attr_vehicle_fuel', raise_if_not_found=False),
+    )
+    automobile_transmission_attribute_id = fields.Many2one(
+        'product.attribute',
+        string='Transmission Attribute',
+        default=lambda self: self.env.ref('automobile_sales.attr_vehicle_transmission', raise_if_not_found=False),
+    )
+    automobile_color_attribute_id = fields.Many2one(
+        'product.attribute',
+        string='Color Attribute',
+        default=lambda self: self.env.ref('automobile_sales.attr_vehicle_color', raise_if_not_found=False),
+    )
+    automobile_auto_create_fleet_stock = fields.Boolean(
+        string='Auto-Receive Showroom Fleet VIN Into Stock',
+        default=False,
+    )
+
+    def _get_automobile_service_product(self, key, create_if_missing=True):
+        """Return default statutory/trade-in service product without requiring Settings config."""
+        self.ensure_one()
+        field_name, xmlid, code, name, list_price = SERVICE_PRODUCT_DEFS[key]
+        product = self[field_name]
+        if product:
+            return product
+        product = self.env.ref(xmlid, raise_if_not_found=False)
+        if not product:
+            product = self.env['product.product'].sudo().search([
+                '&', ('type', '=', 'service'),
+                '|', ('default_code', '=', code), ('name', '=', name),
+            ], limit=1)
+        if not product and create_if_missing:
+            product = self.env['product.product'].sudo().create({
+                'name': name,
+                'default_code': code,
+                'type': 'service',
+                'list_price': list_price,
+                'sale_ok': True,
+                'purchase_ok': False,
+                'company_id': False,
+            })
+        return product or self.env['product.product']

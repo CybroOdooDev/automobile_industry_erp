@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="product_template_form_view_automobile" model="ir.ui.view">
+        <field name="name">product.template.form.inherit.automobile.sales</field>
+        <field name="model">product.template</field>
+        <field name="inherit_id" ref="product.product_template_form_view"/>
+        <field name="arch" type="xml">
+            <xpath expr="//div[@name='button_box']" position="inside">
+                <button name="action_view_fleet_vehicles"
+                        type="object"
+                        class="oe_stat_button"
+                        icon="directions_car"
+                        invisible="not is_vehicle">
+                    <field name="fleet_vehicle_count" widget="statinfo" string="Fleet Units"/>
+                </button>
+            </xpath>
+            <xpath expr="//page[@name='general_information']//group[@name='group_general']" position="inside">
+                <field name="is_vehicle" invisible="type != 'consu'"/>
+                <field name="is_vehicle_accessory" invisible="type != 'consu'"/>
+                <field name="fleet_model_id" invisible="not is_vehicle"/>
+            </xpath>
+        </field>
+    </record>
+
+    <record id="action_automobile_vehicles" model="ir.actions.act_window">
+        <field name="name">Vehicle Product Templates</field>
+        <field name="res_model">product.template</field>
+        <field name="view_mode">kanban,list,form</field>
+        <field name="domain">[('is_vehicle', '=', True)]</field>
+        <field name="context">{'default_is_vehicle': True, 'default_type': 'consu', 'default_is_storable': True}</field>
+    </record>
+
+    <record id="action_automobile_accessories" model="ir.actions.act_window">
+        <field name="name">Vehicle Accessories</field>
+        <field name="res_model">product.template</field>
+        <field name="view_mode">kanban,list,form</field>
+        <field name="domain">[('is_vehicle_accessory', '=', True)]</field>
+        <field name="context">{'default_is_vehicle_accessory': True, 'default_type': 'consu', 'default_is_storable': True}</field>
+    </record>
+</odoo>

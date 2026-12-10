@@ -1,0 +1,288 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <data noupdate="1">
+        <!-- Default Thresholds on Main Company (Service Products come from data/service_product_data.xml) -->
+        <record id="base.main_company" model="res.company">
+            <field name="discount_approval_limit">5.0</field>
+            <field name="test_drive_km_limit">15.0</field>
+        </record>
+
+        <!-- Demo Dealership Users (1 per Role) -->
+        <record id="demo_user_salesperson" model="res.users">
+            <field name="name">Rahul (Showroom Salesperson)</field>
+            <field name="login">demo_salesperson</field>
+            <field name="email">salesperson@dealership.example.com</field>
+            <field name="group_ids" eval="[(4, ref('automobile_sales.group_automobile_salesperson'))]"/>
+        </record>
+
+        <record id="demo_user_sales_manager" model="res.users">
+            <field name="name">Meera (Sales Manager)</field>
+            <field name="login">demo_sales_manager</field>
+            <field name="email">salesmanager@dealership.example.com</field>
+            <field name="group_ids" eval="[(4, ref('automobile_sales.group_automobile_sales_manager'))]"/>
+        </record>
+
+        <record id="demo_user_trade_employee" model="res.users">
+            <field name="name">Arjun (Trade Employee)</field>
+            <field name="login">demo_trade_employee</field>
+            <field name="email">tradeemp@dealership.example.com</field>
+            <field name="group_ids" eval="[(4, ref('automobile_sales.group_trade_employee'))]"/>
+        </record>
+
+        <record id="demo_user_trade_inspector" model="res.users">
+            <field name="name">Vikram (Trade-In Inspector)</field>
+            <field name="login">demo_trade_inspector</field>
+            <field name="email">tradeinspector@dealership.example.com</field>
+            <field name="group_ids" eval="[(4, ref('automobile_sales.group_trade_in_inspector'))]"/>
+        </record>
+
+        <record id="demo_user_quality_team" model="res.users">
+            <field name="name">Kiran (Quality Team PDI)</field>
+            <field name="login">demo_quality_team</field>
+            <field name="email">qualityteam@dealership.example.com</field>
+            <field name="group_ids" eval="[(4, ref('automobile_sales.group_quality_team'))]"/>
+        </record>
+
+        <record id="demo_user_quality_inspector" model="res.users">
+            <field name="name">Suresh (Quality Inspector)</field>
+            <field name="login">demo_quality_inspector</field>
+            <field name="email">qualityinspector@dealership.example.com</field>
+            <field name="group_ids" eval="[(4, ref('automobile_sales.group_quality_inspector'))]"/>
+        </record>
+
+        <record id="demo_user_rto_user" model="res.users">
+            <field name="name">Neha (RTO Registration Team)</field>
+            <field name="login">demo_rto_user</field>
+            <field name="email">rto@dealership.example.com</field>
+            <field name="group_ids" eval="[(4, ref('automobile_sales.group_rto_registration'))]"/>
+        </record>
+
+        <record id="demo_user_fleet_officer" model="res.users">
+            <field name="name">Deepak (Fleet &amp; Plant Officer)</field>
+            <field name="login">demo_fleet_officer</field>
+            <field name="email">fleetplant@dealership.example.com</field>
+            <field name="group_ids" eval="[(4, ref('automobile_sales.group_automobile_fleet_mrp'))]"/>
+        </record>
+
+        <!-- Demo Employees for Test Drive & Trade-In Assignment -->
+        <record id="demo_emp_test_driver" model="hr.employee">
+            <field name="name">Rahul (Test Drive Executive)</field>
+            <field name="user_id" ref="demo_user_salesperson"/>
+        </record>
+
+        <record id="demo_emp_trade" model="hr.employee">
+            <field name="name">Arjun (Trade Field Inspector)</field>
+            <field name="user_id" ref="demo_user_trade_employee"/>
+        </record>
+
+        <!-- Demo Vehicle Model Categories (complementing fleet's Sedan, SUV, Coupe, Convertible, Compact, Estate) -->
+        <record id="demo_category_hatchback" model="fleet.vehicle.model.category">
+            <field name="name">Hatchback</field>
+            <field name="sequence">10</field>
+        </record>
+
+        <record id="demo_category_xuv" model="fleet.vehicle.model.category">
+            <field name="name">XUV / Crossover</field>
+            <field name="sequence">20</field>
+        </record>
+
+        <record id="demo_category_mpv" model="fleet.vehicle.model.category">
+            <field name="name">MPV / MUV</field>
+            <field name="sequence">30</field>
+        </record>
+
+        <record id="demo_category_pickup" model="fleet.vehicle.model.category">
+            <field name="name">Pickup Truck</field>
+            <field name="sequence">40</field>
+        </record>
+
+        <record id="demo_category_van" model="fleet.vehicle.model.category">
+            <field name="name">Van</field>
+            <field name="sequence">50</field>
+        </record>
+
+        <record id="demo_category_ev" model="fleet.vehicle.model.category">
+            <field name="name">Electric Vehicle</field>
+            <field name="sequence">60</field>
+        </record>
+
+        <!-- Demo Vehicle Accessories (Customization Products) -->
+        <record id="demo_accessory_floor_mats" model="product.product">
+            <field name="name">3D All-Weather Floor Mats</field>
+            <field name="default_code">ACC-MAT-3D</field>
+            <field name="type">consu</field>
+            <field name="is_vehicle_accessory" eval="True"/>
+            <field name="list_price">6500.0</field>
+            <field name="standard_price">4200.0</field>
+        </record>
+
+        <record id="demo_accessory_alloy_wheels" model="product.product">
+            <field name="name">Diamond-Cut Alloy Wheels Set (16-inch)</field>
+            <field name="default_code">ACC-ALLOY-16</field>
+            <field name="type">consu</field>
+            <field name="is_vehicle_accessory" eval="True"/>
+            <field name="list_price">45000.0</field>
+            <field name="standard_price">32000.0</field>
+        </record>
+
+        <record id="demo_accessory_seat_covers" model="product.product">
+            <field name="name">Premium Leatherette Seat Covers</field>
+            <field name="default_code">ACC-SEAT-LTH</field>
+            <field name="type">consu</field>
+            <field name="is_vehicle_accessory" eval="True"/>
+            <field name="list_price">18500.0</field>
+            <field name="standard_price">12000.0</field>
+        </record>
+
+        <record id="demo_accessory_dash_cam" model="product.product">
+            <field name="name">Dual-Channel HD Dash Camera</field>
+            <field name="default_code">ACC-DASH-CAM</field>
+            <field name="type">consu</field>
+            <field name="is_vehicle_accessory" eval="True"/>
+            <field name="list_price">12000.0</field>
+            <field name="standard_price">8000.0</field>
+        </record>
+
+        <record id="demo_accessory_roof_wrap" model="product.product">
+            <field name="name">Dual-Tone Contrast Roof Wrap</field>
+            <field name="default_code">ACC-ROOF-DT</field>
+            <field name="type">consu</field>
+            <field name="is_vehicle_accessory" eval="True"/>
+            <field name="list_price">15000.0</field>
+            <field name="standard_price">9500.0</field>
+        </record>
+
+        <record id="demo_accessory_ambient_light" model="product.product">
+            <field name="name">Illuminated Scuff Plates &amp; Ambient Lighting</field>
+            <field name="default_code">ACC-AMB-LGT</field>
+            <field name="type">consu</field>
+            <field name="is_vehicle_accessory" eval="True"/>
+            <field name="list_price">9500.0</field>
+            <field name="standard_price">6000.0</field>
+        </record>
+
+        <!-- Demo Brand & Model -->
+        <record id="demo_brand_honda" model="fleet.vehicle.model.brand">
+            <field name="name">Honda</field>
+        </record>
+
+        <record id="demo_model_city" model="fleet.vehicle.model">
+            <field name="name">City</field>
+            <field name="brand_id" ref="demo_brand_honda"/>
+            <field name="category_id" ref="fleet.model_category_sedan"/>
+            <field name="vehicle_type">car</field>
+            <field name="model_year">2025</field>
+            <field name="default_fuel_type">gasoline</field>
+            <field name="fuel_capacity">40.0</field>
+            <field name="transmission">automatic</field>
+            <field name="drive_type">fwd</field>
+            <field name="base_list_price">1200000.0</field>
+            <field name="seats">5</field>
+            <field name="doors">4</field>
+            <field name="color">Platinum White</field>
+            <field name="airbag_count">6</field>
+            <field name="safety_feature_ids" eval="[(6, 0, [ref('safety_feature_airbags'), ref('safety_feature_abs_ebd'), ref('safety_feature_esc'), ref('safety_feature_adas'), ref('safety_feature_hill_hold'), ref('safety_feature_tpms'), ref('safety_feature_isofix')])]"/>
+            <field name="customization_possible" eval="True"/>
+            <field name="possible_customization_ids" eval="[(6, 0, [ref('demo_accessory_floor_mats'), ref('demo_accessory_alloy_wheels'), ref('demo_accessory_seat_covers'), ref('demo_accessory_dash_cam'), ref('demo_accessory_roof_wrap'), ref('demo_accessory_ambient_light')])]"/>
+            <field name="customization_details">Dealer-fitted dual-tone roof wrap, alloy upgrade, and ambient lighting package available.</field>
+        </record>
+
+        <!-- Demo Attribute Values & Model Variant Builder Example (Hyundai Creta) -->
+        <record id="demo_brand_hyundai" model="fleet.vehicle.model.brand">
+            <field name="name">Hyundai</field>
+        </record>
+
+        <record id="demo_attr_val_trim_ex" model="product.attribute.value">
+            <field name="name">EX</field>
+            <field name="attribute_id" ref="attr_vehicle_trim"/>
+        </record>
+
+        <record id="demo_attr_val_trim_sx" model="product.attribute.value">
+            <field name="name">SX</field>
+            <field name="attribute_id" ref="attr_vehicle_trim"/>
+        </record>
+
+        <record id="demo_attr_val_trans_manual" model="product.attribute.value">
+            <field name="name">Manual</field>
+            <field name="attribute_id" ref="attr_vehicle_transmission"/>
+        </record>
+
+        <record id="demo_attr_val_trans_auto" model="product.attribute.value">
+            <field name="name">Automatic</field>
+            <field name="attribute_id" ref="attr_vehicle_transmission"/>
+        </record>
+
+        <record id="demo_model_creta" model="fleet.vehicle.model">
+            <field name="name">Creta</field>
+            <field name="brand_id" ref="demo_brand_hyundai"/>
+            <field name="category_id" ref="fleet.model_category_suv"/>
+            <field name="vehicle_type">car</field>
+            <field name="model_year">2025</field>
+            <field name="default_fuel_type">gasoline</field>
+            <field name="fuel_capacity">50.0</field>
+            <field name="transmission">automatic</field>
+            <field name="drive_type">fwd</field>
+            <field name="base_list_price">1150000.0</field>
+            <field name="seats">5</field>
+            <field name="doors">5</field>
+            <field name="color">Abyss Black</field>
+            <field name="airbag_count">6</field>
+            <field name="safety_feature_ids" eval="[(6, 0, [ref('safety_feature_airbags'), ref('safety_feature_abs_ebd'), ref('safety_feature_esc'), ref('safety_feature_adas'), ref('safety_feature_360_camera'), ref('safety_feature_tpms'), ref('safety_feature_isofix')])]"/>
+            <field name="customization_possible" eval="True"/>
+            <field name="possible_customization_ids" eval="[(6, 0, [ref('demo_accessory_floor_mats'), ref('demo_accessory_seat_covers'), ref('demo_accessory_dash_cam'), ref('demo_accessory_roof_wrap')])]"/>
+            <field name="attribute_line_ids" eval="[(0, 0, {'attribute_id': ref('attr_vehicle_trim'), 'value_ids': [(6, 0, [ref('demo_attr_val_trim_ex'), ref('demo_attr_val_trim_sx')])]}), (0, 0, {'attribute_id': ref('attr_vehicle_transmission'), 'value_ids': [(6, 0, [ref('demo_attr_val_trans_manual'), ref('demo_attr_val_trans_auto')])]})]"/>
+        </record>
+
+        <!-- Demo Fleet Vehicles (Catalog Variant, Showroom Stock Unit & Demo Test Drive Vehicle) -->
+        <record id="demo_fleet_city_vx_spec" model="fleet.vehicle">
+            <field name="model_id" ref="demo_model_city"/>
+            <field name="vehicle_role">catalog_spec</field>
+            <field name="variant_trim">VX</field>
+            <field name="fuel_type">gasoline</field>
+            <field name="transmission">manual</field>
+            <field name="color">Platinum White</field>
+            <field name="car_value">1200000.0</field>
+            <field name="state_id" ref="fleet_vehicle_state_showroom_stock"/>
+        </record>
+
+        <record id="demo_fleet_city_zx_spec" model="fleet.vehicle">
+            <field name="model_id" ref="demo_model_city"/>
+            <field name="vehicle_role">catalog_spec</field>
+            <field name="variant_trim">ZX</field>
+            <field name="fuel_type">gasoline</field>
+            <field name="transmission">automatic</field>
+            <field name="color">Meteoroid Gray</field>
+            <field name="car_value">1500000.0</field>
+            <field name="state_id" ref="fleet_vehicle_state_showroom_stock"/>
+        </record>
+
+        <record id="demo_fleet_city_demo_td" model="fleet.vehicle">
+            <field name="model_id" ref="demo_model_city"/>
+            <field name="vehicle_role">demo_test_drive</field>
+            <field name="variant_trim">ZX</field>
+            <field name="fuel_type">gasoline</field>
+            <field name="transmission">automatic</field>
+            <field name="color">Radiant Red</field>
+            <field name="license_plate">DEMO-CITY-01</field>
+            <field name="vin_sn">VIN-DEMO-CITY-0001</field>
+            <field name="odometer">1250.0</field>
+            <field name="state_id" ref="fleet_vehicle_state_demo"/>
+        </record>
+
+        <!-- Demo Customer & Inquiry Lead -->
+        <record id="demo_customer_ananya" model="res.partner">
+            <field name="name">Ananya Sharma</field>
+            <field name="email">ananya.sharma@customer.example.com</field>
+            <field name="phone">+91-9876543210</field>
+        </record>
+
+        <record id="demo_crm_lead_ananya" model="crm.lead">
+            <field name="name">Ananya Sharma - Honda City ZX Inquiry</field>
+            <field name="type">opportunity</field>
+            <field name="partner_id" ref="demo_customer_ananya"/>
+            <field name="user_id" ref="demo_user_salesperson"/>
+            <field name="fleet_model_id" ref="demo_model_city"/>
+            <field name="customer_budget">1600000.0</field>
+        </record>
+    </data>
+</odoo>

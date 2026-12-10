@@ -1,0 +1,300 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="fleet_vehicle_view_form_automobile" model="ir.ui.view">
+        <field name="name">fleet.vehicle.form.inherit.automobile.sales</field>
+        <field name="model">fleet.vehicle</field>
+        <field name="inherit_id" ref="fleet.fleet_vehicle_view_form"/>
+        <field name="arch" type="xml">
+            <!-- Remove Driver section & Driver buttons entirely -->
+            <xpath expr="//button[@name='action_accept_driver_change']" position="attributes">
+                <attribute name="invisible">1</attribute>
+            </xpath>
+            <xpath expr="//button[@name='open_assignation_logs']" position="attributes">
+                <attribute name="invisible">1</attribute>
+            </xpath>
+            <xpath expr="//group[field[@name='driver_id']]" position="attributes">
+                <attribute name="invisible">1</attribute>
+            </xpath>
+
+            <!-- Place Customer & Dealership section inside the main 2-column group beside Vehicle -->
+            <xpath expr="//group[field[@name='driver_id']]" position="after">
+                <group string="Customer &amp; Dealership" name="automobile_dealership_group">
+                    <field name="customer_id" placeholder="Select Customer..."/>
+                    <field name="vehicle_role"/>
+                    <field name="variant_trim" placeholder="e.g. Base, VX, ZX"/>
+                    <field name="car_value" string="Ex-Showroom Price" widget="monetary" options="{'currency_field': 'currency_id'}"/>
+                    <field name="product_tmpl_id"/>
+                    <field name="product_id" domain="[('product_tmpl_id', '=?', product_tmpl_id), ('is_vehicle', '=', True)]"/>
+                    <field name="lot_id" readonly="1" invisible="not lot_id"/>
+                    <field name="sale_order_id" readonly="1" invisible="not sale_order_id"/>
+                    <field name="trade_in_id" readonly="1" invisible="not trade_in_id"/>
+                    <field name="company_id" groups="base.group_multi_company" placeholder="Visible to all"/>
+                </group>
+            </xpath>
+
+            <xpath expr="//div[@name='button_box']" position="inside">
+                <button name="action_view_product_variant"
+                        type="object"
+                        class="oe_stat_button"
+                        icon="inventory_2"
+                        invisible="not product_id">
+                    <div class="o_stat_info">
+                        <span class="o_stat_value"><field name="stock_qty_available"/></span>
+                        <span class="o_stat_text">On Hand</span>
+                    </div>
+                </button>
+                <button name="action_view_sale_order"
+                        type="object"
+                        class="oe_stat_button"
+                        icon="shopping_cart"
+                        invisible="not sale_order_id">
+                    <div class="o_stat_info">
+                        <span class="o_stat_text">Sales Order</span>
+                        <span class="o_stat_value"><field name="sale_order_id" readonly="1" options="{'no_open': True}"/></span>
+                    </div>
+                </button>
+            </xpath>
+
+            <!-- Make all existing fields inside the Model page readonly (managed on fleet.vehicle.model) -->
+            <xpath expr="//page[@name='page_model']//field[@name='model_year']" position="attributes">
+                <attribute name="readonly">1</attribute>
+            </xpath>
+            <xpath expr="//page[@name='page_model']//field[@name='seats']" position="attributes">
+                <attribute name="readonly">1</attribute>
+            </xpath>
+            <xpath expr="//page[@name='page_model']//field[@name='doors']" position="attributes">
+                <attribute name="readonly">1</attribute>
+            </xpath>
+            <xpath expr="//page[@name='page_model']//field[@name='color']" position="attributes">
+                <attribute name="readonly">1</attribute>
+            </xpath>
+            <xpath expr="//page[@name='page_model']//field[@name='trailer_hook']" position="attributes">
+                <attribute name="readonly">1</attribute>
+            </xpath>
+            <xpath expr="//page[@name='page_model']//field[@name='frame_type']" position="attributes">
+                <attribute name="readonly">1</attribute>
+            </xpath>
+            <xpath expr="//page[@name='page_model']//field[@name='frame_size']" position="attributes">
+                <attribute name="readonly">1</attribute>
+            </xpath>
+            <xpath expr="//page[@name='page_model']//field[@name='electric_assistance']" position="attributes">
+                <attribute name="readonly">1</attribute>
+            </xpath>
+            <xpath expr="//page[@name='page_model']//field[@name='fuel_type']" position="attributes">
+                <attribute name="readonly">1</attribute>
+            </xpath>
+            <xpath expr="//page[@name='page_model']//field[@name='transmission']" position="attributes">
+                <attribute name="readonly">1</attribute>
+            </xpath>
+            <xpath expr="//page[@name='page_model']//field[@name='power']" position="attributes">
+                <attribute name="readonly">1</attribute>
+            </xpath>
+            <xpath expr="//page[@name='page_model']//div[field[@name='power']]/field[@name='power_unit']" position="attributes">
+                <attribute name="readonly">1</attribute>
+            </xpath>
+            <xpath expr="//page[@name='page_model']//field[@name='horsepower']" position="attributes">
+                <attribute name="readonly">1</attribute>
+            </xpath>
+            <xpath expr="//page[@name='page_model']//div[field[@name='horsepower']]/field[@name='power_unit']" position="attributes">
+                <attribute name="readonly">1</attribute>
+            </xpath>
+            <xpath expr="//page[@name='page_model']//field[@name='vehicle_range']" position="attributes">
+                <attribute name="readonly">1</attribute>
+            </xpath>
+            <xpath expr="//page[@name='page_model']//field[@name='range_unit']" position="attributes">
+                <attribute name="readonly">1</attribute>
+            </xpath>
+            <xpath expr="//page[@name='page_model']//field[@name='co2']" position="attributes">
+                <attribute name="readonly">1</attribute>
+            </xpath>
+            <xpath expr="//page[@name='page_model']//field[@name='co2_emission_unit']" position="attributes">
+                <attribute name="readonly">1</attribute>
+            </xpath>
+            <xpath expr="//page[@name='page_model']//field[@name='co2_standard']" position="attributes">
+                <attribute name="readonly">1</attribute>
+            </xpath>
+
+            <!-- Add Fuel Capacity, Drive Type & Safety Features (readonly) inside the existing Model page -->
+            <xpath expr="//page[@name='page_model']//field[@name='fuel_type']" position="after">
+                <label for="fuel_capacity"/>
+                <div class="o_row">
+                    <field name="fuel_capacity" readonly="1"/>
+                    <span>L</span>
+                </div>
+            </xpath>
+            <xpath expr="//page[@name='page_model']//field[@name='transmission']" position="after">
+                <field name="drive_type" readonly="1"/>
+            </xpath>
+            <xpath expr="//page[@name='page_model']/group" position="inside">
+                <group string="Safety Features" name="group_safety_features">
+                    <field name="airbag_count" readonly="1"/>
+                    <field name="safety_feature_ids" widget="many2many_tags" options="{'color_field': 'color'}" readonly="1"/>
+                </group>
+            </xpath>
+        </field>
+    </record>
+
+    <record id="fleet_vehicle_view_tree_automobile" model="ir.ui.view">
+        <field name="name">fleet.vehicle.list.inherit.automobile.sales</field>
+        <field name="model">fleet.vehicle</field>
+        <field name="inherit_id" ref="fleet.fleet_vehicle_view_tree"/>
+        <field name="arch" type="xml">
+            <xpath expr="//field[@name='driver_id']" position="attributes">
+                <attribute name="column_invisible">True</attribute>
+            </xpath>
+            <xpath expr="//field[@name='future_driver_id']" position="attributes">
+                <attribute name="column_invisible">True</attribute>
+            </xpath>
+            <xpath expr="//field[@name='model_id']" position="after">
+                <field name="currency_id" column_invisible="True"/>
+                <field name="customer_id" optional="show"/>
+                <field name="variant_trim" optional="show"/>
+                <field name="vehicle_role" optional="show"/>
+                <field name="fuel_capacity" optional="hide"/>
+                <field name="airbag_count" optional="hide"/>
+                <field name="car_value" string="Ex-Showroom Price" widget="monetary" options="{'currency_field': 'currency_id'}" optional="show"/>
+                <field name="product_id" optional="show" readonly="1"/>
+                <field name="lot_id" optional="hide" readonly="1"/>
+                <field name="sale_order_id" optional="hide" readonly="1"/>
+            </xpath>
+        </field>
+    </record>
+
+    <record id="fleet_vehicle_view_search_automobile" model="ir.ui.view">
+        <field name="name">fleet.vehicle.search.inherit.automobile.sales</field>
+        <field name="model">fleet.vehicle</field>
+        <field name="inherit_id" ref="fleet.fleet_vehicle_view_search"/>
+        <field name="arch" type="xml">
+            <xpath expr="//field[@name='model_id']" position="after">
+                <field name="customer_id"/>
+            </xpath>
+            <xpath expr="//filter[@name='available']" position="after">
+                <separator/>
+                <filter string="Variant Catalog Specs" name="role_catalog_spec" domain="[('vehicle_role', '=', 'catalog_spec')]"/>
+                <filter string="Showroom VIN Stock" name="role_showroom_stock" domain="[('vehicle_role', '=', 'showroom_stock')]"/>
+                <filter string="Demo Test Drive" name="role_demo" domain="[('vehicle_role', '=', 'demo_test_drive')]"/>
+                <filter string="Customer / Delivered" name="role_customer_sold" domain="[('vehicle_role', '=', 'customer_sold')]"/>
+                <filter string="Trade-In Vehicles" name="role_trade_in" domain="[('vehicle_role', '=', 'trade_in')]"/>
+            </xpath>
+            <xpath expr="//group" position="inside">
+                <filter string="Customer" name="groupby_customer" context="{'group_by': 'customer_id'}"/>
+                <filter string="Category" name="groupby_category" context="{'group_by': 'category_id'}"/>
+                <filter string="Dealership Role" name="groupby_role" context="{'group_by': 'vehicle_role'}"/>
+                <filter string="Product Variant" name="groupby_product" context="{'group_by': 'product_id'}"/>
+            </xpath>
+        </field>
+    </record>
+
+    <record id="fleet_vehicle_model_view_form_automobile" model="ir.ui.view">
+        <field name="name">fleet.vehicle.model.form.inherit.automobile.sales</field>
+        <field name="model">fleet.vehicle.model</field>
+        <field name="inherit_id" ref="fleet.fleet_vehicle_model_view_form"/>
+        <field name="arch" type="xml">
+            <xpath expr="//sheet" position="before">
+                <header>
+<!--                    <button name="action_sync_product_variants"-->
+<!--                            string="Generate / Sync Product Variants"-->
+<!--                            type="object"-->
+<!--                            class="btn-primary"-->
+<!--                            groups="automobile_sales.group_automobile_fleet_mrp,automobile_sales.group_automobile_sales_manager,automobile_sales.group_automobile_admin"/>-->
+                </header>
+            </xpath>
+            <xpath expr="//div[@name='button_box']" position="inside">
+                <button name="action_view_product_template" type="object" icon="cubes" class="oe_stat_button">
+                    <field name="product_variant_count" widget="statinfo" string="Variants"/>
+                </button>
+            </xpath>
+            <xpath expr="//field[@name='company_id']" position="after">
+                <field name="currency_id" invisible="1"/>
+                <field name="base_list_price" widget="monetary" options="{'currency_field': 'currency_id'}"/>
+                <field name="product_tmpl_id" readonly="1"/>
+            </xpath>
+
+            <!-- Mirror all Model page specifications on fleet.vehicle.model -->
+            <xpath expr="//page[@name='information']//field[@name='doors']" position="after">
+                <field name="color"/>
+                <field name="trailer_hook"/>
+            </xpath>
+            <xpath expr="//page[@name='information']//field[@name='electric_assistance']" position="before">
+                <field name="color"/>
+                <field name="frame_type"/>
+                <label for="frame_size"/>
+                <div class="o_row">
+                    <field name="frame_size"/>
+                    <span>cm</span>
+                </div>
+            </xpath>
+            <xpath expr="//group[@name='group_engine']//field[@name='default_fuel_type']" position="after">
+                <label for="fuel_capacity"/>
+                <div class="o_row">
+                    <field name="fuel_capacity"/>
+                    <span>L</span>
+                </div>
+            </xpath>
+            <xpath expr="//page[@name='information']/group" position="inside">
+                <group string="Safety Features" name="group_safety_features">
+                    <field name="airbag_count"/>
+                    <field name="safety_feature_ids" widget="many2many_tags" options="{'color_field': 'color'}"/>
+                </group>
+            </xpath>
+
+            <xpath expr="//notebook" position="inside">
+                <page string="Customizations" name="page_customizations">
+                    <group>
+                        <group>
+                            <field name="customization_possible"/>
+                        </group>
+                    </group>
+                    <field name="possible_customization_ids"
+                           invisible="not customization_possible"
+                           context="{'default_is_vehicle_accessory': True, 'default_type': 'consu'}">
+                        <list>
+                            <field name="display_name" string="Customization Product"/>
+                            <field name="default_code" string="Reference" optional="show"/>
+                            <field name="lst_price" string="Sales Price" widget="monetary" options="{'currency_field': 'currency_id'}"/>
+                            <field name="currency_id" column_invisible="True"/>
+                        </list>
+                    </field>
+                    <group invisible="not customization_possible">
+                        <field name="customization_details"
+                               placeholder="Additional customization notes / options (e.g. dual-tone roof, alloy upgrade, leather seat package)..."/>
+                    </group>
+                </page>
+                <page string="Attributes &amp; Variants" name="automobile_attributes_variants">
+                    <separator string="Vehicle Variant Attributes"/>
+                    <field name="attribute_line_ids">
+                        <list editable="bottom">
+                            <field name="sequence" widget="handle"/>
+                            <field name="attribute_id"/>
+                            <field name="value_ids" widget="many2many_tags" options="{'color_field': 'color', 'no_create_edit': False}"/>
+                        </list>
+                    </field>
+                    <separator string="Generated Vehicle Product Variants"/>
+                    <field name="product_variant_ids">
+                        <list editable="bottom" create="false" delete="false">
+                            <field name="display_name" string="Variant" readonly="1"/>
+                            <field name="product_template_variant_value_ids" widget="many2many_tags" string="Attributes" readonly="1" optional="show"/>
+                            <field name="default_code" string="Reference" optional="hide"/>
+                            <field name="fleet_catalog_price" string="Ex-Showroom Price"/>
+                            <field name="lst_price" string="Sales Price" readonly="1"/>
+                            <field name="qty_available" string="On Hand" readonly="1" optional="show"/>
+                        </list>
+                    </field>
+                </page>
+            </xpath>
+        </field>
+    </record>
+
+    <record id="action_automobile_fleet_vehicles" model="ir.actions.act_window">
+        <field name="name">Vehicles (Fleet, Catalog &amp; Stock)</field>
+        <field name="res_model">fleet.vehicle</field>
+        <field name="view_mode">kanban,list,form</field>
+        <field name="context">{'default_vehicle_role': 'showroom_stock'}</field>
+    </record>
+
+    <record id="action_automobile_fleet_models" model="ir.actions.act_window">
+        <field name="name">Vehicle Models</field>
+        <field name="res_model">fleet.vehicle.model</field>
+        <field name="view_mode">list,form</field>
+    </record>
+</odoo>

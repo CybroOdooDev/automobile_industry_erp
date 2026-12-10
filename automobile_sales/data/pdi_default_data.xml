@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <data noupdate="1">
+        <!-- Standard Pre-Delivery Inspection (PDI) Checklist Items -->
+        <record id="pdi_tmpl_01" model="automobile.pdi.template">
+            <field name="sequence">10</field>
+            <field name="name">Exterior Body, Paintwork &amp; Panel Alignment</field>
+        </record>
+        <record id="pdi_tmpl_02" model="automobile.pdi.template">
+            <field name="sequence">20</field>
+            <field name="name">Engine Bay, Oil, Coolant &amp; Brake Fluid Levels</field>
+        </record>
+        <record id="pdi_tmpl_03" model="automobile.pdi.template">
+            <field name="sequence">30</field>
+            <field name="name">Battery Health, Lights, Indicators &amp; Horn</field>
+        </record>
+        <record id="pdi_tmpl_04" model="automobile.pdi.template">
+            <field name="sequence">40</field>
+            <field name="name">Tyres, Tread, Spare Wheel &amp; Toolkit</field>
+        </record>
+        <record id="pdi_tmpl_05" model="automobile.pdi.template">
+            <field name="sequence">50</field>
+            <field name="name">VIN / Chassis &amp; Engine Number Physical Verification</field>
+        </record>
+        <record id="pdi_tmpl_06" model="automobile.pdi.template">
+            <field name="sequence">60</field>
+            <field name="name">Interior Electronics, Infotainment &amp; AC Check</field>
+        </record>
+        <record id="pdi_tmpl_07" model="automobile.pdi.template">
+            <field name="sequence">70</field>
+            <field name="name">Short Road Test, Brakes &amp; Steering Check</field>
+        </record>
+        <record id="pdi_tmpl_08" model="automobile.pdi.template">
+            <field name="sequence">80</field>
+            <field name="name">Final Wash, Polishing &amp; Document Kit</field>
+        </record>
+    </data>
+</odoo>

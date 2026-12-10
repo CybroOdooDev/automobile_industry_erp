@@ -1,0 +1,307 @@
+# -*- coding: utf-8 -*-
+
+from odoo import Command, api, fields, models, _
+from odoo.exceptions import UserError, ValidationError
+
+
+_TEST_DRIVE_SYSTEM_WRITE_FIELDS = frozenset({
+    'message_main_attachment_id',
+    'message_follower_ids',
+    'message_ids',
+    'activity_ids',
+})
+
+
+class AutomobileTestDrive(models.Model):
+    _name = 'automobile.test.drive'
+    _description = 'Vehicle Test Drive Appointment'
+    _inherit = ['mail.thread', 'mail.activity.mixin']
+    _order = 'id desc'
+
+    name = fields.Char(
+        string='Reference',
+        required=True,
+        copy=False,
+        default=lambda self: _('New'),
+        tracking=True,
+    )
+    company_id = fields.Many2one(
+        'res.company',
+        string='Company',
+        required=True,
+        default=lambda self: self.env.company,
+        index=True,
+        tracking=True,
+    )
+    lead_id = fields.Many2one(
+        'crm.lead',
+        string='CRM Inquiry',
+        ondelete='cascade',
+        tracking=True,
+    )
+    partner_id = fields.Many2one(
+        'res.partner',
+        string='Customer',
+        required=True,
+        tracking=True,
+    )
+    fleet_vehicle_id = fields.Many2one(
+        'fleet.vehicle',
+        string='Demo Fleet Vehicle',
+        required=True,
+        domain="[('vehicle_role', '=', 'demo_test_drive')]",
+        tracking=True,
+    )
+    employee_id = fields.Many2one(
+        'hr.employee',
+        string='Assigned Employee',
+        required=True,
+        tracking=True,
+    )
+    calendar_event_id = fields.Many2one(
+        'calendar.event',
+        string='Calendar Appointment',
+        readonly=True,
+        copy=False,
+        tracking=True,
+    )
+    location = fields.Char(
+        string='Location',
+        tracking=True,
+    )
+    scheduled_start = fields.Datetime(
+        string='Appointment Start',
+        required=True,
+        default=fields.Datetime.now,
+        tracking=True,
+    )
+    scheduled_end = fields.Datetime(
+        string='Appointment End',
+        required=True,
+        default=lambda self: fields.Datetime.add(fields.Datetime.now(), hours=1),
+        tracking=True,
+    )
+    start_odometer = fields.Float(
+        string='Start Odometer (km)',
+        tracking=True,
+    )
+    km_limit = fields.Float(
+        string='KM Limit',
+        default=lambda self: self.env.company.test_drive_km_limit or 15.0,
+        tracking=True,
+    )
+    end_odometer = fields.Float(
+        string='Ending Odometer (km)',
+        tracking=True,
+    )
+    driven_km = fields.Float(
+        string='Distance Driven (km)',
+        compute='_compute_driven_km',
+        store=True,
+        tracking=True,
+    )
+    km_limit_exceeded = fields.Boolean(
+        string='KM Limit Exceeded',
+        compute='_compute_driven_km',
+        store=True,
+        tracking=True,
+    )
+    km_limit_email_sent = fields.Boolean(
+        string='KM Limit Alert Email Sent',
+        copy=False,
+        tracking=True,
+    )
+    state = fields.Selection(
+        selection=[
+            ('draft', 'Draft'),
+            ('scheduled', 'Scheduled'),
+            ('done', 'Completed'),
+            ('cancelled', 'Cancelled'),
+        ],
+        string='Status',
+        default='draft',
+        required=True,
+        tracking=True,
+    )
+    notes = fields.Text(string='Test Drive Notes', tracking=True)
+    is_editable = fields.Boolean(compute='_compute_is_editable')
+
+    def _compute_is_editable(self):
+        for rec in self:
+            rec.is_editable = rec.state == 'draft'
+
+    @api.depends('start_odometer', 'end_odometer', 'km_limit')
+    def _compute_driven_km(self):
+        for rec in self:
+            driven = max((rec.end_odometer or 0.0) - (rec.start_odometer or 0.0), 0.0) if rec.end_odometer else 0.0
+            rec.driven_km = driven
+            rec.km_limit_exceeded = bool(rec.km_limit and driven > rec.km_limit)
+
+    @api.constrains('scheduled_start', 'scheduled_end')
+    def _check_scheduled_dates(self):
+        for rec in self:
+            if rec.scheduled_start and rec.scheduled_end and rec.scheduled_end < rec.scheduled_start:
+                raise ValidationError(_('Appointment End must be after Appointment Start.'))
+
+    @api.onchange('fleet_vehicle_id')
+    def _onchange_fleet_vehicle_id(self):
+        for rec in self:
+            if rec.fleet_vehicle_id and rec.state == 'draft':
+                rec.start_odometer = rec.fleet_vehicle_id.odometer or 0.0
+
+    @api.model_create_multi
+    def create(self, vals_list):
+        FleetVehicle = self.env['fleet.vehicle'].sudo()
+        for vals in vals_list:
+            if vals.get('end_odometer') and vals.get('state', 'draft') == 'draft':
+                raise UserError(_('Ending Odometer can only be entered once the Test Drive appointment is Scheduled.'))
+            if not vals.get('name') or vals.get('name') == _('New'):
+                vals['name'] = self.env['ir.sequence'].next_by_code('automobile.test.drive') or _('New')
+            if vals.get('fleet_vehicle_id') and not vals.get('start_odometer'):
+                vals['start_odometer'] = FleetVehicle.browse(vals['fleet_vehicle_id']).odometer or 0.0
+        return super().create(vals_list)
+
+    def write(self, vals):
+        if not self.env.su and not self.env.context.get('skip_state_lock'):
+            non_system_fields = set(vals) - _TEST_DRIVE_SYSTEM_WRITE_FIELDS
+            if non_system_fields:
+                if any(rec.state in ('done', 'cancelled') for rec in self):
+                    raise UserError(_('Completed or Cancelled test drives are read-only and cannot be modified.'))
+                if (non_system_fields - {'end_odometer'}) and any(rec.state == 'scheduled' for rec in self):
+                    raise UserError(_('When a Test Drive is Scheduled, only the Ending Odometer can be edited.'))
+                if 'end_odometer' in vals and vals['end_odometer']:
+                    if any(rec.state == 'draft' for rec in self) and vals.get('state') != 'scheduled':
+                        raise UserError(_('Ending Odometer can only be entered once the Test Drive appointment is Scheduled.'))
+        res = super().write(vals)
+        if 'location' in vals:
+            for rec in self.filtered('calendar_event_id'):
+                rec.calendar_event_id.sudo().write({'location': rec.location or False})
+        return res
+
+    @api.ondelete(at_uninstall=False)
+    def _unlink_draft_only(self):
+        if any(rec.state != 'draft' for rec in self):
+            raise UserError(_('You cannot delete a Test Drive appointment that is not in Draft state.'))
+
+    def action_schedule(self):
+        CalendarEvent = self.env['calendar.event'].sudo()
+        for rec in self:
+            if rec.state != 'draft':
+                raise UserError(_('Only Draft test drives can be scheduled.'))
+            start_odo = rec.start_odometer or rec.fleet_vehicle_id.odometer or 0.0
+            attendee_partner_ids = list(set(
+                rec.partner_id.ids
+                + (rec.employee_id.user_id.partner_id.ids if rec.employee_id.user_id else [])
+                + (rec.employee_id.work_contact_id.ids if rec.employee_id.work_contact_id else [])
+            ))
+            event = CalendarEvent.create({
+                'name': _('Test Drive %s: %s (%s)', rec.name, rec.fleet_vehicle_id.display_name, rec.partner_id.display_name),
+                'start': rec.scheduled_start,
+                'stop': rec.scheduled_end,
+                'location': rec.location or False,
+                'partner_ids': [Command.set(attendee_partner_ids)] if attendee_partner_ids else [],
+                'user_id': (rec.employee_id.user_id.id if rec.employee_id.user_id else self.env.uid),
+                'res_model': 'crm.lead' if rec.lead_id else False,
+                'res_id': rec.lead_id.id if rec.lead_id else False,
+                'description': _('Vehicle: %s\nAssigned Employee: %s\nLocation: %s\nStart Odometer: %s km\nKM Limit: %s km') % (
+                    rec.fleet_vehicle_id.display_name,
+                    rec.employee_id.name,
+                    rec.location or '-',
+                    start_odo,
+                    rec.km_limit,
+                ),
+            })
+            rec.with_context(skip_state_lock=True).write({
+                'start_odometer': start_odo,
+                'calendar_event_id': event.id,
+                'state': 'scheduled',
+            })
+        return True
+
+    def _get_sales_manager_emails(self):
+        self.ensure_one()
+        mgr_group = self.env.ref('automobile_sales.group_automobile_sales_manager', raise_if_not_found=False)
+        emails = []
+        if mgr_group:
+            managers = self.env['res.users'].sudo().search([
+                ('active', '=', True),
+                ('share', '=', False),
+                ('group_ids', 'in', [mgr_group.id]),
+            ])
+            matched = managers.filtered(
+                lambda u: u.email and (not self.company_id or self.company_id in u.company_ids)
+            )
+            if not matched:
+                matched = managers.filtered(lambda u: bool(u.email))
+            emails = [e.strip() for e in matched.mapped('email') if e and e.strip()]
+        if not emails and self.company_id and self.company_id.email:
+            emails = [self.company_id.email.strip()]
+        return ','.join(dict.fromkeys(emails))
+
+    def action_complete_test_drive(self):
+        Odometer = self.env['fleet.vehicle.odometer'].sudo()
+        km_template = self.env.ref('automobile_sales.mail_template_test_drive_km_exceeded', raise_if_not_found=False)
+        for rec in self:
+            if rec.state != 'scheduled':
+                raise UserError(_('Only Scheduled test drives can be completed.'))
+            if rec.end_odometer < rec.start_odometer:
+                raise UserError(_(
+                    'Ending Odometer (%s km) cannot be lower than Start Odometer (%s km).',
+                    rec.end_odometer,
+                    rec.start_odometer,
+                ))
+            if rec.end_odometer > 0 and rec.fleet_vehicle_id:
+                Odometer.create({
+                    'vehicle_id': rec.fleet_vehicle_id.id,
+                    'value': rec.end_odometer,
+                    'date': fields.Date.context_today(rec),
+                    'driver_id': rec.partner_id.id,
+                })
+            rec.with_context(skip_state_lock=True).write({'state': 'done'})
+            if rec.km_limit_exceeded:
+                manager_emails = rec._get_sales_manager_emails()
+                if km_template and manager_emails:
+                    km_template.sudo().send_mail(
+                        rec.id,
+                        email_values={'email_to': manager_emails},
+                        force_send=False,
+                    )
+                    rec.with_context(skip_state_lock=True).write({'km_limit_email_sent': True})
+                alert_msg = _(
+                    'WARNING: Test Drive %s exceeded the allowed KM limit (%s km driven vs %s km limit) on vehicle %s (Employee: %s). Alert email sent to Sales Manager(s): %s.',
+                    rec.name,
+                    rec.driven_km,
+                    rec.km_limit,
+                    rec.fleet_vehicle_id.display_name,
+                    rec.employee_id.name,
+                    manager_emails or _('No Sales Manager email configured'),
+                )
+                rec.message_post(body=alert_msg)
+                if rec.lead_id:
+                    rec.lead_id.message_post(body=alert_msg)
+        return True
+
+    def action_cancel(self):
+        for rec in self:
+            rec.with_context(skip_state_lock=True).write({'state': 'cancelled'})
+        return True
+
+    def action_view_lead(self):
+        self.ensure_one()
+        return {
+            'name': _('Opportunity'),
+            'type': 'ir.actions.act_window',
+            'res_model': 'crm.lead',
+            'res_id': self.lead_id.id,
+            'view_mode': 'form',
+        }
+
+    def action_view_calendar_event(self):
+        self.ensure_one()
+        return {
+            'name': _('Appointment'),
+            'type': 'ir.actions.act_window',
+            'res_model': 'calendar.event',
+            'res_id': self.calendar_event_id.id,
+            'view_mode': 'form',
+        }

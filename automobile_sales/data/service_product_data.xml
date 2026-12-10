@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <data noupdate="1">
+        <!-- Default Automobile Service Fee & Trade-In Deduction Products -->
+        <record id="prod_service_road_tax" model="product.product">
+            <field name="name">Road Tax (Statutory Service Fee)</field>
+            <field name="default_code">AUTO-ROAD-TAX</field>
+            <field name="type">service</field>
+            <field name="list_price">45000.0</field>
+            <field name="sale_ok" eval="True"/>
+            <field name="purchase_ok" eval="False"/>
+            <field name="company_id" eval="False"/>
+        </record>
+
+        <record id="prod_service_insurance" model="product.product">
+            <field name="name">Comprehensive Vehicle Insurance</field>
+            <field name="default_code">AUTO-INSURANCE</field>
+            <field name="type">service</field>
+            <field name="list_price">35000.0</field>
+            <field name="sale_ok" eval="True"/>
+            <field name="purchase_ok" eval="False"/>
+            <field name="company_id" eval="False"/>
+        </record>
+
+        <record id="prod_service_rto_fee" model="product.product">
+            <field name="name">RTO Registration Service Fee</field>
+            <field name="default_code">AUTO-RTO-FEE</field>
+            <field name="type">service</field>
+            <field name="list_price">12000.0</field>
+            <field name="sale_ok" eval="True"/>
+            <field name="purchase_ok" eval="False"/>
+            <field name="company_id" eval="False"/>
+        </record>
+
+        <record id="prod_service_trade_in" model="product.product">
+            <field name="name">Used Vehicle Trade-In Deduction</field>
+            <field name="default_code">AUTO-TRADE-IN</field>
+            <field name="type">service</field>
+            <field name="list_price">0.0</field>
+            <field name="sale_ok" eval="True"/>
+            <field name="purchase_ok" eval="False"/>
+            <field name="company_id" eval="False"/>
+        </record>
+    </data>
+</odoo>
