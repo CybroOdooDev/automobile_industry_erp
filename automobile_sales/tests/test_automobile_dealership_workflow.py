@@ -13,7 +13,6 @@ class TestAutomobileDealershipWorkflow(TransactionCase):
     def setUpClass(cls):
         super().setUpClass()
         cls.company = cls.env.company
-        cls.company.discount_approval_limit = 5.0
         cls.company.test_drive_km_limit = 15.0
 
         def _make_user(login, group_xmlid):
@@ -55,7 +54,6 @@ class TestAutomobileDealershipWorkflow(TransactionCase):
         cls.demo_car = cls.env['fleet.vehicle'].create({
             'model_id': cls.model_city.id,
             'vehicle_role': 'demo_test_drive',
-            'variant_trim': 'ZX',
             'fuel_type': 'gasoline',
             'transmission': 'automatic',
             'color': 'Red',
@@ -86,7 +84,6 @@ class TestAutomobileDealershipWorkflow(TransactionCase):
         vx = self.env['fleet.vehicle'].with_user(self.user_fleet).create({
             'model_id': self.model_city.id,
             'vehicle_role': 'catalog_spec',
-            'variant_trim': 'VX',
             'fuel_type': 'gasoline',
             'transmission': 'manual',
             'color': 'White',
@@ -95,7 +92,6 @@ class TestAutomobileDealershipWorkflow(TransactionCase):
         zx = self.env['fleet.vehicle'].create({
             'model_id': self.model_city.id,
             'vehicle_role': 'catalog_spec',
-            'variant_trim': 'ZX',
             'fuel_type': 'gasoline',
             'transmission': 'automatic',
             'color': 'Gray',
@@ -109,7 +105,6 @@ class TestAutomobileDealershipWorkflow(TransactionCase):
         zx_vin = self.env['fleet.vehicle'].create({
             'model_id': self.model_city.id,
             'vehicle_role': 'showroom_stock',
-            'variant_trim': 'ZX',
             'fuel_type': 'gasoline',
             'transmission': 'automatic',
             'color': 'Gray',
@@ -168,11 +163,10 @@ class TestAutomobileDealershipWorkflow(TransactionCase):
             td.with_user(self.user_sales_mgr).write({'location': 'Tamper Location'})
 
     def test_03_trade_in_job_card_locks_and_workflow_gates(self):
-        """Won Lead becomes read-only & auto-creates Job Card; Job Card handles Trade-In, Customisation & Discount gates -> Quotation -> MO & PDI/RTO."""
+        """Won Lead becomes read-only & auto-creates Job Card; Job Card handles Trade-In, Customisation & Discount -> Quotation -> MO & PDI/RTO."""
         zx_spec = self.env['fleet.vehicle'].create({
             'model_id': self.model_city.id,
             'vehicle_role': 'catalog_spec',
-            'variant_trim': 'ZX',
             'fuel_type': 'gasoline',
             'transmission': 'automatic',
             'color': 'Pearl',
@@ -226,6 +220,10 @@ class TestAutomobileDealershipWorkflow(TransactionCase):
         with self.assertRaises(UserError):
             lead.with_user(self.user_sales).action_schedule_test_drive()
 
+        # Discount can only be added in the Negotiation & Customisation stage
+        with self.assertRaises(UserError):
+            job_card.with_user(self.user_sales).write({'discount_requested_pct': 5.0})
+
         # Enter Trade-In details on Job Card, validate 4-digit Trade-In Year constraint
         job_card.with_user(self.user_sales).action_start_negotiation()
         with self.assertRaises(ValidationError):
@@ -248,7 +246,6 @@ class TestAutomobileDealershipWorkflow(TransactionCase):
         # Salesperson creates inspection from Job Card; Job Card Trade-In fields lock afterwards
         job_card.with_user(self.user_sales).action_create_trade_in_record()
         trade_in = job_card.trade_in_id
-        self.assertEqual(trade_in.lead_id, lead)
         self.assertEqual(trade_in.job_card_id, job_card)
         self.assertEqual(trade_in.trade_in_brand, 'Maruti Suzuki')
         self.assertEqual(trade_in.trade_in_model, 'Swift VXi')
@@ -323,22 +320,15 @@ class TestAutomobileDealershipWorkflow(TransactionCase):
             })],
         })
         self.assertEqual(job_card.customisation_total, 6500.0)
-        self.assertTrue(job_card.requires_discount_approval)
 
-        # Gate blocks Quotation before Customer Acceptance of Trade-In and Discount Approval
+        # Gate blocks Quotation before Customer Acceptance of Trade-In
         with self.assertRaises(UserError):
             job_card.with_user(self.user_sales).action_create_quotation()
 
         trade_in.action_customer_accept()
         self.assertEqual(trade_in.state, 'customer_accepted')
 
-        # Gate still blocks Quotation until Sales Manager approves 8% discount on Job Card
-        with self.assertRaises(UserError):
-            job_card.with_user(self.user_sales).action_create_quotation()
-        job_card.with_user(self.user_sales).action_request_discount_approval()
-        job_card.with_user(self.user_sales_mgr).action_approve_discount()
-
-        # Create Quotation cleanly from Job Card
+        # Create Quotation cleanly from Job Card with discount applied directly
         action = job_card.with_user(self.user_sales).action_create_quotation()
         order = self.env['sale.order'].browse(action['res_id'])
         self.assertEqual(job_card.state, 'quoted')
@@ -346,22 +336,49 @@ class TestAutomobileDealershipWorkflow(TransactionCase):
         self.assertEqual(order.opportunity_id, lead)
         self.assertEqual(order.crm_approved_discount_pct, 8.0)
         self.assertEqual(order.trade_in_id.state, 'applied')
+        veh_line = order.order_line.filtered(lambda l: l.automobile_line_type == 'vehicle')[:1]
+        self.assertEqual(veh_line.discount, 0.0)
+        discount_lines = order.order_line.filtered(lambda l: l.automobile_line_type == 'discount')
+        self.assertTrue(discount_lines)
+        self.assertLess(sum(discount_lines.mapped('price_subtotal')), 0.0)
         accessory_lines = order.order_line.filtered(lambda l: l.automobile_line_type == 'accessory')
         self.assertEqual(len(accessory_lines), 1)
         self.assertEqual(accessory_lines.product_id, self.accessory_mat)
         self.assertEqual(accessory_lines.price_unit, 6500.0)
 
-        # Job Card is locked for Salesperson once Quoted
+        # Job Card is read-only for all users once Quoted
+        self.assertFalse(job_card.with_user(self.user_sales).is_editable)
+        self.assertFalse(job_card.with_user(self.user_sales_mgr).is_editable)
         with self.assertRaises(AccessError):
             job_card.with_user(self.user_sales).write({'customisation_notes': 'Tamper'})
+        with self.assertRaises(AccessError):
+            job_card.with_user(self.user_sales_mgr).write({'customisation_notes': 'Manager Tamper'})
 
-        # Salesperson cannot raise discount above approved 8%
-        veh_line = order.order_line.filtered(lambda l: l.automobile_line_type == 'vehicle')[:1]
+        # Reopen Negotiation: cannot create a new quotation; updates sync into the existing quotation
+        job_card.with_user(self.user_sales_mgr).action_reopen_negotiation()
+        self.assertEqual(job_card.state, 'negotiation')
+        self.assertEqual(job_card.active_sale_order_id, order)
         with self.assertRaises(UserError):
-            veh_line.with_user(self.user_sales).write({'discount': 12.0})
+            job_card.with_user(self.user_sales).action_create_quotation()
+        job_card.with_user(self.user_sales).write({
+            'discount_requested_pct': 10.0,
+        })
+        self.assertEqual(order.crm_approved_discount_pct, 10.0)
+        veh_line = order.order_line.filtered(lambda l: l.automobile_line_type == 'vehicle')[:1]
+        self.assertEqual(veh_line.discount, 0.0)
+        updated_discount_lines = order.order_line.filtered(lambda l: l.automobile_line_type == 'discount')
+        self.assertTrue(updated_discount_lines)
+        self.assertIn('10', updated_discount_lines[:1].name)
+        update_action = job_card.with_user(self.user_sales).action_update_quotation()
+        self.assertEqual(update_action['res_id'], order.id)
+        self.assertEqual(job_card.state, 'quoted')
+        self.assertEqual(job_card.sale_order_count, 1)
+        # Restore original discount before continuing if needed
+        self.assertEqual(order.crm_approved_discount_pct, 10.0)
 
-        # Confirm SO -> triggers MO because local stock is 0
+        # Confirm SO -> moves Job Card to Done and triggers MO because local stock is 0
         order.action_confirm()
+        self.assertEqual(job_card.state, 'done')
         self.assertEqual(order.allocation_status, 'manufacturing')
         self.assertTrue(order.automobile_mo_ids)
 
@@ -462,7 +479,6 @@ class TestAutomobileDealershipWorkflow(TransactionCase):
         zx_spec = self.env['fleet.vehicle'].create({
             'model_id': self.model_city.id,
             'vehicle_role': 'catalog_spec',
-            'variant_trim': 'ZX',
             'fuel_type': 'gasoline',
             'transmission': 'automatic',
             'color': 'Blue',

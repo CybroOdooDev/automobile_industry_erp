@@ -25,7 +25,6 @@ MODEL_SPEC_FIELD_MAP = {
     'co2_standard': 'co2_standard',
 }
 
-
 class FleetVehicleModelAttributeLine(models.Model):
     _name = 'fleet.vehicle.model.attribute.line'
     _description = 'Vehicle Model Variant Attribute Line'
@@ -180,6 +179,15 @@ class FleetVehicleModel(models.Model):
         default_currency = self.env.company.currency_id
         for model in self:
             model.currency_id = model.company_id.currency_id or default_currency
+
+    @api.onchange('category_id')
+    def _onchange_category_id(self):
+        for model in self:
+            if model.category_id:
+                if model.category_id.seats:
+                    model.seats = model.category_id.seats
+                if model.category_id.doors:
+                    model.doors = model.category_id.doors
 
     @api.onchange('customization_possible')
     def _onchange_customization_possible(self):
