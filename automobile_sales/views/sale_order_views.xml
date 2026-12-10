@@ -12,13 +12,6 @@
                         class="btn-secondary"
                         groups="automobile_sales.group_automobile_salesperson"
                         invisible="not is_automobile_order or state not in ('draft', 'sent')"/>
-                <button name="action_create_customer_delivery"
-                        string="Create Customer Delivery"
-                        type="object"
-                        class="btn-primary"
-                        groups="automobile_sales.group_automobile_salesperson,automobile_sales.group_automobile_sales_manager,automobile_sales.group_automobile_admin,base.group_system"
-                        invisible="not is_automobile_order or not can_process_delivery or state != 'sale' or pdi_state != 'passed' or rto_state != 'registered' or delivery_count &gt; 0"/>
-                <field name="can_process_delivery" invisible="1"/>
             </xpath>
 
             <xpath expr="//div[@name='button_box']" position="inside">
@@ -50,13 +43,6 @@
                         <span class="o_stat_text">RTO Registration</span>
                         <span class="o_stat_value"><field name="rto_state" readonly="1"/></span>
                     </div>
-                </button>
-                <button name="action_view_automobile_mos"
-                        type="object"
-                        class="oe_stat_button"
-                        icon="precision_manufacturing"
-                        invisible="mo_count == 0">
-                    <field name="mo_count" widget="statinfo" string="Manufacturing"/>
                 </button>
                 <button name="action_view_fleet_vehicle"
                         type="object"
@@ -93,7 +79,6 @@
                             <field name="has_trade_in" readonly="state in ('sale', 'cancel')"/>
                             <field name="trade_in_id" readonly="1" invisible="not trade_in_id"/>
                             <field name="trade_in_state" readonly="1" invisible="not trade_in_id"/>
-                            <field name="allocation_status" readonly="1"/>
                             <field name="delivery_ready_email_sent" readonly="1"/>
                         </group>
                     </group>
@@ -110,8 +95,6 @@
             <xpath expr="//search" position="inside">
                 <separator/>
                 <filter string="Automobile Orders" name="automobile_orders" domain="[('is_automobile_order', '=', True)]"/>
-                <filter string="Manufacturing in Progress" name="automobile_mfg" domain="[('allocation_status', '=', 'manufacturing')]"/>
-                <filter string="Ready for PDI / RTO" name="automobile_ready" domain="[('allocation_status', '=', 'ready')]"/>
             </xpath>
         </field>
     </record>

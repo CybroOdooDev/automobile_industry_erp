@@ -197,7 +197,7 @@ class FleetVehicleModel(models.Model):
                 raise ValidationError(_('Number of Airbags cannot be negative.'))
 
     def _ensure_vehicle_product_template(self):
-        """Return linked vehicle product.template or create one with serial lot tracking."""
+        """Return linked vehicle product.template without serial lot tracking."""
         self.ensure_one()
         ProductTemplate = self.env['product.template'].sudo()
         tmpl = self.product_tmpl_id or ProductTemplate.search([('fleet_model_id', '=', self.id)], limit=1)
@@ -206,7 +206,7 @@ class FleetVehicleModel(models.Model):
                 'name': self.display_name or self.name,
                 'type': 'consu',
                 'is_storable': True,
-                'tracking': 'serial',
+                'tracking': 'none',
                 'is_vehicle': True,
                 'sale_ok': True,
                 'purchase_ok': True,
@@ -222,8 +222,6 @@ class FleetVehicleModel(models.Model):
                 updates['type'] = 'consu'
             if not tmpl.is_storable:
                 updates['is_storable'] = True
-            if tmpl.tracking != 'serial':
-                updates['tracking'] = 'serial'
             if tmpl.fleet_model_id != self:
                 updates['fleet_model_id'] = self.id
             if self.base_list_price > 0 and tmpl.list_price != self.base_list_price:

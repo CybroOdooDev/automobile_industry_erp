@@ -1,3 +1,4 @@
 # -*- coding: utf-8 -*-
 
 from . import automobile_pdi_override_wizard
+from . import automobile_pdi_fail_wizard

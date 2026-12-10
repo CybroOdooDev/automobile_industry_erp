@@ -14,5 +14,6 @@ from . import automobile_pdi
 from . import automobile_rto
 from . import sale_order_line
 from . import sale_order
-from . import mrp_production
 from . import stock_picking
+from . import repair_order
+from . import purchase_order

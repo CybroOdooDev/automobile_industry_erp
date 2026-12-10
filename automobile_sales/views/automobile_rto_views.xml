@@ -52,7 +52,6 @@
                             <field name="partner_id" readonly="1"/>
                             <field name="vehicle_product_id" readonly="1"/>
                             <field name="fleet_vehicle_id" readonly="1"/>
-                            <field name="lot_id" readonly="1"/>
                             <field name="id_proof_type" readonly="not is_editable"/>
                             <field name="id_proof_number" readonly="not is_editable"/>
                         </group>
@@ -64,6 +63,7 @@
                             <field name="perm_reg_no" readonly="not is_editable"/>
                             <field name="rto_fee_paid" readonly="not is_editable"/>
                             <field name="registration_date" readonly="not is_editable"/>
+                            <field name="rto_ready_email_sent" readonly="1"/>
                         </group>
                     </group>
                     <group string="RTO Documents &amp; Notes">

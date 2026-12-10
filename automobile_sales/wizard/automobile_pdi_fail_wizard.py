@@ -1,0 +1,107 @@
+# -*- coding: utf-8 -*-
+
+from odoo import api, fields, models, _
+from odoo.exceptions import AccessError, UserError
+
+
+class AutomobilePdiFailWizard(models.TransientModel):
+    _name = 'automobile.pdi.fail.wizard'
+    _description = 'PDI Failure Disposition Wizard (Repair or Vendor Return)'
+
+    pdi_id = fields.Many2one(
+        'automobile.pdi',
+        string='PDI Record',
+        required=True,
+        readonly=True,
+        ondelete='cascade',
+    )
+    disposition = fields.Selection(
+        selection=[
+            ('repair', 'Repair Vehicle'),
+            ('vendor_return', 'Return Vehicle to Purchase Vendor'),
+        ],
+        string='Disposition Action',
+        required=True,
+        default='repair',
+    )
+    failure_reason = fields.Text(
+        string='Failure / Return Reason',
+        required=True,
+        help='Explain why the PDI inspection failed and the chosen disposition.',
+    )
+    repair_user_id = fields.Many2one(
+        'res.users',
+        string='Assigned Repair Responsible',
+        domain="[('share', '=', False)]",
+        default=lambda self: self.env.user,
+    )
+    repair_notes = fields.Text(string='Repair Instructions')
+
+    source_picking_id = fields.Many2one(
+        'stock.picking',
+        string='Original Purchase Receipt',
+        domain="[('picking_type_code', '=', 'incoming'), ('state', '=', 'done')]",
+    )
+    vendor_id = fields.Many2one(
+        'res.partner',
+        string='Purchase Vendor',
+    )
+    replacement_in_stock = fields.Boolean(
+        string='Replacement Available In Stock',
+        compute='_compute_replacement_in_stock',
+    )
+
+    @api.model
+    def default_get(self, fields_list):
+        vals = super().default_get(fields_list)
+        pdi_id = vals.get('pdi_id') or self.env.context.get('default_pdi_id')
+        if pdi_id:
+            pdi = self.env['automobile.pdi'].browse(pdi_id)
+            if pdi.exists():
+                src_picking, vendor = pdi._find_vendor_source_for_product()
+                if src_picking and 'source_picking_id' in fields_list:
+                    vals['source_picking_id'] = src_picking.id
+                if vendor and 'vendor_id' in fields_list:
+                    vals['vendor_id'] = vendor.id
+                if 'repair_user_id' in fields_list and pdi.quality_user_id:
+                    vals['repair_user_id'] = pdi.quality_user_id.id
+        return vals
+
+    @api.onchange('source_picking_id')
+    def _onchange_source_picking_id(self):
+        for wiz in self:
+            if wiz.source_picking_id and not wiz.vendor_id:
+                wiz.vendor_id = (
+                    wiz.source_picking_id.partner_id
+                    or (wiz.source_picking_id.purchase_id.partner_id if wiz.source_picking_id.purchase_id else False)
+                )
+
+    @api.depends('pdi_id', 'disposition')
+    def _compute_replacement_in_stock(self):
+        for wiz in self:
+            if not wiz.pdi_id or wiz.disposition != 'vendor_return':
+                wiz.replacement_in_stock = False
+                continue
+            so_picking = wiz.pdi_id.picking_id or wiz.pdi_id.sale_order_id.picking_ids.filtered(
+                lambda pk: pk.picking_type_code == 'outgoing' and pk.state not in ('done', 'cancel')
+            )[:1]
+            wiz.replacement_in_stock = wiz.pdi_id._has_other_stock_for_replacement(so_picking)
+
+    def action_confirm_fail(self):
+        self.ensure_one()
+        if not self.env.user.has_group('automobile_sales.group_quality_inspector'):
+            raise AccessError(_('Only a Quality Inspector can mark PDI as Failed and assign a disposition.'))
+        reason = (self.failure_reason or '').strip()
+        if not reason:
+            raise UserError(_('Please provide the failure reason.'))
+        if self.disposition == 'repair' and not self.repair_user_id:
+            raise UserError(_('Please assign a Repair Responsible user.'))
+        self.pdi_id._apply_failure_disposition(
+            disposition=self.disposition,
+            reason=reason,
+            repair_user=self.repair_user_id,
+            repair_notes=self.repair_notes or '',
+            source_picking=self.source_picking_id,
+            vendor=self.vendor_id,
+        )
+        return {'type': 'ir.actions.act_window_close'}
