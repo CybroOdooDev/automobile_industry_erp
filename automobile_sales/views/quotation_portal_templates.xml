@@ -1,0 +1,85 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <template id="quotation_portal_reject_form" name="Automobile Quotation Customer Rejection Form">
+        <t t-call="portal.portal_layout">
+            <div class="container py-5">
+                <div class="row justify-content-center">
+                    <div class="col-md-8">
+                        <div class="card shadow-sm">
+                            <div class="card-body p-4">
+                                <h2 class="mb-3 text-center">Reject Quotation <span t-out="order.name"/></h2>
+                                <p class="text-muted text-center mb-4">
+                                    Please share the reason for rejecting this quotation so our sales team can revise it for you.
+                                </p>
+                                <div class="border rounded p-3 bg-light mb-4">
+                                    <div><strong>Quotation:</strong> <span t-out="order.name"/></div>
+                                    <div t-if="order.vehicle_product_id">
+                                        <strong>Vehicle:</strong> <span t-out="order.vehicle_product_id.display_name"/>
+                                    </div>
+                                    <div t-elif="order.fleet_model_id">
+                                        <strong>Vehicle Model:</strong> <span t-out="order.fleet_model_id.display_name"/>
+                                    </div>
+                                    <div>
+                                        <strong>Total Amount:</strong>
+                                        <span t-out="'{:,.2f}'.format(order.amount_total)"/> <span t-out="order.currency_id.name"/>
+                                    </div>
+                                </div>
+                                <div t-if="error" class="alert alert-danger" role="alert" t-out="error"/>
+                                <form t-attf-action="/automobile/quotation/{{ order.id }}/reject/{{ token }}" method="post">
+                                    <input type="hidden" name="csrf_token" t-att-value="request.csrf_token()"/>
+                                    <div class="mb-3">
+                                        <label for="reason" class="form-label fw-bold">Reason for Rejection <span class="text-danger">*</span></label>
+                                        <textarea id="reason"
+                                                  name="reason"
+                                                  rows="4"
+                                                  class="form-control"
+                                                  required="required"
+                                                  placeholder="Please tell us what you would like changed (e.g. pricing, accessories, trade-in value, variant)..."/>
+                                    </div>
+                                    <div class="text-center">
+                                        <button type="submit" class="btn btn-danger px-4">Submit Rejection</button>
+                                    </div>
+                                </form>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </t>
+    </template>
+
+    <template id="quotation_portal_response" name="Automobile Quotation Customer Response">
+        <t t-call="portal.portal_layout">
+            <div class="container py-5">
+                <div class="row justify-content-center">
+                    <div class="col-md-8">
+                        <div class="card shadow-sm">
+                            <div class="card-body p-4 text-center">
+                                <h2 class="mb-3" t-out="title"/>
+                                <p class="lead mb-4" t-out="message"/>
+                                <t t-if="valid and order">
+                                    <div class="border rounded p-3 bg-light text-start d-inline-block">
+                                        <div><strong>Quotation:</strong> <span t-out="order.name"/></div>
+                                        <div t-if="order.vehicle_product_id">
+                                            <strong>Vehicle:</strong> <span t-out="order.vehicle_product_id.display_name"/>
+                                        </div>
+                                        <div t-elif="order.fleet_model_id">
+                                            <strong>Vehicle Model:</strong> <span t-out="order.fleet_model_id.display_name"/>
+                                        </div>
+                                        <div>
+                                            <strong>Total Amount:</strong>
+                                            <span t-out="'{:,.2f}'.format(order.amount_total)"/> <span t-out="order.currency_id.name"/>
+                                        </div>
+                                        <div t-if="rejection_reason" class="mt-2">
+                                            <strong>Rejection Reason:</strong> <span t-out="rejection_reason"/>
+                                        </div>
+                                    </div>
+                                </t>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </t>
+    </template>
+</odoo>

@@ -1,5 +1,7 @@
 # -*- coding: utf-8 -*-
 
+import uuid
+
 from odoo import Command, api, fields, models, _
 from odoo.exceptions import AccessError, UserError
 
@@ -48,6 +50,81 @@ class SaleOrder(models.Model):
     trade_in_id = fields.Many2one('automobile.trade.in', string='Trade-In Record', copy=False, tracking=True)
     trade_in_state = fields.Selection(related='trade_in_id.state', string='Trade-In Status')
 
+    # Sales Manager Approval & Customer Decision Workflow
+    manager_approval_state = fields.Selection(
+        [
+            ('draft', 'Not Requested'),
+            ('pending', 'Pending Manager Approval'),
+            ('approved', 'Approved'),
+            ('rejected', 'Rejected'),
+        ],
+        string='Manager Approval Status',
+        default='draft',
+        copy=False,
+        tracking=True,
+    )
+    manager_approved_by_id = fields.Many2one(
+        'res.users',
+        string='Reviewed By Manager',
+        copy=False,
+        readonly=True,
+        tracking=True,
+    )
+    manager_approval_date = fields.Datetime(
+        string='Manager Decision Date',
+        copy=False,
+        readonly=True,
+    )
+    manager_rejection_reason = fields.Text(
+        string='Manager Rejection Reason',
+        copy=False,
+        tracking=True,
+    )
+    customer_approval_state = fields.Selection(
+        [
+            ('pending', 'Pending Customer Response'),
+            ('accepted', 'Accepted by Customer'),
+            ('rejected', 'Rejected by Customer'),
+        ],
+        string='Customer Decision',
+        default='pending',
+        copy=False,
+        tracking=True,
+    )
+    customer_response_date = fields.Datetime(
+        string='Customer Decision Date',
+        copy=False,
+        readonly=True,
+    )
+    customer_rejection_reason = fields.Text(
+        string='Customer Rejection Reason',
+        copy=False,
+        tracking=True,
+    )
+    quotation_decision_token = fields.Char(
+        string='Customer Quotation Decision Token',
+        copy=False,
+        groups='base.group_system',
+    )
+    automobile_stage = fields.Selection(
+        [
+            ('draft', 'Quotation'),
+            ('pending_approval', 'Pending Manager Approval'),
+            ('manager_rejected', 'Manager Rejected'),
+            ('manager_approved', 'Manager Approved'),
+            ('sent', 'Quotation Sent'),
+            ('customer_rejected', 'Customer Rejected'),
+            ('customer_accepted', 'Customer Accepted'),
+            ('sale', 'Sales Order'),
+            ('cancel', 'Cancelled'),
+        ],
+        string='Quotation Stage',
+        compute='_compute_automobile_stage',
+        store=True,
+        readonly=True,
+        tracking=True,
+    )
+
     pdi_id = fields.Many2one('automobile.pdi', string='Active PDI Checklist', copy=False, tracking=True)
     pdi_ids = fields.One2many('automobile.pdi', 'sale_order_id', string='All PDI Inspections')
     pdi_count = fields.Integer(string='PDI Inspections', compute='_compute_pdi_count')
@@ -63,6 +140,29 @@ class SaleOrder(models.Model):
     def _compute_pdi_count(self):
         for order in self:
             order.pdi_count = len(order.pdi_ids)
+
+    @api.depends('state', 'manager_approval_state', 'customer_approval_state')
+    def _compute_automobile_stage(self):
+        for order in self:
+            if order.state == 'cancel':
+                order.automobile_stage = 'cancel'
+            elif order.state == 'sale':
+                order.automobile_stage = 'sale'
+            elif order.manager_approval_state == 'pending':
+                order.automobile_stage = 'pending_approval'
+            elif order.manager_approval_state == 'rejected':
+                order.automobile_stage = 'manager_rejected'
+            elif order.customer_approval_state == 'rejected':
+                order.automobile_stage = 'customer_rejected'
+            elif order.manager_approval_state == 'approved':
+                if order.customer_approval_state == 'accepted':
+                    order.automobile_stage = 'customer_accepted'
+                elif order.state == 'sent':
+                    order.automobile_stage = 'sent'
+                else:
+                    order.automobile_stage = 'manager_approved'
+            else:
+                order.automobile_stage = 'draft'
 
     def _is_user_delivery_authorized(self):
         self.ensure_one()
@@ -88,6 +188,179 @@ class SaleOrder(models.Model):
                     order.user_id.name or _('Unassigned'),
                     order.name,
                 ))
+
+    def _check_sales_manager_permission(self):
+        if not (
+            self.env.su
+            or self.env.user.has_group('automobile_sales.group_automobile_sales_manager')
+        ):
+            raise AccessError(_('Only a Sales Manager can approve or reject a quotation approval request.'))
+
+    def _get_sales_manager_emails(self):
+        group = self.env.ref('automobile_sales.group_automobile_sales_manager', raise_if_not_found=False)
+        if not group:
+            return ''
+        emails = sorted({
+            u.email.strip()
+            for u in group.sudo().user_ids
+            if u.active and u.email and u.email.strip()
+        })
+        return ','.join(emails)
+
+    def get_quotation_decision_urls(self):
+        self.ensure_one()
+        token = self.sudo().quotation_decision_token
+        if not token:
+            token = uuid.uuid4().hex
+            if self.id and isinstance(self.id, int):
+                self.sudo().write({'quotation_decision_token': token})
+        base_url = (self.get_base_url() or self.env['ir.config_parameter'].sudo().get_str('web.base.url') or '').rstrip('/')
+        return {
+            'accept_url': f'{base_url}/automobile/quotation/{self.id}/accept/{token}',
+            'reject_url': f'{base_url}/automobile/quotation/{self.id}/reject/{token}',
+        }
+
+    def action_request_manager_approval(self):
+        template = self.env.ref('automobile_sales.mail_template_quotation_manager_approval_request', raise_if_not_found=False)
+        manager_emails = self._get_sales_manager_emails()
+        for order in self:
+            if not order.is_automobile_order:
+                continue
+            if order.state not in ('draft', 'sent'):
+                raise UserError(_('Approval can only be requested for draft or sent quotations.'))
+            if order.manager_approval_state not in ('draft', 'rejected'):
+                raise UserError(_('Quotation %s is already pending approval or has been approved.', order.name))
+            if not order.order_line:
+                raise UserError(_('Please add at least one quotation line before requesting Sales Manager approval.'))
+            order.write({
+                'manager_approval_state': 'pending',
+                'manager_rejection_reason': False,
+                'manager_approved_by_id': False,
+                'manager_approval_date': False,
+            })
+            order.message_post(body=_('Sales Manager approval requested by %s.', self.env.user.name))
+            if template and manager_emails:
+                template.sudo().send_mail(
+                    order.id,
+                    force_send=False,
+                    email_values={'email_to': manager_emails},
+                )
+        return True
+
+    def action_manager_approve(self):
+        self._check_sales_manager_permission()
+        for order in self:
+            if not order.is_automobile_order:
+                continue
+            if order.state not in ('draft', 'sent'):
+                raise UserError(_('Only draft or sent quotations can be approved.'))
+            if order.manager_approval_state != 'pending':
+                raise UserError(_('Quotation %s is not awaiting Sales Manager approval.', order.name))
+            order.write({
+                'manager_approval_state': 'approved',
+                'manager_approved_by_id': self.env.user.id,
+                'manager_approval_date': fields.Datetime.now(),
+                'manager_rejection_reason': False,
+                'customer_approval_state': 'pending',
+                'customer_response_date': False,
+                'customer_rejection_reason': False,
+            })
+            order.sudo().write({'quotation_decision_token': uuid.uuid4().hex})
+            order.message_post(
+                body=_('Quotation approved by Sales Manager (%s). You can now send it to the customer.', self.env.user.name)
+            )
+        return True
+
+    def action_manager_reject(self):
+        self.ensure_one()
+        self._check_sales_manager_permission()
+        if not self.is_automobile_order:
+            raise UserError(_('This action is only available for automobile quotations.'))
+        if self.state not in ('draft', 'sent'):
+            raise UserError(_('Only draft or sent quotations can be rejected.'))
+        if self.manager_approval_state != 'pending':
+            raise UserError(_('Quotation %s is not awaiting Sales Manager approval.', self.name))
+        return {
+            'name': _('Reject Quotation'),
+            'type': 'ir.actions.act_window',
+            'res_model': 'automobile.quotation.reject.wizard',
+            'view_mode': 'form',
+            'target': 'new',
+            'context': {
+                'default_sale_order_id': self.id,
+            },
+        }
+
+    def _finalize_manager_reject(self, reason):
+        self._check_sales_manager_permission()
+        reason = (reason or '').strip()
+        if not reason:
+            raise UserError(_('A rejection reason is required.'))
+        for order in self:
+            if order.state not in ('draft', 'sent'):
+                raise UserError(_('Only draft or sent quotations can be rejected.'))
+            if order.manager_approval_state != 'pending':
+                raise UserError(_('Quotation %s is not awaiting Sales Manager approval.', order.name))
+            vals = {
+                'manager_approval_state': 'rejected',
+                'manager_approved_by_id': self.env.user.id,
+                'manager_approval_date': fields.Datetime.now(),
+                'manager_rejection_reason': reason,
+            }
+            if order.state == 'sent':
+                vals['state'] = 'draft'
+            order.write(vals)
+            order.message_post(
+                body=_(
+                    'Quotation rejected by Sales Manager (%s). Reason: %s. Please rework the quotation and request approval again.',
+                    self.env.user.name,
+                    reason,
+                )
+            )
+        return True
+
+    def action_customer_accept_quotation(self):
+        for order in self:
+            if order.state not in ('draft', 'sent'):
+                raise UserError(_('Quotation %s is not open for customer acceptance.', order.name))
+            if order.manager_approval_state != 'approved':
+                raise UserError(_('Quotation %s must be approved by a Sales Manager before customer acceptance.', order.name))
+            order.sudo().write({
+                'customer_approval_state': 'accepted',
+                'customer_response_date': fields.Datetime.now(),
+                'customer_rejection_reason': False,
+            })
+            order.message_post(body=_('Customer accepted Quotation %s. Ready for order confirmation.', order.name))
+        return True
+
+    def action_customer_reject_quotation(self, reason=''):
+        reason = (reason or '').strip()
+        if not reason:
+            raise UserError(_('Please provide a reason for rejecting this quotation.'))
+        for order in self:
+            if order.state not in ('draft', 'sent'):
+                raise UserError(_('Quotation %s is not open for customer rejection.', order.name))
+            if order.manager_approval_state != 'approved':
+                raise UserError(_('Quotation %s is not awaiting customer response.', order.name))
+            vals = {
+                'customer_approval_state': 'rejected',
+                'customer_response_date': fields.Datetime.now(),
+                'customer_rejection_reason': reason,
+                'manager_approval_state': 'draft',
+                'manager_approved_by_id': False,
+                'manager_approval_date': False,
+            }
+            if order.state == 'sent':
+                vals['state'] = 'draft'
+            order.sudo().write(vals)
+            order.message_post(
+                body=_(
+                    'Customer rejected Quotation %s. Reason: %s. Please rework the quotation and request Sales Manager approval again.',
+                    order.name,
+                    reason,
+                )
+            )
+        return True
 
     @api.depends('job_card_id', 'fleet_model_id', 'vehicle_product_id', 'fleet_vehicle_id', 'order_line.product_id', 'order_line.automobile_line_type')
     def _compute_is_automobile_order(self):
@@ -137,6 +410,50 @@ class SaleOrder(models.Model):
                 order.action_build_automobile_lines()
         return orders
 
+    def action_quotation_send(self):
+        for order in self:
+            if order.is_automobile_order and order.state in ('draft', 'sent') and order.manager_approval_state != 'approved':
+                raise UserError(_(
+                    'Quotation %s must be approved by a Sales Manager before it can be sent to the customer.',
+                    order.name,
+                ))
+            if order.is_automobile_order and order.state in ('draft', 'sent') and not order.sudo().quotation_decision_token:
+                order.sudo().write({'quotation_decision_token': uuid.uuid4().hex})
+        return super().action_quotation_send()
+
+    def action_quotation_sent(self):
+        for order in self:
+            if order.is_automobile_order and order.manager_approval_state != 'approved':
+                raise UserError(_(
+                    'Quotation %s must be approved by a Sales Manager before it can be marked as sent.',
+                    order.name,
+                ))
+        return super().action_quotation_sent()
+
+    def _find_mail_template(self):
+        self.ensure_one()
+        if self.is_automobile_order and not self.env.context.get('proforma') and self.state != 'sale':
+            template = self.env.ref('automobile_sales.mail_template_automobile_quotation_customer', raise_if_not_found=False)
+            if template:
+                return template
+        return super()._find_mail_template()
+
+    def action_draft(self):
+        res = super().action_draft()
+        auto_orders = self.filtered('is_automobile_order')
+        if auto_orders:
+            auto_orders.sudo().write({
+                'manager_approval_state': 'draft',
+                'manager_approved_by_id': False,
+                'manager_approval_date': False,
+                'manager_rejection_reason': False,
+                'customer_approval_state': 'pending',
+                'customer_response_date': False,
+                'customer_rejection_reason': False,
+                'quotation_decision_token': False,
+            })
+        return res
+
     def _apply_job_card_global_discount(self):
         """Apply crm_approved_discount_pct as a Global Discount line via sale.order.discount.action_apply_discount()."""
         for order in self:
@@ -168,7 +485,90 @@ class SaleOrder(models.Model):
             wizard.action_apply_discount()
             new_discount_lines = order.order_line.filtered(lambda l: l.id not in existing_line_ids)
             if new_discount_lines:
-                new_discount_lines.sudo().write({'automobile_line_type': 'discount'})
+                new_discount_lines.sudo().write({
+                    'automobile_line_type': 'discount',
+                    'sequence': 800,
+                })
+            order._sync_automobile_line_sections()
+
+    def _sync_automobile_line_sections(self):
+        """Group automobile quotation lines under clean section headers (Vehicle, Service Fees, Customisations, Discount, Trade-In)."""
+        section_specs = [
+            (
+                'vehicle',
+                5,
+                10,
+                _('Vehicle'),
+                lambda l: not l.display_type and (l.automobile_line_type == 'vehicle' or l.product_id.is_vehicle),
+            ),
+            (
+                'service_fee',
+                15,
+                20,
+                _('Service Fees'),
+                lambda l: not l.display_type and l.automobile_line_type in ('road_tax', 'insurance', 'rto_charge'),
+            ),
+            (
+                'customisation',
+                45,
+                51,
+                _('Customisations'),
+                lambda l: not l.display_type and l.automobile_line_type == 'accessory',
+            ),
+            (
+                'discount',
+                790,
+                800,
+                _('Discount'),
+                lambda l: not l.display_type and l.automobile_line_type == 'discount',
+            ),
+            (
+                'trade_in',
+                890,
+                900,
+                _('Trade-In'),
+                lambda l: not l.display_type and l.automobile_line_type == 'trade_in',
+            ),
+        ]
+        for order in self:
+            if not order.is_automobile_order or order.state in ('sale', 'cancel'):
+                continue
+            cmds = []
+            for key, sec_seq, item_base_seq, label, matcher in section_specs:
+                matched_lines = order.order_line.filtered(matcher)
+                existing_sections = order.order_line.filtered(
+                    lambda l, k=key: l.display_type == 'line_section' and l.automobile_section_key == k
+                )
+                if matched_lines:
+                    if existing_sections:
+                        keep = existing_sections[:1]
+                        if keep.sequence != sec_seq or keep.name != label:
+                            cmds.append(Command.update(keep.id, {'sequence': sec_seq, 'name': label}))
+                        for extra in existing_sections[1:]:
+                            cmds.append(Command.delete(extra.id))
+                    else:
+                        cmds.append(Command.create({
+                            'display_type': 'line_section',
+                            'name': label,
+                            'sequence': sec_seq,
+                            'automobile_section_key': key,
+                        }))
+                    if key == 'service_fee':
+                        fee_seq_map = {'road_tax': 20, 'insurance': 30, 'rto_charge': 40}
+                        for idx, line in enumerate(matched_lines):
+                            target_seq = fee_seq_map.get(line.automobile_line_type, item_base_seq + idx)
+                            if line.sequence != target_seq:
+                                cmds.append(Command.update(line.id, {'sequence': target_seq}))
+                    else:
+                        for idx, line in enumerate(matched_lines):
+                            target_seq = item_base_seq + idx
+                            if line.sequence != target_seq:
+                                cmds.append(Command.update(line.id, {'sequence': target_seq}))
+                elif existing_sections:
+                    for sec in existing_sections:
+                        cmds.append(Command.delete(sec.id))
+            if cmds:
+                order.with_context(skip_discount_lock=True).write({'order_line': cmds})
 
     def action_build_automobile_lines(self):
         """Populate Vehicle, Road Tax, Insurance, RTO Charges, Job Card Customisations, Global Discount line, and accepted Trade-In."""
@@ -225,13 +625,13 @@ class SaleOrder(models.Model):
             if lines_cmds:
                 order.with_context(skip_discount_lock=True).write({'order_line': lines_cmds})
 
-            if order.has_trade_in and order.trade_in_id:
+            if order.has_trade_in and order.trade_in_id and order.trade_in_id.state == 'customer_accepted':
                 if not order.trade_in_id.sale_order_id:
                     order.trade_in_id.sudo().with_context(skip_state_lock=True).write({'sale_order_id': order.id})
-                if order.trade_in_id.state == 'customer_accepted':
-                    order.trade_in_id.action_apply_to_sale_order()
+                order.trade_in_id.action_apply_to_sale_order()
 
             order._apply_job_card_global_discount()
+            order._sync_automobile_line_sections()
         return True
 
     def action_sync_from_job_card(self):
@@ -323,7 +723,10 @@ class SaleOrder(models.Model):
                 order.with_context(skip_discount_lock=True).write({'order_line': lines_cmds})
 
             # 4. Trade-In line
-            if order.has_trade_in and order.trade_in_id:
+            if order.has_trade_in and order.trade_in_id and (
+                order.trade_in_id.state == 'customer_accepted'
+                or (order.trade_in_id.state == 'applied' and order.trade_in_id.sale_order_id == order)
+            ):
                 if not order.trade_in_id.sale_order_id:
                     order.trade_in_id.sudo().with_context(skip_state_lock=True).write({'sale_order_id': order.id})
                 if order.trade_in_id.state == 'customer_accepted':
@@ -348,22 +751,42 @@ class SaleOrder(models.Model):
                                 'automobile_line_type': 'trade_in',
                                 **ti_vals,
                             })
-            elif not order.has_trade_in:
+            else:
                 ti_lines = order.order_line.filtered(lambda l: l.automobile_line_type == 'trade_in')
                 if ti_lines:
                     ti_lines.unlink()
 
             # 5. Global Discount line via sale.order.discount.action_apply_discount()
             order._apply_job_card_global_discount()
+            order._sync_automobile_line_sections()
+
+            # 6. Reset prior approval if quotation was already approved or pending when modified from Job Card
+            if order.manager_approval_state in ('pending', 'approved'):
+                reset_vals = {
+                    'manager_approval_state': 'draft',
+                    'manager_approved_by_id': False,
+                    'manager_approval_date': False,
+                    'customer_approval_state': 'pending',
+                    'customer_response_date': False,
+                    'quotation_decision_token': False,
+                }
+                if order.state == 'sent':
+                    reset_vals['state'] = 'draft'
+                order.sudo().write(reset_vals)
         return True
 
     def _confirmation_error_message(self):
         msg = super()._confirmation_error_message()
         if msg:
             return msg
-        if self.is_automobile_order and self.has_trade_in:
-            if not self.trade_in_id or self.trade_in_id.state not in ('customer_accepted', 'applied'):
-                return _('Trade-In must be accepted by the customer (or removed) before confirming the Sales Order.')
+        if self.is_automobile_order:
+            if self.manager_approval_state != 'approved':
+                return _('Sales Manager approval is required before confirming Quotation %s.', self.name)
+            if self.customer_approval_state != 'accepted':
+                return _('Customer acceptance is required before confirming Quotation %s.', self.name)
+            if self.has_trade_in:
+                if not self.trade_in_id or self.trade_in_id.state not in ('customer_accepted', 'applied'):
+                    return _('Trade-In must be accepted by the customer (or removed) before confirming the Sales Order.')
         return False
 
     def _assign_or_create_fleet_unit(self):

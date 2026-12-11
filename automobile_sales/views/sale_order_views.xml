@@ -5,13 +5,91 @@
         <field name="model">sale.order</field>
         <field name="inherit_id" ref="sale.view_order_form"/>
         <field name="arch" type="xml">
-            <xpath expr="//header" position="inside">
-                <button name="action_build_automobile_lines"
-                        string="Populate Automobile Lines"
+            <xpath expr="//button[@id='quotation_send_primary']" position="before">
+                <button name="action_request_manager_approval"
+                        string="Request Manager Approval"
                         type="object"
-                        class="btn-secondary"
+                        class="btn-primary"
                         groups="automobile_sales.group_automobile_salesperson"
-                        invisible="not is_automobile_order or state not in ('draft', 'sent')"/>
+                        invisible="not is_automobile_order or state not in ('draft', 'sent') or manager_approval_state not in ('draft', 'rejected')"/>
+                <button name="action_manager_approve"
+                        string="Accept Quotation"
+                        type="object"
+                        class="btn-success"
+                        groups="automobile_sales.group_automobile_sales_manager"
+                        invisible="not is_automobile_order or state not in ('draft', 'sent') or manager_approval_state != 'pending'"/>
+                <button name="action_manager_reject"
+                        string="Reject Quotation"
+                        type="object"
+                        class="btn-danger"
+                        groups="automobile_sales.group_automobile_sales_manager"
+                        invisible="not is_automobile_order or state not in ('draft', 'sent') or manager_approval_state != 'pending'"/>
+            </xpath>
+
+            <xpath expr="//button[@id='quotation_send_primary']" position="attributes">
+                <attribute name="invisible">state != 'draft' or (is_automobile_order and manager_approval_state != 'approved')</attribute>
+            </xpath>
+            <xpath expr="//button[@id='quotation_send']" position="attributes">
+                <attribute name="invisible">state not in ('sent', 'sale') or (is_automobile_order and state == 'sent' and manager_approval_state != 'approved')</attribute>
+            </xpath>
+            <xpath expr="//button[@id='action_confirm']" position="attributes">
+                <attribute name="invisible">state != 'sent' or (is_automobile_order and (manager_approval_state != 'approved' or customer_approval_state != 'accepted'))</attribute>
+            </xpath>
+            <xpath expr="//button[@name='action_confirm' and not(@id)]" position="attributes">
+                <attribute name="invisible">state != 'draft' or (is_automobile_order and (manager_approval_state != 'approved' or customer_approval_state != 'accepted'))</attribute>
+            </xpath>
+
+<!--            <xpath expr="//header/field[@name='state']" position="before">-->
+<!--                <button name="action_build_automobile_lines"-->
+<!--                        string="Populate Automobile Lines"-->
+<!--                        type="object"-->
+<!--                        class="btn-secondary"-->
+<!--                        groups="automobile_sales.group_automobile_salesperson"-->
+<!--                        invisible="not is_automobile_order or state not in ('draft', 'sent')"/>-->
+<!--            </xpath>-->
+            <xpath expr="//header/field[@name='state']" position="attributes">
+                <attribute name="invisible">is_automobile_order</attribute>
+            </xpath>
+            <xpath expr="//header/field[@name='state']" position="after">
+                <field name="automobile_stage"
+                       widget="statusbar"
+                       statusbar_visible="draft,pending_approval,manager_approved,sent,customer_accepted,sale"
+                       invisible="not is_automobile_order"/>
+            </xpath>
+
+            <xpath expr="//header" position="after">
+                <div class="alert alert-warning mb-0"
+                     role="alert"
+                     invisible="not is_automobile_order or state not in ('draft', 'sent') or manager_approval_state != 'rejected'">
+                    <strong>Warning — Quotation Rejected by Sales Manager:</strong>
+                    <field name="manager_rejection_reason" readonly="1" nolabel="1" class="d-inline ms-1"/>
+                    <div class="mt-1">Please rework the quotation and click <strong>Request Manager Approval</strong> again before sending it to the customer.</div>
+                </div>
+                <div class="alert alert-danger mb-0"
+                     role="alert"
+                     invisible="not is_automobile_order or state not in ('draft', 'sent') or customer_approval_state != 'rejected'">
+                    <strong>Warning — Quotation Rejected by Customer:</strong>
+                    <field name="customer_rejection_reason" readonly="1" nolabel="1" class="d-inline ms-1"/>
+                    <div class="mt-1">Please rework the quotation and submit it for <strong>Sales Manager Approval</strong> again before resending to the customer.</div>
+                </div>
+                <div class="alert alert-info mb-0"
+                     role="alert"
+                     invisible="not is_automobile_order or state not in ('draft', 'sent') or manager_approval_state != 'pending'">
+                    <strong>Pending Sales Manager Approval:</strong>
+                    This quotation is awaiting review by a Sales Manager and cannot be sent to the customer or confirmed yet.
+                </div>
+                <div class="alert alert-info mb-0"
+                     role="alert"
+                     invisible="not is_automobile_order or state not in ('draft', 'sent') or manager_approval_state != 'approved' or customer_approval_state != 'pending'">
+                    <strong>Approved by Sales Manager — Awaiting Customer Acceptance:</strong>
+                    You may now send the quotation to the customer. Confirmation will be enabled once the customer accepts.
+                </div>
+                <div class="alert alert-success mb-0"
+                     role="alert"
+                     invisible="not is_automobile_order or state not in ('draft', 'sent') or manager_approval_state != 'approved' or customer_approval_state != 'accepted'">
+                    <strong>Customer Accepted Quotation:</strong>
+                    Sales Manager approval and customer acceptance are complete. You may now confirm this quotation.
+                </div>
             </xpath>
 
             <xpath expr="//div[@name='button_box']" position="inside">
@@ -57,7 +135,8 @@
             </xpath>
 
             <xpath expr="//field[@name='order_line']/list/field[@name='discount']" position="after">
-                <field name="automobile_line_type" optional="hide"/>
+                <field name="automobile_section_key" column_invisible="True"/>
+                <field name="automobile_line_type" optional="hide" invisible="display_type"/>
             </xpath>
 
             <xpath expr="//notebook" position="inside">
@@ -82,7 +161,50 @@
                             <field name="delivery_ready_email_sent" readonly="1"/>
                         </group>
                     </group>
+                    <group>
+                        <group string="Sales Manager Approval">
+                            <field name="manager_approval_state"
+                                   widget="badge"
+                                   decoration-info="manager_approval_state == 'pending'"
+                                   decoration-success="manager_approval_state == 'approved'"
+                                   decoration-danger="manager_approval_state == 'rejected'"
+                                   readonly="1"/>
+                            <field name="manager_approved_by_id" readonly="1" invisible="not manager_approved_by_id"/>
+                            <field name="manager_approval_date" readonly="1" invisible="not manager_approval_date"/>
+                            <field name="manager_rejection_reason" readonly="1" invisible="not manager_rejection_reason"/>
+                        </group>
+                        <group string="Customer Decision">
+                            <field name="customer_approval_state"
+                                   widget="badge"
+                                   decoration-info="customer_approval_state == 'pending'"
+                                   decoration-success="customer_approval_state == 'accepted'"
+                                   decoration-danger="customer_approval_state == 'rejected'"
+                                   readonly="1"/>
+                            <field name="customer_response_date" readonly="1" invisible="not customer_response_date"/>
+                            <field name="customer_rejection_reason" readonly="1" invisible="not customer_rejection_reason"/>
+                        </group>
+                    </group>
                 </page>
+            </xpath>
+        </field>
+    </record>
+
+    <record id="view_order_tree_automobile" model="ir.ui.view">
+        <field name="name">sale.order.list.inherit.automobile.sales</field>
+        <field name="model">sale.order</field>
+        <field name="inherit_id" ref="sale.sale_order_tree"/>
+        <field name="arch" type="xml">
+            <xpath expr="//field[@name='state']" position="after">
+                <field name="is_automobile_order" column_invisible="True"/>
+                <field name="automobile_stage"
+                       string="Dealership Stage"
+                       widget="badge"
+                       decoration-info="automobile_stage in ('draft', 'pending_approval')"
+                       decoration-primary="automobile_stage in ('manager_approved', 'sent')"
+                       decoration-success="automobile_stage in ('customer_accepted', 'sale')"
+                       decoration-danger="automobile_stage in ('manager_rejected', 'customer_rejected')"
+                       decoration-muted="automobile_stage == 'cancel'"
+                       optional="show"/>
             </xpath>
         </field>
     </record>
@@ -95,6 +217,13 @@
             <xpath expr="//search" position="inside">
                 <separator/>
                 <filter string="Automobile Orders" name="automobile_orders" domain="[('is_automobile_order', '=', True)]"/>
+                <filter string="Pending Manager Approval" name="auto_pending_mgr_approval" domain="[('is_automobile_order', '=', True), ('manager_approval_state', '=', 'pending')]"/>
+                <filter string="Manager Rejected" name="auto_mgr_rejected" domain="[('is_automobile_order', '=', True), ('manager_approval_state', '=', 'rejected')]"/>
+                <filter string="Customer Accepted" name="auto_customer_accepted" domain="[('is_automobile_order', '=', True), ('customer_approval_state', '=', 'accepted')]"/>
+                <filter string="Customer Rejected" name="auto_customer_rejected" domain="[('is_automobile_order', '=', True), ('customer_approval_state', '=', 'rejected')]"/>
+            </xpath>
+            <xpath expr="//search/group" position="inside">
+                <filter string="Dealership Stage" name="group_by_automobile_stage" context="{'group_by': 'automobile_stage'}"/>
             </xpath>
         </field>
     </record>

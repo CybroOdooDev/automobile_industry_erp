@@ -102,7 +102,7 @@
                             <field name="team_id" readonly="not is_editable"/>
                             <field name="tag_ids" widget="many2many_tags" readonly="not is_editable"/>
                             <field name="company_id" groups="base.group_multi_company" readonly="not is_editable"/>
-                            <field name="lead_id" invisble="lead_id" readonly="not is_editable"/>
+                            <field name="lead_id" invisible="lead_id" readonly="not is_editable"/>
                         </group>
                         <group string="Vehicle Selection &amp; Budget">
                             <field name="fleet_model_id" readonly="not is_editable"/>
