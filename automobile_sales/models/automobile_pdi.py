@@ -262,7 +262,13 @@ class AutomobilePdi(models.Model):
         template = self.env.ref('automobile_sales.mail_template_pdi_result_customer', raise_if_not_found=False)
         for rec in self:
             if template and rec.partner_id.email:
-                template.sudo().send_mail(rec.id, force_send=False)
+                rec.company_id._send_automobile_mail(
+                    template,
+                    rec.id,
+                    recipient_partner=rec.partner_id,
+                    sender_user=rec.inspector_id or rec.quality_user_id or self.env.user,
+                    force_send=False,
+                )
                 rec.with_context(skip_state_lock=True).write({'pdi_result_email_sent': True})
                 rec.message_post(body=_(
                     'PDI inspection result email sent to %s (%s).',

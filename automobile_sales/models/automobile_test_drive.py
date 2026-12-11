@@ -305,9 +305,11 @@ class AutomobileTestDrive(models.Model):
             if rec.km_limit_exceeded:
                 manager_emails = rec._get_sales_manager_emails()
                 if km_template and manager_emails:
-                    km_template.sudo().send_mail(
+                    rec.company_id._send_automobile_mail(
+                        km_template,
                         rec.id,
-                        email_values={'email_to': manager_emails},
+                        email_to=manager_emails,
+                        sender_user=self.env.user,
                         force_send=False,
                     )
                     rec.with_context(skip_state_lock=True).write({'km_limit_email_sent': True})

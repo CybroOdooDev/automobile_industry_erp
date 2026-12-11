@@ -1,11 +1,12 @@
 # -*- coding: utf-8 -*-
 
 import base64
+import re
 
 from odoo import Command, fields
 from odoo.exceptions import AccessError, UserError, ValidationError
 from odoo.tests import tagged
-from odoo.tests.common import TransactionCase
+from odoo.tests.common import HttpCase, TransactionCase
 
 
 @tagged('post_install', '-at_install')
@@ -407,6 +408,7 @@ class TestAutomobileDealershipWorkflow(TransactionCase):
         # Restore original discount before continuing if needed
         self.assertEqual(order.crm_approved_discount_pct, 10.0)
 
+<<<<<<< HEAD
         # Quotation cannot be sent or confirmed before Sales Manager approval
         self.assertEqual(order.automobile_stage, 'draft')
         with self.assertRaises(UserError):
@@ -460,7 +462,10 @@ class TestAutomobileDealershipWorkflow(TransactionCase):
         self.assertEqual(order.customer_approval_state, 'accepted')
         self.assertEqual(order.automobile_stage, 'customer_accepted')
 
+=======
+>>>>>>> 2b528392afafb717aa6664cd082accf53b4fb7f6
         # Confirm SO -> standard Odoo creates Delivery immediately; 0 stock means NO PDI/RTO yet
+        # Confirm SO -> moves Job Card to Done and triggers MO because local stock is 0
         order.action_confirm()
         self.assertEqual(order.automobile_stage, 'sale')
         picking = order.picking_ids[:1]
@@ -468,6 +473,11 @@ class TestAutomobileDealershipWorkflow(TransactionCase):
         self.assertFalse(picking.is_vehicle_available)
         self.assertFalse(order.pdi_id)
         self.assertFalse(order.rto_id)
+<<<<<<< HEAD
+=======
+        self.assertEqual(job_card.state, 'done')
+
+>>>>>>> 2b528392afafb717aa6664cd082accf53b4fb7f6
 
         # Vehicle becomes available in WH/Stock + Check Availability -> creates PDI ONLY (still no RTO)
         self.env['stock.quant'].sudo().with_context(inventory_mode=True).create({
@@ -808,3 +818,236 @@ class TestAutomobileDealershipWorkflow(TransactionCase):
         self.assertFalse(pdi3.replacement_po_id)
         pdi4 = order.pdi_id
         self.assertEqual(pdi4.attempt_number, 4)
+
+    def test_06_trade_in_email_fallback_reexamination_and_extra_call(self):
+        # Simulate blank company & active user email addresses -> email_from fallback must prevent NO_FOUND_FROM
+        self.company.sudo().write({'email': False, 'alias_domain_id': False})
+        self.env['res.users'].sudo().browse(self.env.uid).write({'email': False})
+
+        lead = self.env['crm.lead'].with_user(self.user_sales).create({
+            'name': 'Trade-In Re-Exam Inquiry',
+            'partner_id': self.customer.id,
+            'email_from': self.customer.email,
+        })
+        job_card = lead.job_card_id
+        job_card.with_user(self.user_sales).write({
+            'has_trade_in': True,
+            'trade_in_brand': 'Hyundai',
+            'trade_in_model': 'i20 Sportz',
+            'trade_in_year': '2020',
+            'trade_in_expected_value': 450000.0,
+            'trade_in_inspection_location': 'Bay 1',
+            'trade_in_inspection_datetime': fields.Datetime.now(),
+        })
+        job_card.with_user(self.user_sales).action_create_trade_in_record()
+        ti1 = job_card.trade_in_id
+        ti1.with_user(self.user_trade_insp).write({
+            'trade_employee_id': self.user_trade_emp.id,
+        })
+        ti1.with_user(self.user_trade_insp).action_send_for_inspection()
+
+        emp_mail = self.env['mail.mail'].sudo().search([
+            ('model', '=', 'automobile.trade.in'),
+            ('res_id', '=', ti1.id),
+        ], order='id desc', limit=1)
+        self.assertTrue(emp_mail)
+        self.assertTrue(emp_mail.email_from)
+        self.assertIn(self.user_trade_emp.partner_id, emp_mail.recipient_ids)
+        self.assertNotIn(self.customer, emp_mail.recipient_ids)
+
+        ti1.with_user(self.user_trade_emp).write({
+            'odometer_km': 32000.0,
+            'attachment_ids': [Command.create({
+                'name': 'inspection.png',
+                'raw': b'fake-png',
+                'res_model': 'automobile.trade.in',
+                'res_id': ti1.id,
+            })],
+        })
+        ti1.with_user(self.user_trade_emp).action_submit_inspection()
+        ti1.with_user(self.user_trade_insp).write({'assessed_value': 410000.0})
+        ti1.with_user(self.user_trade_insp).action_pass_trade_in()
+
+        offer_mail = self.env['mail.mail'].sudo().search([
+            ('model', '=', 'automobile.trade.in'),
+            ('res_id', '=', ti1.id),
+        ], order='id desc', limit=1)
+        self.assertTrue(offer_mail.email_from)
+        self.assertIn(self.customer, offer_mail.recipient_ids)
+
+        # Rejection requires a non-empty reason
+        with self.assertRaises(UserError):
+            ti1.action_customer_reject(reason='   ', followup_action='none')
+
+        # Option 2: Re-Examine Same Vehicle -> keeps ti1 rejected, creates Attempt #2, re-links Job Card & emails employee
+        ti1.action_customer_reject(reason='Expected at least 4.4L after servicing', followup_action='re_examine')
+        self.assertEqual(ti1.state, 'customer_rejected')
+        self.assertEqual(ti1.customer_followup_action, 're_examine')
+        self.assertEqual(ti1.customer_rejection_reason, 'Expected at least 4.4L after servicing')
+        self.assertEqual(ti1.reexamination_count, 1)
+
+        ti2 = ti1.reexamination_ids[:1]
+        self.assertEqual(ti2.attempt_number, 2)
+        self.assertEqual(ti2.previous_trade_in_id, ti1)
+        self.assertEqual(ti2.state, 'pending_inspection')
+        self.assertEqual(ti2.trade_in_brand, 'Hyundai')
+        self.assertEqual(ti2.trade_in_model, 'i20 Sportz')
+        self.assertEqual(job_card.trade_in_id, ti2)
+
+        ti2_mail = self.env['mail.mail'].sudo().search([
+            ('model', '=', 'automobile.trade.in'),
+            ('res_id', '=', ti2.id),
+        ], order='id desc', limit=1)
+        self.assertTrue(ti2_mail)
+        self.assertIn(self.user_trade_emp.partner_id, ti2_mail.recipient_ids)
+
+        # Complete Attempt #2 and choose Option 3: Request Extra Trade-In -> Call Activity + Calendar Event
+        ti2.with_user(self.user_trade_emp).write({
+            'attachment_ids': [Command.create({
+                'name': 'reexam.png',
+                'raw': b'fake-reexam-png',
+                'res_model': 'automobile.trade.in',
+                'res_id': ti2.id,
+            })],
+        })
+        ti2.with_user(self.user_trade_emp).action_submit_inspection()
+        ti2.with_user(self.user_trade_insp).write({'assessed_value': 420000.0})
+        ti2.with_user(self.user_trade_insp).action_pass_trade_in()
+
+        ti2.action_customer_reject(
+            reason='Want to bundle a second scooter as an extra trade-in',
+            followup_action='extra_trade_in',
+            preferred_call_datetime='2026-12-15T11:30',
+        )
+        self.assertEqual(ti2.state, 'customer_rejected')
+        self.assertEqual(ti2.customer_followup_action, 'extra_trade_in')
+        self.assertTrue(ti2.extra_trade_in_call_event_id)
+        event = ti2.extra_trade_in_call_event_id
+        self.assertIn(self.customer, event.partner_ids)
+        self.assertIn(self.user_trade_insp.partner_id, event.partner_ids)
+
+        call_type = self.env.ref('mail.mail_activity_data_call')
+        activity = self.env['mail.activity'].sudo().search([
+            ('res_model', '=', 'automobile.trade.in'),
+            ('res_id', '=', ti2.id),
+            ('activity_type_id', '=', call_type.id),
+        ], limit=1)
+        self.assertTrue(activity)
+        self.assertEqual(activity.user_id, self.user_trade_insp)
+        self.assertEqual(activity.calendar_event_id, event)
+
+
+@tagged('post_install', '-at_install')
+class TestAutomobileTradeInPortal(HttpCase):
+
+    @classmethod
+    def setUpClass(cls):
+        super().setUpClass()
+        cls.customer = cls.env['res.partner'].create({
+            'name': 'Portal Trade-In Customer',
+            'email': 'portal.buyer@example.com',
+        })
+        cls.trade_emp = cls.env['res.users'].with_context(no_reset_password=True).create({
+            'name': 'Portal Trade Emp',
+            'login': 'portal_trade_emp',
+            'email': 'portal_trade_emp@example.com',
+            'group_ids': [Command.set([cls.env.ref('automobile_sales.group_trade_employee').id])],
+        })
+        cls.inspector = cls.env['res.users'].with_context(no_reset_password=True).create({
+            'name': 'Portal Trade Inspector',
+            'login': 'portal_trade_insp',
+            'email': 'portal_trade_insp@example.com',
+            'group_ids': [Command.set([cls.env.ref('automobile_sales.group_trade_in_inspector').id])],
+        })
+
+    def _make_passed_trade_in(self, token):
+        return self.env['automobile.trade.in'].sudo().create({
+            'partner_id': self.customer.id,
+            'trade_in_brand': 'Honda',
+            'trade_in_model': 'City ZX',
+            'vehicle_year': '2021',
+            'expected_value': 850000.0,
+            'assessed_value': 800000.0,
+            'trade_employee_id': self.trade_emp.id,
+            'inspector_id': self.inspector.id,
+            'access_token': token,
+            'state': 'passed',
+        })
+
+    def _extract_csrf_token(self, html_text):
+        match = re.search(r'<input[^>]*name="csrf_token"[^>]*value="([^"]+)"', html_text)
+        if not match:
+            match = re.search(r'<input[^>]*value="([^"]+)"[^>]*name="csrf_token"', html_text)
+        return match.group(1) if match else ''
+
+    def test_01_portal_accept_and_reject_workflows(self):
+        # 1. Accept via email path-token URL (previously returned 404)
+        ti_accept = self._make_passed_trade_in('accept-token-123')
+        res_accept = self.url_open(f'/automobile/trade_in/{ti_accept.id}/accept/{ti_accept.access_token}')
+        self.assertEqual(res_accept.status_code, 200)
+        ti_accept.invalidate_recordset()
+        self.assertEqual(ti_accept.state, 'customer_accepted')
+
+        # 2. GET /reject/<token> displays form with reason & follow-up options without rejecting yet
+        ti_reexam = self._make_passed_trade_in('reject-reexam-456')
+        res_form = self.url_open(f'/automobile/trade_in/{ti_reexam.id}/reject/{ti_reexam.access_token}')
+        self.assertEqual(res_form.status_code, 200)
+        self.assertIn('Re-Examine the Same Vehicle', res_form.text)
+        self.assertIn('Request an Extra Trade-In', res_form.text)
+        ti_reexam.invalidate_recordset()
+        self.assertEqual(ti_reexam.state, 'passed')
+
+        # 3. Blank reason on POST stays on form and keeps state=passed
+        csrf = self._extract_csrf_token(res_form.text)
+        res_blank = self.url_open(
+            f'/automobile/trade_in/{ti_reexam.id}/reject/submit',
+            data={
+                'csrf_token': csrf,
+                'token': ti_reexam.access_token,
+                'rejection_reason': '   ',
+                'followup_action': 're_examine',
+            },
+        )
+        self.assertEqual(res_blank.status_code, 200)
+        self.assertIn('Please provide a reason', res_blank.text)
+        ti_reexam.invalidate_recordset()
+        self.assertEqual(ti_reexam.state, 'passed')
+
+        # 4. Valid POST with re_examine creates Attempt #2
+        csrf = self._extract_csrf_token(res_blank.text)
+        res_submit_reexam = self.url_open(
+            f'/automobile/trade_in/{ti_reexam.id}/reject/submit',
+            data={
+                'csrf_token': csrf,
+                'token': ti_reexam.access_token,
+                'rejection_reason': 'Paint condition not rechecked properly',
+                'followup_action': 're_examine',
+            },
+        )
+        self.assertEqual(res_submit_reexam.status_code, 200)
+        ti_reexam.invalidate_recordset()
+        self.assertEqual(ti_reexam.state, 'customer_rejected')
+        self.assertEqual(ti_reexam.reexamination_count, 1)
+
+        # 5. Valid POST with extra_trade_in schedules Call Activity & Calendar Event
+        ti_extra = self._make_passed_trade_in('reject-extra-789')
+        res_extra_form = self.url_open(f'/automobile/trade_in/{ti_extra.id}/reject/{ti_extra.access_token}')
+        self.assertEqual(res_extra_form.status_code, 200)
+        csrf_extra = self._extract_csrf_token(res_extra_form.text)
+        res_submit_extra = self.url_open(
+            f'/automobile/trade_in/{ti_extra.id}/reject/submit',
+            data={
+                'csrf_token': csrf_extra,
+                'token': ti_extra.access_token,
+                'rejection_reason': 'Want to include an extra car too',
+                'followup_action': 'extra_trade_in',
+                'preferred_call_datetime': '2026-12-16T15:00',
+            },
+        )
+        self.assertEqual(res_submit_extra.status_code, 200)
+        ti_extra.invalidate_recordset()
+        self.assertEqual(ti_extra.state, 'customer_rejected')
+        self.assertEqual(ti_extra.customer_followup_action, 'extra_trade_in')
+        self.assertTrue(ti_extra.extra_trade_in_call_event_id)
+        self.assertIn(self.customer, ti_extra.extra_trade_in_call_event_id.partner_ids)
+        self.assertIn(self.inspector.partner_id, ti_extra.extra_trade_in_call_event_id.partner_ids)
