@@ -354,4 +354,61 @@
 </div>
         </field>
     </record>
+
+    <!-- 10. Auto Email to Customer When Test Drive Appointment Is Scheduled -->
+    <record id="mail_template_test_drive_scheduled_customer" model="mail.template">
+        <field name="name">Automobile: Test Drive Appointment Scheduled (Customer)</field>
+        <field name="model_id" ref="automobile_sales.model_automobile_test_drive"/>
+        <field name="subject">{{ object.company_id.name }}: Your Test Drive Appointment Is Scheduled ({{ object.name }})</field>
+        <field name="email_from">{{ object.company_id.email_formatted or user.email_formatted }}</field>
+        <field name="partner_to">{{ object.partner_id.id }}</field>
+        <field name="body_html" type="html">
+<div style="margin: 0px; padding: 0px; font-size: 13px; color: #212529;">
+    <p>Dear <strong t-out="object.partner_id.name or 'Customer'">Customer</strong>,</p>
+    <p>Your test drive appointment <strong t-out="object.name">TD/00001</strong> has been scheduled. Here are your appointment details:</p>
+    <ul>
+        <li><strong>Reference:</strong> <strong t-out="object.name">TD/00001</strong></li>
+        <li><strong>Demo Vehicle:</strong> <t t-out="object.fleet_vehicle_id.display_name or '-'"/><t t-if="object.fleet_vehicle_id.license_plate"> (<t t-out="object.fleet_vehicle_id.license_plate"/>)</t></li>
+        <li><strong>Appointment Start:</strong> <t t-out="object.scheduled_start or '-'"/></li>
+        <li><strong>Appointment End:</strong> <t t-out="object.scheduled_end or '-'"/></li>
+        <li><strong>Location:</strong> <t t-out="object.location or '-'"/></li>
+        <li><strong>Assigned Staff:</strong> <t t-out="object.employee_id.name or '-'"/><t t-if="object.employee_id.work_phone"> (Phone: <t t-out="object.employee_id.work_phone"/>)</t></li>
+        <li t-if="object.km_limit"><strong>Allowed Distance (KM Limit):</strong> <t t-out="object.km_limit"/> km</li>
+        <li t-if="object.notes"><strong>Notes:</strong> <t t-out="object.notes"/></li>
+    </ul>
+    <p>Please remember to carry a valid driving license for your test drive. We look forward to welcoming you!</p>
+    <p>Best regards,<br/><t t-out="object.company_id.name or 'Dealership'"/></p>
+</div>
+        </field>
+    </record>
+
+    <!-- 11. Auto Email to Assigned Staff When Test Drive Appointment Is Scheduled -->
+    <record id="mail_template_test_drive_scheduled_staff" model="mail.template">
+        <field name="name">Automobile: Test Drive Appointment Assigned (Staff)</field>
+        <field name="model_id" ref="automobile_sales.model_automobile_test_drive"/>
+        <field name="subject">{{ object.company_id.name }}: Test Drive Assigned to You ({{ object.name }})</field>
+        <field name="email_from">{{ object.company_id.email_formatted or user.email_formatted }}</field>
+        <field name="body_html" type="html">
+<div style="margin: 0px; padding: 0px; font-size: 13px; color: #212529;">
+    <p>Hello <strong t-out="object.employee_id.name or 'Team Member'">Staff</strong>,</p>
+    <p>You have been assigned to accompany the following scheduled test drive appointment (<strong t-out="object.name">TD/00001</strong>):</p>
+    <ul>
+        <li><strong>Reference:</strong> <strong t-out="object.name">TD/00001</strong></li>
+        <li><strong>Customer:</strong> <t t-out="object.partner_id.display_name or '-'"/></li>
+        <li t-if="object.partner_id.phone"><strong>Customer Phone:</strong> <t t-out="object.partner_id.phone"/></li>
+        <li t-if="object.partner_id.email"><strong>Customer Email:</strong> <t t-out="object.partner_id.email"/></li>
+        <li t-if="object.lead_id"><strong>CRM Inquiry:</strong> <t t-out="object.lead_id.name"/></li>
+        <li><strong>Demo Vehicle:</strong> <t t-out="object.fleet_vehicle_id.display_name or '-'"/><t t-if="object.fleet_vehicle_id.license_plate"> (<t t-out="object.fleet_vehicle_id.license_plate"/>)</t></li>
+        <li><strong>Appointment Start:</strong> <t t-out="object.scheduled_start or '-'"/></li>
+        <li><strong>Appointment End:</strong> <t t-out="object.scheduled_end or '-'"/></li>
+        <li><strong>Location:</strong> <t t-out="object.location or '-'"/></li>
+        <li><strong>Start Odometer:</strong> <t t-out="object.start_odometer"/> km</li>
+        <li t-if="object.km_limit"><strong>KM Limit:</strong> <t t-out="object.km_limit"/> km</li>
+        <li t-if="object.notes"><strong>Notes:</strong> <t t-out="object.notes"/></li>
+    </ul>
+    <p>Please ensure the demo vehicle is prepared prior to the appointment and record the ending odometer reading upon completion.</p>
+    <p>Regards,<br/><t t-out="object.company_id.name or 'Dealership'"/></p>
+</div>
+        </field>
+    </record>
 </odoo>

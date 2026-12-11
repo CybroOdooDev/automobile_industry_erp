@@ -134,6 +134,14 @@ class TestAutomobileDealershipWorkflow(TransactionCase):
         self.assertTrue(td.calendar_event_id)
         self.assertEqual(td.calendar_event_id.location, 'Main Showroom')
         self.assertEqual(td.action_view_calendar_event()['res_id'], td.calendar_event_id.id)
+        scheduled_mails = self.env['mail.mail'].sudo().search([
+            ('model', '=', 'automobile.test.drive'),
+            ('res_id', '=', td.id),
+        ])
+        self.assertGreaterEqual(len(scheduled_mails), 2)
+        mail_subjects = ' '.join(scheduled_mails.mapped('subject'))
+        self.assertIn('Your Test Drive Appointment Is Scheduled', mail_subjects)
+        self.assertIn('Test Drive Assigned to You', mail_subjects)
         with self.assertRaises(UserError):
             td.unlink()
         with self.assertRaises(UserError):

@@ -39,14 +39,14 @@
                 <attribute name="invisible">state != 'draft' or (is_automobile_order and (manager_approval_state != 'approved' or customer_approval_state != 'accepted'))</attribute>
             </xpath>
 
-            <xpath expr="//header/field[@name='state']" position="before">
-                <button name="action_build_automobile_lines"
-                        string="Populate Automobile Lines"
-                        type="object"
-                        class="btn-secondary"
-                        groups="automobile_sales.group_automobile_salesperson"
-                        invisible="not is_automobile_order or state not in ('draft', 'sent')"/>
-            </xpath>
+<!--            <xpath expr="//header/field[@name='state']" position="before">-->
+<!--                <button name="action_build_automobile_lines"-->
+<!--                        string="Populate Automobile Lines"-->
+<!--                        type="object"-->
+<!--                        class="btn-secondary"-->
+<!--                        groups="automobile_sales.group_automobile_salesperson"-->
+<!--                        invisible="not is_automobile_order or state not in ('draft', 'sent')"/>-->
+<!--            </xpath>-->
             <xpath expr="//header/field[@name='state']" position="attributes">
                 <attribute name="invisible">is_automobile_order</attribute>
             </xpath>
@@ -82,7 +82,7 @@
                      role="alert"
                      invisible="not is_automobile_order or state not in ('draft', 'sent') or manager_approval_state != 'approved' or customer_approval_state != 'pending'">
                     <strong>Approved by Sales Manager — Awaiting Customer Acceptance:</strong>
-                    You may now send the detailed quotation to the customer. Confirmation will be enabled once the customer accepts.
+                    You may now send the quotation to the customer. Confirmation will be enabled once the customer accepts.
                 </div>
                 <div class="alert alert-success mb-0"
                      role="alert"

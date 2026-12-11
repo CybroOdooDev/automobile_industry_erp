@@ -183,8 +183,24 @@ class AutomobileTestDrive(models.Model):
         if any(rec.state != 'draft' for rec in self):
             raise UserError(_('You cannot delete a Test Drive appointment that is not in Draft state.'))
 
+    def _get_assigned_staff_email(self):
+        self.ensure_one()
+        emp = self.employee_id.sudo()
+        if not emp:
+            return ''
+        for candidate in (
+            emp.work_email,
+            emp.user_id.email if emp.user_id else '',
+            emp.work_contact_id.email if emp.work_contact_id else '',
+        ):
+            if candidate and candidate.strip():
+                return candidate.strip()
+        return ''
+
     def action_schedule(self):
         CalendarEvent = self.env['calendar.event'].sudo()
+        customer_template = self.env.ref('automobile_sales.mail_template_test_drive_scheduled_customer', raise_if_not_found=False)
+        staff_template = self.env.ref('automobile_sales.mail_template_test_drive_scheduled_staff', raise_if_not_found=False)
         for rec in self:
             if rec.state != 'draft':
                 raise UserError(_('Only Draft test drives can be scheduled.'))
@@ -216,6 +232,34 @@ class AutomobileTestDrive(models.Model):
                 'calendar_event_id': event.id,
                 'state': 'scheduled',
             })
+            notified = []
+            if customer_template:
+                if rec.partner_id.email:
+                    customer_template.sudo().send_mail(rec.id, force_send=False)
+                    notified.append(_('Customer (%s)', rec.partner_id.email))
+                elif rec.lead_id and rec.lead_id.email_from:
+                    customer_template.sudo().send_mail(
+                        rec.id,
+                        email_values={'email_to': rec.lead_id.email_from, 'recipient_ids': []},
+                        force_send=False,
+                    )
+                    notified.append(_('Customer (%s)', rec.lead_id.email_from))
+            staff_email = rec._get_assigned_staff_email()
+            if staff_template and staff_email:
+                staff_template.sudo().send_mail(
+                    rec.id,
+                    email_values={'email_to': staff_email},
+                    force_send=False,
+                )
+                notified.append(_('Assigned Staff (%s)', staff_email))
+            if notified:
+                rec.message_post(
+                    body=_(
+                        'Test Drive %s scheduled. Notification emails sent to: %s.',
+                        rec.name,
+                        ', '.join(notified),
+                    )
+                )
         return True
 
     def _get_sales_manager_emails(self):
