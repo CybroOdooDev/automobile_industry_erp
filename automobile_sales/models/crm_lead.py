@@ -11,6 +11,16 @@ _WON_LEAD_ALLOWED_WRITE_FIELDS = frozenset({
     'message_ids',
     'activity_ids',
     'order_ids',
+    'test_drive_ids',
+})
+
+_WON_LEAD_STAGE_CHANGE_FIELDS = frozenset({
+    'stage_id',
+    'probability',
+    'automated_probability',
+    'date_last_stage_update',
+    'date_closed',
+    'active',
 })
 
 
@@ -26,6 +36,13 @@ class CrmLead(models.Model):
         'product.product',
         string='Selected Variant',
         domain="[('is_vehicle', '=', True),('fleet_model_id','=', fleet_model_id)]",
+        tracking=True,
+    )
+    vehicle_price = fields.Monetary(
+        string='Variant Price',
+        currency_field='company_currency',
+        compute='_compute_vehicle_price',
+        store=True,
         tracking=True,
     )
     customer_budget = fields.Monetary(
@@ -54,10 +71,24 @@ class CrmLead(models.Model):
         related='job_card_id.state',
         string='Job Card Status',
     )
+    is_won_locked = fields.Boolean(
+        string='Won Inquiry Locked',
+        compute='_compute_is_won_locked',
+    )
 
     def _compute_test_drive_count(self):
         for lead in self:
             lead.test_drive_count = len(lead.test_drive_ids)
+
+    @api.depends('vehicle_product_id', 'vehicle_product_id.lst_price')
+    def _compute_vehicle_price(self):
+        for lead in self:
+            lead.vehicle_price = lead.vehicle_product_id.lst_price if lead.vehicle_product_id else 0.0
+
+    @api.depends('won_status', 'stage_id', 'probability', 'active')
+    def _compute_is_won_locked(self):
+        for lead in self:
+            lead.is_won_locked = bool(lead._origin and lead._origin.won_status == 'won')
 
     @api.onchange('fleet_model_id')
     def _onchange_fleet_model_id_variant(self):
@@ -76,17 +107,11 @@ class CrmLead(models.Model):
             'lead_id': self.id,
             'company_id': (self.company_id or self.env.company).id,
             'partner_id': self.partner_id.id if self.partner_id else False,
-            'contact_name': self.contact_name,
             'email_from': self.email_from,
             'phone': self.phone,
             'user_id': self.user_id.id or self.env.uid,
             'team_id': self.team_id.id if self.team_id else False,
             'tag_ids': [Command.set(self.tag_ids.ids)] if self.tag_ids else [],
-            'campaign_id': self.campaign_id.id if self.campaign_id else False,
-            'medium_id': self.medium_id.id if self.medium_id else False,
-            'source_id': self.source_id.id if self.source_id else False,
-            'expected_revenue': self.expected_revenue,
-            'lead_description': self.description,
             'fleet_model_id': self.fleet_model_id.id if self.fleet_model_id else False,
             'vehicle_product_id': self.vehicle_product_id.id if self.vehicle_product_id else False,
             'customer_budget': self.customer_budget,
@@ -98,7 +123,7 @@ class CrmLead(models.Model):
         for lead in self.filtered(lambda l: not l.job_card_id):
             job_card = JobCard.create(lead._prepare_job_card_vals())
             lead.with_context(skip_won_lock=True).sudo().write({'job_card_id': job_card.id})
-            lead.message_post(body=_('Job Card %s created automatically when opportunity was marked Won.', job_card.name))
+            lead.message_post(body=_('Job Card %s created from opportunity.', job_card.name))
             job_card.message_post(body=_('Job Card created from CRM Opportunity %s.', lead.name))
             created |= job_card
         return created
@@ -108,32 +133,30 @@ class CrmLead(models.Model):
 
     @api.model_create_multi
     def create(self, vals_list):
-        leads = super().create(vals_list)
-        won_leads = leads.filtered(lambda l: l.type == 'opportunity' and l.stage_id.is_won and not l.job_card_id)
-        if won_leads:
-            won_leads._create_job_card_if_needed()
-        return leads
+        Stage = self.env['crm.stage']
+        for vals in vals_list:
+            if vals.get('stage_id') and Stage.browse(vals['stage_id']).is_won:
+                vals.setdefault('active', True)
+                vals['probability'] = 100
+                vals['automated_probability'] = 100
+        leads = super(CrmLead, self.with_context(skip_won_lock=True)).create(vals_list)
+        return leads.with_env(self.env)
 
     def write(self, vals):
         if not self.env.su and not self.env.context.get('skip_won_lock'):
-            if set(vals) - _WON_LEAD_ALLOWED_WRITE_FIELDS:
+            allowed_fields = _WON_LEAD_ALLOWED_WRITE_FIELDS
+            if 'stage_id' in vals:
+                allowed_fields = allowed_fields | _WON_LEAD_STAGE_CHANGE_FIELDS
+            if set(vals) - allowed_fields:
                 won_leads = self.filtered(lambda l: l.won_status == 'won')
                 if won_leads:
                     raise UserError(_(
                         'Won inquiries are read-only and cannot be modified. Please manage further updates on the linked Job Card.'
                     ))
-        previously_not_won = self.filtered(lambda l: not l.stage_id.is_won) if ('stage_id' in vals or 'probability' in vals) else self.env['crm.lead']
-        res = super().write(vals)
-        if previously_not_won:
-            newly_won = previously_not_won.filtered(lambda l: l.type == 'opportunity' and l.stage_id.is_won and not l.job_card_id)
-            if newly_won:
-                newly_won._create_job_card_if_needed()
-        return res
+        return super().write(vals)
 
     def action_schedule_test_drive(self):
         self.ensure_one()
-        if self.won_status == 'won':
-            raise UserError(_('Won inquiries are read-only and cannot schedule new test drives.'))
         return {
             'name': _('Schedule Test Drive Appointment'),
             'type': 'ir.actions.act_window',
@@ -180,5 +203,5 @@ class CrmLead(models.Model):
 
     def action_sale_quotations_new(self):
         raise UserError(_(
-            'Quotations cannot be created directly from a Lead. Mark the opportunity as Won to generate a Job Card and create the Quotation from the Job Card.'
+            'Quotations cannot be created directly from a Lead. Mark the opportunity as Won, create a Job Card, and create the Quotation from the Job Card.'
         ))

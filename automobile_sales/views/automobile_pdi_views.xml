@@ -23,7 +23,7 @@
                             type="object"
                             class="btn-success"
                             groups="automobile_sales.group_quality_inspector"
-                            invisible="state not in ('in_progress', 'submitted', 'failed')"/>
+                            invisible="state not in ('in_progress', 'submitted')"/>
                     <button name="action_fail_pdi"
                             string="Mark PDI Failed"
                             type="object"
@@ -41,10 +41,34 @@
                                 <span class="o_stat_value"><field name="sale_order_id" readonly="1" options="{'no_open': True}"/></span>
                             </div>
                         </button>
+                        <button name="action_view_picking" type="object" class="oe_stat_button" icon="local_shipping" invisible="not picking_id">
+                            <div class="o_stat_info">
+                                <span class="o_stat_text">Delivery</span>
+                                <span class="o_stat_value"><field name="picking_id" readonly="1" options="{'no_open': True}"/></span>
+                            </div>
+                        </button>
                         <button name="action_view_fleet_vehicle" type="object" class="oe_stat_button" icon="directions_car" invisible="not fleet_vehicle_id">
                             <div class="o_stat_info">
                                 <span class="o_stat_text">Fleet Unit</span>
                                 <span class="o_stat_value"><field name="fleet_vehicle_id" readonly="1" options="{'no_open': True}"/></span>
+                            </div>
+                        </button>
+                        <button name="action_view_repair_order" type="object" class="oe_stat_button" icon="wrench" invisible="not repair_order_id">
+                            <div class="o_stat_info">
+                                <span class="o_stat_text">Repair Order</span>
+                                <span class="o_stat_value"><field name="repair_order_id" readonly="1" options="{'no_open': True}"/></span>
+                            </div>
+                        </button>
+                        <button name="action_view_return_picking" type="object" class="oe_stat_button" icon="undo" invisible="not return_picking_id">
+                            <div class="o_stat_info">
+                                <span class="o_stat_text">Vendor Return</span>
+                                <span class="o_stat_value"><field name="return_picking_id" readonly="1" options="{'no_open': True}"/></span>
+                            </div>
+                        </button>
+                        <button name="action_view_replacement_po" type="object" class="oe_stat_button" icon="shopping_cart" invisible="not replacement_po_id">
+                            <div class="o_stat_info">
+                                <span class="o_stat_text">Replacement PO</span>
+                                <span class="o_stat_value"><field name="replacement_po_id" readonly="1" options="{'no_open': True}"/></span>
                             </div>
                         </button>
                     </div>
@@ -55,16 +79,29 @@
                         <group string="Vehicle &amp; Order">
                             <field name="company_id" groups="base.group_multi_company" readonly="1"/>
                             <field name="sale_order_id" readonly="1"/>
+                            <field name="picking_id" readonly="1" invisible="not picking_id"/>
                             <field name="partner_id" readonly="1"/>
                             <field name="vehicle_product_id" readonly="1"/>
                             <field name="fleet_vehicle_id" readonly="1"/>
-                            <field name="lot_id" readonly="1"/>
                         </group>
                         <group string="Quality Control Sign-Off">
+                            <field name="attempt_number" readonly="1"/>
+                            <field name="previous_pdi_id" readonly="1" invisible="not previous_pdi_id"/>
                             <field name="quality_user_id" readonly="not is_editable"/>
                             <field name="inspector_id" readonly="1"/>
                             <field name="inspection_date" readonly="not is_editable"/>
                             <field name="pdi_result_email_sent" readonly="1"/>
+                        </group>
+                    </group>
+                    <group string="Failed PDI Disposition Audit" invisible="not failure_disposition">
+                        <group>
+                            <field name="failure_disposition" readonly="1"/>
+                            <field name="repair_order_id" readonly="1" invisible="not repair_order_id"/>
+                            <field name="return_picking_id" readonly="1" invisible="not return_picking_id"/>
+                            <field name="replacement_po_id" readonly="1" invisible="not replacement_po_id"/>
+                        </group>
+                        <group>
+                            <field name="failure_reason" readonly="1"/>
                         </group>
                     </group>
                     <group string="Failed Check Override Audit" invisible="not override_reason">
@@ -82,6 +119,8 @@
                             <field name="sequence" widget="handle"/>
                             <field name="name"/>
                             <field name="status"/>
+                            <field name="photo_filename" column_invisible="1"/>
+                            <field name="photo" filename="photo_filename" string="Photo"/>
                             <field name="verified_by_id" readonly="1"/>
                             <field name="checked_date" readonly="1"/>
                             <field name="remarks"/>
@@ -102,12 +141,14 @@
         <field name="arch" type="xml">
             <list string="Pre-Delivery Inspections">
                 <field name="name"/>
+                <field name="attempt_number"/>
                 <field name="sale_order_id"/>
                 <field name="partner_id"/>
                 <field name="vehicle_product_id"/>
                 <field name="quality_user_id"/>
                 <field name="inspector_id"/>
                 <field name="inspection_date"/>
+                <field name="failure_disposition" optional="show"/>
                 <field name="state" widget="badge"/>
             </list>
         </field>

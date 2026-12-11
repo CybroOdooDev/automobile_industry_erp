@@ -45,19 +45,8 @@
                 </header>
                 <sheet>
                     <field name="is_editable" invisible="1"/>
-                    <field name="job_card_id" invisible="1"/>
                     <field name="sale_order_id" invisible="1"/>
                     <div class="oe_button_box" name="button_box">
-                        <button name="action_view_lead"
-                                type="object"
-                                class="oe_stat_button"
-                                icon="star"
-                                icon_class="oi-filled"
-                                invisible="not lead_id">
-                            <div class="o_stat_info">
-                                <span class="o_stat_text">Opportunity</span>
-                            </div>
-                        </button>
                         <button name="action_view_job_card"
                                 type="object"
                                 class="oe_stat_button"
@@ -76,6 +65,13 @@
                                 <span class="o_stat_text">Sales Order</span>
                             </div>
                         </button>
+                        <button name="action_view_reexaminations"
+                                type="object"
+                                class="oe_stat_button"
+                                icon="refresh"
+                                invisible="reexamination_count == 0">
+                            <field name="reexamination_count" widget="statinfo" string="Re-Examinations"/>
+                        </button>
                     </div>
                     <div class="oe_title">
                         <h1><field name="name" readonly="1"/></h1>
@@ -84,15 +80,16 @@
                         <group string="Customer &amp; Inspection Schedule">
                             <field name="currency_id" invisible="1"/>
                             <field name="company_id" groups="base.group_multi_company" readonly="not is_editable"/>
-                            <field name="lead_id" invisible="lead_id" readonly="not is_editable"/>
-                            <field name="partner_id" readonly="1"/>
+                            <field name="job_card_id" readonly="not is_editable"/>
+                            <field name="partner_id" readonly="not is_editable"/>
                             <field name="trade_employee_id" readonly="not is_editable"/>
                             <field name="inspection_location" readonly="state!='draft'"/>
                             <field name="inspection_datetime" readonly="state!='draft'"/>
                             <field name="inspector_id" groups="automobile_sales.group_trade_in_inspector" readonly="not is_editable"/>
+                            <field name="attempt_number" readonly="1" invisible="attempt_number &lt;= 1"/>
+                            <field name="previous_trade_in_ids" widget="many2many_tags" readonly="1" invisible="not previous_trade_in_ids"/>
                         </group>
                         <group string="Vehicle Details &amp; Valuation">
-                            <field name="fleet_model_id" readonly="not is_editable"/>
                             <field name="fleet_vehicle_id" readonly="1" invisible="not fleet_vehicle_id"/>
                             <field name="trade_in_brand" readonly="not is_editable"/>
                             <field name="trade_in_model" readonly="not is_editable"/>
@@ -110,6 +107,16 @@
                         <field name="employee_notes" readonly="not is_editable"/>
                         <field name="inspector_remarks" groups="automobile_sales.group_trade_in_inspector" readonly="not is_editable"/>
                     </group>
+                    <group string="Customer Response &amp; Follow-Up"
+                           invisible="state not in ('customer_accepted', 'customer_rejected', 'applied') and not customer_rejection_reason">
+                        <group>
+                            <field name="customer_followup_action" readonly="1" invisible="state != 'customer_rejected'"/>
+                            <field name="extra_trade_in_call_event_id" readonly="1" invisible="not extra_trade_in_call_event_id"/>
+                        </group>
+                        <group>
+                            <field name="customer_rejection_reason" readonly="1" invisible="not customer_rejection_reason"/>
+                        </group>
+                    </group>
                 </sheet>
                 <chatter/>
             </form>
@@ -122,6 +129,7 @@
         <field name="arch" type="xml">
             <list string="Trade-In Evaluations">
                 <field name="name"/>
+                <field name="job_card_id" optional="show"/>
                 <field name="partner_id"/>
                 <field name="trade_in_brand"/>
                 <field name="trade_in_model"/>
@@ -129,7 +137,9 @@
                 <field name="inspection_location"/>
                 <field name="inspection_datetime"/>
                 <field name="trade_employee_id"/>
+                <field name="attempt_number" optional="hide"/>
                 <field name="assessed_value"/>
+                <field name="customer_followup_action" optional="show"/>
                 <field name="state" widget="badge"/>
             </list>
         </field>

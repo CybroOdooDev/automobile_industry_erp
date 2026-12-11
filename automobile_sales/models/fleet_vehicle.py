@@ -90,11 +90,6 @@ class FleetVehicle(models.Model):
         string='Safety Features',
         readonly=True,
     )
-    variant_trim = fields.Char(
-        string='Variant / Trim Grade',
-        tracking=True,
-        help='Trim or grade level (e.g. Base, VX, ZX) used to resolve dynamic Product Variants.',
-    )
     product_tmpl_id = fields.Many2one(
         'product.template',
         string='Vehicle Product Model',
@@ -109,13 +104,6 @@ class FleetVehicle(models.Model):
         copy=False,
         tracking=True,
         index=True,
-    )
-    lot_id = fields.Many2one(
-        'stock.lot',
-        string='VIN / Serial Lot',
-        copy=False,
-        tracking=True,
-        check_company=True,
     )
     sale_order_id = fields.Many2one(
         'sale.order',
@@ -134,6 +122,20 @@ class FleetVehicle(models.Model):
         string='Variant On Hand (Showroom)',
         compute='_compute_stock_qty_available',
     )
+
+    @api.depends('model_id', 'category_id', 'category_id.seats')
+    def _compute_seats(self):
+        super()._compute_seats()
+        for vehicle in self:
+            if vehicle.category_id and vehicle.category_id.seats:
+                vehicle.seats = vehicle.category_id.seats
+
+    @api.depends('model_id', 'category_id', 'category_id.doors')
+    def _compute_doors(self):
+        super()._compute_doors()
+        for vehicle in self:
+            if vehicle.category_id and vehicle.category_id.doors:
+                vehicle.doors = vehicle.category_id.doors
 
     @api.depends('model_id')
     def _compute_model_extra_specs(self):
@@ -199,8 +201,6 @@ class FleetVehicle(models.Model):
                 })
             return attr
 
-        if self.variant_trim and self.variant_trim.strip():
-            pairs.append((_get_attr('automobile_trim_attribute_id', 'attr_vehicle_trim', 'Trim / Grade'), self.variant_trim.strip()))
         if self.fuel_type:
             fuel_labels = dict(self._fields['fuel_type']._description_selection(self.env))
             pairs.append((_get_attr('automobile_fuel_attribute_id', 'attr_vehicle_fuel', 'Fuel Type'), fuel_labels.get(self.fuel_type, self.fuel_type)))
@@ -288,50 +288,24 @@ class FleetVehicle(models.Model):
                         variant.sudo().write({'fleet_catalog_price': vehicle.car_value})
                 if vehicle.product_id != variant:
                     vehicle.with_context(skip_fleet_product_sync=True).write({'product_id': variant.id})
-                if vehicle.vin_sn and vehicle.vehicle_role == 'showroom_stock':
-                    vehicle._ensure_vin_lot()
+                company = vehicle.company_id or self.env.company
+                if company.automobile_auto_create_fleet_stock and vehicle.vehicle_role == 'showroom_stock':
+                    vehicle._receive_into_showroom_stock(company)
 
-    def _ensure_vin_lot(self):
+    def _receive_into_showroom_stock(self, company):
         self.ensure_one()
-        if not self.vin_sn or not self.product_id:
-            return False
-        Lot = self.env['stock.lot'].sudo()
-        company = self.company_id or self.env.company
-        lot = Lot.search([
-            ('name', '=', self.vin_sn),
-            ('product_id', '=', self.product_id.id),
-            ('company_id', 'in', [company.id, False]),
-        ], limit=1)
-        if not lot:
-            lot = Lot.create({
-                'name': self.vin_sn,
-                'product_id': self.product_id.id,
-                'company_id': company.id,
-            })
-        if self.lot_id != lot:
-            self.with_context(skip_fleet_product_sync=True).write({'lot_id': lot.id})
-        if company.automobile_auto_create_fleet_stock and self.vehicle_role == 'showroom_stock':
-            self._receive_lot_into_showroom_stock(lot, company)
-        return lot
-
-    def _receive_lot_into_showroom_stock(self, lot, company):
-        self.ensure_one()
+        if not self.product_id:
+            return
         Quant = self.env['stock.quant'].sudo()
         warehouse = self.env['stock.warehouse'].sudo().search([('company_id', '=', company.id)], limit=1)
         if not warehouse:
             return
-        existing = Quant.search([
-            ('product_id', '=', self.product_id.id),
-            ('lot_id', '=', lot.id),
-            ('quantity', '>', 0),
-        ], limit=1)
-        if not existing:
-            Quant.with_context(inventory_mode=True).create({
-                'product_id': self.product_id.id,
-                'location_id': warehouse.lot_stock_id.id,
-                'lot_id': lot.id,
-                'inventory_quantity': 1.0,
-            }).action_apply_inventory()
+        current_qty = sum(Quant._gather(self.product_id, warehouse.lot_stock_id).mapped('quantity'))
+        Quant.with_context(inventory_mode=True).create({
+            'product_id': self.product_id.id,
+            'location_id': warehouse.lot_stock_id.id,
+            'inventory_quantity': current_qty + 1.0,
+        }).action_apply_inventory()
 
     @api.model
     def _normalize_fleet_vals(self, vals):
@@ -356,7 +330,7 @@ class FleetVehicle(models.Model):
         vals = self._normalize_fleet_vals(dict(vals))
         res = super().write(vals)
         if not self.env.context.get('skip_fleet_product_sync'):
-            triggers = {'model_id', 'variant_trim', 'fuel_type', 'transmission', 'color', 'car_value', 'vin_sn', 'vehicle_role', 'product_id'}
+            triggers = {'model_id', 'fuel_type', 'transmission', 'color', 'car_value', 'vin_sn', 'vehicle_role', 'product_id'}
             if triggers & set(vals):
                 preserve = bool('product_id' in vals)
                 self.filtered(
@@ -375,11 +349,8 @@ class FleetVehicle(models.Model):
         for vehicle in self:
             if vehicle.vehicle_role != 'showroom_stock':
                 raise UserError(_('Only Showroom Stock vehicles can be received into inventory.'))
-            if not vehicle.vin_sn:
-                raise UserError(_('Please enter a VIN / Chassis Number before receiving %s into stock.', vehicle.display_name))
             vehicle._sync_product_variant()
-            lot = vehicle._ensure_vin_lot()
-            vehicle._receive_lot_into_showroom_stock(lot, vehicle.company_id or self.env.company)
+            vehicle._receive_into_showroom_stock(vehicle.company_id or self.env.company)
         return True
 
     def action_view_product_variant(self):

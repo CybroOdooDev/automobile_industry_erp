@@ -1,9 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <odoo>
-    <data noupdate="1">
+    <data noupdate="0">
         <!-- Default Thresholds on Main Company (Service Products come from data/service_product_data.xml) -->
         <record id="base.main_company" model="res.company">
-            <field name="discount_approval_limit">5.0</field>
+            <field name="email">sales@dealership.example.com</field>
             <field name="test_drive_km_limit">15.0</field>
         </record>
 
@@ -75,35 +75,75 @@
             <field name="user_id" ref="demo_user_trade_employee"/>
         </record>
 
-        <!-- Demo Vehicle Model Categories (complementing fleet's Sedan, SUV, Coupe, Convertible, Compact, Estate) -->
+        <!-- Demo Vehicle Model Categories (all 10 dealership categories with default seats & doors) -->
         <record id="demo_category_hatchback" model="fleet.vehicle.model.category">
             <field name="name">Hatchback</field>
             <field name="sequence">10</field>
+            <field name="seats">5</field>
+            <field name="doors">5</field>
+        </record>
+
+        <record id="fleet.model_category_sedan" model="fleet.vehicle.model.category">
+            <field name="name">Sedan</field>
+            <field name="sequence">15</field>
+            <field name="seats">5</field>
+            <field name="doors">4</field>
+        </record>
+
+        <record id="fleet.model_category_suv" model="fleet.vehicle.model.category">
+            <field name="name">SUV</field>
+            <field name="sequence">20</field>
+            <field name="seats">7</field>
+            <field name="doors">5</field>
         </record>
 
         <record id="demo_category_xuv" model="fleet.vehicle.model.category">
             <field name="name">XUV / Crossover</field>
-            <field name="sequence">20</field>
+            <field name="sequence">25</field>
+            <field name="seats">5</field>
+            <field name="doors">5</field>
         </record>
 
         <record id="demo_category_mpv" model="fleet.vehicle.model.category">
             <field name="name">MPV / MUV</field>
             <field name="sequence">30</field>
+            <field name="seats">7</field>
+            <field name="doors">5</field>
+        </record>
+
+        <record id="fleet.model_category_coupe" model="fleet.vehicle.model.category">
+            <field name="name">Coupe</field>
+            <field name="sequence">35</field>
+            <field name="seats">2</field>
+            <field name="doors">2</field>
+        </record>
+
+        <record id="fleet.model_category_convertible" model="fleet.vehicle.model.category">
+            <field name="name">Convertible</field>
+            <field name="sequence">40</field>
+            <field name="seats">2</field>
+            <field name="doors">2</field>
         </record>
 
         <record id="demo_category_pickup" model="fleet.vehicle.model.category">
             <field name="name">Pickup Truck</field>
-            <field name="sequence">40</field>
+            <field name="sequence">45</field>
+            <field name="seats">5</field>
+            <field name="doors">4</field>
         </record>
 
         <record id="demo_category_van" model="fleet.vehicle.model.category">
             <field name="name">Van</field>
             <field name="sequence">50</field>
+            <field name="seats">8</field>
+            <field name="doors">4</field>
         </record>
 
         <record id="demo_category_ev" model="fleet.vehicle.model.category">
             <field name="name">Electric Vehicle</field>
             <field name="sequence">60</field>
+            <field name="seats">5</field>
+            <field name="doors">5</field>
         </record>
 
         <!-- Demo Vehicle Accessories (Customization Products) -->
@@ -237,7 +277,6 @@
         <record id="demo_fleet_city_vx_spec" model="fleet.vehicle">
             <field name="model_id" ref="demo_model_city"/>
             <field name="vehicle_role">catalog_spec</field>
-            <field name="variant_trim">VX</field>
             <field name="fuel_type">gasoline</field>
             <field name="transmission">manual</field>
             <field name="color">Platinum White</field>
@@ -248,7 +287,6 @@
         <record id="demo_fleet_city_zx_spec" model="fleet.vehicle">
             <field name="model_id" ref="demo_model_city"/>
             <field name="vehicle_role">catalog_spec</field>
-            <field name="variant_trim">ZX</field>
             <field name="fuel_type">gasoline</field>
             <field name="transmission">automatic</field>
             <field name="color">Meteoroid Gray</field>
@@ -259,7 +297,6 @@
         <record id="demo_fleet_city_demo_td" model="fleet.vehicle">
             <field name="model_id" ref="demo_model_city"/>
             <field name="vehicle_role">demo_test_drive</field>
-            <field name="variant_trim">ZX</field>
             <field name="fuel_type">gasoline</field>
             <field name="transmission">automatic</field>
             <field name="color">Radiant Red</field>

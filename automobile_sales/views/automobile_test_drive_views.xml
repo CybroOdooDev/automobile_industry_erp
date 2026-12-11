@@ -49,19 +49,16 @@
                             </div>
                         </button>
                     </div>
-                    <div class="alert alert-warning" role="alert" invisible="not km_limit_exceeded">
-                        <strong>KM Limit Exceeded!</strong> Distance driven (<field name="driven_km" class="oe_inline"/> km)
-                        exceeded the allowed limit (<field name="km_limit" class="oe_inline"/> km). Sales Manager notified in chatter.
-                    </div>
+                    <widget name="web_ribbon" title="Limit Exceeded!" bg_color="text-bg-danger" invisible="not km_limit_exceeded"/>
                     <div class="oe_title">
                         <h1><field name="name" readonly="1"/></h1>
                     </div>
                     <group>
                         <group string="Appointment Details">
                             <field name="company_id" groups="base.group_multi_company" readonly="state != 'draft'"/>
-                            <field name="lead_id" invisible="lead_id" readonly="state != 'draft'"/>
                             <field name="partner_id" readonly="state != 'draft'"/>
                             <field name="fleet_vehicle_id" readonly="state != 'draft'"/>
+                            <field name="lead_id" invisible="lead_id" readonly="state != 'draft'"/>
                             <field name="employee_id" readonly="state != 'draft'"/>
                             <field name="location" readonly="state != 'draft'" placeholder="e.g. Showroom / Customer Address"/>
                             <field name="scheduled_start"
@@ -75,7 +72,7 @@
                             <field name="km_limit" readonly="state != 'draft'"/>
                             <field name="end_odometer" invisible="state == 'draft'" readonly="state != 'scheduled'"/>
                             <field name="driven_km" invisible="state == 'draft'" readonly="1"/>
-                            <field name="km_limit_exceeded" invisible="state == 'draft'" readonly="1"/>
+                            <field name="km_limit_exceeded" invisible="1"/>
                         </group>
                     </group>
                     <group string="Notes">

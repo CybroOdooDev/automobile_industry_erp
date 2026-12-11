@@ -1,7 +1,6 @@
 # -*- coding: utf-8 -*-
 
-from odoo import api, fields, models, _
-from odoo.exceptions import UserError
+from odoo import api, fields, models
 
 
 AUTOMOBILE_LINE_TYPES = [
@@ -11,7 +10,16 @@ AUTOMOBILE_LINE_TYPES = [
     ('rto_charge', 'RTO Registration Charges'),
     ('accessory', 'Accessory / Option'),
     ('trade_in', 'Trade-In Deduction'),
+    ('discount', 'Global Discount'),
     ('other', 'Other'),
+]
+
+AUTOMOBILE_SECTION_KEYS = [
+    ('vehicle', 'Vehicle'),
+    ('service_fee', 'Service Fees'),
+    ('customisation', 'Customisations'),
+    ('discount', 'Discount'),
+    ('trade_in', 'Trade-In'),
 ]
 
 
@@ -22,6 +30,11 @@ class SaleOrderLine(models.Model):
         selection=AUTOMOBILE_LINE_TYPES,
         string='Automobile Line Type',
         default='other',
+    )
+    automobile_section_key = fields.Selection(
+        selection=AUTOMOBILE_SECTION_KEYS,
+        string='Automobile Section',
+        copy=True,
     )
     job_card_line_id = fields.Many2one(
         'automobile.job.card.line',
@@ -48,20 +61,5 @@ class SaleOrderLine(models.Model):
                 line.automobile_line_type = 'rto_charge'
             elif line.product_id == company._get_automobile_service_product('trade_in', create_if_missing=False):
                 line.automobile_line_type = 'trade_in'
-
-    @api.constrains('discount')
-    def _check_crm_discount_lock(self):
-        if self.env.context.get('skip_discount_lock') or self.env.user.has_group('automobile_sales.group_automobile_sales_manager'):
-            return
-        for line in self.filtered(lambda l: not l.display_type and l.order_id.is_automobile_order):
-            order = line.order_id
-            company = order.company_id or self.env.company
-            max_allowed = order.crm_approved_discount_pct if (order.job_card_id or order.opportunity_id) else (company.discount_approval_limit or 0.0)
-            if order.crm_approved_discount_pct > max_allowed:
-                max_allowed = order.crm_approved_discount_pct
-            if line.discount > max_allowed:
-                raise UserError(_(
-                    'Discount (%s%%) exceeds the Sales Manager approved / allowed limit (%s%%).',
-                    line.discount,
-                    max_allowed,
-                ))
+            elif company.sale_discount_product_id and line.product_id == company.sale_discount_product_id:
+                line.automobile_line_type = 'discount'

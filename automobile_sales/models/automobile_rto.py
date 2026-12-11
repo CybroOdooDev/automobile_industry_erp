@@ -50,11 +50,6 @@ class AutomobileRtoRegistration(models.Model):
         string='Vehicle Variant',
         store=True,
     )
-    lot_id = fields.Many2one(
-        'stock.lot',
-        string='VIN / Serial Lot',
-        tracking=True,
-    )
     rto_user_id = fields.Many2one(
         'res.users',
         string='Registration Officer',
@@ -90,6 +85,11 @@ class AutomobileRtoRegistration(models.Model):
         required=True,
         tracking=True,
     )
+    rto_ready_email_sent = fields.Boolean(
+        string='RTO Ready Email Sent',
+        copy=False,
+        tracking=True,
+    )
     is_editable = fields.Boolean(compute='_compute_is_editable')
 
     def _compute_is_editable(self):
@@ -97,12 +97,34 @@ class AutomobileRtoRegistration(models.Model):
         for rec in self:
             rec.is_editable = is_mgr or rec.state == 'draft'
 
+    def _send_customer_rto_ready_email(self):
+        template = self.env.ref('automobile_sales.mail_template_rto_ready_customer', raise_if_not_found=False)
+        for rec in self:
+            if rec.rto_ready_email_sent:
+                continue
+            if template and rec.partner_id.email:
+                rec.company_id._send_automobile_mail(
+                    template,
+                    rec.id,
+                    recipient_partner=rec.partner_id,
+                    sender_user=rec.sale_order_id.user_id or self.env.user,
+                    force_send=False,
+                )
+                rec.with_context(skip_state_lock=True).write({'rto_ready_email_sent': True})
+                rec.message_post(body=_(
+                    'RTO registration readiness email sent to %s (%s).',
+                    rec.partner_id.display_name,
+                    rec.partner_id.email,
+                ))
+
     @api.model_create_multi
     def create(self, vals_list):
         for vals in vals_list:
             if not vals.get('name') or vals.get('name') == _('New'):
                 vals['name'] = self.env['ir.sequence'].next_by_code('automobile.rto.registration') or _('New')
-        return super().create(vals_list)
+        records = super().create(vals_list)
+        records._send_customer_rto_ready_email()
+        return records
 
     def write(self, vals):
         if not self.env.context.get('skip_state_lock') and not self.env.user.has_group('automobile_sales.group_automobile_sales_manager'):
