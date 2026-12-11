@@ -144,9 +144,6 @@
             <xpath expr="//page[@name='extra']//field[@name='lang_id']" position="attributes">
                 <attribute name="readonly">won_status == 'won'</attribute>
             </xpath>
-            <xpath expr="//page[@name='extra']//field[@name='contact_name']" position="attributes">
-                <attribute name="readonly">won_status == 'won'</attribute>
-            </xpath>
             <xpath expr="//page[@name='extra']//field[@name='function']" position="attributes">
                 <attribute name="readonly">won_status == 'won'</attribute>
             </xpath>

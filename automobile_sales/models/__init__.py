@@ -5,6 +5,7 @@ from . import res_config_settings
 from . import product_template
 from . import fleet_vehicle_model
 from . import fleet_vehicle
+from . import fleet_vehicle_model_category
 from . import crm_stage
 from . import crm_lead
 from . import automobile_job_card

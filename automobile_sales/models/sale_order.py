@@ -116,11 +116,14 @@ class SaleOrder(models.Model):
         Lead = self.env['crm.lead']
         for vals in vals_list:
             if vals.get('job_card_id'):
-                JobCard.browse(vals['job_card_id'])._check_quotation_creation_gates()
+                jc = JobCard.browse(vals['job_card_id'])
+                jc._check_no_existing_active_quotation()
+                jc._check_quotation_creation_gates()
             elif vals.get('opportunity_id'):
                 lead = Lead.browse(vals['opportunity_id'])
                 if lead.job_card_id:
                     vals['job_card_id'] = lead.job_card_id.id
+                    lead.job_card_id._check_no_existing_active_quotation()
                     lead.job_card_id._check_quotation_creation_gates()
             if vals.get('fleet_vehicle_id') and not vals.get('vehicle_product_id'):
                 fv = FleetVehicle.browse(vals['fleet_vehicle_id'])
@@ -134,8 +137,41 @@ class SaleOrder(models.Model):
                 order.action_build_automobile_lines()
         return orders
 
+    def _apply_job_card_global_discount(self):
+        """Apply crm_approved_discount_pct as a Global Discount line via sale.order.discount.action_apply_discount()."""
+        for order in self:
+            if order.state in ('sale', 'cancel'):
+                continue
+            discount_product = order.company_id.sale_discount_product_id
+            existing_discount_lines = order.order_line.filtered(
+                lambda l: l.automobile_line_type == 'discount'
+                or (discount_product and l.product_id == discount_product)
+            )
+            if existing_discount_lines:
+                existing_discount_lines.unlink()
+            pct = order.crm_approved_discount_pct or 0.0
+            if pct <= 0:
+                continue
+            discountable = order.order_line.filtered(
+                lambda l: not l.display_type and l.automobile_line_type not in ('trade_in', 'discount')
+            )
+            if not discountable:
+                continue
+            existing_line_ids = set(order.order_line.ids)
+            wizard = self.env['sale.order.discount'].sudo().with_company(order.company_id).with_context(
+                automobile_exclude_trade_in_discount=True,
+            ).create({
+                'sale_order_id': order.id,
+                'discount_type': 'so_discount',
+                'discount_percentage': pct / 100.0,
+            })
+            wizard.action_apply_discount()
+            new_discount_lines = order.order_line.filtered(lambda l: l.id not in existing_line_ids)
+            if new_discount_lines:
+                new_discount_lines.sudo().write({'automobile_line_type': 'discount'})
+
     def action_build_automobile_lines(self):
-        """Populate Vehicle (with approved discount), Road Tax, Insurance, RTO Charges, Job Card Customisations, and accepted Trade-In."""
+        """Populate Vehicle, Road Tax, Insurance, RTO Charges, Job Card Customisations, Global Discount line, and accepted Trade-In."""
         for order in self:
             if order.state in ('sale', 'cancel'):
                 raise UserError(_('Cannot rebuild lines on a confirmed or cancelled Sales Order.'))
@@ -148,7 +184,6 @@ class SaleOrder(models.Model):
                     'product_id': order.vehicle_product_id.id,
                     'name': _('%s (Ex-Showroom Price)', order.vehicle_product_id.display_name),
                     'product_uom_qty': 1.0,
-                    'discount': order.crm_approved_discount_pct or 0.0,
                     'automobile_line_type': 'vehicle',
                 }))
 
@@ -195,6 +230,131 @@ class SaleOrder(models.Model):
                     order.trade_in_id.sudo().with_context(skip_state_lock=True).write({'sale_order_id': order.id})
                 if order.trade_in_id.state == 'customer_accepted':
                     order.trade_in_id.action_apply_to_sale_order()
+
+            order._apply_job_card_global_discount()
+        return True
+
+    def action_sync_from_job_card(self):
+        """Sync updated header fields, vehicle/discount, customisations, and trade-in from the linked Job Card."""
+        for order in self:
+            job_card = order.job_card_id
+            if not job_card:
+                continue
+            if order.state in ('sale', 'cancel'):
+                raise UserError(_('Cannot update a confirmed or cancelled Sales Order (%s) from Job Card.', order.name))
+
+            header_vals = job_card._prepare_quotation_update_vals(order)
+            if header_vals:
+                order.write(header_vals)
+
+            company = order.company_id
+            lines_cmds = []
+
+            # 1. Vehicle line (variant, without per-line discount)
+            existing_vehicle_lines = order.order_line.filtered(lambda l: l.automobile_line_type == 'vehicle')
+            if order.vehicle_product_id:
+                if existing_vehicle_lines:
+                    vline = existing_vehicle_lines[:1]
+                    v_vals = {'discount': 0.0}
+                    if vline.product_id != order.vehicle_product_id:
+                        v_vals.update({
+                            'product_id': order.vehicle_product_id.id,
+                            'name': _('%s (Ex-Showroom Price)', order.vehicle_product_id.display_name),
+                            'price_unit': order.vehicle_product_id.lst_price,
+                        })
+                    lines_cmds.append(Command.update(vline.id, v_vals))
+                else:
+                    lines_cmds.append(Command.create({
+                        'sequence': 10,
+                        'product_id': order.vehicle_product_id.id,
+                        'name': _('%s (Ex-Showroom Price)', order.vehicle_product_id.display_name),
+                        'product_uom_qty': 1.0,
+                        'automobile_line_type': 'vehicle',
+                    }))
+            elif existing_vehicle_lines:
+                for vline in existing_vehicle_lines:
+                    lines_cmds.append(Command.delete(vline.id))
+
+            # 2. Statutory lines (add if missing)
+            statutory = [
+                (20, 'road_tax', company._get_automobile_service_product('road_tax'), _('Road Tax')),
+                (30, 'insurance', company._get_automobile_service_product('insurance'), _('Vehicle Insurance')),
+                (40, 'rto_charge', company._get_automobile_service_product('rto_charge'), _('RTO Registration Charges')),
+            ]
+            for seq, ltype, product, label in statutory:
+                if product and not order.order_line.filtered(lambda l, lt=ltype: l.automobile_line_type == lt):
+                    lines_cmds.append(Command.create({
+                        'sequence': seq,
+                        'product_id': product.id,
+                        'name': label,
+                        'product_uom_qty': 1.0,
+                        'automobile_line_type': ltype,
+                    }))
+
+            # 3. Customisation / Accessory lines (create, update, or delete)
+            existing_by_jc_line = {sol.job_card_line_id.id: sol for sol in order.order_line.filtered('job_card_line_id')}
+            current_jc_line_ids = set(job_card.customisation_line_ids.ids)
+            for idx, cline in enumerate(job_card.customisation_line_ids, start=1):
+                desc = cline.name or cline.product_id.display_name
+                if cline.notes:
+                    desc = f'{desc} — {cline.notes}'
+                line_vals = {
+                    'sequence': 50 + idx,
+                    'product_id': cline.product_id.id,
+                    'name': desc,
+                    'product_uom_qty': cline.quantity or 1.0,
+                    'automobile_line_type': 'accessory',
+                    'job_card_line_id': cline.id,
+                }
+                if cline.price_unit:
+                    line_vals['price_unit'] = cline.price_unit
+                if cline.id in existing_by_jc_line:
+                    sol = existing_by_jc_line[cline.id]
+                    if not cline.price_unit and sol.product_id != cline.product_id:
+                        line_vals['price_unit'] = cline.product_id.lst_price
+                    lines_cmds.append(Command.update(sol.id, line_vals))
+                else:
+                    lines_cmds.append(Command.create(line_vals))
+            for jc_line_id, sol in existing_by_jc_line.items():
+                if jc_line_id not in current_jc_line_ids:
+                    lines_cmds.append(Command.delete(sol.id))
+
+            if lines_cmds:
+                order.with_context(skip_discount_lock=True).write({'order_line': lines_cmds})
+
+            # 4. Trade-In line
+            if order.has_trade_in and order.trade_in_id:
+                if not order.trade_in_id.sale_order_id:
+                    order.trade_in_id.sudo().with_context(skip_state_lock=True).write({'sale_order_id': order.id})
+                if order.trade_in_id.state == 'customer_accepted':
+                    order.trade_in_id.action_apply_to_sale_order()
+                elif order.trade_in_id.state == 'applied':
+                    trade_in = order.trade_in_id
+                    existing_ti_line = order.order_line.filtered(lambda l: l.automobile_line_type == 'trade_in')[:1]
+                    ti_vals = {
+                        'name': _('Trade-In Credit: %s (%s)', trade_in.vehicle_display, trade_in.registration_number or trade_in.vin_number or trade_in.name),
+                        'price_unit': -abs(trade_in.assessed_value),
+                    }
+                    if existing_ti_line:
+                        existing_ti_line.write(ti_vals)
+                    else:
+                        ti_product = company._get_automobile_service_product('trade_in')
+                        if ti_product:
+                            self.env['sale.order.line'].create({
+                                'order_id': order.id,
+                                'sequence': 900,
+                                'product_id': ti_product.id,
+                                'product_uom_qty': 1.0,
+                                'automobile_line_type': 'trade_in',
+                                **ti_vals,
+                            })
+            elif not order.has_trade_in:
+                ti_lines = order.order_line.filtered(lambda l: l.automobile_line_type == 'trade_in')
+                if ti_lines:
+                    ti_lines.unlink()
+
+            # 5. Global Discount line via sale.order.discount.action_apply_discount()
+            order._apply_job_card_global_discount()
         return True
 
     def _confirmation_error_message(self):

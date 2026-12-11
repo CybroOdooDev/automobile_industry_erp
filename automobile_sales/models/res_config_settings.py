@@ -6,10 +6,6 @@ from odoo import fields, models
 class ResConfigSettings(models.TransientModel):
     _inherit = 'res.config.settings'
 
-    discount_approval_limit = fields.Float(
-        related='company_id.discount_approval_limit',
-        readonly=False,
-    )
     test_drive_km_limit = fields.Float(
         related='company_id.test_drive_km_limit',
         readonly=False,

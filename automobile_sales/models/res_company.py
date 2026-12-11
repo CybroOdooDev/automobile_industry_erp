@@ -13,11 +13,6 @@ SERVICE_PRODUCT_DEFS = {
 class ResCompany(models.Model):
     _inherit = 'res.company'
 
-    discount_approval_limit = fields.Float(
-        string='CRM Discount Approval Limit (%)',
-        default=5.0,
-        help='Total discount percentage threshold above which Sales Manager approval is required before creating a quotation.',
-    )
     test_drive_km_limit = fields.Float(
         string='Default Test Drive KM Limit',
         default=15.0,

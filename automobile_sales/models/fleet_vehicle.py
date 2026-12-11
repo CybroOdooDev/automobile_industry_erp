@@ -90,11 +90,6 @@ class FleetVehicle(models.Model):
         string='Safety Features',
         readonly=True,
     )
-    variant_trim = fields.Char(
-        string='Variant / Trim Grade',
-        tracking=True,
-        help='Trim or grade level (e.g. Base, VX, ZX) used to resolve dynamic Product Variants.',
-    )
     product_tmpl_id = fields.Many2one(
         'product.template',
         string='Vehicle Product Model',
@@ -127,6 +122,20 @@ class FleetVehicle(models.Model):
         string='Variant On Hand (Showroom)',
         compute='_compute_stock_qty_available',
     )
+
+    @api.depends('model_id', 'category_id', 'category_id.seats')
+    def _compute_seats(self):
+        super()._compute_seats()
+        for vehicle in self:
+            if vehicle.category_id and vehicle.category_id.seats:
+                vehicle.seats = vehicle.category_id.seats
+
+    @api.depends('model_id', 'category_id', 'category_id.doors')
+    def _compute_doors(self):
+        super()._compute_doors()
+        for vehicle in self:
+            if vehicle.category_id and vehicle.category_id.doors:
+                vehicle.doors = vehicle.category_id.doors
 
     @api.depends('model_id')
     def _compute_model_extra_specs(self):
@@ -192,8 +201,6 @@ class FleetVehicle(models.Model):
                 })
             return attr
 
-        if self.variant_trim and self.variant_trim.strip():
-            pairs.append((_get_attr('automobile_trim_attribute_id', 'attr_vehicle_trim', 'Trim / Grade'), self.variant_trim.strip()))
         if self.fuel_type:
             fuel_labels = dict(self._fields['fuel_type']._description_selection(self.env))
             pairs.append((_get_attr('automobile_fuel_attribute_id', 'attr_vehicle_fuel', 'Fuel Type'), fuel_labels.get(self.fuel_type, self.fuel_type)))
@@ -323,7 +330,7 @@ class FleetVehicle(models.Model):
         vals = self._normalize_fleet_vals(dict(vals))
         res = super().write(vals)
         if not self.env.context.get('skip_fleet_product_sync'):
-            triggers = {'model_id', 'variant_trim', 'fuel_type', 'transmission', 'color', 'car_value', 'vin_sn', 'vehicle_role', 'product_id'}
+            triggers = {'model_id', 'fuel_type', 'transmission', 'color', 'car_value', 'vin_sn', 'vehicle_role', 'product_id'}
             if triggers & set(vals):
                 preserve = bool('product_id' in vals)
                 self.filtered(

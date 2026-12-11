@@ -33,33 +33,24 @@ class AutomobileTradeIn(models.Model):
         related='company_id.currency_id',
         store=True,
     )
-    lead_id = fields.Many2one(
-        'crm.lead',
-        string='CRM Inquiry',
-        ondelete='set null',
-        tracking=True,
-    )
     job_card_id = fields.Many2one(
         'automobile.job.card',
         string='Job Card',
         ondelete='set null',
         tracking=True,
+        copy=False
     )
     sale_order_id = fields.Many2one(
         'sale.order',
         string='Sales Order',
         ondelete='set null',
         tracking=True,
+        copy=False
     )
     partner_id = fields.Many2one(
         'res.partner',
         string='Customer',
         required=True,
-        tracking=True,
-    )
-    fleet_model_id = fields.Many2one(
-        'fleet.vehicle.model',
-        string='Trade-In Fleet Model',
         tracking=True,
     )
     fleet_vehicle_id = fields.Many2one(
@@ -81,8 +72,8 @@ class AutomobileTradeIn(models.Model):
         compute='_compute_vehicle_display',
     )
     vehicle_year = fields.Char(string='Manufacturing Year', size=4, tracking=True)
-    registration_number = fields.Char(string='Registration Number', tracking=True)
-    vin_number = fields.Char(string='VIN / Chassis Number', tracking=True)
+    registration_number = fields.Char(string='Registration Number', tracking=True,copy=False)
+    vin_number = fields.Char(string='VIN / Chassis Number', tracking=True,copy=False)
     odometer_km = fields.Float(string='Odometer (km)', tracking=True)
 
     inspection_location = fields.Char(
@@ -111,6 +102,7 @@ class AutomobileTradeIn(models.Model):
         string='Customer Expected Value',
         currency_field='currency_id',
         tracking=True,
+        copy=False
     )
     assessed_value = fields.Monetary(
         string='Approved Trade-In Value',
@@ -124,9 +116,10 @@ class AutomobileTradeIn(models.Model):
         'attachment_id',
         string='Inspection Photos & Documents',
         tracking=True,
+        copy=False
     )
-    employee_notes = fields.Text(string='Trade Employee Inspection Notes', tracking=True)
-    inspector_remarks = fields.Text(string='Inspector Approval / Rejection Remarks', tracking=True)
+    employee_notes = fields.Text(string='Trade Employee Inspection Notes', tracking=True,copy=False)
+    inspector_remarks = fields.Text(string='Inspector Approval / Rejection Remarks', tracking=True,copy=False)
     access_token = fields.Char(string='Customer Response Token', copy=False)
     customer_response_date = fields.Datetime(string='Customer Response Date', readonly=True, tracking=True)
 
@@ -146,6 +139,7 @@ class AutomobileTradeIn(models.Model):
         default='draft',
         required=True,
         tracking=True,
+        copy=False
     )
     is_editable = fields.Boolean(compute='_compute_is_editable')
 
@@ -168,11 +162,17 @@ class AutomobileTradeIn(models.Model):
             return group.user_ids.filtered(lambda u: not u.share)[:1].id
         return self.env.user.id
 
-    @api.depends('trade_in_brand', 'trade_in_model', 'fleet_model_id', 'name')
+    @api.onchange('job_card_id')
+    def _onchange_job_card_id(self):
+        for rec in self:
+            if rec.job_card_id and rec.job_card_id.partner_id and not rec.partner_id:
+                rec.partner_id = rec.job_card_id.partner_id
+
+    @api.depends('trade_in_brand', 'trade_in_model', 'name')
     def _compute_vehicle_display(self):
         for rec in self:
             parts = [p.strip() for p in (rec.trade_in_brand, rec.trade_in_model) if p and p.strip()]
-            rec.vehicle_display = ' '.join(parts) or rec.fleet_model_id.display_name or rec.name
+            rec.vehicle_display = ' '.join(parts) or rec.name
 
     @api.constrains('vehicle_year')
     def _check_vehicle_year(self):
@@ -181,15 +181,6 @@ class AutomobileTradeIn(models.Model):
             year_str = (rec.vehicle_year or '').strip()
             if not re.fullmatch(r'\d{4}', year_str) or not (1900 <= int(year_str) <= max_year):
                 raise ValidationError(_('Manufacturing Year must be a valid 4-digit year (e.g. 2020, between 1900 and %s).', max_year))
-
-    @api.onchange('fleet_model_id')
-    def _onchange_fleet_model_id(self):
-        for rec in self:
-            if rec.fleet_model_id:
-                if rec.fleet_model_id.brand_id and not rec.trade_in_brand:
-                    rec.trade_in_brand = rec.fleet_model_id.brand_id.name
-                if not rec.trade_in_model:
-                    rec.trade_in_model = rec.fleet_model_id.name
 
     @api.model_create_multi
     def create(self, vals_list):
@@ -255,11 +246,21 @@ class AutomobileTradeIn(models.Model):
 
     def _ensure_trade_in_fleet_unit(self):
         self.ensure_one()
-        if self.fleet_vehicle_id or not self.fleet_model_id:
+        if self.fleet_vehicle_id:
+            return self.fleet_vehicle_id
+        model_name = (self.trade_in_model or '').strip()
+        if not model_name:
+            return self.fleet_vehicle_id
+        domain = [('name', '=ilike', model_name)]
+        brand_name = (self.trade_in_brand or '').strip()
+        if brand_name:
+            domain.append(('brand_id.name', '=ilike', brand_name))
+        fleet_model = self.env['fleet.vehicle.model'].sudo().search(domain, limit=1)
+        if not fleet_model:
             return self.fleet_vehicle_id
         tradein_state = self.env.ref('automobile_sales.fleet_vehicle_state_trade_in', raise_if_not_found=False)
         vehicle = self.env['fleet.vehicle'].sudo().with_context(skip_fleet_product_sync=True).create({
-            'model_id': self.fleet_model_id.id,
+            'model_id': fleet_model.id,
             'company_id': self.company_id.id,
             'vehicle_role': 'trade_in',
             'trade_in_id': self.id,
@@ -385,16 +386,6 @@ class AutomobileTradeIn(models.Model):
             })
         return True
 
-    def action_view_lead(self):
-        self.ensure_one()
-        return {
-            'name': _('Opportunity'),
-            'type': 'ir.actions.act_window',
-            'res_model': 'crm.lead',
-            'res_id': self.lead_id.id,
-            'view_mode': 'form',
-        }
-
     def action_view_job_card(self):
         self.ensure_one()
         return {
@@ -420,6 +411,6 @@ class AutomobileTradeIn(models.Model):
         base_url = self.get_base_url()
         token = self.access_token or ''
         return {
-            'accept_url': f'{base_url}/automobile/trade_in/{self.id}/accept?token={token}',
-            'reject_url': f'{base_url}/automobile/trade_in/{self.id}/reject?token={token}',
+            'accept_url': f'{base_url}/automobile/trade_in/{self.id}/accept/{token}',
+            'reject_url': f'{base_url}/automobile/trade_in/{self.id}/reject/{token}',
         }

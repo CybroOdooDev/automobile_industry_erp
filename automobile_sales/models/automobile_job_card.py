@@ -6,6 +6,14 @@ from odoo import Command, api, fields, models, _
 from odoo.exceptions import AccessError, UserError, ValidationError
 
 
+_JOB_CARD_SYSTEM_WRITE_FIELDS = frozenset({
+    'message_main_attachment_id',
+    'message_follower_ids',
+    'message_ids',
+    'activity_ids',
+})
+
+
 class AutomobileJobCard(models.Model):
     _name = 'automobile.job.card'
     _description = 'Automobile Dealership Job Card'
@@ -37,12 +45,14 @@ class AutomobileJobCard(models.Model):
             ('draft', 'Draft'),
             ('negotiation', 'Negotiation & Customisation'),
             ('quoted', 'Quotation Created'),
+            ('done', 'Done'),
             ('cancelled', 'Cancelled'),
         ],
         string='Status',
         default='draft',
         required=True,
         tracking=True,
+        copy=False,
     )
     is_editable = fields.Boolean(compute='_compute_is_editable')
 
@@ -57,10 +67,6 @@ class AutomobileJobCard(models.Model):
     partner_id = fields.Many2one(
         'res.partner',
         string='Customer',
-        tracking=True,
-    )
-    contact_name = fields.Char(
-        string='Contact Name',
         tracking=True,
     )
     email_from = fields.Char(
@@ -89,18 +95,6 @@ class AutomobileJobCard(models.Model):
         'tag_id',
         string='Tags',
     )
-    campaign_id = fields.Many2one('utm.campaign', string='Campaign')
-    medium_id = fields.Many2one('utm.medium', string='Medium')
-    source_id = fields.Many2one('utm.source', string='Source')
-    expected_revenue = fields.Monetary(
-        string='Expected Revenue',
-        currency_field='currency_id',
-        tracking=True,
-    )
-    lead_description = fields.Html(
-        string='Lead Inquiry Notes',
-    )
-
     # --- Vehicle Requirement & Budget ---
     fleet_model_id = fields.Many2one(
         'fleet.vehicle.model',
@@ -117,6 +111,7 @@ class AutomobileJobCard(models.Model):
         string='Customer Budget',
         currency_field='currency_id',
         tracking=True,
+        copy=False,
     )
     vehicle_list_price = fields.Monetary(
         string='Ex-Showroom Price',
@@ -150,64 +145,42 @@ class AutomobileJobCard(models.Model):
         compute='_compute_pricing_summary',
     )
 
-    # --- Negotiation & Discount Approval (moved from CRM Lead) ---
+    # --- Discount ---
     discount_requested_pct = fields.Float(
-        string='Total Discount (%)',
+        string='Discount (%)',
         tracking=True,
-    )
-    requires_discount_approval = fields.Boolean(
-        string='Requires Discount Approval',
-        compute='_compute_requires_discount_approval',
-        store=True,
-    )
-    discount_approval_state = fields.Selection(
-        selection=[
-            ('none', 'No Approval Needed / Requested'),
-            ('pending', 'Pending Sales Manager Approval'),
-            ('approved', 'Approved by Sales Manager'),
-            ('rejected', 'Rejected by Sales Manager'),
-        ],
-        string='Discount Approval Status',
-        default='none',
         copy=False,
-        tracking=True,
-    )
-    discount_approved_by_id = fields.Many2one(
-        'res.users',
-        string='Discount Approved By',
-        readonly=True,
-        copy=False,
-        tracking=True,
-    )
-    discount_manager_notes = fields.Text(
-        string='Manager Approval Notes',
-        tracking=True,
     )
     estimated_net_total = fields.Monetary(
         string='Estimated Vehicle & Customisation Total',
         currency_field='currency_id',
         compute='_compute_pricing_summary',
-        help='Ex-showroom price after discount, plus customisations, minus approved trade-in credit (excluding statutory fees).',
+        copy=False,
+        help='Ex-showroom price plus customisations after global discount, minus approved trade-in credit (excluding statutory fees).',
     )
 
     # --- Trade-In Data (handled on Job Card & Trade-In Inspection) ---
     has_trade_in = fields.Boolean(
         string='Customer Has Trade-In',
         tracking=True,
+        copy=False,
     )
     trade_in_id = fields.Many2one(
         'automobile.trade.in',
         string='Trade-In Record',
         copy=False,
         tracking=True,
+
     )
     trade_in_state = fields.Selection(
         related='trade_in_id.state',
         string='Trade-In Status',
+        copy=False,
     )
     trade_in_brand = fields.Char(
         string='Trade-In Brand',
         tracking=True,
+
     )
     trade_in_model = fields.Char(
         string='Trade-In Model',
@@ -256,11 +229,16 @@ class AutomobileJobCard(models.Model):
         string='Quotations',
         compute='_compute_sale_order_count',
     )
+    active_sale_order_id = fields.Many2one(
+        'sale.order',
+        string='Current Quotation',
+        compute='_compute_sale_order_count',
+    )
 
+    @api.depends('state')
     def _compute_is_editable(self):
-        is_mgr = self.env.user.has_group('automobile_sales.group_automobile_sales_manager')
         for rec in self:
-            rec.is_editable = is_mgr or rec.state in ('draft', 'negotiation')
+            rec.is_editable = rec.state in ('draft', 'negotiation')
 
     @api.depends(
         'vehicle_product_id',
@@ -277,15 +255,11 @@ class AutomobileJobCard(models.Model):
             rec.available_customization_ids = allowed
             rec.selectable_customization_ids = allowed or all_accessories
 
-    @api.depends('discount_requested_pct', 'company_id.discount_approval_limit')
-    def _compute_requires_discount_approval(self):
-        for rec in self:
-            limit = (rec.company_id or self.env.company).discount_approval_limit or 0.0
-            rec.requires_discount_approval = bool(rec.discount_requested_pct > limit)
-
     @api.depends(
         'vehicle_product_id',
         'vehicle_product_id.lst_price',
+        'fleet_model_id',
+        'fleet_model_id.base_list_price',
         'customisation_line_ids.price_subtotal',
         'discount_requested_pct',
         'has_trade_in',
@@ -294,9 +268,13 @@ class AutomobileJobCard(models.Model):
     )
     def _compute_pricing_summary(self):
         for rec in self:
-            vehicle_price = rec.vehicle_product_id.lst_price if rec.vehicle_product_id else 0.0
+            vehicle_price = (
+                rec.vehicle_product_id.lst_price
+                if rec.vehicle_product_id and rec.vehicle_product_id.lst_price
+                else (rec.fleet_model_id.base_list_price if rec.fleet_model_id else 0.0)
+            )
             custom_total = sum(rec.customisation_line_ids.mapped('price_subtotal'))
-            discounted_vehicle = vehicle_price * (1.0 - (rec.discount_requested_pct or 0.0) / 100.0)
+            discounted_subtotal = (vehicle_price + custom_total) * (1.0 - (rec.discount_requested_pct or 0.0) / 100.0)
             trade_in_credit = (
                 rec.trade_in_id.assessed_value
                 if rec.has_trade_in and rec.trade_in_id and rec.trade_in_id.state in ('customer_accepted', 'applied')
@@ -304,7 +282,7 @@ class AutomobileJobCard(models.Model):
             )
             rec.vehicle_list_price = vehicle_price
             rec.customisation_total = custom_total
-            rec.estimated_net_total = max(discounted_vehicle + custom_total - trade_in_credit, 0.0)
+            rec.estimated_net_total = max(discounted_subtotal - trade_in_credit, 0.0)
 
     @api.depends('lead_id', 'lead_id.test_drive_ids')
     def _compute_test_drives(self):
@@ -313,9 +291,38 @@ class AutomobileJobCard(models.Model):
             rec.test_drive_ids = tds
             rec.test_drive_count = len(tds)
 
+    @api.depends('sale_order_ids', 'sale_order_ids.state')
     def _compute_sale_order_count(self):
         for rec in self:
             rec.sale_order_count = len(rec.sale_order_ids)
+            rec.active_sale_order_id = rec.sale_order_ids.filtered(
+                lambda o: o.state in ('draft', 'sent')
+            ).sorted('id', reverse=True)[:1]
+
+    @api.onchange('lead_id')
+    def _onchange_lead_id(self):
+        for rec in self:
+            lead = rec.lead_id
+            if not lead:
+                continue
+            rec.partner_id = lead.partner_id
+            rec.email_from = lead.email_from or (lead.partner_id.email if lead.partner_id else False)
+            rec.phone = lead.phone or (lead.partner_id.phone if lead.partner_id else False)
+            if lead.user_id:
+                rec.user_id = lead.user_id
+            rec.team_id = lead.team_id
+            if lead.tag_ids:
+                rec.tag_ids = [Command.set(lead.tag_ids.ids)]
+            rec.customer_budget = lead.customer_budget
+            model = lead.fleet_model_id or (lead.vehicle_product_id and lead.vehicle_product_id.product_tmpl_id.fleet_model_id)
+            rec.fleet_model_id = model
+            if lead.vehicle_product_id:
+                rec.vehicle_product_id = lead.vehicle_product_id
+            elif model and model.product_tmpl_id:
+                variants = model.product_tmpl_id.product_variant_ids
+                rec.vehicle_product_id = variants[:1] if len(variants) == 1 else False
+            else:
+                rec.vehicle_product_id = False
 
     @api.onchange('fleet_model_id')
     def _onchange_fleet_model_id_variant(self):
@@ -343,23 +350,61 @@ class AutomobileJobCard(models.Model):
     def _check_discount_requested_pct(self):
         for rec in self:
             if rec.discount_requested_pct < 0 or rec.discount_requested_pct > 100:
-                raise ValidationError(_('Total Discount (%) must be between 0 and 100.'))
+                raise ValidationError(_('Discount (%) must be between 0 and 100.'))
 
     @api.model_create_multi
     def create(self, vals_list):
         for vals in vals_list:
+            if vals.get('discount_requested_pct') and vals.get('state', 'draft') != 'negotiation':
+                raise UserError(_('Discount can only be added in the Negotiation & Customisation stage.'))
+            if vals.get('lead_id'):
+                lead = self.env['crm.lead'].browse(vals['lead_id'])
+                model = lead.fleet_model_id or (lead.vehicle_product_id and lead.vehicle_product_id.product_tmpl_id.fleet_model_id)
+                if not vals.get('partner_id') and lead.partner_id:
+                    vals['partner_id'] = lead.partner_id.id
+                if not vals.get('email_from') and (lead.email_from or lead.partner_id.email):
+                    vals['email_from'] = lead.email_from or lead.partner_id.email
+                if not vals.get('phone') and (lead.phone or lead.partner_id.phone):
+                    vals['phone'] = lead.phone or lead.partner_id.phone
+                if not vals.get('user_id') and lead.user_id:
+                    vals['user_id'] = lead.user_id.id
+                if not vals.get('team_id') and lead.team_id:
+                    vals['team_id'] = lead.team_id.id
+                if not vals.get('tag_ids') and lead.tag_ids:
+                    vals['tag_ids'] = [Command.set(lead.tag_ids.ids)]
+                if not vals.get('customer_budget') and lead.customer_budget:
+                    vals['customer_budget'] = lead.customer_budget
+                if not vals.get('fleet_model_id') and model:
+                    vals['fleet_model_id'] = model.id
+                if not vals.get('vehicle_product_id') and lead.vehicle_product_id:
+                    vals['vehicle_product_id'] = lead.vehicle_product_id.id
             if not vals.get('name') or vals.get('name') == _('New'):
                 vals['name'] = self.env['ir.sequence'].next_by_code('automobile.job.card') or _('New')
         return super().create(vals_list)
 
     def write(self, vals):
-        if not self.env.context.get('skip_state_lock') and not self.env.user.has_group('automobile_sales.group_automobile_sales_manager'):
-            locked = self.filtered(lambda r: r.state in ('quoted', 'cancelled'))
-            if locked:
-                raise AccessError(_(
-                    'Job Card %s is locked once Quoted or Cancelled. Only a Sales Manager can modify it.',
-                    ', '.join(locked.mapped('name')),
-                ))
+        if not self.env.context.get('skip_state_lock'):
+            non_system_fields = set(vals) - _JOB_CARD_SYSTEM_WRITE_FIELDS
+            if non_system_fields and not self.env.su:
+                locked_ro = self.filtered(lambda r: r.state in ('quoted', 'done'))
+                if locked_ro:
+                    raise AccessError(_(
+                        'Job Card %s is read-only once Quoted or Done.',
+                        ', '.join(locked_ro.mapped('name')),
+                    ))
+                if not self.env.user.has_group('automobile_sales.group_automobile_sales_manager'):
+                    cancelled = self.filtered(lambda r: r.state == 'cancelled')
+                    if cancelled:
+                        raise AccessError(_(
+                            'Job Card %s is locked once Cancelled. Only a Sales Manager can modify it.',
+                            ', '.join(cancelled.mapped('name')),
+                        ))
+            if 'discount_requested_pct' in vals:
+                new_discount = vals['discount_requested_pct'] or 0.0
+                for rec in self:
+                    target_state = vals.get('state') or rec.state
+                    if target_state != 'negotiation' and new_discount != (rec.discount_requested_pct or 0.0):
+                        raise UserError(_('Discount can only be added in the Negotiation & Customisation stage.'))
         if not self.env.context.get('skip_trade_in_intake_lock'):
             protected = {
                 'has_trade_in',
@@ -377,10 +422,16 @@ class AutomobileJobCard(models.Model):
                         'Trade-In vehicle details and inspection schedule cannot be edited once Trade-In Inspection (%s) has been created.',
                         ', '.join(locked_cards.mapped('trade_in_id.name')),
                     ))
-        if 'discount_requested_pct' in vals and not self.env.context.get('skip_discount_reset'):
-            if not self.env.user.has_group('automobile_sales.group_automobile_sales_manager'):
-                vals = {**vals, 'discount_approval_state': 'none', 'discount_approved_by_id': False}
-        return super().write(vals)
+        res = super(AutomobileJobCard, self.with_context(skip_so_sync=True)).write(vals)
+        if not self.env.context.get('skip_so_sync') and (set(vals) - _JOB_CARD_SYSTEM_WRITE_FIELDS):
+            self._sync_to_active_quotation()
+        return res
+
+    def _sync_to_active_quotation(self):
+        for rec in self:
+            order = rec.active_sale_order_id
+            if order and order.state in ('draft', 'sent') and rec.state == 'negotiation':
+                order.action_sync_from_job_card()
 
     @api.ondelete(at_uninstall=False)
     def _unlink_draft_only(self):
@@ -392,54 +443,6 @@ class AutomobileJobCard(models.Model):
             if rec.state != 'draft':
                 raise UserError(_('Only Draft Job Cards can be moved to Negotiation & Customisation.'))
             rec.with_context(skip_state_lock=True).write({'state': 'negotiation'})
-        return True
-
-    def action_request_discount_approval(self):
-        for rec in self:
-            if not rec.requires_discount_approval:
-                raise UserError(_(
-                    'Requested discount (%s%%) is within the allowed limit; no approval needed.',
-                    rec.discount_requested_pct,
-                ))
-            updates = {'discount_approval_state': 'pending'}
-            if rec.state == 'draft':
-                updates['state'] = 'negotiation'
-            rec.with_context(skip_state_lock=True).write(updates)
-            rec.message_post(body=_(
-                'Discount approval requested for %s%% (threshold: %s%%). Pending Sales Manager review.',
-                rec.discount_requested_pct,
-                (rec.company_id or self.env.company).discount_approval_limit,
-            ))
-        return True
-
-    def action_approve_discount(self):
-        if not self.env.user.has_group('automobile_sales.group_automobile_sales_manager'):
-            raise UserError(_('Only a Sales Manager can approve Job Card negotiation discounts.'))
-        for rec in self:
-            rec.with_context(skip_discount_reset=True, skip_state_lock=True).write({
-                'discount_approval_state': 'approved',
-                'discount_approved_by_id': self.env.user.id,
-            })
-            rec.message_post(body=_(
-                'Sales Manager %s approved total discount of %s%%.',
-                self.env.user.name,
-                rec.discount_requested_pct,
-            ))
-        return True
-
-    def action_reject_discount(self):
-        if not self.env.user.has_group('automobile_sales.group_automobile_sales_manager'):
-            raise UserError(_('Only a Sales Manager can reject Job Card negotiation discounts.'))
-        for rec in self:
-            rec.with_context(skip_discount_reset=True, skip_state_lock=True).write({
-                'discount_approval_state': 'rejected',
-                'discount_approved_by_id': False,
-            })
-            rec.message_post(body=_(
-                'Sales Manager %s rejected the requested discount of %s%%.',
-                self.env.user.name,
-                rec.discount_requested_pct,
-            ))
         return True
 
     def action_create_trade_in_record(self):
@@ -457,7 +460,6 @@ class AutomobileJobCard(models.Model):
             if not (self.trade_in_brand or self.trade_in_model):
                 raise UserError(_('Please enter the Trade-In Brand and Model before creating the inspection record.'))
             trade_in = self.env['automobile.trade.in'].sudo().create({
-                'lead_id': self.lead_id.id if self.lead_id else False,
                 'job_card_id': self.id,
                 'partner_id': self.partner_id.id,
                 'company_id': (self.company_id or self.env.company).id,
@@ -478,19 +480,22 @@ class AutomobileJobCard(models.Model):
         self.ensure_one()
         if not self.partner_id:
             raise UserError(_('Please select a Customer on Job Card %s before creating a Quotation.', self.name))
-        if self.requires_discount_approval and self.discount_approval_state != 'approved':
-            raise UserError(_(
-                'Total Discount (%s%%) exceeds the allowed limit (%s%%). Obtain Sales Manager approval on Job Card %s before creating a Quotation.',
-                self.discount_requested_pct,
-                (self.company_id or self.env.company).discount_approval_limit,
-                self.name,
-            ))
         if self.has_trade_in:
             if not self.trade_in_id or self.trade_in_id.state not in ('customer_accepted', 'applied'):
                 raise UserError(_(
                     'Trade-In must be accepted by the customer (or removed/cancelled) before creating a Quotation from Job Card %s.',
                     self.name,
                 ))
+
+    def _check_no_existing_active_quotation(self):
+        self.ensure_one()
+        existing = self.sale_order_ids.filtered(lambda o: o.state != 'cancel')
+        if existing:
+            raise UserError(_(
+                'Quotation %s already exists for Job Card %s. You cannot create a new quotation; update the current quotation instead.',
+                ', '.join(existing.mapped('name')),
+                self.name,
+            ))
 
     def _prepare_quotation_vals(self):
         self.ensure_one()
@@ -502,9 +507,6 @@ class AutomobileJobCard(models.Model):
             'user_id': self.user_id.id or self.env.uid,
             'team_id': self.team_id.id if self.team_id else False,
             'origin': self.name,
-            'campaign_id': self.campaign_id.id if self.campaign_id else False,
-            'medium_id': self.medium_id.id if self.medium_id else False,
-            'source_id': self.source_id.id if self.source_id else False,
             'tag_ids': [Command.set(self.tag_ids.ids)] if self.tag_ids else [],
             'fleet_model_id': self.fleet_model_id.id if self.fleet_model_id else False,
             'vehicle_product_id': self.vehicle_product_id.id if self.vehicle_product_id else False,
@@ -517,15 +519,41 @@ class AutomobileJobCard(models.Model):
             })
         return vals
 
+    def _prepare_quotation_update_vals(self, order):
+        self.ensure_one()
+        vals = {
+            'opportunity_id': self.lead_id.id if self.lead_id else False,
+            'user_id': self.user_id.id or self.env.uid,
+            'team_id': self.team_id.id if self.team_id else False,
+            'tag_ids': [Command.set(self.tag_ids.ids)] if self.tag_ids else [Command.clear()],
+            'fleet_model_id': self.fleet_model_id.id if self.fleet_model_id else False,
+            'vehicle_product_id': self.vehicle_product_id.id if self.vehicle_product_id else False,
+            'crm_approved_discount_pct': self.discount_requested_pct if self.discount_requested_pct > 0 else 0.0,
+        }
+        if self.partner_id and order.partner_id != self.partner_id:
+            vals['partner_id'] = self.partner_id.id
+        if self.has_trade_in and self.trade_in_id and self.trade_in_id.state in ('customer_accepted', 'applied'):
+            vals.update({
+                'has_trade_in': True,
+                'trade_in_id': self.trade_in_id.id,
+            })
+        elif not self.has_trade_in:
+            vals.update({
+                'has_trade_in': False,
+                'trade_in_id': False,
+            })
+        return vals
+
     def action_create_quotation(self):
         self.ensure_one()
-        if self.state == 'cancelled':
-            raise UserError(_('Cannot create a Quotation from a Cancelled Job Card.'))
+        if self.state in ('done', 'cancelled'):
+            raise UserError(_('Cannot create a Quotation from a Done or Cancelled Job Card.'))
+        self._check_no_existing_active_quotation()
         self._check_quotation_creation_gates()
         order = self.env['sale.order'].create(self._prepare_quotation_vals())
         # Ensure all automobile lines (vehicle, statutory, customisations, trade-in) are populated
         order.action_build_automobile_lines()
-        self.with_context(skip_state_lock=True).write({'state': 'quoted'})
+        self.with_context(skip_state_lock=True, skip_so_sync=True).write({'state': 'quoted'})
         self.message_post(body=_('Quotation %s created from Job Card.', order.name))
         if self.lead_id:
             self.lead_id.message_post(body=_('Quotation %s created via Job Card %s.', order.name, self.name))
@@ -537,16 +565,55 @@ class AutomobileJobCard(models.Model):
             'view_mode': 'form',
         }
 
+    def action_update_quotation(self):
+        self.ensure_one()
+        if self.state in ('done', 'cancelled'):
+            raise UserError(_('Cannot update a Quotation from a Done or Cancelled Job Card.'))
+        order = self.active_sale_order_id
+        if not order:
+            raise UserError(_('No active draft/sent Quotation found for Job Card %s to update.', self.name))
+        self._check_quotation_creation_gates()
+        order.action_sync_from_job_card()
+        self.with_context(skip_state_lock=True, skip_so_sync=True).write({'state': 'quoted'})
+        self.message_post(body=_('Quotation %s updated from Job Card.', order.name))
+        order.message_post(body=_('Quotation updated from reopened Job Card %s.', self.name))
+        if self.lead_id:
+            self.lead_id.message_post(body=_('Quotation %s updated via Job Card %s.', order.name, self.name))
+        return {
+            'name': _('Quotation'),
+            'type': 'ir.actions.act_window',
+            'res_model': 'sale.order',
+            'res_id': order.id,
+            'view_mode': 'form',
+        }
+
+    def action_confirm(self):
+        for rec in self:
+            if rec.state != 'quoted':
+                raise UserError(_('Only Job Cards with a Quotation Created can be confirmed.'))
+            rec.with_context(skip_state_lock=True, skip_so_sync=True).write({'state': 'done'})
+            rec.message_post(body=_('Job Card confirmed and marked as Done.'))
+        return True
+
     def action_reopen_negotiation(self):
         for rec in self:
             if rec.state not in ('quoted', 'cancelled'):
                 continue
-            rec.with_context(skip_state_lock=True).write({'state': 'negotiation'})
+            confirmed_orders = rec.sale_order_ids.filtered(lambda o: o.state == 'sale')
+            if confirmed_orders:
+                raise UserError(_(
+                    'Cannot reopen negotiation for Job Card %s because Sales Order %s is already confirmed.',
+                    rec.name,
+                    ', '.join(confirmed_orders.mapped('name')),
+                ))
+            rec.with_context(skip_state_lock=True, skip_so_sync=True).write({'state': 'negotiation'})
         return True
 
     def action_cancel(self):
         for rec in self:
-            rec.with_context(skip_state_lock=True).write({'state': 'cancelled'})
+            if rec.state == 'done':
+                raise UserError(_('Cannot cancel a Done Job Card.'))
+            rec.with_context(skip_state_lock=True, skip_so_sync=True).write({'state': 'cancelled'})
         return True
 
     def action_view_lead(self):
@@ -663,3 +730,48 @@ class AutomobileJobCardLine(models.Model):
             if line.product_id:
                 line.name = line.product_id.display_name
                 line.price_unit = line.product_id.lst_price
+
+    @api.model_create_multi
+    def create(self, vals_list):
+        if not self.env.su and not self.env.context.get('skip_state_lock'):
+            card_ids = [vals['job_card_id'] for vals in vals_list if vals.get('job_card_id')]
+            if card_ids:
+                locked_ro = self.env['automobile.job.card'].browse(card_ids).filtered(lambda r: r.state in ('quoted', 'done'))
+                if locked_ro:
+                    raise AccessError(_(
+                        'Job Card %s is read-only once Quoted or Done.',
+                        ', '.join(locked_ro.mapped('name')),
+                    ))
+        lines = super().create(vals_list)
+        if not self.env.context.get('skip_so_sync'):
+            lines.mapped('job_card_id')._sync_to_active_quotation()
+        return lines
+
+    def write(self, vals):
+        if not self.env.su and not self.env.context.get('skip_state_lock'):
+            locked_ro = self.mapped('job_card_id').filtered(lambda r: r.state in ('quoted', 'done'))
+            if locked_ro:
+                raise AccessError(_(
+                    'Job Card %s is read-only once Quoted or Done.',
+                    ', '.join(locked_ro.mapped('name')),
+                ))
+        res = super().write(vals)
+        if not self.env.context.get('skip_so_sync'):
+            self.mapped('job_card_id')._sync_to_active_quotation()
+        return res
+
+    def unlink(self):
+        if not self.env.su and not self.env.context.get('skip_state_lock'):
+            locked_ro = self.mapped('job_card_id').filtered(lambda r: r.state in ('quoted', 'done'))
+            if locked_ro:
+                raise AccessError(_(
+                    'Job Card %s is read-only once Quoted or Done.',
+                    ', '.join(locked_ro.mapped('name')),
+                ))
+        linked_so_lines = self.env['sale.order.line'].sudo().search([
+            ('job_card_line_id', 'in', self.ids),
+            ('order_id.state', 'in', ('draft', 'sent')),
+        ])
+        if linked_so_lines:
+            linked_so_lines.unlink()
+        return super().unlink()

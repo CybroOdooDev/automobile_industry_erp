@@ -2,3 +2,4 @@
 
 from . import automobile_pdi_override_wizard
 from . import automobile_pdi_fail_wizard
+from . import sale_order_discount
