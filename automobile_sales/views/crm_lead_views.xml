@@ -16,18 +16,13 @@
                 <attribute name="invisible">quotation_count == 0 or type == 'lead'</attribute>
             </xpath>
 
-            <!-- Lock statusbar and all editable fields once inquiry is Won -->
-            <xpath expr="//header/field[@name='stage_id']" position="attributes">
-                <attribute name="readonly">won_status in ('won', 'lost') or not active</attribute>
-            </xpath>
-
             <xpath expr="//header" position="inside">
                 <button name="action_schedule_test_drive"
                         string="Book Test Drive"
                         type="object"
                         class="btn-secondary"
                         groups="automobile_sales.group_automobile_salesperson,automobile_sales.group_automobile_sales_manager"
-                        invisible="won_status == 'won' or not active"/>
+                        invisible="not active"/>
                 <button name="action_create_job_card"
                         string="Create Job Card"
                         type="object"
@@ -38,6 +33,7 @@
 
             <xpath expr="//field[@name='won_status']" position="after">
                 <field name="job_card_id" invisible="1"/>
+                <field name="is_won_locked" invisible="1"/>
             </xpath>
 
             <xpath expr="//div[@name='button_box']" position="inside">
@@ -60,122 +56,124 @@
                 </button>
             </xpath>
 
+            <!-- Lock editable fields once saved in Won stage (stage_id statusbar remains changeable) -->
             <xpath expr="//div[contains(@class, 'oe_title')]//field[@name='name']" position="attributes">
-                <attribute name="readonly">won_status == 'won'</attribute>
+                <attribute name="readonly">is_won_locked</attribute>
             </xpath>
             <xpath expr="//h2//field[@name='expected_revenue']" position="attributes">
-                <attribute name="readonly">won_status == 'won'</attribute>
+                <attribute name="readonly">is_won_locked</attribute>
             </xpath>
             <xpath expr="//h2//field[@name='recurring_revenue']" position="attributes">
-                <attribute name="readonly">won_status == 'won'</attribute>
+                <attribute name="readonly">is_won_locked</attribute>
             </xpath>
             <xpath expr="//h2//field[@name='recurring_plan']" position="attributes">
-                <attribute name="readonly">won_status == 'won'</attribute>
+                <attribute name="readonly">is_won_locked</attribute>
             </xpath>
             <xpath expr="//h2//a[@name='action_set_automated_probability']" position="attributes">
                 <attribute name="invisible">is_automated_probability or won_status != 'pending'</attribute>
             </xpath>
             <xpath expr="//group[contains(@class, 'd-touch-flex')]//field[@name='expected_revenue']" position="attributes">
-                <attribute name="readonly">won_status == 'won'</attribute>
+                <attribute name="readonly">is_won_locked</attribute>
             </xpath>
             <xpath expr="//group[contains(@class, 'd-touch-flex')]//field[@name='recurring_revenue']" position="attributes">
-                <attribute name="readonly">won_status == 'won'</attribute>
+                <attribute name="readonly">is_won_locked</attribute>
             </xpath>
             <xpath expr="//group[contains(@class, 'd-touch-flex')]//field[@name='recurring_plan']" position="attributes">
-                <attribute name="readonly">won_status == 'won'</attribute>
+                <attribute name="readonly">is_won_locked</attribute>
             </xpath>
             <xpath expr="//group[contains(@class, 'd-touch-flex')]//a[@name='action_set_automated_probability']" position="attributes">
                 <attribute name="invisible">is_automated_probability or won_status != 'pending'</attribute>
             </xpath>
             <xpath expr="//group[@name='lead_partner']/field[@name='partner_id'][1]" position="attributes">
-                <attribute name="readonly">won_status == 'won'</attribute>
+                <attribute name="readonly">is_won_locked</attribute>
             </xpath>
             <xpath expr="//group[@name='lead_partner']/field[@name='partner_id'][2]" position="attributes">
-                <attribute name="readonly">won_status == 'won'</attribute>
+                <attribute name="readonly">is_won_locked</attribute>
             </xpath>
             <xpath expr="//field[@name='email_from']" position="attributes">
-                <attribute name="readonly">won_status == 'won'</attribute>
+                <attribute name="readonly">is_won_locked</attribute>
             </xpath>
             <xpath expr="//field[@name='phone']" position="attributes">
-                <attribute name="readonly">won_status == 'won'</attribute>
+                <attribute name="readonly">is_won_locked</attribute>
             </xpath>
             <xpath expr="//field[@name='user_id']" position="attributes">
-                <attribute name="readonly">won_status == 'won'</attribute>
+                <attribute name="readonly">is_won_locked</attribute>
             </xpath>
             <xpath expr="//field[@name='date_deadline']" position="attributes">
-                <attribute name="readonly">won_status == 'won'</attribute>
+                <attribute name="readonly">is_won_locked</attribute>
             </xpath>
             <xpath expr="//div/field[@name='priority']" position="attributes">
-                <attribute name="readonly">won_status == 'won'</attribute>
+                <attribute name="readonly">is_won_locked</attribute>
             </xpath>
             <xpath expr="//group/field[@name='priority']" position="attributes">
-                <attribute name="readonly">won_status == 'won'</attribute>
+                <attribute name="readonly">is_won_locked</attribute>
             </xpath>
             <xpath expr="//field[@name='tag_ids']" position="attributes">
-                <attribute name="readonly">won_status == 'won'</attribute>
+                <attribute name="readonly">is_won_locked</attribute>
             </xpath>
             <xpath expr="//field[@name='lead_properties']" position="attributes">
-                <attribute name="readonly">won_status == 'won'</attribute>
+                <attribute name="readonly">is_won_locked</attribute>
             </xpath>
             <xpath expr="//page[@name='internal_notes']//field[@name='description']" position="attributes">
-                <attribute name="readonly">won_status == 'won'</attribute>
+                <attribute name="readonly">is_won_locked</attribute>
             </xpath>
             <xpath expr="//page[@name='extra']//field[@name='partner_name']" position="attributes">
-                <attribute name="readonly">won_status == 'won'</attribute>
+                <attribute name="readonly">is_won_locked</attribute>
             </xpath>
             <xpath expr="//page[@name='extra']//field[@name='street']" position="attributes">
-                <attribute name="readonly">won_status == 'won'</attribute>
+                <attribute name="readonly">is_won_locked</attribute>
             </xpath>
             <xpath expr="//page[@name='extra']//field[@name='street2']" position="attributes">
-                <attribute name="readonly">won_status == 'won'</attribute>
+                <attribute name="readonly">is_won_locked</attribute>
             </xpath>
             <xpath expr="//page[@name='extra']//field[@name='city']" position="attributes">
-                <attribute name="readonly">won_status == 'won'</attribute>
+                <attribute name="readonly">is_won_locked</attribute>
             </xpath>
             <xpath expr="//page[@name='extra']//field[@name='state_id']" position="attributes">
-                <attribute name="readonly">won_status == 'won'</attribute>
+                <attribute name="readonly">is_won_locked</attribute>
             </xpath>
             <xpath expr="//page[@name='extra']//field[@name='zip']" position="attributes">
-                <attribute name="readonly">won_status == 'won'</attribute>
+                <attribute name="readonly">is_won_locked</attribute>
             </xpath>
             <xpath expr="//page[@name='extra']//field[@name='country_id']" position="attributes">
-                <attribute name="readonly">won_status == 'won'</attribute>
+                <attribute name="readonly">is_won_locked</attribute>
             </xpath>
             <xpath expr="//page[@name='extra']//field[@name='lang_id']" position="attributes">
-                <attribute name="readonly">won_status == 'won'</attribute>
+                <attribute name="readonly">is_won_locked</attribute>
             </xpath>
             <xpath expr="//page[@name='extra']//field[@name='function']" position="attributes">
-                <attribute name="readonly">won_status == 'won'</attribute>
+                <attribute name="readonly">is_won_locked</attribute>
             </xpath>
             <xpath expr="//page[@name='extra']//field[@name='website']" position="attributes">
-                <attribute name="readonly">won_status == 'won'</attribute>
+                <attribute name="readonly">is_won_locked</attribute>
             </xpath>
             <xpath expr="//page[@name='extra']//field[@name='campaign_id']" position="attributes">
-                <attribute name="readonly">won_status == 'won'</attribute>
+                <attribute name="readonly">is_won_locked</attribute>
             </xpath>
             <xpath expr="//page[@name='extra']//field[@name='medium_id']" position="attributes">
-                <attribute name="readonly">won_status == 'won'</attribute>
+                <attribute name="readonly">is_won_locked</attribute>
             </xpath>
             <xpath expr="//page[@name='extra']//field[@name='source_id']" position="attributes">
-                <attribute name="readonly">won_status == 'won'</attribute>
+                <attribute name="readonly">is_won_locked</attribute>
             </xpath>
             <xpath expr="//page[@name='extra']//field[@name='referred']" position="attributes">
-                <attribute name="readonly">won_status == 'won'</attribute>
+                <attribute name="readonly">is_won_locked</attribute>
             </xpath>
             <xpath expr="//group[@name='Misc']/field[@name='company_id']" position="attributes">
-                <attribute name="readonly">won_status == 'won'</attribute>
+                <attribute name="readonly">is_won_locked</attribute>
             </xpath>
             <xpath expr="//group[@name='Misc']/field[@name='team_id']" position="attributes">
-                <attribute name="readonly">won_status == 'won'</attribute>
+                <attribute name="readonly">is_won_locked</attribute>
             </xpath>
 
             <xpath expr="//notebook" position="inside">
                 <page string="Vehicle Inquiry" name="automobile_inquiry">
                     <group>
                         <group string="Vehicle Requirement &amp; Budget">
-                            <field name="fleet_model_id" readonly="won_status == 'won'"/>
-                            <field name="vehicle_product_id" readonly="won_status == 'won'"/>
-                            <field name="customer_budget" widget="monetary" options="{'currency_field': 'company_currency'}" readonly="won_status == 'won'"/>
+                            <field name="fleet_model_id" readonly="is_won_locked"/>
+                            <field name="vehicle_product_id" readonly="is_won_locked"/>
+                            <field name="vehicle_price" widget="monetary" options="{'currency_field': 'company_currency'}" readonly="1"/>
+                            <field name="customer_budget" widget="monetary" options="{'currency_field': 'company_currency'}" readonly="is_won_locked"/>
                         </group>
                     </group>
                 </page>

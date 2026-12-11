@@ -201,26 +201,45 @@ class TestAutomobileDealershipWorkflow(TransactionCase):
         with self.assertRaises(UserError):
             lead.with_user(self.user_sales).action_sale_quotations_new()
 
-        # Marking Lead as Won automatically creates Job Card with all Lead data and makes Lead read-only
+        # Marking Lead as Won locks fields but does NOT auto-create Job Card; stage & test drives remain allowed
+        initial_stage = lead.stage_id
+        won_stage = self.env['crm.stage'].search([('is_won', '=', True)], limit=1)
         lead.with_user(self.user_sales).action_set_won()
         self.assertEqual(lead.won_status, 'won')
+        self.assertTrue(lead.is_won_locked)
+        self.assertFalse(lead.job_card_id)
+
+        # Won Lead fields are read-only, while test drives and stage changes remain allowed
+        with self.assertRaises(UserError):
+            lead.with_user(self.user_sales).write({'customer_budget': 1700000.0})
+        with self.assertRaises(UserError):
+            lead.with_user(self.user_sales_mgr).write({'name': 'Tampered Won Inquiry'})
+        td_action = lead.with_user(self.user_sales).action_schedule_test_drive()
+        self.assertEqual(td_action['res_model'], 'automobile.test.drive')
+        self.assertEqual(td_action['context']['default_lead_id'], lead.id)
+
+        # Stage can be changed out of Won and back to Won via stage_id write (persists in Won stage)
+        lead.with_user(self.user_sales).write({'stage_id': initial_stage.id})
+        self.assertEqual(lead.stage_id, initial_stage)
+        self.assertEqual(lead.won_status, 'pending')
+        self.assertFalse(lead.is_won_locked)
+        lead.with_user(self.user_sales).write({'stage_id': won_stage.id})
+        self.assertEqual(lead.stage_id, won_stage)
+        self.assertEqual(lead.won_status, 'won')
+        self.assertTrue(lead.is_won_locked)
+        self.assertFalse(lead.job_card_id)
+
+        # Job Card is created explicitly via the Create Job Card button
+        jc_action = lead.with_user(self.user_sales).action_create_job_card()
         job_card = lead.job_card_id
         self.assertTrue(job_card)
+        self.assertEqual(jc_action['res_id'], job_card.id)
         self.assertEqual(job_card.lead_id, lead)
         self.assertEqual(job_card.partner_id, self.customer)
         self.assertEqual(job_card.fleet_model_id, self.model_city)
         self.assertEqual(job_card.vehicle_product_id, zx_spec.product_id)
         self.assertEqual(job_card.customer_budget, 1600000.0)
-        self.assertEqual(job_card.expected_revenue, 1550000.0)
         self.assertIn(td, job_card.test_drive_ids)
-
-        # Won Lead is read-only for users (cannot edit fields or schedule new test drives)
-        with self.assertRaises(UserError):
-            lead.with_user(self.user_sales).write({'customer_budget': 1700000.0})
-        with self.assertRaises(UserError):
-            lead.with_user(self.user_sales_mgr).write({'name': 'Tampered Won Inquiry'})
-        with self.assertRaises(UserError):
-            lead.with_user(self.user_sales).action_schedule_test_drive()
 
         # Discount can only be added in the Negotiation & Customisation stage
         with self.assertRaises(UserError):
@@ -323,10 +342,12 @@ class TestAutomobileDealershipWorkflow(TransactionCase):
         })
         self.assertEqual(job_card.customisation_total, 6500.0)
 
-        # Gate blocks Quotation before Customer Acceptance of Trade-In
-        with self.assertRaises(UserError):
-            job_card.with_user(self.user_sales).action_create_quotation()
+        # Before customer acceptance, quotation vals exclude the Trade-In
+        pre_accept_vals = job_card._prepare_quotation_vals()
+        self.assertFalse(pre_accept_vals.get('has_trade_in'))
+        self.assertFalse(pre_accept_vals.get('trade_in_id'))
 
+        # Once Trade-In is customer_accepted, it is included on the Quotation
         trade_in.action_customer_accept()
         self.assertEqual(trade_in.state, 'customer_accepted')
 
@@ -378,8 +399,62 @@ class TestAutomobileDealershipWorkflow(TransactionCase):
         # Restore original discount before continuing if needed
         self.assertEqual(order.crm_approved_discount_pct, 10.0)
 
+        # Quotation cannot be sent or confirmed before Sales Manager approval
+        self.assertEqual(order.automobile_stage, 'draft')
+        with self.assertRaises(UserError):
+            order.with_user(self.user_sales).action_quotation_send()
+        with self.assertRaises(UserError):
+            order.with_user(self.user_sales).action_confirm()
+
+        # Salesperson requests manager approval; non-manager cannot approve/reject
+        order.with_user(self.user_sales).action_request_manager_approval()
+        self.assertEqual(order.manager_approval_state, 'pending')
+        self.assertEqual(order.automobile_stage, 'pending_approval')
+        with self.assertRaises(AccessError):
+            order.with_user(self.user_sales).action_manager_approve()
+
+        # Sales Manager rejects with reason -> salesperson sees warning, reworks, and re-requests approval
+        reject_act = order.with_user(self.user_sales_mgr).action_manager_reject()
+        self.assertEqual(reject_act.get('res_model'), 'automobile.quotation.reject.wizard')
+        reject_wiz = self.env['automobile.quotation.reject.wizard'].with_user(self.user_sales_mgr).create({
+            'sale_order_id': order.id,
+            'rejection_reason': 'Please revise accessories pricing before sending to customer.',
+        })
+        reject_wiz.action_confirm_reject()
+        self.assertEqual(order.manager_approval_state, 'rejected')
+        self.assertEqual(order.automobile_stage, 'manager_rejected')
+        self.assertIn('revise accessories', order.manager_rejection_reason)
+        with self.assertRaises(UserError):
+            order.with_user(self.user_sales).action_quotation_send()
+
+        # Rework and re-request approval -> Manager approves -> can send to customer, still cannot confirm
+        order.with_user(self.user_sales).action_request_manager_approval()
+        order.with_user(self.user_sales_mgr).action_manager_approve()
+        self.assertEqual(order.manager_approval_state, 'approved')
+        self.assertEqual(order.automobile_stage, 'manager_approved')
+        send_action = order.with_user(self.user_sales).action_quotation_send()
+        self.assertEqual(
+            send_action['context'].get('default_template_id'),
+            self.env.ref('automobile_sales.mail_template_automobile_quotation_customer').id,
+        )
+        with self.assertRaises(UserError):
+            order.with_user(self.user_sales).action_confirm()
+
+        # Customer rejects with reason -> manager approval resets -> rework, re-approve, then customer accepts
+        order.action_customer_reject_quotation(reason='Please confirm floor mats inclusion.')
+        self.assertEqual(order.customer_approval_state, 'rejected')
+        self.assertEqual(order.manager_approval_state, 'draft')
+        self.assertEqual(order.automobile_stage, 'customer_rejected')
+        order.with_user(self.user_sales).action_request_manager_approval()
+        self.assertEqual(order.automobile_stage, 'pending_approval')
+        order.with_user(self.user_sales_mgr).action_manager_approve()
+        order.action_customer_accept_quotation()
+        self.assertEqual(order.customer_approval_state, 'accepted')
+        self.assertEqual(order.automobile_stage, 'customer_accepted')
+
         # Confirm SO -> standard Odoo creates Delivery immediately; 0 stock means NO PDI/RTO yet
         order.action_confirm()
+        self.assertEqual(order.automobile_stage, 'sale')
         picking = order.picking_ids[:1]
         self.assertTrue(picking)
         self.assertFalse(picking.is_vehicle_available)
@@ -520,6 +595,9 @@ class TestAutomobileDealershipWorkflow(TransactionCase):
             'fleet_model_id': self.model_city.id,
             'vehicle_product_id': zx_spec.product_id.id,
         })
+        order.with_user(self.user_sales).action_request_manager_approval()
+        order.with_user(self.user_sales_mgr).action_manager_approve()
+        order.action_customer_accept_quotation()
         order.action_confirm()
         picking = order.picking_ids[:1]
         self.assertTrue(picking)
@@ -614,6 +692,9 @@ class TestAutomobileDealershipWorkflow(TransactionCase):
             'fleet_model_id': self.model_city.id,
             'vehicle_product_id': zx_spec.product_id.id,
         })
+        order.with_user(self.user_sales).action_request_manager_approval()
+        order.with_user(self.user_sales_mgr).action_manager_approve()
+        order.action_customer_accept_quotation()
         order.action_confirm()
         so_picking = order.picking_ids[:1]
         self.assertTrue(order.pdi_id)

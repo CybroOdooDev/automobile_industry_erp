@@ -15,7 +15,10 @@ class AutomobileTradeInController(http.Controller):
             return None
         return trade_in
 
-    @http.route('/automobile/trade_in/<int:trade_in_id>/accept', type='http', auth='public', website=False)
+    @http.route([
+        '/automobile/trade_in/<int:trade_in_id>/accept',
+        '/automobile/trade_in/<int:trade_in_id>/accept/<string:token>',
+    ], type='http', auth='public', website=False)
     def trade_in_accept(self, trade_in_id, token=None, **kwargs):
         trade_in = self._resolve_trade_in(trade_in_id, token)
         if not trade_in:
@@ -47,7 +50,10 @@ class AutomobileTradeInController(http.Controller):
             'message': message,
         })
 
-    @http.route('/automobile/trade_in/<int:trade_in_id>/reject', type='http', auth='public', website=False)
+    @http.route([
+        '/automobile/trade_in/<int:trade_in_id>/reject',
+        '/automobile/trade_in/<int:trade_in_id>/reject/<string:token>',
+    ], type='http', auth='public', website=False)
     def trade_in_reject(self, trade_in_id, token=None, **kwargs):
         trade_in = self._resolve_trade_in(trade_in_id, token)
         if not trade_in:

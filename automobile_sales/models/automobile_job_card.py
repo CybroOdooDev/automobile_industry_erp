@@ -480,12 +480,6 @@ class AutomobileJobCard(models.Model):
         self.ensure_one()
         if not self.partner_id:
             raise UserError(_('Please select a Customer on Job Card %s before creating a Quotation.', self.name))
-        if self.has_trade_in:
-            if not self.trade_in_id or self.trade_in_id.state not in ('customer_accepted', 'applied'):
-                raise UserError(_(
-                    'Trade-In must be accepted by the customer (or removed/cancelled) before creating a Quotation from Job Card %s.',
-                    self.name,
-                ))
 
     def _check_no_existing_active_quotation(self):
         self.ensure_one()
@@ -512,10 +506,15 @@ class AutomobileJobCard(models.Model):
             'vehicle_product_id': self.vehicle_product_id.id if self.vehicle_product_id else False,
             'crm_approved_discount_pct': self.discount_requested_pct if self.discount_requested_pct > 0 else 0.0,
         }
-        if self.has_trade_in and self.trade_in_id and self.trade_in_id.state in ('customer_accepted', 'applied'):
+        if self.has_trade_in and self.trade_in_id and self.trade_in_id.state == 'customer_accepted':
             vals.update({
                 'has_trade_in': True,
                 'trade_in_id': self.trade_in_id.id,
+            })
+        else:
+            vals.update({
+                'has_trade_in': False,
+                'trade_in_id': False,
             })
         return vals
 
@@ -532,12 +531,15 @@ class AutomobileJobCard(models.Model):
         }
         if self.partner_id and order.partner_id != self.partner_id:
             vals['partner_id'] = self.partner_id.id
-        if self.has_trade_in and self.trade_in_id and self.trade_in_id.state in ('customer_accepted', 'applied'):
+        if self.has_trade_in and self.trade_in_id and (
+            self.trade_in_id.state == 'customer_accepted'
+            or (self.trade_in_id.state == 'applied' and self.trade_in_id.sale_order_id == order)
+        ):
             vals.update({
                 'has_trade_in': True,
                 'trade_in_id': self.trade_in_id.id,
             })
-        elif not self.has_trade_in:
+        else:
             vals.update({
                 'has_trade_in': False,
                 'trade_in_id': False,
