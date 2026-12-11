@@ -103,7 +103,13 @@ class AutomobileRtoRegistration(models.Model):
             if rec.rto_ready_email_sent:
                 continue
             if template and rec.partner_id.email:
-                template.sudo().send_mail(rec.id, force_send=False)
+                rec.company_id._send_automobile_mail(
+                    template,
+                    rec.id,
+                    recipient_partner=rec.partner_id,
+                    sender_user=rec.sale_order_id.user_id or self.env.user,
+                    force_send=False,
+                )
                 rec.with_context(skip_state_lock=True).write({'rto_ready_email_sent': True})
                 rec.message_post(body=_(
                     'RTO registration readiness email sent to %s (%s).',

@@ -1,10 +1,14 @@
 # -*- coding: utf-8 -*-
 
+from datetime import datetime, timedelta
 import re
 import uuid
 
+import pytz
+
 from odoo import Command, api, fields, models, _
 from odoo.exceptions import AccessError, UserError, ValidationError
+from odoo.tools import html_escape
 
 
 class AutomobileTradeIn(models.Model):
@@ -122,6 +126,54 @@ class AutomobileTradeIn(models.Model):
     inspector_remarks = fields.Text(string='Inspector Approval / Rejection Remarks', tracking=True,copy=False)
     access_token = fields.Char(string='Customer Response Token', copy=False)
     customer_response_date = fields.Datetime(string='Customer Response Date', readonly=True, tracking=True)
+    customer_rejection_reason = fields.Text(
+        string='Customer Rejection Reason',
+        readonly=True,
+        tracking=True,
+        copy=False,
+    )
+    customer_followup_action = fields.Selection(
+        selection=[
+            ('none', 'No Follow-Up'),
+            ('re_examine', 'Re-Examine Same Vehicle'),
+            ('extra_trade_in', 'Extra Trade-In Call Requested'),
+        ],
+        string='Customer Follow-Up Request',
+        default='none',
+        readonly=True,
+        tracking=True,
+        copy=False,
+    )
+    attempt_number = fields.Integer(
+        string='Inspection Attempt #',
+        default=1,
+        readonly=True,
+        copy=False,
+        tracking=True,
+    )
+    previous_trade_in_id = fields.Many2one(
+        'automobile.trade.in',
+        string='Previous Trade-In Attempt',
+        readonly=True,
+        copy=False,
+        tracking=True,
+    )
+    reexamination_ids = fields.One2many(
+        'automobile.trade.in',
+        'previous_trade_in_id',
+        string='Re-Examination Attempts',
+    )
+    reexamination_count = fields.Integer(
+        string='Re-Examinations',
+        compute='_compute_reexamination_count',
+    )
+    extra_trade_in_call_event_id = fields.Many2one(
+        'calendar.event',
+        string='Extra Trade-In Call Event',
+        readonly=True,
+        copy=False,
+        tracking=True,
+    )
 
     state = fields.Selection(
         selection=[
@@ -154,6 +206,10 @@ class AutomobileTradeIn(models.Model):
                 rec.is_editable = rec.state in ('draft', 'pending_inspection')
             else:
                 rec.is_editable = rec.state == 'draft'
+
+    def _compute_reexamination_count(self):
+        for rec in self:
+            rec.reexamination_count = len(rec.reexamination_ids)
 
     @api.model
     def _default_inspector_id(self):
@@ -213,6 +269,22 @@ class AutomobileTradeIn(models.Model):
                 'body_html': template.body_html.replace('vehicle_make_model', 'vehicle_display'),
             })
 
+    def _send_employee_inspection_email(self, template=None):
+        self.ensure_one()
+        template = template or self.env.ref('automobile_sales.mail_template_trade_in_employee_notify', raise_if_not_found=False)
+        self._sanitize_trade_in_mail_template(template)
+        recipient_partner = self.trade_employee_id.partner_id
+        target_email = self.trade_employee_id.email or recipient_partner.email
+        if template and target_email:
+            self.company_id._send_automobile_mail(
+                template,
+                self.id,
+                recipient_partner=recipient_partner if recipient_partner.email else None,
+                email_to=None if recipient_partner.email else target_email,
+                sender_user=self.inspector_id or self.env.user,
+                force_send=False,
+            )
+
     def action_send_for_inspection(self):
         template = self.env.ref('automobile_sales.mail_template_trade_in_employee_notify', raise_if_not_found=False)
         self._sanitize_trade_in_mail_template(template)
@@ -222,8 +294,7 @@ class AutomobileTradeIn(models.Model):
             if not rec.trade_employee_id:
                 raise UserError(_('Please assign a Trade Employee before sending %s for inspection.', rec.name))
             rec.with_context(skip_state_lock=True).write({'state': 'pending_inspection'})
-            if template and (rec.trade_employee_id.email or rec.trade_employee_id.partner_id.email):
-                template.sudo().send_mail(rec.id, force_send=False)
+            rec._send_employee_inspection_email(template=template)
             rec.message_post(body=_(
                 'Assigned to Trade Employee %s for inspection at %s on %s. Notification email queued.',
                 rec.trade_employee_id.name,
@@ -299,7 +370,13 @@ class AutomobileTradeIn(models.Model):
             })
             rec._ensure_trade_in_fleet_unit()
             if template and rec.partner_id.email:
-                template.sudo().send_mail(rec.id, force_send=False)
+                rec.company_id._send_automobile_mail(
+                    template,
+                    rec.id,
+                    recipient_partner=rec.partner_id,
+                    sender_user=self.env.user,
+                    force_send=False,
+                )
             rec.message_post(body=_(
                 'Trade-In %s PASSED by Inspector %s at value %s. Offer email with Accept/Reject options sent to customer.',
                 rec.name,
@@ -323,7 +400,13 @@ class AutomobileTradeIn(models.Model):
                 'inspector_id': self.env.user.id,
             })
             if template and rec.partner_id.email:
-                template.sudo().send_mail(rec.id, force_send=False)
+                rec.company_id._send_automobile_mail(
+                    template,
+                    rec.id,
+                    recipient_partner=rec.partner_id,
+                    sender_user=self.env.user,
+                    force_send=False,
+                )
             rec.message_post(body=_(
                 'Trade-In %s REJECTED by Inspector %s. Customer notification sent.',
                 rec.name,
@@ -342,16 +425,180 @@ class AutomobileTradeIn(models.Model):
             rec.message_post(body=_('Customer %s ACCEPTED the Trade-In valuation of %s.', rec.partner_id.display_name, rec.assessed_value))
         return True
 
-    def action_customer_reject(self):
+    def _parse_call_datetime(self, raw_value):
+        """Parse optional customer-preferred call datetime (naive UTC for Odoo storage)."""
+        default_dt = (fields.Datetime.now() + timedelta(days=1)).replace(hour=4, minute=30, second=0, microsecond=0)
+        if not raw_value:
+            return default_dt
+        if isinstance(raw_value, datetime):
+            dt = raw_value
+        else:
+            cleaned = str(raw_value).strip().replace('T', ' ')
+            if len(cleaned) == 16:
+                cleaned = f'{cleaned}:00'
+            try:
+                dt = datetime.fromisoformat(cleaned)
+            except ValueError:
+                return default_dt
+        if dt.tzinfo is not None:
+            return dt.astimezone(pytz.UTC).replace(tzinfo=None)
+        tz_name = (self.inspector_id.tz if self.inspector_id else False) or self.env.user.tz or 'UTC'
+        try:
+            local_tz = pytz.timezone(tz_name)
+            return local_tz.localize(dt).astimezone(pytz.UTC).replace(tzinfo=None)
+        except Exception:
+            return dt
+
+    def _create_reexamination_trade_in(self, reason):
+        """Create a linked Attempt #N+1 Trade-In for the same vehicle while preserving rejection audit."""
+        self.ensure_one()
+        new_vals = {
+            'company_id': self.company_id.id,
+            'job_card_id': self.job_card_id.id if self.job_card_id else False,
+            'sale_order_id': self.sale_order_id.id if self.sale_order_id else False,
+            'partner_id': self.partner_id.id,
+            'trade_in_brand': self.trade_in_brand,
+            'trade_in_model': self.trade_in_model,
+            'vehicle_year': self.vehicle_year,
+            'registration_number': self.registration_number,
+            'vin_number': self.vin_number,
+            'odometer_km': self.odometer_km,
+            'inspection_location': self.inspection_location,
+            'inspection_datetime': self.inspection_datetime,
+            'trade_employee_id': self.trade_employee_id.id if self.trade_employee_id else False,
+            'inspector_id': self.inspector_id.id if self.inspector_id else self._default_inspector_id(),
+            'expected_value': self.expected_value,
+            'previous_trade_in_id': self.id,
+            'attempt_number': (self.attempt_number or 1) + 1,
+            'state': 'pending_inspection' if self.trade_employee_id else 'draft',
+        }
+        new_trade_in = self.env['automobile.trade.in'].sudo().with_context(skip_state_lock=True).create(new_vals)
+        if self.job_card_id and self.job_card_id.trade_in_id == self:
+            self.job_card_id.sudo().with_context(skip_trade_in_intake_lock=True).write({
+                'trade_in_id': new_trade_in.id,
+            })
+        if new_trade_in.state == 'pending_inspection':
+            new_trade_in._send_employee_inspection_email()
+        new_trade_in.message_post(body=_(
+            'Re-examination Attempt #%s created from rejected Trade-In %s. Customer reason: %s',
+            new_trade_in.attempt_number,
+            self.name,
+            reason,
+        ))
+        self.message_post(body=_(
+            'Customer requested re-examination of the same vehicle. Created new Trade-In %s (Attempt #%s).',
+            new_trade_in.name,
+            new_trade_in.attempt_number,
+        ))
+        return new_trade_in
+
+    def _schedule_extra_trade_in_call_activity(self, reason, preferred_call_datetime=None):
+        """Schedule a Call activity + Calendar Event with both Customer and Trade-In Inspector."""
+        self.ensure_one()
+        inspector = self.inspector_id or self.env['res.users'].sudo().browse(self._default_inspector_id())
+        call_start = self._parse_call_datetime(preferred_call_datetime)
+        attendee_partner_ids = list(dict.fromkeys(
+            pid for pid in (self.partner_id.id, inspector.partner_id.id if inspector else False) if pid
+        ))
+        event = self.env['calendar.event'].sudo().create({
+            'name': _('Extra Trade-In Call: %s (%s)', self.partner_id.display_name or self.name, self.name),
+            'start': call_start,
+            'stop': call_start + timedelta(minutes=30),
+            'user_id': inspector.id if inspector else self.env.user.id,
+            'partner_ids': [Command.set(attendee_partner_ids)],
+            'res_model_id': self.env['ir.model']._get_id('automobile.trade.in'),
+            'res_id': self.id,
+            'description': _(
+                'Extra Trade-In consultation requested by customer %s.\n'
+                'Rejected Trade-In: %s (%s)\n'
+                'Rejection Reason: %s',
+                self.partner_id.display_name or '-',
+                self.name,
+                self.vehicle_display or '-',
+                reason,
+            ),
+        })
+        activity_summary = _('Call Customer (%s) & Inspector: Extra Trade-In Request (%s)', self.partner_id.display_name or '-', self.name)
+        activity_note = _(
+            '<p><strong>Extra Trade-In Consultation Requested</strong></p>'
+            '<ul>'
+            '<li><strong>Customer:</strong> %s (%s)</li>'
+            '<li><strong>Trade-In Inspector:</strong> %s</li>'
+            '<li><strong>Rejected Trade-In:</strong> %s (%s)</li>'
+            '<li><strong>Rejection Reason:</strong> %s</li>'
+            '</ul>',
+            html_escape(self.partner_id.display_name or '-'),
+            html_escape(self.partner_id.phone or self.partner_id.email or '-'),
+            html_escape(inspector.name if inspector else '-'),
+            html_escape(self.name),
+            html_escape(self.vehicle_display or '-'),
+            html_escape(reason),
+        )
+        self.sudo().activity_schedule(
+            act_type_xmlid='mail.mail_activity_data_call',
+            date_deadline=call_start.date(),
+            summary=activity_summary,
+            note=activity_note,
+            user_id=inspector.id if inspector else self.env.user.id,
+            calendar_event_id=event.id,
+        )
+        self.with_context(skip_state_lock=True).write({'extra_trade_in_call_event_id': event.id})
+        self.message_post(body=_(
+            'Scheduled Extra Trade-In Call Activity for Inspector %s with customer %s on %s (Event: %s).',
+            inspector.name if inspector else '-',
+            self.partner_id.display_name or '-',
+            fields.Datetime.to_string(call_start),
+            event.name,
+        ))
+        return event
+
+    def action_customer_reject(self, reason=None, followup_action='none', preferred_call_datetime=None):
+        clean_reason = (reason or '').strip()
+        if not clean_reason:
+            raise UserError(_('Please provide a reason for rejecting the Trade-In valuation offer.'))
+        if followup_action not in ('none', 're_examine', 'extra_trade_in'):
+            followup_action = 'none'
         for rec in self:
             if rec.state != 'passed':
                 raise UserError(_('Only Passed trade-in offers awaiting customer response can be rejected.'))
             rec.with_context(skip_state_lock=True).write({
                 'state': 'customer_rejected',
                 'customer_response_date': fields.Datetime.now(),
+                'customer_rejection_reason': clean_reason,
+                'customer_followup_action': followup_action,
             })
-            rec.message_post(body=_('Customer %s REJECTED the Trade-In valuation offer.', rec.partner_id.display_name))
+            rec.message_post(body=_(
+                'Customer %s REJECTED the Trade-In valuation offer.\nReason: %s\nFollow-Up: %s',
+                rec.partner_id.display_name,
+                clean_reason,
+                dict(rec._fields['customer_followup_action'].selection).get(followup_action, followup_action),
+            ))
+            if rec.job_card_id:
+                rec.job_card_id.sudo().message_post(body=_(
+                    'Customer %s rejected Trade-In %s.\nReason: %s\nFollow-Up: %s',
+                    rec.partner_id.display_name,
+                    rec.name,
+                    clean_reason,
+                    dict(rec._fields['customer_followup_action'].selection).get(followup_action, followup_action),
+                ))
+            if followup_action == 're_examine':
+                rec._create_reexamination_trade_in(clean_reason)
+            elif followup_action == 'extra_trade_in':
+                rec._schedule_extra_trade_in_call_activity(
+                    clean_reason,
+                    preferred_call_datetime=preferred_call_datetime,
+                )
         return True
+
+    def action_view_reexaminations(self):
+        self.ensure_one()
+        return {
+            'name': _('Re-Examination Attempts'),
+            'type': 'ir.actions.act_window',
+            'res_model': 'automobile.trade.in',
+            'view_mode': 'list,form',
+            'domain': [('previous_trade_in_id', '=', self.id)],
+        }
 
     def action_cancel(self):
         for rec in self:
