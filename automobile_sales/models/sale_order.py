@@ -831,7 +831,13 @@ class SaleOrder(models.Model):
                 continue
             if order.pdi_id and order.pdi_id.state == 'passed' and order.rto_id and order.rto_id.state == 'registered':
                 if template and order.partner_id.email:
-                    template.sudo().send_mail(order.id, force_send=False)
+                    order.company_id._send_automobile_mail(
+                        template,
+                        order.id,
+                        recipient_partner=order.partner_id,
+                        sender_user=order.user_id or self.env.user,
+                        force_send=False,
+                    )
                 order.delivery_ready_email_sent = True
                 order.message_post(body=_('Both PDI and RTO Registration are complete. Customer delivery readiness email sent.'))
 

@@ -15,18 +15,22 @@ class AutomobileTradeInController(http.Controller):
             return None
         return trade_in
 
+    def _render_invalid_link(self):
+        return request.render('automobile_sales.trade_in_portal_response', {
+            'valid': False,
+            'title': _('Invalid or Expired Link'),
+            'message': _('We could not verify this Trade-In offer link. Please contact the dealership.'),
+        })
+
     @http.route([
         '/automobile/trade_in/<int:trade_in_id>/accept',
         '/automobile/trade_in/<int:trade_in_id>/accept/<string:token>',
-    ], type='http', auth='public', website=False)
+    ], type='http', auth='public', website=True, sitemap=False, methods=['GET'])
     def trade_in_accept(self, trade_in_id, token=None, **kwargs):
+        token = token or kwargs.get('token')
         trade_in = self._resolve_trade_in(trade_in_id, token)
         if not trade_in:
-            return request.render('automobile_sales.trade_in_portal_response', {
-                'valid': False,
-                'title': _('Invalid or Expired Link'),
-                'message': _('We could not verify this Trade-In offer link. Please contact the dealership.'),
-            })
+            return self._render_invalid_link()
         if trade_in.state == 'passed':
             trade_in.action_customer_accept()
             title = _('Trade-In Offer Accepted')
@@ -53,29 +57,106 @@ class AutomobileTradeInController(http.Controller):
     @http.route([
         '/automobile/trade_in/<int:trade_in_id>/reject',
         '/automobile/trade_in/<int:trade_in_id>/reject/<string:token>',
-    ], type='http', auth='public', website=False)
+    ], type='http', auth='public', website=True, sitemap=False, methods=['GET'])
     def trade_in_reject(self, trade_in_id, token=None, **kwargs):
+        token = token or kwargs.get('token')
         trade_in = self._resolve_trade_in(trade_in_id, token)
         if not trade_in:
-            return request.render('automobile_sales.trade_in_portal_response', {
-                'valid': False,
-                'title': _('Invalid or Expired Link'),
-                'message': _('We could not verify this Trade-In offer link. Please contact the dealership.'),
-            })
+            return self._render_invalid_link()
         if trade_in.state == 'passed':
-            trade_in.action_customer_reject()
-            title = _('Trade-In Offer Rejected')
-            message = _(
-                'Your rejection for Trade-In %s (%s) has been recorded. Our sales advisor will follow up with you shortly.',
-                trade_in.name,
-                trade_in.vehicle_display,
-            )
-        elif trade_in.state == 'customer_rejected':
+            return request.render('automobile_sales.trade_in_portal_reject_form', {
+                'trade_in': trade_in,
+                'token': token,
+                'rejection_reason': '',
+                'followup_action': 'none',
+                'preferred_call_datetime': '',
+                'error_message': False,
+            })
+        if trade_in.state == 'customer_rejected':
             title = _('Already Rejected')
             message = _('Your rejection for Trade-In %s has already been recorded.', trade_in.name)
         else:
             title = _('Decision Already Recorded')
             message = _('This Trade-In (%s) is no longer awaiting customer response (current status: %s).', trade_in.name, trade_in.state)
+        return request.render('automobile_sales.trade_in_portal_response', {
+            'valid': True,
+            'accepted': False,
+            'trade_in': trade_in,
+            'title': title,
+            'message': message,
+        })
+
+    @http.route([
+        '/automobile/trade_in/<int:trade_in_id>/reject/submit',
+        '/automobile/trade_in/<int:trade_in_id>/reject',
+        '/automobile/trade_in/<int:trade_in_id>/reject/<string:token>',
+    ], type='http', auth='public', website=True, sitemap=False, methods=['POST'], csrf=True)
+    def trade_in_reject_submit(self, trade_in_id, token=None, **kwargs):
+        token = token or kwargs.get('token')
+        trade_in = self._resolve_trade_in(trade_in_id, token)
+        if not trade_in:
+            return self._render_invalid_link()
+        if trade_in.state != 'passed':
+            title = _('Already Rejected') if trade_in.state == 'customer_rejected' else _('Decision Already Recorded')
+            message = _(
+                'Your decision for Trade-In %s has already been recorded (current status: %s).',
+                trade_in.name,
+                trade_in.state,
+            )
+            return request.render('automobile_sales.trade_in_portal_response', {
+                'valid': True,
+                'accepted': False,
+                'trade_in': trade_in,
+                'title': title,
+                'message': message,
+            })
+
+        rejection_reason = (kwargs.get('rejection_reason') or '').strip()
+        followup_action = kwargs.get('followup_action') or 'none'
+        if followup_action not in ('none', 're_examine', 'extra_trade_in'):
+            followup_action = 'none'
+        preferred_call_datetime = (kwargs.get('preferred_call_datetime') or '').strip()
+
+        if not rejection_reason:
+            return request.render('automobile_sales.trade_in_portal_reject_form', {
+                'trade_in': trade_in,
+                'token': token,
+                'rejection_reason': rejection_reason,
+                'followup_action': followup_action,
+                'preferred_call_datetime': preferred_call_datetime,
+                'error_message': _('Please provide a reason for rejecting this Trade-In offer.'),
+            })
+
+        trade_in.action_customer_reject(
+            reason=rejection_reason,
+            followup_action=followup_action,
+            preferred_call_datetime=preferred_call_datetime or None,
+        )
+
+        if followup_action == 're_examine':
+            new_ti = trade_in.reexamination_ids.sorted('id', reverse=True)[:1]
+            title = _('Re-Examination Requested')
+            message = _(
+                'Your rejection reason for Trade-In %s has been recorded and a fresh re-examination (%s) for %s has been scheduled with our inspection team.',
+                trade_in.name,
+                new_ti.name if new_ti else _('New Attempt'),
+                trade_in.vehicle_display,
+            )
+        elif followup_action == 'extra_trade_in':
+            title = _('Extra Trade-In Call Scheduled')
+            message = _(
+                'Your rejection reason for Trade-In %s has been recorded and a call has been scheduled between you and our Trade-In Inspector (%s) to discuss an extra trade-in.',
+                trade_in.name,
+                trade_in.inspector_id.name or _('Trade-In Inspector'),
+            )
+        else:
+            title = _('Trade-In Offer Rejected')
+            message = _(
+                'Your rejection and reason for Trade-In %s (%s) have been recorded. Our sales advisor will follow up with you shortly.',
+                trade_in.name,
+                trade_in.vehicle_display,
+            )
+
         return request.render('automobile_sales.trade_in_portal_response', {
             'valid': True,
             'accepted': False,

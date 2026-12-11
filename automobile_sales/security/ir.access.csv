@@ -3,7 +3,7 @@ access_safety_feature_user,automobile.safety.feature internal user,automobile.sa
 access_safety_feature_sales_manager,automobile.safety.feature sales manager,automobile.safety.feature,automobile_sales.group_automobile_sales_manager,cru,
 access_safety_feature_fleet,automobile.safety.feature fleet,automobile.safety.feature,automobile_sales.group_automobile_fleet_mrp,crud,
 access_safety_feature_admin,automobile.safety.feature admin,automobile.safety.feature,automobile_sales.group_automobile_admin,crud,
-access_job_card_salesperson,automobile.job.card salesperson,automobile.job.card,automobile_sales.group_automobile_salesperson,cru,
+access_job_card_salesperson,automobile.job.card salesperson,automobile.job.card,automobile_sales.group_automobile_salesperson,cru,"[('user_id', '=', user.id)]"
 access_job_card_sales_manager,automobile.job.card sales manager,automobile.job.card,automobile_sales.group_automobile_sales_manager,crud,
 access_job_card_trade_emp,automobile.job.card trade employee,automobile.job.card,automobile_sales.group_trade_employee,r,
 access_job_card_trade_insp,automobile.job.card trade inspector,automobile.job.card,automobile_sales.group_trade_in_inspector,r,

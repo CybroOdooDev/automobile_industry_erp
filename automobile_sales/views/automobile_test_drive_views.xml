@@ -49,10 +49,7 @@
                             </div>
                         </button>
                     </div>
-                    <div class="alert alert-warning" role="alert" invisible="not km_limit_exceeded">
-                        <strong>KM Limit Exceeded!</strong> Distance driven (<field name="driven_km" class="oe_inline"/> km)
-                        exceeded the allowed limit (<field name="km_limit" class="oe_inline"/> km). Sales Manager notified in chatter.
-                    </div>
+                    <widget name="web_ribbon" title="Limit Exceeded!" bg_color="text-bg-danger" invisible="not km_limit_exceeded"/>
                     <div class="oe_title">
                         <h1><field name="name" readonly="1"/></h1>
                     </div>

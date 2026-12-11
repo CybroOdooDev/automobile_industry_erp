@@ -3,6 +3,7 @@
     <data noupdate="0">
         <!-- Default Thresholds on Main Company (Service Products come from data/service_product_data.xml) -->
         <record id="base.main_company" model="res.company">
+            <field name="email">sales@dealership.example.com</field>
             <field name="test_drive_km_limit">15.0</field>
         </record>
 
