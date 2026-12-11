@@ -135,7 +135,8 @@
             </xpath>
 
             <xpath expr="//field[@name='order_line']/list/field[@name='discount']" position="after">
-                <field name="automobile_line_type" optional="hide"/>
+                <field name="automobile_section_key" column_invisible="True"/>
+                <field name="automobile_line_type" optional="hide" invisible="display_type"/>
             </xpath>
 
             <xpath expr="//notebook" position="inside">

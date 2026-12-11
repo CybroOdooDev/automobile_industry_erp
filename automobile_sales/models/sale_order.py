@@ -485,7 +485,90 @@ class SaleOrder(models.Model):
             wizard.action_apply_discount()
             new_discount_lines = order.order_line.filtered(lambda l: l.id not in existing_line_ids)
             if new_discount_lines:
-                new_discount_lines.sudo().write({'automobile_line_type': 'discount'})
+                new_discount_lines.sudo().write({
+                    'automobile_line_type': 'discount',
+                    'sequence': 800,
+                })
+            order._sync_automobile_line_sections()
+
+    def _sync_automobile_line_sections(self):
+        """Group automobile quotation lines under clean section headers (Vehicle, Service Fees, Customisations, Discount, Trade-In)."""
+        section_specs = [
+            (
+                'vehicle',
+                5,
+                10,
+                _('Vehicle'),
+                lambda l: not l.display_type and (l.automobile_line_type == 'vehicle' or l.product_id.is_vehicle),
+            ),
+            (
+                'service_fee',
+                15,
+                20,
+                _('Service Fees'),
+                lambda l: not l.display_type and l.automobile_line_type in ('road_tax', 'insurance', 'rto_charge'),
+            ),
+            (
+                'customisation',
+                45,
+                51,
+                _('Customisations'),
+                lambda l: not l.display_type and l.automobile_line_type == 'accessory',
+            ),
+            (
+                'discount',
+                790,
+                800,
+                _('Discount'),
+                lambda l: not l.display_type and l.automobile_line_type == 'discount',
+            ),
+            (
+                'trade_in',
+                890,
+                900,
+                _('Trade-In'),
+                lambda l: not l.display_type and l.automobile_line_type == 'trade_in',
+            ),
+        ]
+        for order in self:
+            if not order.is_automobile_order or order.state in ('sale', 'cancel'):
+                continue
+            cmds = []
+            for key, sec_seq, item_base_seq, label, matcher in section_specs:
+                matched_lines = order.order_line.filtered(matcher)
+                existing_sections = order.order_line.filtered(
+                    lambda l, k=key: l.display_type == 'line_section' and l.automobile_section_key == k
+                )
+                if matched_lines:
+                    if existing_sections:
+                        keep = existing_sections[:1]
+                        if keep.sequence != sec_seq or keep.name != label:
+                            cmds.append(Command.update(keep.id, {'sequence': sec_seq, 'name': label}))
+                        for extra in existing_sections[1:]:
+                            cmds.append(Command.delete(extra.id))
+                    else:
+                        cmds.append(Command.create({
+                            'display_type': 'line_section',
+                            'name': label,
+                            'sequence': sec_seq,
+                            'automobile_section_key': key,
+                        }))
+                    if key == 'service_fee':
+                        fee_seq_map = {'road_tax': 20, 'insurance': 30, 'rto_charge': 40}
+                        for idx, line in enumerate(matched_lines):
+                            target_seq = fee_seq_map.get(line.automobile_line_type, item_base_seq + idx)
+                            if line.sequence != target_seq:
+                                cmds.append(Command.update(line.id, {'sequence': target_seq}))
+                    else:
+                        for idx, line in enumerate(matched_lines):
+                            target_seq = item_base_seq + idx
+                            if line.sequence != target_seq:
+                                cmds.append(Command.update(line.id, {'sequence': target_seq}))
+                elif existing_sections:
+                    for sec in existing_sections:
+                        cmds.append(Command.delete(sec.id))
+            if cmds:
+                order.with_context(skip_discount_lock=True).write({'order_line': cmds})
 
     def action_build_automobile_lines(self):
         """Populate Vehicle, Road Tax, Insurance, RTO Charges, Job Card Customisations, Global Discount line, and accepted Trade-In."""
@@ -548,6 +631,7 @@ class SaleOrder(models.Model):
                 order.trade_in_id.action_apply_to_sale_order()
 
             order._apply_job_card_global_discount()
+            order._sync_automobile_line_sections()
         return True
 
     def action_sync_from_job_card(self):
@@ -674,6 +758,7 @@ class SaleOrder(models.Model):
 
             # 5. Global Discount line via sale.order.discount.action_apply_discount()
             order._apply_job_card_global_discount()
+            order._sync_automobile_line_sections()
 
             # 6. Reset prior approval if quotation was already approved or pending when modified from Job Card
             if order.manager_approval_state in ('pending', 'approved'):
