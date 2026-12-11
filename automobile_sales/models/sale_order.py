@@ -1,9 +1,11 @@
 # -*- coding: utf-8 -*-
 
+from datetime import timedelta
 import uuid
 
 from odoo import Command, api, fields, models, _
 from odoo.exceptions import AccessError, UserError
+from odoo.tools import html_escape
 
 
 class SaleOrder(models.Model):
@@ -77,6 +79,7 @@ class SaleOrder(models.Model):
     )
     manager_rejection_reason = fields.Text(
         string='Manager Rejection Reason',
+        readonly=True,
         copy=False,
         tracking=True,
     )
@@ -98,6 +101,13 @@ class SaleOrder(models.Model):
     )
     customer_rejection_reason = fields.Text(
         string='Customer Rejection Reason',
+        readonly=True,
+        copy=False,
+        tracking=True,
+    )
+    cancel_reason = fields.Text(
+        string='Cancellation Reason',
+        readonly=True,
         copy=False,
         tracking=True,
     )
@@ -360,7 +370,80 @@ class SaleOrder(models.Model):
                     reason,
                 )
             )
+            order._schedule_customer_rejection_call_activity(reason)
         return True
+
+    def _schedule_customer_rejection_call_activity(self, reason):
+        """Schedule an immediate Call Activity + Calendar Event between Customer and Salesperson."""
+        self.ensure_one()
+        salesperson = (
+            self.user_id
+            or (self.job_card_id.user_id if self.job_card_id else False)
+            or self.company_id.user_ids[:1]
+            or self.env.user
+        )
+        now = fields.Datetime.now()
+        attendee_partner_ids = list(dict.fromkeys(
+            pid for pid in (self.partner_id.id, salesperson.partner_id.id if salesperson else False) if pid
+        ))
+        event = self.env['calendar.event'].sudo().create({
+            'name': _('Immediate Call: Customer Rejected Quotation %s', self.name),
+            'start': now,
+            'stop': now + timedelta(minutes=30),
+            'user_id': salesperson.id,
+            'partner_ids': [Command.set(attendee_partner_ids)],
+            'res_model_id': self.env['ir.model']._get_id('sale.order'),
+            'res_id': self.id,
+            'description': _(
+                'Customer %s rejected quotation %s.\nReason: %s',
+                self.partner_id.display_name or '-',
+                self.name,
+                reason,
+            ),
+        })
+        self.sudo().activity_schedule(
+            act_type_xmlid='mail.mail_activity_data_call',
+            date_deadline=fields.Date.context_today(self),
+            summary=_('Immediate Call Customer: Quotation %s Rejected', self.name),
+            note=_(
+                '<p><strong>Quotation Rejected by Customer</strong></p>'
+                '<ul>'
+                '<li><strong>Customer:</strong> %s (%s)</li>'
+                '<li><strong>Salesperson:</strong> %s</li>'
+                '<li><strong>Reason:</strong> %s</li>'
+                '</ul>',
+                html_escape(self.partner_id.display_name or '-'),
+                html_escape(self.partner_id.phone or self.partner_id.email or '-'),
+                html_escape(salesperson.name or '-'),
+                html_escape(reason),
+            ),
+            user_id=salesperson.id,
+            calendar_event_id=event.id,
+        )
+        return event
+
+    def action_cancel(self):
+        if any(order.locked for order in self):
+            raise UserError(_('You cannot cancel a locked order. Please unlock it first.'))
+        reason = (self.env.context.get('sale_cancel_reason') or '').strip()
+        if not reason:
+            if self.env.context.get('skip_cancel_wizard'):
+                raise UserError(_('Please provide a reason before cancelling a Sales Order.'))
+            return {
+                'name': _('Cancellation Reason Required'),
+                'type': 'ir.actions.act_window',
+                'res_model': 'automobile.sale.cancel.wizard',
+                'view_mode': 'form',
+                'target': 'new',
+                'context': {
+                    'default_sale_order_ids': [Command.set(self.ids)],
+                },
+            }
+        res = super().action_cancel()
+        self.write({'cancel_reason': reason})
+        for order in self:
+            order.message_post(body=_('Order cancelled by %s. Reason: %s', self.env.user.name, reason))
+        return res
 
     @api.depends('job_card_id', 'fleet_model_id', 'vehicle_product_id', 'fleet_vehicle_id', 'order_line.product_id', 'order_line.automobile_line_type')
     def _compute_is_automobile_order(self):

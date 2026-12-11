@@ -158,6 +158,15 @@ class AutomobileTradeIn(models.Model):
         copy=False,
         tracking=True,
     )
+    previous_trade_in_ids = fields.Many2many(
+        'automobile.trade.in',
+        'automobile_trade_in_previous_rel',
+        'trade_in_id',
+        'previous_trade_in_id',
+        string='Previous Trade-In Records',
+        readonly=True,
+        copy=False,
+    )
     reexamination_ids = fields.One2many(
         'automobile.trade.in',
         'previous_trade_in_id',
@@ -238,12 +247,49 @@ class AutomobileTradeIn(models.Model):
             if not re.fullmatch(r'\d{4}', year_str) or not (1900 <= int(year_str) <= max_year):
                 raise ValidationError(_('Manufacturing Year must be a valid 4-digit year (e.g. 2020, between 1900 and %s).', max_year))
 
+    def _notify_inspector_new_trade_in(self):
+        """Notify Trade-In Inspector when a new draft Trade-In is created from UI or Job Card."""
+        template = self.env.ref('automobile_sales.mail_template_trade_in_inspector_new', raise_if_not_found=False)
+        for rec in self:
+            inspector = rec.inspector_id or self.env['res.users'].sudo().browse(rec._default_inspector_id())
+            if not inspector:
+                continue
+            target_email = inspector.email or inspector.partner_id.email
+            if template and target_email:
+                rec.company_id._send_automobile_mail(
+                    template,
+                    rec.id,
+                    recipient_partner=inspector.partner_id if inspector.partner_id.email else None,
+                    email_to=None if inspector.partner_id.email else target_email,
+                    sender_user=self.env.user,
+                    force_send=False,
+                )
+            rec.sudo().activity_schedule(
+                act_type_xmlid='mail.mail_activity_data_todo',
+                date_deadline=fields.Date.context_today(rec),
+                summary=_('Assign Trade Employee for %s', rec.name),
+                note=_(
+                    'New Trade-In record %s (%s) created for %s. Please assign a Trade Employee to complete the inspection.',
+                    rec.name,
+                    rec.vehicle_display or '-',
+                    rec.partner_id.display_name or '-',
+                ),
+                user_id=inspector.id,
+            )
+            rec.sudo().message_post(body=_(
+                'New Trade-In %s created. Inspector %s notified to assign a Trade Employee.',
+                rec.name,
+                inspector.name,
+            ))
+
     @api.model_create_multi
     def create(self, vals_list):
         for vals in vals_list:
             if not vals.get('name') or vals.get('name') == _('New'):
                 vals['name'] = self.env['ir.sequence'].next_by_code('automobile.trade.in') or _('New')
-        return super().create(vals_list)
+        records = super().create(vals_list)
+        records.filtered(lambda r: r.state == 'draft')._notify_inspector_new_trade_in()
+        return records
 
     def write(self, vals):
         if not self.env.context.get('skip_state_lock') and not self.env.user.has_group('automobile_sales.group_trade_in_inspector'):
@@ -294,6 +340,7 @@ class AutomobileTradeIn(models.Model):
             if not rec.trade_employee_id:
                 raise UserError(_('Please assign a Trade Employee before sending %s for inspection.', rec.name))
             rec.with_context(skip_state_lock=True).write({'state': 'pending_inspection'})
+            rec.sudo().activity_feedback(['mail.mail_activity_data_todo'])
             rec._send_employee_inspection_email(template=template)
             rec.message_post(body=_(
                 'Assigned to Trade Employee %s for inspection at %s on %s. Notification email queued.',
@@ -367,6 +414,7 @@ class AutomobileTradeIn(models.Model):
                 'state': 'passed',
                 'inspector_id': self.env.user.id,
                 'access_token': token,
+                'customer_response_date': False,
             })
             rec._ensure_trade_in_fleet_unit()
             if template and rec.partner_id.email:
@@ -395,9 +443,12 @@ class AutomobileTradeIn(models.Model):
                 raise UserError(_('Only Submitted trade-in evaluations can be rejected.'))
             if not rec.inspector_remarks:
                 raise UserError(_('Please enter Inspector Remarks explaining the rejection of %s.', rec.name))
+            token = rec.access_token or uuid.uuid4().hex
             rec.with_context(skip_state_lock=True).write({
                 'state': 'rejected',
                 'inspector_id': self.env.user.id,
+                'access_token': token,
+                'customer_response_date': False,
             })
             if template and rec.partner_id.email:
                 rec.company_id._send_automobile_mail(
@@ -416,13 +467,21 @@ class AutomobileTradeIn(models.Model):
 
     def action_customer_accept(self):
         for rec in self:
-            if rec.state != 'passed':
-                raise UserError(_('Only Passed trade-in offers awaiting customer response can be accepted.'))
-            rec.with_context(skip_state_lock=True).write({
-                'state': 'customer_accepted',
-                'customer_response_date': fields.Datetime.now(),
-            })
-            rec.message_post(body=_('Customer %s ACCEPTED the Trade-In valuation of %s.', rec.partner_id.display_name, rec.assessed_value))
+            if rec.state not in ('passed', 'rejected') or rec.customer_response_date:
+                raise UserError(_('Only Trade-In evaluations awaiting customer response can be accepted.'))
+            if rec.state == 'passed':
+                rec.with_context(skip_state_lock=True).write({
+                    'state': 'customer_accepted',
+                    'customer_response_date': fields.Datetime.now(),
+                })
+                rec.message_post(body=_('Customer %s ACCEPTED the Trade-In valuation of %s.', rec.partner_id.display_name, rec.assessed_value))
+            else:
+                # Keep state='rejected' so rejected trade-ins never qualify for quotation credit.
+                rec.with_context(skip_state_lock=True).write({
+                    'customer_response_date': fields.Datetime.now(),
+                    'customer_followup_action': 'none',
+                })
+                rec.message_post(body=_('Customer %s ACCEPTED the Trade-In rejection notice.', rec.partner_id.display_name))
         return True
 
     def _parse_call_datetime(self, raw_value):
@@ -469,6 +528,7 @@ class AutomobileTradeIn(models.Model):
             'inspector_id': self.inspector_id.id if self.inspector_id else self._default_inspector_id(),
             'expected_value': self.expected_value,
             'previous_trade_in_id': self.id,
+            'previous_trade_in_ids': [Command.set((self.previous_trade_in_ids | self).ids)],
             'attempt_number': (self.attempt_number or 1) + 1,
             'state': 'pending_inspection' if self.trade_employee_id else 'draft',
         }
@@ -559,8 +619,8 @@ class AutomobileTradeIn(models.Model):
         if followup_action not in ('none', 're_examine', 'extra_trade_in'):
             followup_action = 'none'
         for rec in self:
-            if rec.state != 'passed':
-                raise UserError(_('Only Passed trade-in offers awaiting customer response can be rejected.'))
+            if rec.state not in ('passed', 'rejected') or rec.customer_response_date:
+                raise UserError(_('Only Trade-In results awaiting customer response can be rejected.'))
             rec.with_context(skip_state_lock=True).write({
                 'state': 'customer_rejected',
                 'customer_response_date': fields.Datetime.now(),

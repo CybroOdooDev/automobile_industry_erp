@@ -7,15 +7,21 @@
                     <div class="col-md-8 col-lg-7">
                         <div class="card shadow-sm">
                             <div class="card-body p-4">
-                                <h2 class="mb-2">Reject Trade-In Valuation</h2>
+                                <h2 class="mb-2" t-if="trade_in.state == 'rejected'">Respond to Trade-In Rejection</h2>
+                                <h2 class="mb-2" t-else="">Reject Trade-In Valuation</h2>
                                 <p class="text-muted mb-4">
-                                    Please tell us why you are declining the offer and let us know how you would like our team to proceed.
+                                    Please tell us your reason and let us know how you would like our team to proceed.
                                 </p>
 
                                 <div class="border rounded p-3 bg-light mb-4">
                                     <div><strong>Reference:</strong> <span t-out="trade_in.name"/></div>
                                     <div><strong>Vehicle:</strong> <span t-out="trade_in.vehicle_display"/></div>
-                                    <div><strong>Approved Value:</strong> <span t-out="trade_in.assessed_value"/> <span t-out="trade_in.currency_id.name"/></div>
+                                    <t t-if="trade_in.assessed_value &gt; 0">
+                                        <div><strong>Approved Value:</strong> <span t-out="trade_in.assessed_value"/> <span t-out="trade_in.currency_id.name"/></div>
+                                    </t>
+                                    <t t-if="trade_in.state == 'rejected' and trade_in.inspector_remarks">
+                                        <div><strong>Inspector Remarks:</strong> <span t-out="trade_in.inspector_remarks"/></div>
+                                    </t>
                                 </div>
 
                                 <t t-if="error_message">
@@ -88,7 +94,8 @@
 
                                     <div class="d-flex justify-content-between align-items-center">
                                         <a t-attf-href="/automobile/trade_in/{{ trade_in.id }}/accept/{{ token }}" class="btn btn-outline-success">
-                                            Accept Offer Instead
+                                            <t t-if="trade_in.state == 'rejected'">Accept Rejection Instead</t>
+                                            <t t-else="">Accept Offer Instead</t>
                                         </a>
                                         <button type="submit" class="btn btn-danger">
                                             Submit Rejection

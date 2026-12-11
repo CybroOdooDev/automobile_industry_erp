@@ -1,5 +1,28 @@
 <?xml version="1.0" encoding="utf-8"?>
 <odoo noupdate="0">
+    <!-- 0. Auto Email to Trade-In Inspector When a New Trade-In Record Is Created -->
+    <record id="mail_template_trade_in_inspector_new" model="mail.template">
+        <field name="name">Automobile: New Trade-In Created Notification (Trade-In Inspector)</field>
+        <field name="model_id" ref="automobile_sales.model_automobile_trade_in"/>
+        <field name="subject">{{ object.company_id.name }}: New Trade-In Record Created ({{ object.name }})</field>
+        <field name="email_from">{{ object.company_id.email_formatted or user.email_formatted or object.company_id.alias_domain_id.default_from_email or 'noreply@localhost.localdomain' }}</field>
+        <field name="partner_to">{{ object.inspector_id.partner_id.id }}</field>
+        <field name="body_html" type="html">
+<div style="margin: 0px; padding: 0px; font-size: 13px;">
+    <p>Hello <strong t-out="object.inspector_id.name or 'Trade-In Inspector'">Trade-In Inspector</strong>,</p>
+    <p>A new Trade-In evaluation record <strong t-out="object.name">TI/00001</strong> has been created and needs a Trade Employee assigned:</p>
+    <ul>
+        <li><strong>Customer:</strong> <t t-out="object.partner_id.display_name or '-'"/></li>
+        <li t-if="object.job_card_id"><strong>Job Card:</strong> <t t-out="object.job_card_id.name"/></li>
+        <li><strong>Vehicle:</strong> <t t-out="object.vehicle_display or '-'"/> (<t t-out="object.vehicle_year or '-'"/>)</li>
+        <li><strong>Customer Expected Value:</strong> <t t-out="object.expected_value"/> <t t-out="object.currency_id.name"/></li>
+        <li><strong>Location / Schedule:</strong> <t t-out="object.inspection_location or '-'"/> / <t t-out="object.inspection_datetime or '-'"/></li>
+    </ul>
+    <p>Please assign a <strong>Trade Employee</strong> in Odoo and send it for inspection to complete the trade evaluation.</p>
+</div>
+        </field>
+    </record>
+
     <!-- 1. Auto Email to Assigned Trade Employee for Trade-In Inspection -->
     <record id="mail_template_trade_in_employee_notify" model="mail.template">
         <field name="name">Automobile: Trade-In Inspection Assigned to Trade Employee</field>
@@ -69,6 +92,18 @@
     <p>Unfortunately, our Trade-In Inspector was unable to approve this trade-in request.</p>
     <p><strong>Inspector Remarks:</strong> <t t-out="object.inspector_remarks or '-'"/></p>
     <p>Please find the complete Trade-In Inspection Report attached as a PDF for your reference.</p>
+    <t t-set="urls" t-value="object.get_customer_decision_urls()"/>
+    <p style="margin: 20px 0px;">
+        <a t-att-href="urls['accept_url']"
+           style="background-color: #198754; color: #ffffff; padding: 10px 18px; text-decoration: none; border-radius: 4px; font-weight: bold; margin-right: 12px;">
+            Accept Rejection Result
+        </a>
+        <a t-att-href="urls['reject_url']"
+           style="background-color: #dc3545; color: #ffffff; padding: 10px 18px; text-decoration: none; border-radius: 4px; font-weight: bold;">
+            Reject &amp; Request Follow-Up
+        </a>
+    </p>
+    <p style="color: #6c757d; font-size: 12px;">If you reject this decision, you can enter your reason and request a re-examination of the same vehicle or schedule a call for an extra trade-in.</p>
     <p>Your sales advisor will contact you to discuss alternative options.</p>
     <p>Regards,<br/><t t-out="object.company_id.name or 'Dealership'"/></p>
 </div>

@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="view_automobile_sale_cancel_wizard_form" model="ir.ui.view">
+        <field name="name">automobile.sale.cancel.wizard.form</field>
+        <field name="model">automobile.sale.cancel.wizard</field>
+        <field name="arch" type="xml">
+            <form string="Cancel Sales Order">
+                <div class="alert alert-warning mb-3" role="alert">
+                    Please provide a reason for cancelling this Sales Order / Quotation. The reason will be recorded in the order history.
+                </div>
+                <group>
+                    <field name="sale_order_ids" widget="many2many_tags" readonly="1" force_save="1"/>
+                    <field name="cancel_reason" placeholder="Enter mandatory cancellation reason..."/>
+                </group>
+                <footer>
+                    <button name="action_confirm_cancel"
+                            string="Confirm Cancellation"
+                            type="object"
+                            class="btn-danger"/>
+                    <button string="Keep Order" class="btn-secondary" special="cancel"/>
+                </footer>
+            </form>
+        </field>
+    </record>
+</odoo>

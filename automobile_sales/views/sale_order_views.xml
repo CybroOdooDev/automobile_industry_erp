@@ -35,6 +35,12 @@
             <xpath expr="//button[@id='action_confirm']" position="attributes">
                 <attribute name="invisible">state != 'sent' or (is_automobile_order and (manager_approval_state != 'approved' or customer_approval_state != 'accepted'))</attribute>
             </xpath>
+            <xpath expr="//button[@name='action_cancel']" position="attributes">
+                <attribute name="confirm"/>
+                <attribute name="confirm-title"/>
+                <attribute name="confirm-label"/>
+                <attribute name="cancel-label"/>
+            </xpath>
             <xpath expr="//button[@name='action_confirm' and not(@id)]" position="attributes">
                 <attribute name="invisible">state != 'draft' or (is_automobile_order and (manager_approval_state != 'approved' or customer_approval_state != 'accepted'))</attribute>
             </xpath>
@@ -58,20 +64,6 @@
             </xpath>
 
             <xpath expr="//header" position="after">
-                <div class="alert alert-warning mb-0"
-                     role="alert"
-                     invisible="not is_automobile_order or state not in ('draft', 'sent') or manager_approval_state != 'rejected'">
-                    <strong>Quotation Rejected by Sales Manager:</strong>
-                    <field name="manager_rejection_reason" readonly="1" nolabel="1" class="d-inline ms-1"/>
-                    <div class="mt-1">Please rework the quotation and click <strong>Request Manager Approval</strong> again before sending it to the customer.</div>
-                </div>
-                <div class="alert alert-danger mb-0"
-                     role="alert"
-                     invisible="not is_automobile_order or state not in ('draft', 'sent') or customer_approval_state != 'rejected'">
-                    <strong>Quotation Rejected by Customer:</strong>
-                    <field name="customer_rejection_reason" readonly="1" nolabel="1" class="d-inline ms-1"/>
-                    <div class="mt-1">Please rework the quotation and submit it for <strong>Sales Manager Approval</strong> again before resending to the customer.</div>
-                </div>
                 <div class="alert alert-info mb-0"
                      role="alert"
                      invisible="not is_automobile_order or state not in ('draft', 'sent') or manager_approval_state != 'pending'">
@@ -159,6 +151,7 @@
                             <field name="trade_in_id" readonly="1" invisible="not trade_in_id"/>
                             <field name="trade_in_state" readonly="1" invisible="not trade_in_id"/>
                             <field name="delivery_ready_email_sent" readonly="1"/>
+                            <field name="cancel_reason" readonly="1" invisible="not cancel_reason"/>
                         </group>
                     </group>
                     <group>

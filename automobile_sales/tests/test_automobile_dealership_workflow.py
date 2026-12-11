@@ -408,7 +408,6 @@ class TestAutomobileDealershipWorkflow(TransactionCase):
         # Restore original discount before continuing if needed
         self.assertEqual(order.crm_approved_discount_pct, 10.0)
 
-<<<<<<< HEAD
         # Quotation cannot be sent or confirmed before Sales Manager approval
         self.assertEqual(order.automobile_stage, 'draft')
         with self.assertRaises(UserError):
@@ -462,10 +461,7 @@ class TestAutomobileDealershipWorkflow(TransactionCase):
         self.assertEqual(order.customer_approval_state, 'accepted')
         self.assertEqual(order.automobile_stage, 'customer_accepted')
 
-=======
->>>>>>> 2b528392afafb717aa6664cd082accf53b4fb7f6
         # Confirm SO -> standard Odoo creates Delivery immediately; 0 stock means NO PDI/RTO yet
-        # Confirm SO -> moves Job Card to Done and triggers MO because local stock is 0
         order.action_confirm()
         self.assertEqual(order.automobile_stage, 'sale')
         picking = order.picking_ids[:1]
@@ -473,11 +469,6 @@ class TestAutomobileDealershipWorkflow(TransactionCase):
         self.assertFalse(picking.is_vehicle_available)
         self.assertFalse(order.pdi_id)
         self.assertFalse(order.rto_id)
-<<<<<<< HEAD
-=======
-        self.assertEqual(job_card.state, 'done')
-
->>>>>>> 2b528392afafb717aa6664cd082accf53b4fb7f6
 
         # Vehicle becomes available in WH/Stock + Check Availability -> creates PDI ONLY (still no RTO)
         self.env['stock.quant'].sudo().with_context(inventory_mode=True).create({
@@ -936,6 +927,143 @@ class TestAutomobileDealershipWorkflow(TransactionCase):
         self.assertEqual(activity.user_id, self.user_trade_insp)
         self.assertEqual(activity.calendar_event_id, event)
 
+    def test_07_inspector_notify_rejected_trade_in_chain_quote_call_and_cancel_reason(self):
+        # 1. Direct UI creation notifies Trade-In Inspector (mail + To-Do activity)
+        direct_ti = self.env['automobile.trade.in'].with_user(self.user_trade_insp).create({
+            'partner_id': self.customer.id,
+            'trade_in_brand': 'Toyota',
+            'trade_in_model': 'Glanza',
+            'vehicle_year': '2022',
+            'expected_value': 550000.0,
+        })
+        todo_type = self.env.ref('mail.mail_activity_data_todo')
+        insp_todo = self.env['mail.activity'].sudo().search([
+            ('res_model', '=', 'automobile.trade.in'),
+            ('res_id', '=', direct_ti.id),
+            ('activity_type_id', '=', todo_type.id),
+        ], limit=1)
+        self.assertTrue(insp_todo)
+        self.assertEqual(insp_todo.user_id, direct_ti.inspector_id)
+
+        insp_mail = self.env['mail.mail'].sudo().search([
+            ('model', '=', 'automobile.trade.in'),
+            ('res_id', '=', direct_ti.id),
+        ], order='id desc', limit=1)
+        self.assertTrue(insp_mail)
+        self.assertIn(direct_ti.inspector_id.partner_id, insp_mail.recipient_ids)
+
+        # Assigning Trade Employee clears the To-Do activity and moves to inspection
+        direct_ti.with_user(self.user_trade_insp).write({'trade_employee_id': self.user_trade_emp.id})
+        direct_ti.with_user(self.user_trade_insp).action_send_for_inspection()
+        self.assertFalse(insp_todo.exists())
+
+        # 2 & 3. Inspector rejects submitted trade-in -> customer rejection email has 2 buttons;
+        # Re-examination populates readonly Many2many previous_trade_in_ids across multiple attempts.
+        direct_ti.with_user(self.user_trade_emp).write({
+            'attachment_ids': [Command.create({
+                'name': 'doc1.png',
+                'raw': b'img1',
+                'res_model': 'automobile.trade.in',
+                'res_id': direct_ti.id,
+            })],
+        })
+        direct_ti.with_user(self.user_trade_emp).action_submit_inspection()
+        direct_ti.with_user(self.user_trade_insp).write({'inspector_remarks': 'Engine noise observed'})
+        direct_ti.with_user(self.user_trade_insp).action_reject_trade_in()
+        self.assertEqual(direct_ti.state, 'rejected')
+        self.assertTrue(direct_ti.access_token)
+
+        rej_mail = self.env['mail.mail'].sudo().search([
+            ('model', '=', 'automobile.trade.in'),
+            ('res_id', '=', direct_ti.id),
+        ], order='id desc', limit=1)
+        urls = direct_ti.get_customer_decision_urls()
+        self.assertIn(urls['accept_url'], rej_mail.body_html)
+        self.assertIn(urls['reject_url'], rej_mail.body_html)
+
+        # Customer rejects inspector rejection & requests Re-Examine -> Attempt #2
+        direct_ti.action_customer_reject(reason='Workshop fixed the belt noise', followup_action='re_examine')
+        ti_attempt2 = direct_ti.reexamination_ids[:1]
+        self.assertEqual(ti_attempt2.attempt_number, 2)
+        self.assertEqual(ti_attempt2.previous_trade_in_ids, direct_ti)
+
+        # Re-reject Attempt #2 -> Attempt #3 holds [Attempt #1, Attempt #2] in previous_trade_in_ids
+        ti_attempt2.with_user(self.user_trade_emp).write({
+            'attachment_ids': [Command.create({
+                'name': 'doc2.png',
+                'raw': b'img2',
+                'res_model': 'automobile.trade.in',
+                'res_id': ti_attempt2.id,
+            })],
+        })
+        ti_attempt2.with_user(self.user_trade_emp).action_submit_inspection()
+        ti_attempt2.with_user(self.user_trade_insp).write({'assessed_value': 500000.0})
+        ti_attempt2.with_user(self.user_trade_insp).action_pass_trade_in()
+        ti_attempt2.action_customer_reject(reason='Still lower than market rate', followup_action='re_examine')
+        ti_attempt3 = ti_attempt2.reexamination_ids[:1]
+        self.assertEqual(ti_attempt3.attempt_number, 3)
+        self.assertEqual(ti_attempt3.previous_trade_in_ids, direct_ti | ti_attempt2)
+
+        # If customer ACCEPTS an inspector rejection -> stays rejected (not customer_accepted)
+        ti_attempt3.with_user(self.user_trade_emp).write({
+            'attachment_ids': [Command.create({
+                'name': 'doc3.png',
+                'raw': b'img3',
+                'res_model': 'automobile.trade.in',
+                'res_id': ti_attempt3.id,
+            })],
+        })
+        ti_attempt3.with_user(self.user_trade_emp).action_submit_inspection()
+        ti_attempt3.with_user(self.user_trade_insp).write({'inspector_remarks': 'Chassis damage'})
+        ti_attempt3.with_user(self.user_trade_insp).action_reject_trade_in()
+        ti_attempt3.action_customer_accept()
+        self.assertEqual(ti_attempt3.state, 'rejected')
+        self.assertTrue(ti_attempt3.customer_response_date)
+
+        # 4. Customer rejecting sent quotation schedules immediate Call Activity + Calendar Event
+        quote = self.env['sale.order'].with_user(self.user_sales).create({
+            'partner_id': self.customer.id,
+            'user_id': self.user_sales.id,
+            'manager_approval_state': 'approved',
+            'quotation_decision_token': 'q-tok-1',
+        })
+        quote.action_customer_reject_quotation(reason='Accessory package cost too high')
+        self.assertEqual(quote.customer_approval_state, 'rejected')
+        self.assertEqual(quote.manager_approval_state, 'draft')
+
+        call_type = self.env.ref('mail.mail_activity_data_call')
+        quote_call = self.env['mail.activity'].sudo().search([
+            ('res_model', '=', 'sale.order'),
+            ('res_id', '=', quote.id),
+            ('activity_type_id', '=', call_type.id),
+        ], limit=1)
+        self.assertTrue(quote_call)
+        self.assertEqual(quote_call.user_id, self.user_sales)
+        self.assertEqual(quote_call.date_deadline, fields.Date.context_today(quote))
+        self.assertTrue(quote_call.calendar_event_id)
+        self.assertIn(self.customer, quote_call.calendar_event_id.partner_ids)
+        self.assertIn(self.user_sales.partner_id, quote_call.calendar_event_id.partner_ids)
+
+        # 5. Cancelling a Sale Order requires a reason via automobile.sale.cancel.wizard
+        res = quote.with_user(self.user_sales).action_cancel()
+        self.assertEqual(res.get('res_model'), 'automobile.sale.cancel.wizard')
+        self.assertNotEqual(quote.state, 'cancel')
+
+        cancel_wiz_blank = self.env['automobile.sale.cancel.wizard'].with_user(self.user_sales).create({
+            'sale_order_ids': [Command.set([quote.id])],
+            'cancel_reason': '   ',
+        })
+        with self.assertRaises(UserError):
+            cancel_wiz_blank.action_confirm_cancel()
+
+        cancel_wiz = self.env['automobile.sale.cancel.wizard'].with_user(self.user_sales).create({
+            'sale_order_ids': [Command.set([quote.id])],
+            'cancel_reason': 'Customer postponed vehicle purchase until next quarter',
+        })
+        cancel_wiz.action_confirm_cancel()
+        self.assertEqual(quote.state, 'cancel')
+        self.assertEqual(quote.cancel_reason, 'Customer postponed vehicle purchase until next quarter')
+
 
 @tagged('post_install', '-at_install')
 class TestAutomobileTradeInPortal(HttpCase):
@@ -1051,3 +1179,51 @@ class TestAutomobileTradeInPortal(HttpCase):
         self.assertTrue(ti_extra.extra_trade_in_call_event_id)
         self.assertIn(self.customer, ti_extra.extra_trade_in_call_event_id.partner_ids)
         self.assertIn(self.inspector.partner_id, ti_extra.extra_trade_in_call_event_id.partner_ids)
+
+    def test_02_portal_inspector_rejected_trade_in_accept_and_reexamine(self):
+        ti_ack = self.env['automobile.trade.in'].sudo().create({
+            'partner_id': self.customer.id,
+            'trade_in_brand': 'Kia',
+            'trade_in_model': 'Seltos',
+            'vehicle_year': '2020',
+            'trade_employee_id': self.trade_emp.id,
+            'inspector_id': self.inspector.id,
+            'inspector_remarks': 'Flood damage detected',
+            'access_token': 'insp-rej-ack-1',
+            'state': 'rejected',
+        })
+        res_ack = self.url_open(f'/automobile/trade_in/{ti_ack.id}/accept/{ti_ack.access_token}')
+        self.assertEqual(res_ack.status_code, 200)
+        ti_ack.invalidate_recordset()
+        self.assertEqual(ti_ack.state, 'rejected')
+        self.assertTrue(ti_ack.customer_response_date)
+
+        ti_re = self.env['automobile.trade.in'].sudo().create({
+            'partner_id': self.customer.id,
+            'trade_in_brand': 'Kia',
+            'trade_in_model': 'Sonet',
+            'vehicle_year': '2022',
+            'trade_employee_id': self.trade_emp.id,
+            'inspector_id': self.inspector.id,
+            'inspector_remarks': 'Unclear service log',
+            'access_token': 'insp-rej-re-2',
+            'state': 'rejected',
+        })
+        res_form = self.url_open(f'/automobile/trade_in/{ti_re.id}/reject/{ti_re.access_token}')
+        self.assertEqual(res_form.status_code, 200)
+        self.assertIn('Respond to Trade-In Rejection', res_form.text)
+        csrf = self._extract_csrf_token(res_form.text)
+        res_submit = self.url_open(
+            f'/automobile/trade_in/{ti_re.id}/reject/submit',
+            data={
+                'csrf_token': csrf,
+                'token': ti_re.access_token,
+                'rejection_reason': 'Attaching full authorized service history now',
+                'followup_action': 're_examine',
+            },
+        )
+        self.assertEqual(res_submit.status_code, 200)
+        ti_re.invalidate_recordset()
+        self.assertEqual(ti_re.state, 'customer_rejected')
+        self.assertEqual(ti_re.reexamination_count, 1)
+        self.assertEqual(ti_re.reexamination_ids[:1].previous_trade_in_ids, ti_re)

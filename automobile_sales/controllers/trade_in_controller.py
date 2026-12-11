@@ -22,6 +22,9 @@ class AutomobileTradeInController(http.Controller):
             'message': _('We could not verify this Trade-In offer link. Please contact the dealership.'),
         })
 
+    def _is_awaiting_customer_response(self, trade_in):
+        return trade_in.state in ('passed', 'rejected') and not trade_in.customer_response_date
+
     @http.route([
         '/automobile/trade_in/<int:trade_in_id>/accept',
         '/automobile/trade_in/<int:trade_in_id>/accept/<string:token>',
@@ -31,18 +34,27 @@ class AutomobileTradeInController(http.Controller):
         trade_in = self._resolve_trade_in(trade_in_id, token)
         if not trade_in:
             return self._render_invalid_link()
-        if trade_in.state == 'passed':
+        if self._is_awaiting_customer_response(trade_in):
+            was_rejected = trade_in.state == 'rejected'
             trade_in.action_customer_accept()
-            title = _('Trade-In Offer Accepted')
-            message = _(
-                'Thank you! You have accepted the Trade-In valuation of %s for %s (%s). Our sales team will proceed with your quotation.',
-                trade_in.assessed_value,
-                trade_in.vehicle_display,
-                trade_in.name,
-            )
-        elif trade_in.state in ('customer_accepted', 'applied'):
+            if was_rejected:
+                title = _('Trade-In Rejection Acknowledged')
+                message = _(
+                    'Thank you. We have recorded that you accepted the rejection notice for Trade-In %s (%s).',
+                    trade_in.name,
+                    trade_in.vehicle_display,
+                )
+            else:
+                title = _('Trade-In Offer Accepted')
+                message = _(
+                    'Thank you! You have accepted the Trade-In valuation of %s for %s (%s). Our sales team will proceed with your quotation.',
+                    trade_in.assessed_value,
+                    trade_in.vehicle_display,
+                    trade_in.name,
+                )
+        elif trade_in.state in ('customer_accepted', 'applied') or (trade_in.state == 'rejected' and trade_in.customer_response_date):
             title = _('Already Accepted')
-            message = _('This Trade-In offer (%s) has already been accepted.', trade_in.name)
+            message = _('Your response for Trade-In (%s) has already been recorded.', trade_in.name)
         else:
             title = _('Decision Already Recorded')
             message = _('This Trade-In (%s) is no longer awaiting customer response (current status: %s).', trade_in.name, trade_in.state)
@@ -63,7 +75,7 @@ class AutomobileTradeInController(http.Controller):
         trade_in = self._resolve_trade_in(trade_in_id, token)
         if not trade_in:
             return self._render_invalid_link()
-        if trade_in.state == 'passed':
+        if self._is_awaiting_customer_response(trade_in):
             return request.render('automobile_sales.trade_in_portal_reject_form', {
                 'trade_in': trade_in,
                 'token': token,
@@ -96,7 +108,7 @@ class AutomobileTradeInController(http.Controller):
         trade_in = self._resolve_trade_in(trade_in_id, token)
         if not trade_in:
             return self._render_invalid_link()
-        if trade_in.state != 'passed':
+        if not self._is_awaiting_customer_response(trade_in):
             title = _('Already Rejected') if trade_in.state == 'customer_rejected' else _('Decision Already Recorded')
             message = _(
                 'Your decision for Trade-In %s has already been recorded (current status: %s).',
