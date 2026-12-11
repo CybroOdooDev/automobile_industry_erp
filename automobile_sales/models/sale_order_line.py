@@ -14,6 +14,14 @@ AUTOMOBILE_LINE_TYPES = [
     ('other', 'Other'),
 ]
 
+AUTOMOBILE_SECTION_KEYS = [
+    ('vehicle', 'Vehicle'),
+    ('service_fee', 'Service Fees'),
+    ('customisation', 'Customisations'),
+    ('discount', 'Discount'),
+    ('trade_in', 'Trade-In'),
+]
+
 
 class SaleOrderLine(models.Model):
     _inherit = 'sale.order.line'
@@ -22,6 +30,11 @@ class SaleOrderLine(models.Model):
         selection=AUTOMOBILE_LINE_TYPES,
         string='Automobile Line Type',
         default='other',
+    )
+    automobile_section_key = fields.Selection(
+        selection=AUTOMOBILE_SECTION_KEYS,
+        string='Automobile Section',
+        copy=True,
     )
     job_card_line_id = fields.Many2one(
         'automobile.job.card.line',
@@ -40,7 +53,7 @@ class SaleOrderLine(models.Model):
                 line.automobile_line_type = 'vehicle'
             elif line.product_id.is_vehicle_accessory:
                 line.automobile_line_type = 'accessory'
-            elif line.product_id == company.x('road_tax', create_if_missing=False):
+            elif line.product_id == company._get_automobile_service_product('road_tax', create_if_missing=False):
                 line.automobile_line_type = 'road_tax'
             elif line.product_id == company._get_automobile_service_product('insurance', create_if_missing=False):
                 line.automobile_line_type = 'insurance'

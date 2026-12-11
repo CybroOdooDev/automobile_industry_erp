@@ -627,6 +627,7 @@ class AutomobileTradeIn(models.Model):
             else:
                 vals.update({'order_id': rec.sale_order_id.id, 'sequence': 900})
                 self.env['sale.order.line'].create(vals)
+            rec.sale_order_id._sync_automobile_line_sections()
             rec.sudo().with_context(skip_state_lock=True).write({
                 'sale_order_id': rec.sale_order_id.id,
                 'state': 'applied',

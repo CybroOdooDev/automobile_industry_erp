@@ -75,6 +75,7 @@ access_pdi_override_wizard_insp,automobile.pdi.override.wizard insp,automobile.p
 access_pdi_override_wizard_admin,automobile.pdi.override.wizard admin,automobile.pdi.override.wizard,automobile_sales.group_automobile_admin,crud,
 access_pdi_fail_wizard_insp,automobile.pdi.fail.wizard insp,automobile.pdi.fail.wizard,automobile_sales.group_quality_inspector,crud,
 access_pdi_fail_wizard_admin,automobile.pdi.fail.wizard admin,automobile.pdi.fail.wizard,automobile_sales.group_automobile_admin,crud,
+access_quotation_reject_wizard_sales_mgr,automobile.quotation.reject.wizard sales manager,automobile.quotation.reject.wizard,automobile_sales.group_automobile_sales_manager,crud,
 access_repair_order_quality,repair.order auto quality,repair.order,automobile_sales.group_quality_team,r,
 access_repair_order_insp,repair.order auto inspector,repair.order,automobile_sales.group_quality_inspector,ru,
 access_repair_order_sales_mgr,repair.order auto sales manager,repair.order,automobile_sales.group_automobile_sales_manager,r,
