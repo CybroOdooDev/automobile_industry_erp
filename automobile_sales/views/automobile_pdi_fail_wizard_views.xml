@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="view_automobile_pdi_fail_wizard_form" model="ir.ui.view">
+        <field name="name">automobile.pdi.fail.wizard.form</field>
+        <field name="model">automobile.pdi.fail.wizard</field>
+        <field name="arch" type="xml">
+            <form string="Failed PDI Disposition">
+                <group>
+                    <field name="pdi_id" readonly="1" force_save="1"/>
+                    <field name="disposition" widget="radio"/>
+                    <field name="failure_reason" placeholder="Explain why this PDI failed / return reason..."/>
+                </group>
+                <group string="Repair Work Assignment" invisible="disposition != 'repair'">
+                    <field name="repair_user_id" required="disposition == 'repair'"/>
+                    <field name="repair_notes" placeholder="Instructions for repair team..."/>
+                </group>
+                <group string="Vendor Return &amp; Replacement" invisible="disposition != 'vendor_return'">
+                    <field name="replacement_in_stock" invisible="1"/>
+                    <field name="source_picking_id"/>
+                    <field name="vendor_id" required="disposition == 'vendor_return' and not replacement_in_stock"/>
+                    <div colspan="2" class="alert alert-success mb-0" role="alert" invisible="not replacement_in_stock">
+                        Another unit is <strong>available in warehouse stock</strong> — no Replacement Purchase Order is needed. A good unit will be reserved immediately and a fresh PDI created.
+                    </div>
+                    <div colspan="2" class="alert alert-warning mb-0" role="alert" invisible="replacement_in_stock">
+                        No other unit is currently in stock — a <strong>Replacement Purchase Order</strong> will be created for the vendor. Delivery will wait until the replacement is physically received.
+                    </div>
+                </group>
+                <footer>
+                    <button name="action_confirm_fail"
+                            string="Confirm Fail &amp; Execute"
+                            type="object"
+                            class="btn-danger"/>
+                    <button string="Cancel" class="btn-secondary" special="cancel"/>
+                </footer>
+            </form>
+        </field>
+    </record>
+</odoo>

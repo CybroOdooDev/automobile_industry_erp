@@ -24,7 +24,6 @@
                     <field name="car_value" string="Ex-Showroom Price" widget="monetary" options="{'currency_field': 'currency_id'}"/>
                     <field name="product_tmpl_id"/>
                     <field name="product_id" domain="[('product_tmpl_id', '=?', product_tmpl_id), ('is_vehicle', '=', True)]"/>
-                    <field name="lot_id" readonly="1" invisible="not lot_id"/>
                     <field name="sale_order_id" readonly="1" invisible="not sale_order_id"/>
                     <field name="trade_in_id" readonly="1" invisible="not trade_in_id"/>
                     <field name="company_id" groups="base.group_multi_company" placeholder="Visible to all"/>
@@ -152,7 +151,6 @@
                 <field name="airbag_count" optional="hide"/>
                 <field name="car_value" string="Ex-Showroom Price" widget="monetary" options="{'currency_field': 'currency_id'}" optional="show"/>
                 <field name="product_id" optional="show" readonly="1"/>
-                <field name="lot_id" optional="hide" readonly="1"/>
                 <field name="sale_order_id" optional="hide" readonly="1"/>
             </xpath>
         </field>

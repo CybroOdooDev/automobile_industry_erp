@@ -1,7 +1,20 @@
 # -*- coding: utf-8 -*-
 
 from odoo import api, fields, models, _
-from odoo.exceptions import AccessError, UserError
+from odoo.exceptions import UserError
+
+
+class StockMove(models.Model):
+    _inherit = 'stock.move'
+
+    def _action_assign(self, force_qty=False):
+        res = super()._action_assign(force_qty=force_qty)
+        pickings = self.mapped('picking_id').filtered(
+            lambda p: p.picking_type_code == 'outgoing' and p.sale_id and p.sale_id.is_automobile_order
+        )
+        if pickings:
+            pickings.sudo()._check_and_create_automobile_pdi()
+        return res
 
 
 class StockPicking(models.Model):
@@ -10,6 +23,10 @@ class StockPicking(models.Model):
     is_automobile_delivery = fields.Boolean(
         compute='_compute_is_automobile_delivery',
         store=True,
+    )
+    is_vehicle_available = fields.Boolean(
+        string='Vehicle Forecast Available',
+        compute='_compute_is_vehicle_available',
     )
     automobile_pdi_id = fields.Many2one(
         'automobile.pdi',
@@ -44,6 +61,127 @@ class StockPicking(models.Model):
                 and picking.sale_id.is_automobile_order
             )
 
+    def _is_vehicle_forecast_available(self):
+        self.ensure_one()
+        is_auto = (
+            self.picking_type_code == 'outgoing'
+            and self.sale_id
+            and self.sale_id.is_automobile_order
+        )
+        if not is_auto or self.state not in ('confirmed', 'waiting', 'assigned'):
+            return False
+        active_pdi = self.sale_id.pdi_id
+        if (
+            active_pdi
+            and active_pdi.state == 'failed'
+            and active_pdi.failure_disposition == 'vendor_return'
+            and active_pdi.replacement_po_id
+            and not active_pdi.replacement_po_id.picking_ids.filtered(
+                lambda pk: pk.picking_type_code == 'incoming' and pk.state == 'done'
+            )
+        ):
+            return False
+        if self.state == 'assigned':
+            return True
+        vehicle_moves = self.move_ids.filtered(lambda m: m.product_id.is_vehicle and m.state != 'cancel')
+        if not vehicle_moves:
+            return self.products_availability_state == 'available'
+        vehicle_moves.invalidate_recordset(['forecast_availability', 'forecast_expected_date'])
+        vehicle_moves._fields['forecast_availability'].compute_value(vehicle_moves)
+        for move in vehicle_moves:
+            target_qty = 0.0 if move.state == 'draft' else move.product_qty
+            if move.product_id.uom_id.compare(move.forecast_availability, target_qty) == -1:
+                return False
+            if move.forecast_expected_date:
+                return False
+        return True
+
+    @api.depends(
+        'state', 'picking_type_code', 'sale_id.is_automobile_order',
+        'products_availability_state', 'move_ids.forecast_availability',
+        'move_ids.forecast_expected_date', 'move_ids.state',
+    )
+    def _compute_is_vehicle_available(self):
+        for picking in self:
+            picking.is_vehicle_available = picking._is_vehicle_forecast_available()
+
+    def _check_and_create_automobile_pdi(self):
+        Pdi = self.env['automobile.pdi'].sudo()
+        for picking in self:
+            order = picking.sale_id
+            if not order or picking.picking_type_code != 'outgoing' or not order.is_automobile_order:
+                continue
+            if order.pdi_id:
+                if not order.pdi_id.picking_id:
+                    order.pdi_id.sudo().write({'picking_id': picking.id})
+                continue
+            if not picking._is_vehicle_forecast_available():
+                continue
+            vehicle = order._assign_or_create_fleet_unit()
+            pdi = Pdi.create({
+                'sale_order_id': order.id,
+                'picking_id': picking.id,
+                'company_id': order.company_id.id,
+                'fleet_vehicle_id': vehicle.id if vehicle else False,
+            })
+            order.sudo().write({'pdi_id': pdi.id})
+            picking.message_post(body=_(
+                'Vehicle is available in forecast/stock. PDI Checklist (%s) created.',
+                pdi.name,
+            ))
+            order.message_post(body=_(
+                'Vehicle is available on Delivery Order %s. Standalone PDI Checklist (%s) created.',
+                picking.name,
+                pdi.name,
+            ))
+        return True
+
+    def _action_confirm(self):
+        res = super()._action_confirm()
+        self.sudo()._check_and_create_automobile_pdi()
+        return res
+
+    def action_assign(self):
+        res = super().action_assign()
+        self.sudo()._check_and_create_automobile_pdi()
+        return res
+
+    def _action_done(self):
+        res = super()._action_done()
+        for receipt in self.filtered(
+            lambda pk: pk.picking_type_code == 'incoming'
+            and pk.state == 'done'
+            and pk.purchase_id
+            and pk.purchase_id.automobile_source_pdi_id
+        ):
+            po = receipt.purchase_id
+            old_pdi = po.automobile_source_pdi_id
+            order = old_pdi.sale_order_id or po.automobile_sale_order_id
+            if not order:
+                continue
+            so_picking = old_pdi.picking_id or order.picking_ids.filtered(
+                lambda pk: pk.picking_type_code == 'outgoing' and pk.state not in ('done', 'cancel')
+            )[:1]
+            if so_picking:
+                so_picking.sudo().action_assign()
+            if order.pdi_id == old_pdi:
+                old_pdi.sudo()._create_followup_pdi(
+                    reason='replacement_received',
+                    source_label=po.name,
+                )
+        return res
+
+    def action_create_pdi(self):
+        self.ensure_one()
+        if not self.is_automobile_delivery:
+            raise UserError(_('PDI Checklists only apply to automobile customer delivery orders.'))
+        if self.sale_id.pdi_id:
+            return self.action_open_pdi()
+        if not self._is_vehicle_forecast_available():
+            raise UserError(_('Vehicle is not yet available in stock / forecast for Delivery Order %s.', self.name))
+        self.sudo()._check_and_create_automobile_pdi()
+        return self.action_open_pdi()
+
     def action_validate_automobile_delivery(self):
         return self.button_validate()
 
@@ -69,8 +207,7 @@ class StockPicking(models.Model):
         delivered_state = self.env.ref('automobile_sales.fleet_vehicle_state_delivered', raise_if_not_found=False)
         for picking in auto_pickings.filtered(lambda p: p.state == 'done'):
             order = picking.sale_id
-            lot = picking.move_line_ids.filtered(lambda ml: ml.product_id.is_vehicle).mapped('lot_id')[:1]
-            vehicle = order._assign_or_create_fleet_unit(lot=lot)
+            vehicle = order._assign_or_create_fleet_unit()
             if vehicle:
                 vals = {
                     'customer_id': order.partner_id.id,
@@ -87,7 +224,7 @@ class StockPicking(models.Model):
 
     def action_open_pdi(self):
         self.ensure_one()
-        return self.sale_id.action_open_pdi()
+        return self.sale_id.with_context(open_active_pdi_form=True).action_open_pdi()
 
     def action_open_rto(self):
         self.ensure_one()
