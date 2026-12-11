@@ -10,7 +10,7 @@
                     you must enter a justification reason to override these failed items and approve the PDI.
                 </div>
                 <group>
-                    <field name="pdi_id" readonly="1"/>
+                    <field name="pdi_id" readonly="1" force_save="1"/>
                     <field name="failed_line_summary" readonly="1"/>
                     <field name="override_reason" placeholder="Enter detailed reason for overriding the failed PDI checks..."/>
                 </group>

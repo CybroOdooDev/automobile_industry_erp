@@ -22,7 +22,8 @@
     'depends': [
         'sale_management',
         'sale_stock',
-        'sale_mrp',
+        'purchase_stock',
+        'repair',
         'fleet',
         'hr',
         'calendar',
@@ -48,6 +49,7 @@
         'views/automobile_trade_in_views.xml',
         'views/automobile_pdi_views.xml',
         'views/automobile_pdi_override_wizard_views.xml',
+        'views/automobile_pdi_fail_wizard_views.xml',
         'views/automobile_rto_views.xml',
         'views/sale_order_views.xml',
         'views/stock_picking_views.xml',

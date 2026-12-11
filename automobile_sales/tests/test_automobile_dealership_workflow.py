@@ -1,5 +1,7 @@
 # -*- coding: utf-8 -*-
 
+import base64
+
 from odoo import Command, fields
 from odoo.exceptions import AccessError, UserError, ValidationError
 from odoo.tests import tagged
@@ -111,7 +113,7 @@ class TestAutomobileDealershipWorkflow(TransactionCase):
             'vin_sn': 'VIN-ZX-101',
         })
         self.assertEqual(zx_vin.product_id, zx.product_id)
-        self.assertEqual(zx_vin.lot_id.name, 'VIN-ZX-101')
+        self.assertEqual(zx_vin.product_tmpl_id.tracking, 'none')
 
     def test_02_test_drive_odometer_limit_and_lock(self):
         """Test drive allows regular edits only in draft, end_odometer only in scheduled, syncs location to calendar event, and locks all fields in completed/cancelled."""
@@ -376,39 +378,55 @@ class TestAutomobileDealershipWorkflow(TransactionCase):
         # Restore original discount before continuing if needed
         self.assertEqual(order.crm_approved_discount_pct, 10.0)
 
-        # Confirm SO -> moves Job Card to Done and triggers MO because local stock is 0
+        # Confirm SO -> standard Odoo creates Delivery immediately; 0 stock means NO PDI/RTO yet
         order.action_confirm()
-        self.assertEqual(job_card.state, 'done')
-        self.assertEqual(order.allocation_status, 'manufacturing')
-        self.assertTrue(order.automobile_mo_ids)
+        picking = order.picking_ids[:1]
+        self.assertTrue(picking)
+        self.assertFalse(picking.is_vehicle_available)
+        self.assertFalse(order.pdi_id)
+        self.assertFalse(order.rto_id)
 
-        # Simulate MO done -> creates standalone PDI and RTO
-        mo = order.automobile_mo_ids[:1]
-        mo.sudo().write({'qty_producing': 1.0})
-        lot = self.env['stock.lot'].sudo().create({
-            'name': 'MFG-VIN-7777',
+        # Vehicle becomes available in WH/Stock + Check Availability -> creates PDI ONLY (still no RTO)
+        self.env['stock.quant'].sudo().with_context(inventory_mode=True).create({
             'product_id': zx_spec.product_id.id,
-            'company_id': self.company.id,
-        })
-        mo.sudo().lot_producing_id = lot.id
-        mo.sudo()._notify_automobile_order_ready() if mo.state == 'done' else mo.sudo().write({'state': 'done'})
+            'location_id': order.warehouse_id.lot_stock_id.id,
+            'inventory_quantity': 1.0,
+        }).action_apply_inventory()
+        picking.action_assign()
 
-        self.assertEqual(order.allocation_status, 'ready')
+        self.assertTrue(picking.is_vehicle_available)
         self.assertTrue(order.pdi_id)
-        self.assertTrue(order.rto_id)
+        self.assertEqual(picking.automobile_pdi_id, order.pdi_id)
+        self.assertFalse(order.rto_id)
 
-        # Quality Team submits PDI -> locked for Quality Team -> Quality Inspector passes
+        # Quality Team completes every line (status + mandatory photo), submits -> Quality Inspector passes -> creates RTO
         pdi = order.pdi_id
         pdi.with_user(self.user_quality).action_start_inspection()
+        sample_photo = base64.b64encode(b'valid-pdi-photo')
+        for line in pdi.line_ids:
+            line.with_user(self.user_quality).write({
+                'status': 'passed',
+                'photo': sample_photo,
+                'photo_filename': f'{line.id}.jpg',
+            })
         pdi.with_user(self.user_quality).action_submit_pdi()
         with self.assertRaises(AccessError):
             pdi.with_user(self.user_quality).write({'notes': 'Post submit fail'})
         pdi.with_user(self.user_quality_insp).write({'notes': 'Inspector checked & verified'})
         pdi.with_user(self.user_quality_insp).action_pass_pdi()
         self.assertEqual(pdi.state, 'passed')
+        self.assertTrue(order.rto_id)
+        self.assertEqual(picking.automobile_rto_id, order.rto_id)
 
-        # Registration Group registers RTO -> locked for RTO team -> Sales Manager can edit -> Delivery email triggered
+        # Registration Group registers RTO -> RTO Ready Email sent on creation -> locked -> Delivery email triggered
         rto = order.rto_id
+        self.assertTrue(rto.rto_ready_email_sent)
+        rto_mail = self.env['mail.mail'].sudo().search([
+            ('model', '=', 'automobile.rto.registration'),
+            ('res_id', '=', rto.id),
+        ], order='id desc', limit=1)
+        self.assertTrue(rto_mail)
+        self.assertIn(rto.name, rto_mail.subject or '')
         rto.with_user(self.user_rto).write({
             'rto_office': 'Ernakulam RTO',
             'perm_reg_no': 'KL-07-ZZ-9999',
@@ -472,7 +490,6 @@ class TestAutomobileDealershipWorkflow(TransactionCase):
             'vin_sn': 'VIN-SELTOS-001',
         })
         self.assertEqual(unit.product_id, first_variant)
-        self.assertEqual(unit.lot_id.name, 'VIN-SELTOS-001')
 
     def test_05_pdi_line_audit_override_wizard_and_delivery_ownership(self):
         """PDI records checked_by & checked_date, requires override reason popup on failed checks, emails customer, and gates delivery to Admin/Sales Manager/SO Owner."""
@@ -494,7 +511,6 @@ class TestAutomobileDealershipWorkflow(TransactionCase):
         self.env['stock.quant'].sudo().with_context(inventory_mode=True).create({
             'product_id': zx_spec.product_id.id,
             'location_id': warehouse.lot_stock_id.id,
-            'lot_id': vin_unit.lot_id.id,
             'inventory_quantity': 1.0,
         }).action_apply_inventory()
 
@@ -505,13 +521,29 @@ class TestAutomobileDealershipWorkflow(TransactionCase):
             'vehicle_product_id': zx_spec.product_id.id,
         })
         order.action_confirm()
+        picking = order.picking_ids[:1]
+        self.assertTrue(picking)
+        self.assertTrue(picking.is_vehicle_available)
         self.assertTrue(order.pdi_id)
-        self.assertTrue(order.rto_id)
+        self.assertEqual(picking.automobile_pdi_id, order.pdi_id)
+        self.assertFalse(order.rto_id)
 
         pdi = order.pdi_id
         pdi.with_user(self.user_quality).action_start_inspection()
+        sample_photo = base64.b64encode(b'pdi-evidence')
         first_line = pdi.line_ids[:1]
-        first_line.with_user(self.user_quality).write({'status': 'failed', 'remarks': 'Minor paint scuff'})
+        first_line.with_user(self.user_quality).write({
+            'status': 'failed',
+            'remarks': 'Minor paint scuff',
+            'photo': sample_photo,
+            'photo_filename': 'line_1.jpg',
+        })
+        for line in pdi.line_ids[1:]:
+            line.with_user(self.user_quality).write({
+                'status': 'passed',
+                'photo': sample_photo,
+                'photo_filename': f'{line.id}.jpg',
+            })
         self.assertEqual(first_line.verified_by_id, self.user_quality)
         self.assertTrue(first_line.checked_date)
         pdi.with_user(self.user_quality).action_submit_pdi()
@@ -531,30 +563,159 @@ class TestAutomobileDealershipWorkflow(TransactionCase):
         self.assertTrue(pdi.override_date)
         self.assertEqual(first_line.status, 'failed')
         self.assertTrue(pdi.pdi_result_email_sent)
+        # RTO created only after PDI Passed
+        self.assertTrue(order.rto_id)
+        self.assertEqual(picking.automobile_rto_id, order.rto_id)
 
         # Complete RTO so delivery gates pass
         order.rto_id.with_user(self.user_rto).write({'perm_reg_no': 'KL-07-AA-1234'})
         order.rto_id.with_user(self.user_rto).action_mark_registered()
 
-        # Non-authorized users cannot create or validate delivery
-        with self.assertRaises(AccessError):
-            order.with_user(self.user_fleet).action_create_customer_delivery()
-        with self.assertRaises(AccessError):
-            order.with_user(self.user_rto).action_create_customer_delivery()
-        with self.assertRaises(AccessError):
-            order.with_user(self.user_sales_2).action_create_customer_delivery()
-
-        # Responsible Salesperson CAN create and validate delivery
-        order.with_user(self.user_sales).action_create_customer_delivery()
-        picking = order.picking_ids[:1]
-        self.assertTrue(picking)
+        # Non-authorized users cannot validate delivery
         with self.assertRaises(AccessError):
             picking.with_user(self.user_sales_2).button_validate()
         with self.assertRaises(AccessError):
             picking.with_user(self.user_fleet).button_validate()
+        with self.assertRaises(AccessError):
+            picking.with_user(self.user_rto).button_validate()
 
         picking.move_ids.write({'quantity': 1.0})
-        if picking.move_line_ids:
-            picking.move_line_ids[:1].lot_id = vin_unit.lot_id.id
         picking.with_user(self.user_sales).button_validate()
         self.assertEqual(picking.state, 'done')
+
+    def test_06_pdi_photo_gate_repair_loop_and_vendor_return_replacement(self):
+        """Enforce mandatory per-line photo, Repair repeat loop, Vendor Return without/with replacement PO & fresh PDI."""
+        zx_spec = self.env['fleet.vehicle'].create({
+            'model_id': self.model_city.id,
+            'vehicle_role': 'catalog_spec',
+            'variant_trim': 'ZX',
+            'fuel_type': 'gasoline',
+            'transmission': 'automatic',
+            'color': 'White',
+            'car_value': 1500000.0,
+        })
+        vendor = self.env['res.partner'].create({'name': 'Honda Plant Vendor'})
+        po_orig = self.env['purchase.order'].sudo().create({
+            'partner_id': vendor.id,
+            'order_line': [Command.create({
+                'product_id': zx_spec.product_id.id,
+                'product_qty': 1.0,
+                'price_unit': 1200000.0,
+            })],
+        })
+        po_orig.button_confirm()
+        orig_receipt = po_orig.picking_ids[:1]
+        orig_receipt.move_ids.write({'quantity': 1.0})
+        orig_receipt.button_validate()
+
+        order = self.env['sale.order'].with_user(self.user_sales).create({
+            'partner_id': self.customer.id,
+            'user_id': self.user_sales.id,
+            'fleet_model_id': self.model_city.id,
+            'vehicle_product_id': zx_spec.product_id.id,
+        })
+        order.action_confirm()
+        so_picking = order.picking_ids[:1]
+        self.assertTrue(order.pdi_id)
+        pdi1 = order.pdi_id
+
+        # 4.2: Cannot submit with pending items or missing line photos
+        pdi1.with_user(self.user_quality).action_start_inspection()
+        with self.assertRaises(UserError):
+            pdi1.with_user(self.user_quality).action_submit_pdi()
+        pdi1.line_ids.with_user(self.user_quality).write({'status': 'passed'})
+        with self.assertRaises(UserError):
+            pdi1.with_user(self.user_quality).action_submit_pdi()
+
+        sample_photo = base64.b64encode(b'check-photo')
+        for line in pdi1.line_ids:
+            line.with_user(self.user_quality).write({'photo': sample_photo, 'photo_filename': f'{line.id}.jpg'})
+        pdi1.with_user(self.user_quality).action_submit_pdi()
+
+        # 4.4 + 4.5: Fail with Repair -> creates Repair Order -> completion creates Attempt #2 PDI
+        fail_act = pdi1.with_user(self.user_quality_insp).action_fail_pdi()
+        self.assertEqual(fail_act.get('res_model'), 'automobile.pdi.fail.wizard')
+        fail_wiz1 = self.env['automobile.pdi.fail.wizard'].with_user(self.user_quality_insp).create({
+            'pdi_id': pdi1.id,
+            'disposition': 'repair',
+            'failure_reason': 'Scratch on front bumper',
+            'repair_user_id': self.user_quality.id,
+        })
+        fail_wiz1.action_confirm_fail()
+        self.assertEqual(pdi1.state, 'failed')
+        self.assertEqual(pdi1.failure_disposition, 'repair')
+        self.assertTrue(pdi1.repair_order_id)
+
+        pdi1.repair_order_id.sudo().action_repair_done()
+        pdi2 = order.pdi_id
+        self.assertNotEqual(pdi2, pdi1)
+        self.assertEqual(pdi2.previous_pdi_id, pdi1)
+        self.assertEqual(pdi2.attempt_number, 2)
+        self.assertEqual(pdi1.state, 'failed')
+
+        # 4.6: Fail Attempt #2 with Vendor Return (0 other stock -> creates Replacement PO, not treated as available)
+        pdi2.with_user(self.user_quality).action_start_inspection()
+        for line in pdi2.line_ids:
+            line.with_user(self.user_quality).write({
+                'status': 'failed' if line == pdi2.line_ids[:1] else 'passed',
+                'photo': sample_photo,
+                'photo_filename': f'{line.id}.jpg',
+            })
+        pdi2.with_user(self.user_quality).action_submit_pdi()
+
+        fail_wiz2 = self.env['automobile.pdi.fail.wizard'].with_user(self.user_quality_insp).with_context(
+            default_pdi_id=pdi2.id
+        ).create({
+            'pdi_id': pdi2.id,
+            'disposition': 'vendor_return',
+            'failure_reason': 'Engine defect — return to plant vendor',
+        })
+        self.assertFalse(fail_wiz2.replacement_in_stock)
+        fail_wiz2.action_confirm_fail()
+        self.assertEqual(pdi2.state, 'failed')
+        self.assertTrue(pdi2.return_picking_id)
+        self.assertTrue(pdi2.replacement_po_id)
+        self.assertFalse(so_picking.is_vehicle_available)
+
+        # Validate Vendor Return of bad unit, then receive Replacement PO -> reserves & triggers Attempt #3 PDI
+        pdi2.return_picking_id.move_ids.write({'quantity': 1.0})
+        pdi2.return_picking_id.sudo().button_validate()
+
+        repl_po = pdi2.replacement_po_id
+        repl_po.sudo().button_confirm()
+        repl_receipt = repl_po.picking_ids[:1]
+        repl_receipt.move_ids.write({'quantity': 1.0})
+        repl_receipt.sudo().button_validate()
+
+        pdi3 = order.pdi_id
+        self.assertEqual(pdi3.attempt_number, 3)
+        self.assertEqual(pdi3.previous_pdi_id, pdi2)
+        self.assertEqual(so_picking.state, 'assigned')
+
+        # If Vendor Return runs when ANOTHER good unit IS already in stock -> NO Replacement PO, immediate fresh PDI
+        current_qty = self.env['stock.quant'].sudo()._get_available_quantity(zx_spec.product_id, order.warehouse_id.lot_stock_id)
+        self.env['stock.quant'].sudo().with_context(inventory_mode=True).create({
+            'product_id': zx_spec.product_id.id,
+            'location_id': order.warehouse_id.lot_stock_id.id,
+            'inventory_quantity': current_qty + 2.0,
+        }).action_apply_inventory()
+
+        pdi3.with_user(self.user_quality).action_start_inspection()
+        for line in pdi3.line_ids:
+            line.with_user(self.user_quality).write({
+                'status': 'failed' if line == pdi3.line_ids[:1] else 'passed',
+                'photo': sample_photo,
+                'photo_filename': f'{line.id}.jpg',
+            })
+        pdi3.with_user(self.user_quality).action_submit_pdi()
+        fail_wiz3 = self.env['automobile.pdi.fail.wizard'].with_user(self.user_quality_insp).create({
+            'pdi_id': pdi3.id,
+            'disposition': 'vendor_return',
+            'failure_reason': 'Minor electrical issue; swap with good showroom unit',
+            'vendor_id': vendor.id,
+        })
+        self.assertTrue(fail_wiz3.replacement_in_stock)
+        fail_wiz3.action_confirm_fail()
+        self.assertFalse(pdi3.replacement_po_id)
+        pdi4 = order.pdi_id
+        self.assertEqual(pdi4.attempt_number, 4)

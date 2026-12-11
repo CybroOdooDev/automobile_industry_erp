@@ -175,4 +175,25 @@
 </div>
         </field>
     </record>
+
+    <!-- 7. Auto Email to Customer When RTO Registration Record Is Created -->
+    <record id="mail_template_rto_ready_customer" model="mail.template">
+        <field name="name">Automobile: Vehicle Ready for RTO Registration</field>
+        <field name="model_id" ref="automobile_sales.model_automobile_rto_registration"/>
+        <field name="subject">{{ object.company_id.name }}: Your Purchased Vehicle Is Now Ready for RTO Registration ({{ object.name }})</field>
+        <field name="email_from">{{ object.sale_order_id.user_id.email_formatted or object.company_id.email_formatted or user.email_formatted }}</field>
+        <field name="partner_to">{{ object.partner_id.id }}</field>
+        <field name="body_html" type="html">
+<div style="margin: 0px; padding: 0px; font-size: 13px;">
+    <p>Dear <strong t-out="object.partner_id.name or 'Customer'">Customer</strong>,</p>
+    <p>We are pleased to inform you that your purchased vehicle for Sales Order
+        <strong t-out="object.sale_order_id.name">S0001</strong>
+        <t t-if="object.vehicle_product_id">(<strong t-out="object.vehicle_product_id.display_name"/>)</t>
+        is now ready for <strong>RTO Registration</strong> (Reference: <strong t-out="object.name">RTO/00001</strong>).
+    </p>
+    <p>Our registration team will now proceed with submitting the RTO registration application. Please ensure any required customer ID documents are shared with your sales advisor if not already submitted.</p>
+    <p>Best regards,<br/><t t-out="object.company_id.name or 'Dealership'"/></p>
+</div>
+        </field>
+    </record>
 </odoo>
