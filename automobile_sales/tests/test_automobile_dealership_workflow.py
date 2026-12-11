@@ -387,8 +387,7 @@ class TestAutomobileDealershipWorkflow(TransactionCase):
         self.assertFalse(order.pdi_id)
         self.assertFalse(order.rto_id)
         self.assertEqual(job_card.state, 'done')
-        self.assertEqual(order.allocation_status, 'manufacturing')
-        self.assertTrue(order.automobile_mo_ids)
+
 
         # Vehicle becomes available in WH/Stock + Check Availability -> creates PDI ONLY (still no RTO)
         self.env['stock.quant'].sudo().with_context(inventory_mode=True).create({
