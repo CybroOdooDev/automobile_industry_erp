@@ -506,7 +506,7 @@ class AutomobileJobCard(models.Model):
             'vehicle_product_id': self.vehicle_product_id.id if self.vehicle_product_id else False,
             'crm_approved_discount_pct': self.discount_requested_pct if self.discount_requested_pct > 0 else 0.0,
         }
-        if self.has_trade_in and self.trade_in_id and self.trade_in_id.state == 'customer_accepted':
+        if self.has_trade_in and self.trade_in_id and self.trade_in_id._is_available_for_quotation():
             vals.update({
                 'has_trade_in': True,
                 'trade_in_id': self.trade_in_id.id,
@@ -531,10 +531,7 @@ class AutomobileJobCard(models.Model):
         }
         if self.partner_id and order.partner_id != self.partner_id:
             vals['partner_id'] = self.partner_id.id
-        if self.has_trade_in and self.trade_in_id and (
-            self.trade_in_id.state == 'customer_accepted'
-            or (self.trade_in_id.state == 'applied' and self.trade_in_id.sale_order_id == order)
-        ):
+        if self.has_trade_in and self.trade_in_id and self.trade_in_id._is_available_for_quotation(order):
             vals.update({
                 'has_trade_in': True,
                 'trade_in_id': self.trade_in_id.id,

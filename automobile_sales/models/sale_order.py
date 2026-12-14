@@ -438,6 +438,24 @@ class SaleOrder(models.Model):
                 return template
         return super()._find_mail_template()
 
+    def _action_cancel(self):
+        res = super()._action_cancel()
+        for order in self:
+            trade_in = order.trade_in_id
+            if trade_in and trade_in.sale_order_id == order and trade_in.state == 'applied':
+                trade_in.sudo().with_context(skip_state_lock=True).write({
+                    'state': 'customer_accepted',
+                    'sale_order_id': False,
+                })
+                trade_in.sudo().message_post(
+                    body=_(
+                        'Quotation %s was cancelled. Trade-In %s has been released back to Customer Accepted and can be linked to a new quotation.',
+                        order.name,
+                        trade_in.name,
+                    )
+                )
+        return res
+
     def action_draft(self):
         res = super().action_draft()
         auto_orders = self.filtered('is_automobile_order')
@@ -452,6 +470,19 @@ class SaleOrder(models.Model):
                 'customer_rejection_reason': False,
                 'quotation_decision_token': False,
             })
+            for order in auto_orders:
+                trade_in = order.trade_in_id
+                if order.has_trade_in and trade_in:
+                    if trade_in._is_available_for_quotation(order):
+                        trade_in.sudo().with_context(skip_state_lock=True).write({
+                            'sale_order_id': order.id,
+                            'state': 'customer_accepted',
+                        })
+                        trade_in.action_apply_to_sale_order()
+                    else:
+                        order.sudo().write({'has_trade_in': False, 'trade_in_id': False})
+                        order.order_line.filtered(lambda l: l.automobile_line_type == 'trade_in').unlink()
+                        order._sync_automobile_line_sections()
         return res
 
     def _apply_job_card_global_discount(self):
@@ -625,10 +656,16 @@ class SaleOrder(models.Model):
             if lines_cmds:
                 order.with_context(skip_discount_lock=True).write({'order_line': lines_cmds})
 
-            if order.has_trade_in and order.trade_in_id and order.trade_in_id.state == 'customer_accepted':
-                if not order.trade_in_id.sale_order_id:
-                    order.trade_in_id.sudo().with_context(skip_state_lock=True).write({'sale_order_id': order.id})
-                order.trade_in_id.action_apply_to_sale_order()
+            if order.has_trade_in and order.trade_in_id and order.trade_in_id._is_available_for_quotation(order):
+                trade_in = order.trade_in_id
+                if trade_in.sale_order_id != order or trade_in.state != 'customer_accepted':
+                    if trade_in.state == 'customer_accepted' or not trade_in.sale_order_id or trade_in.sale_order_id.state == 'cancel':
+                        trade_in.sudo().with_context(skip_state_lock=True).write({
+                            'sale_order_id': order.id,
+                            'state': 'customer_accepted',
+                        })
+                if trade_in.state == 'customer_accepted':
+                    trade_in.action_apply_to_sale_order()
 
             order._apply_job_card_global_discount()
             order._sync_automobile_line_sections()
@@ -723,12 +760,12 @@ class SaleOrder(models.Model):
                 order.with_context(skip_discount_lock=True).write({'order_line': lines_cmds})
 
             # 4. Trade-In line
-            if order.has_trade_in and order.trade_in_id and (
-                order.trade_in_id.state == 'customer_accepted'
-                or (order.trade_in_id.state == 'applied' and order.trade_in_id.sale_order_id == order)
-            ):
-                if not order.trade_in_id.sale_order_id:
-                    order.trade_in_id.sudo().with_context(skip_state_lock=True).write({'sale_order_id': order.id})
+            if order.has_trade_in and order.trade_in_id and order.trade_in_id._is_available_for_quotation(order):
+                if not order.trade_in_id.sale_order_id or order.trade_in_id.sale_order_id.state == 'cancel':
+                    order.trade_in_id.sudo().with_context(skip_state_lock=True).write({
+                        'sale_order_id': order.id,
+                        'state': 'customer_accepted',
+                    })
                 if order.trade_in_id.state == 'customer_accepted':
                     order.trade_in_id.action_apply_to_sale_order()
                 elif order.trade_in_id.state == 'applied':
@@ -788,6 +825,17 @@ class SaleOrder(models.Model):
                 if not self.trade_in_id or self.trade_in_id.state not in ('customer_accepted', 'applied'):
                     return _('Trade-In must be accepted by the customer (or removed) before confirming the Sales Order.')
         return False
+
+    def _action_confirm(self):
+        res = super()._action_confirm()
+        for order in self:
+            job_card = order.job_card_id
+            if job_card and job_card.state not in ('done', 'cancelled'):
+                job_card.sudo().with_context(skip_state_lock=True, skip_so_sync=True).write({'state': 'done'})
+                job_card.sudo().message_post(
+                    body=_('Job Card confirmed and marked as Done upon confirmation of Sales Order %s.', order.name)
+                )
+        return res
 
     def _assign_or_create_fleet_unit(self):
         self.ensure_one()

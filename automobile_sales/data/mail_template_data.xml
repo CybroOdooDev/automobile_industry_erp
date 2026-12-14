@@ -237,8 +237,8 @@
     <p>Dear <strong t-out="object.partner_id.name or 'Customer'">Customer</strong>,</p>
     <p>
         Thank you for your interest in <strong t-out="object.company_id.name or 'our dealership'">Dealership</strong>.
-        Please review the detailed vehicle quotation <strong t-out="object.name or ''">S0001</strong> prepared for you below.
-        A printable PDF copy of this quotation is also attached to this email.
+        Your vehicle quotation <strong t-out="object.name or ''">S0001</strong> is ready for review.
+        Please find the complete quotation breakdown in the attached PDF report.
     </p>
 
     <table style="border-collapse: collapse; width: 100%; margin: 14px 0; background-color: #f8f9fa;" border="1" cellpadding="8">
@@ -280,54 +280,11 @@
                     — Valuation: <strong t-out="format_amount(object.trade_in_id.assessed_value, object.currency_id)"/>
                 </td>
             </tr>
-        </tbody>
-    </table>
-
-    <h4 style="margin: 16px 0 8px 0; font-size: 14px;">Quotation Breakdown</h4>
-    <table style="border-collapse: collapse; width: 100%; margin-bottom: 14px;" border="1" cellpadding="6">
-        <thead>
-            <tr style="background-color: #e9ecef;">
-                <th align="left">Description</th>
-                <th align="right">Qty</th>
-                <th align="right">Unit Price</th>
-                <th align="right">Disc. %</th>
-                <th align="right">Subtotal</th>
-            </tr>
-        </thead>
-        <tbody>
-            <t t-foreach="object.order_line" t-as="line">
-                <tr t-if="line.display_type in ('line_section', 'line_subsection')" style="background-color: #f1f3f5; font-weight: bold;">
-                    <td colspan="5" t-out="line.name"/>
-                </tr>
-                <tr t-elif="line.display_type == 'line_note'" style="font-style: italic; color: #6c757d;">
-                    <td colspan="5" t-out="line.name"/>
-                </tr>
-                <tr t-else="">
-                    <td t-out="line.name or line.product_id.display_name or '-'"/>
-                    <td align="right" t-out="line.product_uom_qty"/>
-                    <td align="right" t-out="format_amount(line.price_unit, object.currency_id)"/>
-                    <td align="right">
-                        <t t-if="line.discount"><t t-out="line.discount"/>%</t>
-                        <t t-else="">0%</t>
-                    </td>
-                    <td align="right" t-out="format_amount(line.price_subtotal, object.currency_id)"/>
-                </tr>
-            </t>
-        </tbody>
-        <tfoot>
             <tr>
-                <td colspan="4" align="right"><strong>Untaxed Amount</strong></td>
-                <td align="right" t-out="format_amount(object.amount_untaxed, object.currency_id)"/>
+                <td><strong>Total Payable</strong></td>
+                <td colspan="3"><strong t-out="format_amount(object.amount_total, object.currency_id)"/></td>
             </tr>
-            <tr>
-                <td colspan="4" align="right"><strong>Taxes</strong></td>
-                <td align="right" t-out="format_amount(object.amount_tax, object.currency_id)"/>
-            </tr>
-            <tr style="background-color: #f8f9fa; font-size: 14px;">
-                <td colspan="4" align="right"><strong>Total Payable</strong></td>
-                <td align="right"><strong t-out="format_amount(object.amount_total, object.currency_id)"/></td>
-            </tr>
-        </tfoot>
+        </tbody>
     </table>
 
     <t t-set="urls" t-value="object.get_quotation_decision_urls()"/>

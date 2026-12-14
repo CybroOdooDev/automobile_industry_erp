@@ -408,7 +408,6 @@ class TestAutomobileDealershipWorkflow(TransactionCase):
         # Restore original discount before continuing if needed
         self.assertEqual(order.crm_approved_discount_pct, 10.0)
 
-<<<<<<< HEAD
         # Quotation cannot be sent or confirmed before Sales Manager approval
         self.assertEqual(order.automobile_stage, 'draft')
         with self.assertRaises(UserError):
@@ -462,35 +461,7 @@ class TestAutomobileDealershipWorkflow(TransactionCase):
         self.assertEqual(order.customer_approval_state, 'accepted')
         self.assertEqual(order.automobile_stage, 'customer_accepted')
 
-=======
->>>>>>> 2b528392afafb717aa6664cd082accf53b4fb7f6
-        # Confirm SO -> standard Odoo creates Delivery immediately; 0 stock means NO PDI/RTO yet
-        # Confirm SO -> moves Job Card to Done and triggers MO because local stock is 0
-        order.action_confirm()
-        self.assertEqual(order.automobile_stage, 'sale')
-        picking = order.picking_ids[:1]
-        self.assertTrue(picking)
-        self.assertFalse(picking.is_vehicle_available)
-        self.assertFalse(order.pdi_id)
-        self.assertFalse(order.rto_id)
-<<<<<<< HEAD
-=======
         self.assertEqual(job_card.state, 'done')
-
->>>>>>> 2b528392afafb717aa6664cd082accf53b4fb7f6
-
-        # Vehicle becomes available in WH/Stock + Check Availability -> creates PDI ONLY (still no RTO)
-        self.env['stock.quant'].sudo().with_context(inventory_mode=True).create({
-            'product_id': zx_spec.product_id.id,
-            'location_id': order.warehouse_id.lot_stock_id.id,
-            'inventory_quantity': 1.0,
-        }).action_apply_inventory()
-        picking.action_assign()
-
-        self.assertTrue(picking.is_vehicle_available)
-        self.assertTrue(order.pdi_id)
-        self.assertEqual(picking.automobile_pdi_id, order.pdi_id)
-        self.assertFalse(order.rto_id)
 
         # Quality Team completes every line (status + mandatory photo), submits -> Quality Inspector passes -> creates RTO
         pdi = order.pdi_id

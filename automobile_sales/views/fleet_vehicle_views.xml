@@ -251,10 +251,7 @@
                             <field name="currency_id" column_invisible="True"/>
                         </list>
                     </field>
-                    <group invisible="not customization_possible">
-                        <field name="customization_details"
-                               placeholder="Additional customization notes / options (e.g. dual-tone roof, alloy upgrade, leather seat package)..."/>
-                    </group>
+
                 </page>
                 <page string="Attributes &amp; Variants" name="automobile_attributes_variants">
                     <separator string="Vehicle Variant Attributes"/>

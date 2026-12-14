@@ -168,11 +168,7 @@ class FleetVehicleModel(models.Model):
         tracking=True,
         help='Accessories and customisations available for this vehicle model.',
     )
-    customization_details = fields.Text(
-        string='Customization Notes / Options',
-        tracking=True,
-        help='Additional customisation options possible for this model (e.g. dual-tone roof, interior trim, alloy upgrades).',
-    )
+
 
     @api.depends('company_id')
     def _compute_currency_id(self):
@@ -194,7 +190,7 @@ class FleetVehicleModel(models.Model):
         for model in self:
             if not model.customization_possible:
                 model.possible_customization_ids = [Command.clear()]
-                model.customization_details = False
+
 
     @api.constrains('fuel_capacity', 'airbag_count')
     def _check_non_negative_specs(self):
@@ -214,7 +210,6 @@ class FleetVehicleModel(models.Model):
                 'name': self.display_name or self.name,
                 'type': 'consu',
                 'is_storable': True,
-                'tracking': 'none',
                 'is_vehicle': True,
                 'sale_ok': True,
                 'purchase_ok': True,

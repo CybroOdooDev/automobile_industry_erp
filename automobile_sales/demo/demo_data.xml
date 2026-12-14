@@ -224,7 +224,6 @@
             <field name="safety_feature_ids" eval="[(6, 0, [ref('safety_feature_airbags'), ref('safety_feature_abs_ebd'), ref('safety_feature_esc'), ref('safety_feature_adas'), ref('safety_feature_hill_hold'), ref('safety_feature_tpms'), ref('safety_feature_isofix')])]"/>
             <field name="customization_possible" eval="True"/>
             <field name="possible_customization_ids" eval="[(6, 0, [ref('demo_accessory_floor_mats'), ref('demo_accessory_alloy_wheels'), ref('demo_accessory_seat_covers'), ref('demo_accessory_dash_cam'), ref('demo_accessory_roof_wrap'), ref('demo_accessory_ambient_light')])]"/>
-            <field name="customization_details">Dealer-fitted dual-tone roof wrap, alloy upgrade, and ambient lighting package available.</field>
         </record>
 
         <!-- Demo Attribute Values & Model Variant Builder Example (Hyundai Creta) -->

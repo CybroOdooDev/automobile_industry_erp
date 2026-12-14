@@ -141,15 +141,13 @@
                             <group>
                                 <group string="Trade-In Vehicle">
                                     <field name="has_trade_in" readonly="trade_in_id or not is_editable"/>
-                                    <field name="trade_in_id" readonly="1" invisible="not trade_in_id"/>
-                                    <field name="trade_in_state" readonly="1" invisible="not trade_in_id"/>
                                     <field name="trade_in_brand" invisible="not has_trade_in" readonly="trade_in_id or not is_editable"/>
                                     <field name="trade_in_model" invisible="not has_trade_in" readonly="trade_in_id or not is_editable"/>
                                     <field name="trade_in_year" invisible="not has_trade_in" readonly="trade_in_id or not is_editable" placeholder="YYYY"/>
                                 </group>
                                 <group string="Valuation &amp; Inspection Schedule">
                                     <field name="trade_in_expected_value" invisible="not has_trade_in" readonly="trade_in_id or not is_editable"/>
-                                    <field name="trade_in_assessed_value" readonly="1" invisible="not trade_in_id"/>
+                                    <field name="trade_in_assessed_value" readonly="1   " invisible="not trade_in_id"/>
                                     <field name="trade_in_inspection_location" invisible="not has_trade_in" readonly="trade_in_id or not is_editable"/>
                                     <field name="trade_in_inspection_datetime" invisible="not has_trade_in" readonly="trade_in_id or not is_editable"/>
                                 </group>
