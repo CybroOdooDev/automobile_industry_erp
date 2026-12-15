@@ -408,7 +408,7 @@ class TestAutomobileDealershipWorkflow(TransactionCase):
         # Restore original discount before continuing if needed
         self.assertEqual(order.crm_approved_discount_pct, 10.0)
 
-<<<<<<< HEAD
+
         # Quotation cannot be sent or confirmed before Sales Manager approval
         self.assertEqual(order.automobile_stage, 'draft')
         with self.assertRaises(UserError):
