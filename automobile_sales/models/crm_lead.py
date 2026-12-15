@@ -119,9 +119,19 @@ class CrmLead(models.Model):
             else:
                 lead.vehicle_product_id = False
 
+    def _resolve_vehicle_product(self):
+        self.ensure_one()
+        if self.vehicle_product_id and self.vehicle_product_id.active:
+            if not self.fleet_model_id or self.vehicle_product_id.fleet_model_id == self.fleet_model_id:
+                return self.vehicle_product_id
+        if self.fleet_model_id:
+            return self.fleet_model_id._get_default_vehicle_product()
+        return self.env['product.product']
+
     def _prepare_job_card_vals(self):
         self.ensure_one()
         parent_model = self.parent_fleet_model_id or (self.fleet_model_id.parent_model if self.fleet_model_id else False)
+        vehicle_product = self._resolve_vehicle_product()
         return {
             'lead_id': self.id,
             'company_id': (self.company_id or self.env.company).id,
@@ -133,7 +143,7 @@ class CrmLead(models.Model):
             'tag_ids': [Command.set(self.tag_ids.ids)] if self.tag_ids else [],
             'parent_fleet_model_id': parent_model.id if parent_model else False,
             'fleet_model_id': self.fleet_model_id.id if self.fleet_model_id else False,
-            'vehicle_product_id': self.vehicle_product_id.id if self.vehicle_product_id else False,
+            'vehicle_product_id': vehicle_product.id if vehicle_product else False,
             'customer_budget': self.customer_budget,
         }
 
@@ -156,10 +166,14 @@ class CrmLead(models.Model):
         Stage = self.env['crm.stage']
         Model = self.env['fleet.vehicle.model']
         for vals in vals_list:
-            if vals.get('fleet_model_id') and not vals.get('parent_fleet_model_id'):
+            if vals.get('fleet_model_id'):
                 child = Model.browse(vals['fleet_model_id'])
-                if child.parent_model:
+                if not vals.get('parent_fleet_model_id') and child.parent_model:
                     vals['parent_fleet_model_id'] = child.parent_model.id
+                if not vals.get('vehicle_product_id'):
+                    product = child._get_default_vehicle_product()
+                    if product:
+                        vals['vehicle_product_id'] = product.id
             if vals.get('stage_id') and Stage.browse(vals['stage_id']).is_won:
                 vals.setdefault('active', True)
                 vals['probability'] = 100
@@ -178,7 +192,31 @@ class CrmLead(models.Model):
                     raise UserError(_(
                         'Won inquiries are read-only and cannot be modified. Please manage further updates on the linked Job Card.'
                     ))
-        return super().write(vals)
+        vals = dict(vals)
+        partial_product_leads = self.env['crm.lead']
+        partial_product_id = False
+        if 'fleet_model_id' in vals:
+            if vals['fleet_model_id']:
+                child = self.env['fleet.vehicle.model'].browse(vals['fleet_model_id'])
+                if 'parent_fleet_model_id' not in vals and child.parent_model:
+                    vals['parent_fleet_model_id'] = child.parent_model.id
+                if 'vehicle_product_id' not in vals:
+                    needs_product = self.filtered(
+                        lambda l: not l.vehicle_product_id or l.vehicle_product_id.fleet_model_id.id != child.id
+                    )
+                    if needs_product:
+                        product = child._get_default_vehicle_product()
+                        if len(needs_product) == len(self):
+                            vals['vehicle_product_id'] = product.id if product else False
+                        else:
+                            partial_product_leads = needs_product
+                            partial_product_id = product.id if product else False
+            elif 'vehicle_product_id' not in vals:
+                vals['vehicle_product_id'] = False
+        res = super().write(vals)
+        if partial_product_leads:
+            super(CrmLead, partial_product_leads).write({'vehicle_product_id': partial_product_id})
+        return res
 
     def action_schedule_test_drive(self):
         self.ensure_one()

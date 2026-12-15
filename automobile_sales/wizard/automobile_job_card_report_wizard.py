@@ -63,8 +63,7 @@ class AutomobileJobCardReportWizard(models.TransientModel):
                     0.0
                 ) AS vehicle_price,
                 COALESCE(jc.has_trade_in, FALSE) AS has_trade_in,
-                COALESCE(ti.assessed_value, 0.0) AS trade_in_assessed,
-                ti.state AS trade_in_state,
+                COALESCE(ti_agg.accepted_trade_in_total, 0.0) AS trade_in_credit,
                 jc.state,
                 jc.currency_id AS src_currency_id,
                 jc.company_id
@@ -84,7 +83,22 @@ class AutomobileJobCardReportWizard(models.TransientModel):
                 FROM automobile_job_card_line
                 GROUP BY job_card_id
             ) jcl ON jcl.job_card_id = jc.id
-            LEFT JOIN automobile_trade_in ti ON ti.id = jc.trade_in_id
+            LEFT JOIN (
+                SELECT
+                    jc_ti.job_card_id,
+                    COALESCE(SUM(t.assessed_value), 0.0) AS accepted_trade_in_total
+                FROM (
+                    SELECT rel.job_card_id, rel.trade_in_id
+                    FROM automobile_job_card_trade_in_rel rel
+                    UNION
+                    SELECT id AS job_card_id, trade_in_id
+                    FROM automobile_job_card
+                    WHERE trade_in_id IS NOT NULL
+                ) jc_ti
+                JOIN automobile_trade_in t ON t.id = jc_ti.trade_in_id
+                WHERE t.state IN ('customer_accepted', 'applied')
+                GROUP BY jc_ti.job_card_id
+            ) ti_agg ON ti_agg.job_card_id = jc.id
         """
         params = [lang]
         where_clauses = []
@@ -131,11 +145,7 @@ class AutomobileJobCardReportWizard(models.TransientModel):
             raw_custom = row.get('customisation_total') or 0.0
             disc_pct = row.get('discount_requested_pct') or 0.0
             discounted = (veh_price + raw_custom) * (1.0 - disc_pct / 100.0)
-            trade_in_credit = (
-                row.get('trade_in_assessed') or 0.0
-                if row.get('has_trade_in') and row.get('trade_in_state') in ('customer_accepted', 'applied')
-                else 0.0
-            )
+            trade_in_credit = row.get('trade_in_credit') or 0.0
             raw_net = max(discounted - trade_in_credit, 0.0)
 
             custom = self._convert_amount(raw_custom, src_curr_id, currency, comp_id)

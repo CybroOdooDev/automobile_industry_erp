@@ -20,6 +20,7 @@
                 """,
     'license': 'LGPL-3',
     'depends': [
+        'crm',
         'sale_management',
         'sale_stock',
         'purchase_stock',
@@ -30,15 +31,13 @@
         'mail',
         'portal',
     ],
-    'external_dependencies': {
-        'python': ['xlsxwriter'],
-    },
     'data': [
         'security/res_groups.xml',
         'security/ir.access.csv',
         'data/ir_sequence_data.xml',
         'data/fleet_data.xml',
         'data/service_product_data.xml',
+        'data/pdi_default_data.xml',
         'report/trade_in_report.xml',
         'report/automobile_report_actions.xml',
         'report/automobile_report_templates.xml',
@@ -76,7 +75,6 @@
         ],
     },
     'demo': [
-        'demo/pdi_default_data.xml',
         'demo/demo_data.xml',
     ],
     'application': True,

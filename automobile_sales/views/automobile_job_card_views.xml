@@ -53,7 +53,10 @@
                     <field name="is_editable" invisible="1"/>
                     <field name="active_sale_order_id" invisible="1"/>
                     <field name="currency_id" invisible="1"/>
+                    <field name="available_customization_ids" invisible="1"/>
                     <field name="selectable_customization_ids" invisible="1"/>
+                    <field name="vehicle_product_id" invisible="1"/>
+                    <field name="trade_in_id" invisible="1"/>
                     <div class="oe_button_box" name="button_box">
                         <button name="action_view_lead"
                                 type="object"
@@ -76,11 +79,8 @@
                                 type="object"
                                 class="oe_stat_button"
                                 icon="swap_horiz"
-                                invisible="not trade_in_id">
-                            <div class="o_stat_info">
-                                <span class="o_stat_text">Trade-In</span>
-                                <span class="o_stat_value"><field name="trade_in_state" readonly="1"/></span>
-                            </div>
+                                invisible="trade_in_count == 0">
+                            <field name="trade_in_count" widget="statinfo" string="Trade-Ins"/>
                         </button>
                         <button name="action_view_quotations"
                                 type="object"
@@ -129,7 +129,7 @@
                                    invisible="fleet_model_id and not available_customization_ids">
                                 <list editable="bottom">
                                     <field name="sequence" widget="handle"/>
-                                    <field name="product_id" domain="[('id', 'in', parent.selectable_customization_ids)]"/>
+                                    <field name="product_id" domain="['|', ('id', 'in', parent.selectable_customization_ids), ('id', '=', product_id)]"/>
                                     <field name="name"/>
                                     <field name="quantity"/>
                                     <field name="price_unit"/>
@@ -143,7 +143,7 @@
                             </group>
                         </page>
 
-                        <page string="Trade-In Details" name="trade_in" invisible="state=='draft'">
+                        <page string="Trade-In Details" name="trade_in">
                             <group>
                                 <group string="Trade-In Vehicle">
                                     <field name="has_trade_in" readonly="trade_in_id or not is_editable"/>
@@ -153,24 +153,30 @@
                                 </group>
                                 <group string="Valuation &amp; Inspection Schedule">
                                     <field name="trade_in_expected_value" invisible="not has_trade_in" readonly="trade_in_id or not is_editable"/>
-                                    <field name="trade_in_assessed_value" readonly="1   " invisible="not trade_in_id"/>
+                                    <field name="trade_in_assessed_value" readonly="1" invisible="trade_in_count == 0"/>
                                     <field name="trade_in_inspection_location" invisible="not has_trade_in" readonly="trade_in_id or not is_editable"/>
                                     <field name="trade_in_inspection_datetime" invisible="not has_trade_in" readonly="trade_in_id or not is_editable"/>
                                 </group>
                             </group>
-                        </page>
-
-                        <page string="Test Drives" name="test_drives" invisible="test_drive_count == 0">
-                            <field name="test_drive_ids" readonly="1">
-                                <list>
-                                    <field name="name"/>
-                                    <field name="fleet_vehicle_id"/>
-                                    <field name="employee_id"/>
-                                    <field name="scheduled_start"/>
-                                    <field name="driven_km"/>
-                                    <field name="state" widget="badge"/>
-                                </list>
-                            </field>
+                            <group string="Trade-In Records">
+                                <field name="trade_in_ids"
+                                       nolabel="1"
+                                       colspan="2"
+                                       readonly="not is_editable"
+                                       domain="[('partner_id', '=?', partner_id)]"
+                                       context="{'default_partner_id': partner_id, 'default_job_card_id': id, 'default_company_id': company_id}">
+                                    <list>
+                                        <field name="name"/>
+                                        <field name="trade_in_brand"/>
+                                        <field name="trade_in_model"/>
+                                        <field name="vehicle_year"/>
+                                        <field name="expected_value"/>
+                                        <field name="assessed_value"/>
+                                        <field name="state" widget="badge"/>
+                                        <field name="currency_id" column_invisible="1"/>
+                                    </list>
+                                </field>
+                            </group>
                         </page>
 
                     </notebook>

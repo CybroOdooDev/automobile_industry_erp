@@ -408,7 +408,6 @@ class TestAutomobileDealershipWorkflow(TransactionCase):
         # Restore original discount before continuing if needed
         self.assertEqual(order.crm_approved_discount_pct, 10.0)
 
-
         # Quotation cannot be sent or confirmed before Sales Manager approval
         self.assertEqual(order.automobile_stage, 'draft')
         with self.assertRaises(UserError):
@@ -929,6 +928,146 @@ class TestAutomobileDealershipWorkflow(TransactionCase):
         self.assertTrue(activity)
         self.assertEqual(activity.user_id, self.user_trade_insp)
         self.assertEqual(activity.calendar_event_id, event)
+
+    def test_07_job_card_vehicle_product_and_multi_trade_in_quotation_lines(self):
+        """Quotation created from Job Card always adds the vehicle product line (even when only fleet_model_id is set) and adds all customer_accepted trade-ins from trade_in_ids."""
+        parent_model = self.env['fleet.vehicle.model'].create({
+            'name': 'Civic',
+            'brand_id': self.brand.id,
+            'vehicle_type': 'car',
+        })
+        child_model = self.env['fleet.vehicle.model'].create({
+            'name': 'ZX Turbo',
+            'parent_model': parent_model.id,
+            'brand_id': self.brand.id,
+            'vehicle_type': 'car',
+            'default_fuel_type': 'gasoline',
+            'base_list_price': 1800000.0,
+        })
+        self.assertTrue(child_model.product_id)
+
+        # Create trade-in records in different states: only customer_accepted should go to quotation lines
+        ti_draft = self.env['automobile.trade.in'].sudo().create({
+            'partner_id': self.customer.id,
+            'trade_in_brand': 'Suzuki',
+            'trade_in_model': 'Alto',
+            'assessed_value': 150000.0,
+            'state': 'draft',
+        })
+        ti_rejected = self.env['automobile.trade.in'].sudo().create({
+            'partner_id': self.customer.id,
+            'trade_in_brand': 'Ford',
+            'trade_in_model': 'Figo',
+            'assessed_value': 200000.0,
+            'state': 'customer_rejected',
+        })
+        ti_acc_1 = self.env['automobile.trade.in'].sudo().create({
+            'partner_id': self.customer.id,
+            'trade_in_brand': 'Honda',
+            'trade_in_model': 'Jazz',
+            'assessed_value': 300000.0,
+            'state': 'customer_accepted',
+        })
+        ti_acc_2 = self.env['automobile.trade.in'].sudo().create({
+            'partner_id': self.customer.id,
+            'trade_in_brand': 'Toyota',
+            'trade_in_model': 'Glanza',
+            'assessed_value': 220000.0,
+            'state': 'customer_accepted',
+        })
+
+        # Create Job Card without passing vehicle_product_id (simulating hidden UI field)
+        job_card = self.env['automobile.job.card'].with_user(self.user_sales).create({
+            'partner_id': self.customer.id,
+            'parent_fleet_model_id': parent_model.id,
+            'fleet_model_id': child_model.id,
+            'trade_in_ids': [Command.set([ti_draft.id, ti_rejected.id, ti_acc_1.id, ti_acc_2.id])],
+        })
+        self.assertEqual(job_card.vehicle_product_id, child_model.product_id)
+        self.assertEqual(job_card.trade_in_count, 4)
+        self.assertEqual(job_card.trade_in_assessed_value, 520000.0)
+
+        # Even if an existing Job Card had vehicle_product_id cleared in DB, quotation still resolves & adds vehicle line
+        job_card.sudo().with_context(skip_state_lock=True, skip_so_sync=True).write({'vehicle_product_id': False})
+        action = job_card.with_user(self.user_sales).action_create_quotation()
+        order = self.env['sale.order'].browse(action['res_id'])
+
+        self.assertEqual(order.vehicle_product_id, child_model.product_id)
+        veh_lines = order.order_line.filtered(lambda l: l.automobile_line_type == 'vehicle')
+        self.assertEqual(len(veh_lines), 1)
+        self.assertEqual(veh_lines.product_id, child_model.product_id)
+        self.assertEqual(veh_lines.price_unit, 1800000.0)
+
+        ti_lines = order.order_line.filtered(lambda l: l.automobile_line_type == 'trade_in')
+        self.assertEqual(len(ti_lines), 2)
+        self.assertEqual(set(ti_lines.mapped('trade_in_id').ids), {ti_acc_1.id, ti_acc_2.id})
+        self.assertEqual(sum(ti_lines.mapped('price_unit')), -520000.0)
+        self.assertEqual(ti_acc_1.state, 'applied')
+        self.assertEqual(ti_acc_2.state, 'applied')
+        self.assertEqual(ti_draft.state, 'draft')
+        self.assertEqual(ti_rejected.state, 'customer_rejected')
+        self.assertEqual(set(order.trade_in_ids.ids), {ti_acc_1.id, ti_acc_2.id})
+
+        # Verify Job Card Report SQL query aggregates accepted/applied trade-ins cleanly
+        jc_wiz = self.env['automobile.job.card.report.wizard'].create({'partner_id': self.customer.id})
+        report_data = jc_wiz._prepare_report_data()
+        self.assertGreaterEqual(report_data['record_count'], 1)
+
+        # Reopen negotiation: change child model (without vehicle_product_id) & swap trade-ins -> Update Quotation
+        child_model_2 = self.env['fleet.vehicle.model'].create({
+            'name': 'VX CVT',
+            'parent_model': parent_model.id,
+            'brand_id': self.brand.id,
+            'vehicle_type': 'car',
+            'default_fuel_type': 'gasoline',
+            'base_list_price': 1600000.0,
+        })
+        ti_acc_3 = self.env['automobile.trade.in'].sudo().create({
+            'partner_id': self.customer.id,
+            'trade_in_brand': 'Hyundai',
+            'trade_in_model': 'i20',
+            'assessed_value': 250000.0,
+            'state': 'customer_accepted',
+        })
+        job_card.with_user(self.user_sales_mgr).action_reopen_negotiation()
+        job_card.with_user(self.user_sales).write({
+            'fleet_model_id': child_model_2.id,
+            'trade_in_ids': [Command.set([ti_draft.id, ti_acc_1.id, ti_acc_3.id])],
+        })
+        job_card.with_user(self.user_sales).action_update_quotation()
+        self.assertEqual(job_card.vehicle_product_id, child_model_2.product_id)
+        self.assertEqual(order.vehicle_product_id, child_model_2.product_id)
+        veh_lines = order.order_line.filtered(lambda l: l.automobile_line_type == 'vehicle')
+        self.assertEqual(len(veh_lines), 1)
+        self.assertEqual(veh_lines.product_id, child_model_2.product_id)
+        self.assertEqual(veh_lines.price_unit, 1600000.0)
+        ti_lines = order.order_line.filtered(lambda l: l.automobile_line_type == 'trade_in')
+        self.assertEqual(set(ti_lines.mapped('trade_in_id').ids), {ti_acc_1.id, ti_acc_3.id})
+        self.assertEqual(ti_acc_2.state, 'customer_accepted')
+        self.assertFalse(ti_acc_2.sale_order_id)
+        self.assertEqual(ti_acc_3.state, 'applied')
+
+        # Cancelling quotation releases all applied trade-ins back to customer_accepted
+        order._action_cancel()
+        self.assertEqual(ti_acc_1.state, 'customer_accepted')
+        self.assertEqual(ti_acc_3.state, 'customer_accepted')
+
+        # CRM Lead created with only parent/child model (no vehicle_product_id) -> Job Card -> Quotation adds vehicle line
+        lead_no_prod = self.env['crm.lead'].with_user(self.user_sales).create({
+            'name': 'Civic Inquiry (UI style)',
+            'type': 'opportunity',
+            'partner_id': self.customer.id,
+            'parent_fleet_model_id': parent_model.id,
+            'fleet_model_id': child_model.id,
+        })
+        self.assertEqual(lead_no_prod.vehicle_product_id, child_model.product_id)
+        lead_no_prod.with_user(self.user_sales).action_set_won()
+        lead_no_prod.with_user(self.user_sales).action_create_job_card()
+        jc2 = lead_no_prod.job_card_id
+        self.assertEqual(jc2.vehicle_product_id, child_model.product_id)
+        so2_action = jc2.with_user(self.user_sales).action_create_quotation()
+        so2 = self.env['sale.order'].browse(so2_action['res_id'])
+        self.assertEqual(so2.order_line.filtered(lambda l: l.automobile_line_type == 'vehicle').product_id, child_model.product_id)
 
 
 @tagged('post_install', '-at_install')

@@ -354,11 +354,26 @@ class FleetVehicleModel(models.Model):
             return f'{self.name} - {parent_label}'
         return self.display_name or self.name
 
+    def _get_default_vehicle_product(self):
+        """Return an active vehicle product.product for this model, creating/linking one if missing."""
+        self.ensure_one()
+        if self.product_id and self.product_id.active:
+            return self.product_id
+        if self.product_variant_ids:
+            product = self.product_variant_ids[:1]
+            if not self.product_id or not self.product_id.active:
+                self.sudo().with_context(skip_model_variant_sync=True).write({'product_id': product.id})
+            return product
+        return self.sudo()._ensure_vehicle_product()
+
     def _ensure_vehicle_product(self):
         """Ensure linked vehicle product.product exists and stays synced."""
         self.ensure_one()
         ProductProduct = self.env['product.product'].sudo().with_context(skip_fleet_flag_lock=True)
-        product = self.product_id or ProductProduct.search([('fleet_model_id', '=', self.id)], limit=1)
+        product = (
+            (self.product_id if self.product_id.active else False)
+            or ProductProduct.search([('fleet_model_id', '=', self.id)], limit=1)
+        )
         target_name = self._get_vehicle_product_name()
         parent_id = self.parent_model.id if self.parent_model else False
 
