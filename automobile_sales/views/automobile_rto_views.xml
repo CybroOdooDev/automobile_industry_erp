@@ -11,13 +11,13 @@
                             type="object"
                             class="btn-secondary"
                             groups="automobile_sales.group_rto_registration"
-                            invisible="state != 'draft'"/>
+                            invisible="state != 'draft' or not is_delivery_vehicle_in_stock"/>
                     <button name="action_mark_registered"
                             string="Mark Registered"
                             type="object"
                             class="btn-success"
                             groups="automobile_sales.group_rto_registration"
-                            invisible="state not in ('draft', 'submitted')"/>
+                            invisible="state not in ('draft', 'submitted') or not is_delivery_vehicle_in_stock"/>
                     <button name="action_cancel"
                             string="Cancel"
                             type="object"
@@ -27,6 +27,13 @@
                 </header>
                 <sheet>
                     <field name="is_editable" invisible="1"/>
+                    <field name="is_delivery_vehicle_in_stock" invisible="1"/>
+                    <div class="alert alert-warning mb-3"
+                         role="alert"
+                         invisible="is_delivery_vehicle_in_stock or state in ('registered', 'cancelled')">
+                        <strong>Waiting for Delivery Stock:</strong>
+                        All vehicles in the Delivery Order must have on-hand stock before submitting or marking this RTO Registration as Registered.
+                    </div>
                     <div class="oe_button_box" name="button_box">
                         <button name="action_view_sale_order" type="object" class="oe_stat_button" icon="show_chart">
                             <div class="o_stat_info">

@@ -87,7 +87,7 @@
                             <field name="inspection_datetime" readonly="state!='draft'"/>
                             <field name="inspector_id" groups="automobile_sales.group_trade_in_inspector" readonly="not is_editable"/>
                             <field name="attempt_number" readonly="1" invisible="attempt_number &lt;= 1"/>
-                            <field name="previous_trade_in_id" readonly="1" invisible="not previous_trade_in_id"/>
+                            <field name="previous_trade_in_ids" widget="many2many_tags" readonly="1" invisible="not previous_trade_in_ids"/>
                         </group>
                         <group string="Vehicle Details &amp; Valuation">
                             <field name="fleet_vehicle_id" readonly="1" invisible="not fleet_vehicle_id"/>

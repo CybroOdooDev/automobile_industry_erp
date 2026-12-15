@@ -57,7 +57,7 @@
             </xpath>
 
             <!-- Lock editable fields once saved in Won stage (stage_id statusbar remains changeable) -->
-            <xpath expr="//div[contains(@class, 'oe_title')]//field[@name='name']" position="attributes">
+            <xpath expr="//div[hasclass('oe_title')]//field[@name='name']" position="attributes">
                 <attribute name="readonly">is_won_locked</attribute>
             </xpath>
             <xpath expr="//h2//field[@name='expected_revenue']" position="attributes">
@@ -72,16 +72,16 @@
             <xpath expr="//h2//a[@name='action_set_automated_probability']" position="attributes">
                 <attribute name="invisible">is_automated_probability or won_status != 'pending'</attribute>
             </xpath>
-            <xpath expr="//group[contains(@class, 'd-touch-flex')]//field[@name='expected_revenue']" position="attributes">
+            <xpath expr="//group[hasclass('d-touch-flex')]//field[@name='expected_revenue']" position="attributes">
                 <attribute name="readonly">is_won_locked</attribute>
             </xpath>
-            <xpath expr="//group[contains(@class, 'd-touch-flex')]//field[@name='recurring_revenue']" position="attributes">
+            <xpath expr="//group[hasclass('d-touch-flex')]//field[@name='recurring_revenue']" position="attributes">
                 <attribute name="readonly">is_won_locked</attribute>
             </xpath>
-            <xpath expr="//group[contains(@class, 'd-touch-flex')]//field[@name='recurring_plan']" position="attributes">
+            <xpath expr="//group[hasclass('d-touch-flex')]//field[@name='recurring_plan']" position="attributes">
                 <attribute name="readonly">is_won_locked</attribute>
             </xpath>
-            <xpath expr="//group[contains(@class, 'd-touch-flex')]//a[@name='action_set_automated_probability']" position="attributes">
+            <xpath expr="//group[hasclass('d-touch-flex')]//a[@name='action_set_automated_probability']" position="attributes">
                 <attribute name="invisible">is_automated_probability or won_status != 'pending'</attribute>
             </xpath>
             <xpath expr="//group[@name='lead_partner']/field[@name='partner_id'][1]" position="attributes">

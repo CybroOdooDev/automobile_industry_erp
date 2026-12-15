@@ -56,9 +56,9 @@
                     <group>
                         <group string="Appointment Details">
                             <field name="company_id" groups="base.group_multi_company" readonly="state != 'draft'"/>
-                            <field name="lead_id" invisible="lead_id" readonly="state != 'draft'"/>
                             <field name="partner_id" readonly="state != 'draft'"/>
                             <field name="fleet_vehicle_id" readonly="state != 'draft'"/>
+                            <field name="lead_id" invisible="lead_id" readonly="state != 'draft'"/>
                             <field name="employee_id" readonly="state != 'draft'"/>
                             <field name="location" readonly="state != 'draft'" placeholder="e.g. Showroom / Customer Address"/>
                             <field name="scheduled_start"
@@ -72,7 +72,7 @@
                             <field name="km_limit" readonly="state != 'draft'"/>
                             <field name="end_odometer" invisible="state == 'draft'" readonly="state != 'scheduled'"/>
                             <field name="driven_km" invisible="state == 'draft'" readonly="1"/>
-                            <field name="km_limit_exceeded" invisible="state == 'draft'" readonly="1"/>
+                            <field name="km_limit_exceeded" invisible="1"/>
                         </group>
                     </group>
                     <group string="Notes">

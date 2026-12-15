@@ -1,6 +1,7 @@
 # -*- coding: utf-8 -*-
 
 import base64
+from datetime import timedelta
 import re
 
 from odoo import Command, fields
@@ -69,6 +70,11 @@ class TestAutomobileDealershipWorkflow(TransactionCase):
             'is_vehicle_accessory': True,
             'list_price': 6500.0,
         })
+        if not cls.env['automobile.pdi.template'].sudo().search_count([]):
+            cls.env['automobile.pdi.template'].sudo().create([
+                {'sequence': 10, 'name': 'Exterior Body & Paintwork Check'},
+                {'sequence': 20, 'name': 'Engine & Electrical Check'},
+            ])
 
     def test_01_fleet_variants_and_per_variant_pricing(self):
         """Fleet Officer can create vehicle models/brands/categories & Fleet records with per-variant pricing."""
@@ -408,7 +414,6 @@ class TestAutomobileDealershipWorkflow(TransactionCase):
         # Restore original discount before continuing if needed
         self.assertEqual(order.crm_approved_discount_pct, 10.0)
 
-<<<<<<< HEAD
         # Quotation cannot be sent or confirmed before Sales Manager approval
         self.assertEqual(order.automobile_stage, 'draft')
         with self.assertRaises(UserError):
@@ -462,24 +467,30 @@ class TestAutomobileDealershipWorkflow(TransactionCase):
         self.assertEqual(order.customer_approval_state, 'accepted')
         self.assertEqual(order.automobile_stage, 'customer_accepted')
 
-=======
->>>>>>> 2b528392afafb717aa6664cd082accf53b4fb7f6
         # Confirm SO -> standard Odoo creates Delivery immediately; 0 stock means NO PDI/RTO yet
-        # Confirm SO -> moves Job Card to Done and triggers MO because local stock is 0
         order.action_confirm()
         self.assertEqual(order.automobile_stage, 'sale')
         picking = order.picking_ids[:1]
         self.assertTrue(picking)
         self.assertFalse(picking.is_vehicle_available)
-        self.assertFalse(order.pdi_id)
-        self.assertFalse(order.rto_id)
-<<<<<<< HEAD
-=======
-        self.assertEqual(job_card.state, 'done')
+        self.assertTrue(order.pdi_id)
+        self.assertTrue(order.pdi_id.inspector_id.has_group('automobile_sales.group_quality_inspector'))
+        self.assertTrue(order.rto_id)
+        self.assertFalse(order.is_delivery_vehicle_in_stock)
+        self.assertFalse(order.rto_id.rto_ready_email_sent)
 
->>>>>>> 2b528392afafb717aa6664cd082accf53b4fb7f6
+        # Without on-hand delivery stock, PDI Start/Submit and RTO Submit/Mark Registered are blocked
+        with self.assertRaises(UserError):
+            order.pdi_id.with_user(self.user_quality).action_start_inspection()
+        with self.assertRaises(UserError):
+            order.pdi_id.with_user(self.user_quality).action_submit_pdi()
+        with self.assertRaises(UserError):
+            order.rto_id.with_user(self.user_rto).action_submit_rto()
+        order.rto_id.with_user(self.user_rto).write({'perm_reg_no': 'KL-07-ZZ-0001'})
+        with self.assertRaises(UserError):
+            order.rto_id.with_user(self.user_rto).action_mark_registered()
 
-        # Vehicle becomes available in WH/Stock + Check Availability -> creates PDI ONLY (still no RTO)
+        # Vehicle becomes available in WH/Stock + Check Availability -> unlocks PDI & RTO actions and sends RTO Ready email
         self.env['stock.quant'].sudo().with_context(inventory_mode=True).create({
             'product_id': zx_spec.product_id.id,
             'location_id': order.warehouse_id.lot_stock_id.id,
@@ -490,10 +501,17 @@ class TestAutomobileDealershipWorkflow(TransactionCase):
         self.assertTrue(picking.is_vehicle_available)
         self.assertTrue(order.pdi_id)
         self.assertEqual(picking.automobile_pdi_id, order.pdi_id)
-        self.assertFalse(order.rto_id)
+        self.assertTrue(order.rto_id)
+        self.assertTrue(order.is_delivery_vehicle_in_stock)
+        self.assertTrue(order.rto_id.rto_ready_email_sent)
 
-        # Quality Team completes every line (status + mandatory photo), submits -> Quality Inspector passes -> creates RTO
+        # Quality Inspector assigns employee + deadline & notifies, then Quality Team completes checks & passes
         pdi = order.pdi_id
+        pdi.with_user(self.user_quality_insp).write({
+            'quality_user_id': self.user_quality.id,
+            'inspection_deadline': fields.Datetime.now() + timedelta(days=2),
+        })
+        pdi.with_user(self.user_quality_insp).action_assign_quality_employee()
         pdi.with_user(self.user_quality).action_start_inspection()
         sample_photo = base64.b64encode(b'valid-pdi-photo')
         for line in pdi.line_ids:
@@ -622,9 +640,14 @@ class TestAutomobileDealershipWorkflow(TransactionCase):
         self.assertTrue(picking.is_vehicle_available)
         self.assertTrue(order.pdi_id)
         self.assertEqual(picking.automobile_pdi_id, order.pdi_id)
-        self.assertFalse(order.rto_id)
+        self.assertTrue(order.rto_id)
 
         pdi = order.pdi_id
+        pdi.with_user(self.user_quality_insp).write({
+            'quality_user_id': self.user_quality.id,
+            'inspection_deadline': fields.Datetime.now() + timedelta(days=2),
+        })
+        pdi.with_user(self.user_quality_insp).action_assign_quality_employee()
         pdi.with_user(self.user_quality).action_start_inspection()
         sample_photo = base64.b64encode(b'pdi-evidence')
         first_line = pdi.line_ids[:1]
@@ -718,7 +741,12 @@ class TestAutomobileDealershipWorkflow(TransactionCase):
         self.assertTrue(order.pdi_id)
         pdi1 = order.pdi_id
 
-        # 4.2: Cannot submit with pending items or missing line photos
+        # 4.2: Quality Inspector assigns Quality Employee; cannot submit with pending items or missing line photos
+        pdi1.with_user(self.user_quality_insp).write({
+            'quality_user_id': self.user_quality.id,
+            'inspection_deadline': fields.Datetime.now() + timedelta(days=2),
+        })
+        pdi1.with_user(self.user_quality_insp).action_assign_quality_employee()
         pdi1.with_user(self.user_quality).action_start_inspection()
         with self.assertRaises(UserError):
             pdi1.with_user(self.user_quality).action_submit_pdi()
@@ -748,11 +776,24 @@ class TestAutomobileDealershipWorkflow(TransactionCase):
         pdi1.repair_order_id.sudo().action_repair_done()
         pdi2 = order.pdi_id
         self.assertNotEqual(pdi2, pdi1)
-        self.assertEqual(pdi2.previous_pdi_id, pdi1)
+        self.assertEqual(pdi2.previous_pdi_ids, pdi1)
         self.assertEqual(pdi2.attempt_number, 2)
         self.assertEqual(pdi1.state, 'failed')
+        self.assertFalse(pdi2.quality_user_id)
+        pdi2_insp_mail = self.env['mail.mail'].sudo().search([
+            ('model', '=', 'automobile.pdi'),
+            ('res_id', '=', pdi2.id),
+        ], order='id desc', limit=1)
+        self.assertTrue(pdi2_insp_mail)
+        self.assertIn(pdi2.inspector_id.partner_id, pdi2_insp_mail.recipient_ids)
+        self.assertIn('recreated', (pdi2_insp_mail.body_html or '').lower())
 
-        # 4.6: Fail Attempt #2 with Vendor Return (0 other stock -> creates Replacement PO, not treated as available)
+        # 4.6: Quality Inspector assigns employee for recreated PDI #2 -> Fail Attempt #2 with Vendor Return
+        pdi2.with_user(self.user_quality_insp).write({
+            'quality_user_id': self.user_quality.id,
+            'inspection_deadline': fields.Datetime.now() + timedelta(days=2),
+        })
+        pdi2.with_user(self.user_quality_insp).action_assign_quality_employee()
         pdi2.with_user(self.user_quality).action_start_inspection()
         for line in pdi2.line_ids:
             line.with_user(self.user_quality).write({
@@ -788,8 +829,15 @@ class TestAutomobileDealershipWorkflow(TransactionCase):
 
         pdi3 = order.pdi_id
         self.assertEqual(pdi3.attempt_number, 3)
-        self.assertEqual(pdi3.previous_pdi_id, pdi2)
+        self.assertEqual(pdi3.previous_pdi_ids, pdi1 | pdi2)
         self.assertEqual(so_picking.state, 'assigned')
+        self.assertFalse(pdi3.quality_user_id)
+        pdi3_insp_mail = self.env['mail.mail'].sudo().search([
+            ('model', '=', 'automobile.pdi'),
+            ('res_id', '=', pdi3.id),
+        ], order='id desc', limit=1)
+        self.assertTrue(pdi3_insp_mail)
+        self.assertIn(pdi3.inspector_id.partner_id, pdi3_insp_mail.recipient_ids)
 
         # If Vendor Return runs when ANOTHER good unit IS already in stock -> NO Replacement PO, immediate fresh PDI
         current_qty = self.env['stock.quant'].sudo()._get_available_quantity(zx_spec.product_id, order.warehouse_id.lot_stock_id)
@@ -799,6 +847,11 @@ class TestAutomobileDealershipWorkflow(TransactionCase):
             'inventory_quantity': current_qty + 2.0,
         }).action_apply_inventory()
 
+        pdi3.with_user(self.user_quality_insp).write({
+            'quality_user_id': self.user_quality.id,
+            'inspection_deadline': fields.Datetime.now() + timedelta(days=2),
+        })
+        pdi3.with_user(self.user_quality_insp).action_assign_quality_employee()
         pdi3.with_user(self.user_quality).action_start_inspection()
         for line in pdi3.line_ids:
             line.with_user(self.user_quality).write({
@@ -936,6 +989,382 @@ class TestAutomobileDealershipWorkflow(TransactionCase):
         self.assertEqual(activity.user_id, self.user_trade_insp)
         self.assertEqual(activity.calendar_event_id, event)
 
+    def test_07_inspector_notify_rejected_trade_in_chain_quote_call_and_cancel_reason(self):
+        # 1. Direct UI creation notifies Trade-In Inspector (mail + To-Do activity)
+        direct_ti = self.env['automobile.trade.in'].with_user(self.user_trade_insp).create({
+            'partner_id': self.customer.id,
+            'trade_in_brand': 'Toyota',
+            'trade_in_model': 'Glanza',
+            'vehicle_year': '2022',
+            'expected_value': 550000.0,
+        })
+        todo_type = self.env.ref('mail.mail_activity_data_todo')
+        insp_todo = self.env['mail.activity'].sudo().search([
+            ('res_model', '=', 'automobile.trade.in'),
+            ('res_id', '=', direct_ti.id),
+            ('activity_type_id', '=', todo_type.id),
+        ], limit=1)
+        self.assertTrue(insp_todo)
+        self.assertEqual(insp_todo.user_id, direct_ti.inspector_id)
+
+        insp_mail = self.env['mail.mail'].sudo().search([
+            ('model', '=', 'automobile.trade.in'),
+            ('res_id', '=', direct_ti.id),
+        ], order='id desc', limit=1)
+        self.assertTrue(insp_mail)
+        self.assertIn(direct_ti.inspector_id.partner_id, insp_mail.recipient_ids)
+
+        # Assigning Trade Employee clears the To-Do activity and moves to inspection
+        direct_ti.with_user(self.user_trade_insp).write({'trade_employee_id': self.user_trade_emp.id})
+        direct_ti.with_user(self.user_trade_insp).action_send_for_inspection()
+        self.assertFalse(insp_todo.exists())
+
+        # 2 & 3. Inspector rejects submitted trade-in -> customer rejection email has 2 buttons;
+        # Re-examination populates readonly Many2many previous_trade_in_ids across multiple attempts.
+        direct_ti.with_user(self.user_trade_emp).write({
+            'attachment_ids': [Command.create({
+                'name': 'doc1.png',
+                'raw': b'img1',
+                'res_model': 'automobile.trade.in',
+                'res_id': direct_ti.id,
+            })],
+        })
+        direct_ti.with_user(self.user_trade_emp).action_submit_inspection()
+        direct_ti.with_user(self.user_trade_insp).write({'inspector_remarks': 'Engine noise observed'})
+        direct_ti.with_user(self.user_trade_insp).action_reject_trade_in()
+        self.assertEqual(direct_ti.state, 'rejected')
+        self.assertTrue(direct_ti.access_token)
+
+        rej_mail = self.env['mail.mail'].sudo().search([
+            ('model', '=', 'automobile.trade.in'),
+            ('res_id', '=', direct_ti.id),
+        ], order='id desc', limit=1)
+        urls = direct_ti.get_customer_decision_urls()
+        self.assertIn(urls['accept_url'], rej_mail.body_html)
+        self.assertIn(urls['reject_url'], rej_mail.body_html)
+
+        # Customer rejects inspector rejection & requests Re-Examine -> Attempt #2
+        direct_ti.action_customer_reject(reason='Workshop fixed the belt noise', followup_action='re_examine')
+        ti_attempt2 = direct_ti.reexamination_ids[:1]
+        self.assertEqual(ti_attempt2.attempt_number, 2)
+        self.assertEqual(ti_attempt2.previous_trade_in_ids, direct_ti)
+
+        # Re-reject Attempt #2 -> Attempt #3 holds [Attempt #1, Attempt #2] in previous_trade_in_ids
+        ti_attempt2.with_user(self.user_trade_emp).write({
+            'attachment_ids': [Command.create({
+                'name': 'doc2.png',
+                'raw': b'img2',
+                'res_model': 'automobile.trade.in',
+                'res_id': ti_attempt2.id,
+            })],
+        })
+        ti_attempt2.with_user(self.user_trade_emp).action_submit_inspection()
+        ti_attempt2.with_user(self.user_trade_insp).write({'assessed_value': 500000.0})
+        ti_attempt2.with_user(self.user_trade_insp).action_pass_trade_in()
+        ti_attempt2.action_customer_reject(reason='Still lower than market rate', followup_action='re_examine')
+        ti_attempt3 = ti_attempt2.reexamination_ids[:1]
+        self.assertEqual(ti_attempt3.attempt_number, 3)
+        self.assertEqual(ti_attempt3.previous_trade_in_ids, direct_ti | ti_attempt2)
+
+        # If customer ACCEPTS an inspector rejection -> stays rejected (not customer_accepted)
+        ti_attempt3.with_user(self.user_trade_emp).write({
+            'attachment_ids': [Command.create({
+                'name': 'doc3.png',
+                'raw': b'img3',
+                'res_model': 'automobile.trade.in',
+                'res_id': ti_attempt3.id,
+            })],
+        })
+        ti_attempt3.with_user(self.user_trade_emp).action_submit_inspection()
+        ti_attempt3.with_user(self.user_trade_insp).write({'inspector_remarks': 'Chassis damage'})
+        ti_attempt3.with_user(self.user_trade_insp).action_reject_trade_in()
+        ti_attempt3.action_customer_accept()
+        self.assertEqual(ti_attempt3.state, 'rejected')
+        self.assertTrue(ti_attempt3.customer_response_date)
+
+        # 4. Customer rejecting sent quotation schedules immediate Call Activity + Calendar Event
+        quote = self.env['sale.order'].with_user(self.user_sales).create({
+            'partner_id': self.customer.id,
+            'user_id': self.user_sales.id,
+            'manager_approval_state': 'approved',
+            'quotation_decision_token': 'q-tok-1',
+        })
+        quote.action_customer_reject_quotation(reason='Accessory package cost too high')
+        self.assertEqual(quote.customer_approval_state, 'rejected')
+        self.assertEqual(quote.manager_approval_state, 'draft')
+
+        call_type = self.env.ref('mail.mail_activity_data_call')
+        quote_call = self.env['mail.activity'].sudo().search([
+            ('res_model', '=', 'sale.order'),
+            ('res_id', '=', quote.id),
+            ('activity_type_id', '=', call_type.id),
+        ], limit=1)
+        self.assertTrue(quote_call)
+        self.assertEqual(quote_call.user_id, self.user_sales)
+        self.assertEqual(quote_call.date_deadline, fields.Date.context_today(quote))
+        self.assertTrue(quote_call.calendar_event_id)
+        self.assertIn(self.customer, quote_call.calendar_event_id.partner_ids)
+        self.assertIn(self.user_sales.partner_id, quote_call.calendar_event_id.partner_ids)
+
+        # 5. Cancelling a Sale Order requires a reason via automobile.sale.cancel.wizard
+        res = quote.with_user(self.user_sales).action_cancel()
+        self.assertEqual(res.get('res_model'), 'automobile.sale.cancel.wizard')
+        self.assertNotEqual(quote.state, 'cancel')
+
+        cancel_wiz_blank = self.env['automobile.sale.cancel.wizard'].with_user(self.user_sales).create({
+            'sale_order_ids': [Command.set([quote.id])],
+            'cancel_reason': '   ',
+        })
+        with self.assertRaises(UserError):
+            cancel_wiz_blank.action_confirm_cancel()
+
+        cancel_wiz = self.env['automobile.sale.cancel.wizard'].with_user(self.user_sales).create({
+            'sale_order_ids': [Command.set([quote.id])],
+            'cancel_reason': 'Customer postponed vehicle purchase until next quarter',
+        })
+        cancel_wiz.action_confirm_cancel()
+        self.assertEqual(quote.state, 'cancel')
+        self.assertEqual(quote.cancel_reason, 'Customer postponed vehicle purchase until next quarter')
+
+    def test_08_pdi_inspector_assignment_and_notification(self):
+        spec = self.env['fleet.vehicle'].create({
+            'model_id': self.model_city.id,
+            'vehicle_role': 'catalog_spec',
+            'fuel_type': 'gasoline',
+            'transmission': 'automatic',
+            'color': 'Blue',
+            'car_value': 1400000.0,
+        })
+        warehouse = self.env['stock.warehouse'].search([('company_id', '=', self.company.id)], limit=1)
+        self.env['stock.quant'].sudo().with_context(inventory_mode=True).create({
+            'product_id': spec.product_id.id,
+            'location_id': warehouse.lot_stock_id.id,
+            'inventory_quantity': 2.0,
+        }).action_apply_inventory()
+
+        # 1. Automatic PDI creation on order confirmation / stock reservation
+        order_auto = self.env['sale.order'].with_user(self.user_sales).create({
+            'partner_id': self.customer.id,
+            'user_id': self.user_sales.id,
+            'fleet_model_id': self.model_city.id,
+            'vehicle_product_id': spec.product_id.id,
+            'manager_approval_state': 'approved',
+            'customer_approval_state': 'accepted',
+        })
+        order_auto.with_user(self.user_sales).action_confirm()
+        pdi_auto = order_auto.pdi_id
+        self.assertTrue(pdi_auto)
+        self.assertTrue(pdi_auto.inspector_id.has_group('automobile_sales.group_quality_inspector'))
+        self.assertTrue(pdi_auto.inspector_role)
+        self.assertFalse(pdi_auto.quality_user_id)
+
+        todo_type = self.env.ref('mail.mail_activity_data_todo')
+        pdi_todo = self.env['mail.activity'].sudo().search([
+            ('res_model', '=', 'automobile.pdi'),
+            ('res_id', '=', pdi_auto.id),
+            ('activity_type_id', '=', todo_type.id),
+        ], limit=1)
+        self.assertTrue(pdi_todo)
+        self.assertEqual(pdi_todo.user_id, pdi_auto.inspector_id)
+
+        pdi_mail = self.env['mail.mail'].sudo().search([
+            ('model', '=', 'automobile.pdi'),
+            ('res_id', '=', pdi_auto.id),
+        ], order='id desc', limit=1)
+        self.assertTrue(pdi_mail)
+        self.assertIn(pdi_auto.inspector_id.partner_id, pdi_mail.recipient_ids)
+
+        # Non-inspector cannot assign quality_user_id/deadline; cannot start before inspector assigns employee
+        with self.assertRaises(AccessError):
+            pdi_auto.with_user(self.user_quality).write({'quality_user_id': self.user_quality.id})
+        with self.assertRaises(UserError):
+            pdi_auto.with_user(self.user_quality).action_start_inspection()
+
+        # Assigning non-inspector raises ValidationError
+        with self.assertRaises(ValidationError):
+            pdi_auto.sudo().write({'inspector_id': self.user_sales.id})
+
+        # Clicking Assign & Notify without deadline raises UserError
+        deadline_dt = fields.Datetime.now() + timedelta(days=2)
+        pdi_auto.with_user(pdi_auto.inspector_id).write({'quality_user_id': self.user_quality.id})
+        self.assertFalse(pdi_auto.employee_notified)
+        with self.assertRaises(UserError):
+            pdi_auto.with_user(pdi_auto.inspector_id).action_assign_quality_employee()
+
+        # Setting deadline and clicking Assign & Notify completes inspector To-Do, notifies & creates To-Do for employee
+        pdi_auto.with_user(pdi_auto.inspector_id).write({'inspection_deadline': deadline_dt})
+        pdi_auto.with_user(pdi_auto.inspector_id).action_assign_quality_employee()
+        self.assertTrue(pdi_auto.employee_notified)
+        self.assertFalse(pdi_todo.exists())
+        emp_mail = self.env['mail.mail'].sudo().search([
+            ('model', '=', 'automobile.pdi'),
+            ('res_id', '=', pdi_auto.id),
+        ], order='id desc', limit=1)
+        self.assertTrue(emp_mail)
+        self.assertIn(self.user_quality.partner_id, emp_mail.recipient_ids)
+        self.assertIn(pdi_auto.inspector_id.name, emp_mail.body_html or '')
+        self.assertIn('before', (emp_mail.body_html or '').lower())
+        emp_todo = self.env['mail.activity'].sudo().search([
+            ('res_model', '=', 'automobile.pdi'),
+            ('res_id', '=', pdi_auto.id),
+            ('activity_type_id', '=', todo_type.id),
+            ('user_id', '=', self.user_quality.id),
+        ], limit=1)
+        self.assertTrue(emp_todo)
+        self.assertEqual(emp_todo.date_deadline, deadline_dt.date())
+
+        # Once notified (employee_notified=True), employee & deadline are locked against modification
+        user_quality_2 = self.env['res.users'].with_context(no_reset_password=True).create({
+            'name': 'Quality Emp 2',
+            'login': 'td_quality_2',
+            'email': 'td_quality_2@example.com',
+            'group_ids': [Command.set([self.env.ref('automobile_sales.group_quality_team').id])],
+        })
+        with self.assertRaises(UserError):
+            pdi_auto.with_user(pdi_auto.inspector_id).write({'quality_user_id': user_quality_2.id})
+        with self.assertRaises(UserError):
+            pdi_auto.with_user(pdi_auto.inspector_id).write({'inspection_deadline': deadline_dt + timedelta(days=1)})
+
+        # Start & submit pdi_auto, then mark FAILED with Re-PDI (same employee) -> unlocked for new employee & deadline!
+        pdi_auto.with_user(self.user_quality).action_start_inspection()
+        sample_photo = base64.b64encode(b'repdi-photo')
+        for line in pdi_auto.line_ids:
+            line.with_user(self.user_quality).write({
+                'status': 'failed' if line == pdi_auto.line_ids[:1] else 'passed',
+                'photo': sample_photo,
+                'photo_filename': f'{line.id}.jpg',
+            })
+        pdi_auto.with_user(self.user_quality).action_submit_pdi()
+
+        re_wiz_blank = self.env['automobile.pdi.fail.wizard'].with_user(self.user_quality_insp).create({
+            'pdi_id': pdi_auto.id,
+            'disposition': 're_pdi',
+            'failure_reason': '   ',
+            're_pdi_employee_mode': 'same',
+        })
+        with self.assertRaises(UserError):
+            re_wiz_blank.action_confirm_fail()
+
+        re_wiz = self.env['automobile.pdi.fail.wizard'].with_user(self.user_quality_insp).create({
+            'pdi_id': pdi_auto.id,
+            'disposition': 're_pdi',
+            'failure_reason': 'Re-verify lighting alignment after adjustment',
+            're_pdi_employee_mode': 'same',
+            're_pdi_deadline': deadline_dt + timedelta(days=1),
+        })
+        re_wiz.action_confirm_fail()
+        self.assertEqual(pdi_auto.state, 'failed')
+        self.assertEqual(pdi_auto.failure_disposition, 're_pdi')
+        pdi_re1 = order_auto.pdi_id
+        self.assertEqual(pdi_re1.with_user(self.user_quality_insp).previous_pdi_ids, pdi_auto)
+        self.assertEqual(pdi_re1.attempt_number, 2)
+        # Auto-assigned & emailed immediately on Confirm Fail & Execute; fields are locked
+        self.assertTrue(pdi_re1.employee_notified)
+        self.assertEqual(pdi_re1.quality_user_id, self.user_quality)
+        re1_emp_mail = self.env['mail.mail'].sudo().search([
+            ('model', '=', 'automobile.pdi'),
+            ('res_id', '=', pdi_re1.id),
+        ], order='id desc', limit=1)
+        self.assertTrue(re1_emp_mail)
+        self.assertIn(self.user_quality.partner_id, re1_emp_mail.recipient_ids)
+        with self.assertRaises(UserError):
+            pdi_re1.with_user(self.user_quality_insp).write({'inspection_deadline': deadline_dt + timedelta(days=5)})
+
+        # Complete pdi_re1 and test Re-PDI with 'new' employee option -> auto-assigns user_quality_2 & accumulates M2M chain
+        new_deadline = fields.Datetime.now() + timedelta(days=3)
+        pdi_re1.with_user(self.user_quality).action_start_inspection()
+        for line in pdi_re1.line_ids:
+            line.with_user(self.user_quality).write({
+                'status': 'failed' if line == pdi_re1.line_ids[:1] else 'passed',
+                'photo': sample_photo,
+                'photo_filename': f'{line.id}.jpg',
+            })
+        pdi_re1.with_user(self.user_quality).action_submit_pdi()
+        re_wiz_new = self.env['automobile.pdi.fail.wizard'].with_user(self.user_quality_insp).create({
+            'pdi_id': pdi_re1.id,
+            'disposition': 're_pdi',
+            'failure_reason': 'Assign second quality employee for final re-PDI',
+            're_pdi_employee_mode': 'new',
+            're_pdi_user_id': user_quality_2.id,
+            're_pdi_deadline': new_deadline,
+        })
+        re_wiz_new.action_confirm_fail()
+        pdi_re2 = order_auto.pdi_id
+        self.assertEqual(pdi_re2.attempt_number, 3)
+        self.assertEqual(pdi_re2.quality_user_id, user_quality_2)
+        self.assertTrue(pdi_re2.employee_notified)
+        self.assertEqual(pdi_re2.with_user(self.user_quality_insp).previous_pdi_ids, pdi_auto | pdi_re1)
+        self.assertEqual(pdi_re2.with_user(self.user_admin).previous_pdi_ids, pdi_auto | pdi_re1)
+        with self.assertRaises(AccessError):
+            pdi_re2.with_user(self.user_quality).read(['previous_pdi_ids'])
+        with self.assertRaises(AccessError):
+            pdi_re2.with_user(self.user_sales).read(['previous_pdi_ids'])
+        re2_emp_mail = self.env['mail.mail'].sudo().search([
+            ('model', '=', 'automobile.pdi'),
+            ('res_id', '=', pdi_re2.id),
+        ], order='id desc', limit=1)
+        self.assertTrue(re2_emp_mail)
+        self.assertIn(user_quality_2.partner_id, re2_emp_mail.recipient_ids)
+        if pdi_re2.fleet_vehicle_id:
+            self.assertTrue(pdi_re2.with_user(self.user_quality).fleet_vehicle_id.display_name)
+            with self.assertRaises(AccessError):
+                pdi_re2.fleet_vehicle_id.with_user(self.user_quality).write({'vin_sn': 'TAMPER-VIN'})
+
+        # Verify automobile.pdi.template access restricted strictly to Quality Inspector & Administrator
+        with self.assertRaises(AccessError):
+            self.env['automobile.pdi.template'].with_user(self.user_quality).search([])
+        with self.assertRaises(AccessError):
+            self.env['automobile.pdi.template'].with_user(self.user_sales).search([])
+        tmpl_rec = self.env['automobile.pdi.template'].with_user(self.user_quality_insp).create({
+            'sequence': 90,
+            'name': 'Inspector Checklist Custom Item',
+        })
+        self.assertTrue(tmpl_rec.exists())
+        tmpl_rec.with_user(self.user_admin).write({'sequence': 95})
+
+        # 2. Competing orders when 2 units exist: order_wait reserves the 2nd unit (stock gate True),
+        # while order_btn has 0 remaining on-hand stock (stock gate False) yet PDI & RTO are created with Quality Inspector
+        order_wait = self.env['sale.order'].with_user(self.user_sales).create({
+            'partner_id': self.customer.id,
+            'user_id': self.user_sales.id,
+            'fleet_model_id': self.model_city.id,
+            'vehicle_product_id': spec.product_id.id,
+            'manager_approval_state': 'approved',
+            'customer_approval_state': 'accepted',
+        })
+        order_wait.with_user(self.user_sales).action_confirm()
+        self.assertTrue(order_wait.pdi_id)
+        self.assertTrue(order_wait.rto_id)
+        self.assertTrue(order_wait.pdi_id.inspector_id.has_group('automobile_sales.group_quality_inspector'))
+        self.assertTrue(order_wait.is_delivery_vehicle_in_stock)
+
+        order_btn = self.env['sale.order'].with_user(self.user_sales).create({
+            'partner_id': self.customer.id,
+            'user_id': self.user_sales.id,
+            'fleet_model_id': self.model_city.id,
+            'vehicle_product_id': spec.product_id.id,
+            'manager_approval_state': 'approved',
+            'customer_approval_state': 'accepted',
+        })
+        order_btn.with_user(self.user_sales).action_confirm()
+        self.assertTrue(order_btn.pdi_id)
+        self.assertTrue(order_btn.rto_id)
+        self.assertFalse(order_btn.is_delivery_vehicle_in_stock)
+        self.assertFalse(order_btn.pdi_id.is_delivery_vehicle_in_stock)
+        self.assertFalse(order_btn.rto_id.is_delivery_vehicle_in_stock)
+
+        # Clear pdi_id via sudo to verify picking button action_create_pdi() also sets Quality Inspector
+        old_pdi = order_btn.pdi_id
+        order_btn.sudo().write({'pdi_id': False})
+        old_pdi.sudo().unlink()
+        picking_btn = order_btn.picking_ids[:1]
+        picking_btn.with_user(self.user_sales).action_create_pdi()
+        pdi_btn = order_btn.pdi_id
+        self.assertTrue(pdi_btn)
+        self.assertTrue(pdi_btn.inspector_id.has_group('automobile_sales.group_quality_inspector'))
+        self.assertFalse(pdi_btn.quality_user_id)
+        self.assertEqual(picking_btn.pdi_inspector_id, pdi_btn.inspector_id)
+
 
 @tagged('post_install', '-at_install')
 class TestAutomobileTradeInPortal(HttpCase):
@@ -1051,3 +1480,51 @@ class TestAutomobileTradeInPortal(HttpCase):
         self.assertTrue(ti_extra.extra_trade_in_call_event_id)
         self.assertIn(self.customer, ti_extra.extra_trade_in_call_event_id.partner_ids)
         self.assertIn(self.inspector.partner_id, ti_extra.extra_trade_in_call_event_id.partner_ids)
+
+    def test_02_portal_inspector_rejected_trade_in_accept_and_reexamine(self):
+        ti_ack = self.env['automobile.trade.in'].sudo().create({
+            'partner_id': self.customer.id,
+            'trade_in_brand': 'Kia',
+            'trade_in_model': 'Seltos',
+            'vehicle_year': '2020',
+            'trade_employee_id': self.trade_emp.id,
+            'inspector_id': self.inspector.id,
+            'inspector_remarks': 'Flood damage detected',
+            'access_token': 'insp-rej-ack-1',
+            'state': 'rejected',
+        })
+        res_ack = self.url_open(f'/automobile/trade_in/{ti_ack.id}/accept/{ti_ack.access_token}')
+        self.assertEqual(res_ack.status_code, 200)
+        ti_ack.invalidate_recordset()
+        self.assertEqual(ti_ack.state, 'rejected')
+        self.assertTrue(ti_ack.customer_response_date)
+
+        ti_re = self.env['automobile.trade.in'].sudo().create({
+            'partner_id': self.customer.id,
+            'trade_in_brand': 'Kia',
+            'trade_in_model': 'Sonet',
+            'vehicle_year': '2022',
+            'trade_employee_id': self.trade_emp.id,
+            'inspector_id': self.inspector.id,
+            'inspector_remarks': 'Unclear service log',
+            'access_token': 'insp-rej-re-2',
+            'state': 'rejected',
+        })
+        res_form = self.url_open(f'/automobile/trade_in/{ti_re.id}/reject/{ti_re.access_token}')
+        self.assertEqual(res_form.status_code, 200)
+        self.assertIn('Respond to Trade-In Rejection', res_form.text)
+        csrf = self._extract_csrf_token(res_form.text)
+        res_submit = self.url_open(
+            f'/automobile/trade_in/{ti_re.id}/reject/submit',
+            data={
+                'csrf_token': csrf,
+                'token': ti_re.access_token,
+                'rejection_reason': 'Attaching full authorized service history now',
+                'followup_action': 're_examine',
+            },
+        )
+        self.assertEqual(res_submit.status_code, 200)
+        ti_re.invalidate_recordset()
+        self.assertEqual(ti_re.state, 'customer_rejected')
+        self.assertEqual(ti_re.reexamination_count, 1)
+        self.assertEqual(ti_re.reexamination_ids[:1].previous_trade_in_ids, ti_re)

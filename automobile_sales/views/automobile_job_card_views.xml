@@ -40,7 +40,7 @@
                             string="Reopen Negotiation"
                             type="object"
                             class="btn-secondary"
-                            groups="automobile_sales.group_automobile_sales_manager"
+                            groups="automobile_sales.group_automobile_sales_manager,automobile_sales.group_automobile_salesperson"
                             invisible="state not in ('quoted', 'cancelled')"/>
                     <button name="action_cancel"
                             string="Cancel"
@@ -137,7 +137,7 @@
                             </group>
                         </page>
 
-                        <page string="Trade-In Details" name="trade_in">
+                        <page string="Trade-In Details" name="trade_in" invisible="state=='draft'">
                             <group>
                                 <group string="Trade-In Vehicle">
                                     <field name="has_trade_in" readonly="trade_in_id or not is_editable"/>

@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <odoo>
     <data noupdate="1">
-        <!-- Standard Pre-Delivery Inspection (PDI) Checklist Items -->
+        <!-- Standard Pre-Delivery Inspection (PDI) Checklist Items (Demo Data) -->
         <record id="pdi_tmpl_01" model="automobile.pdi.template">
             <field name="sequence">10</field>
             <field name="name">Exterior Body, Paintwork &amp; Panel Alignment</field>

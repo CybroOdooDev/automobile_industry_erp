@@ -91,6 +91,10 @@ class AutomobileRtoRegistration(models.Model):
         tracking=True,
     )
     is_editable = fields.Boolean(compute='_compute_is_editable')
+    is_delivery_vehicle_in_stock = fields.Boolean(
+        related='sale_order_id.is_delivery_vehicle_in_stock',
+        string='Delivery Vehicles On Hand',
+    )
 
     def _compute_is_editable(self):
         is_mgr = self.env.user.has_group('automobile_sales.group_automobile_sales_manager')
@@ -123,7 +127,7 @@ class AutomobileRtoRegistration(models.Model):
             if not vals.get('name') or vals.get('name') == _('New'):
                 vals['name'] = self.env['ir.sequence'].next_by_code('automobile.rto.registration') or _('New')
         records = super().create(vals_list)
-        records._send_customer_rto_ready_email()
+        records.filtered('is_delivery_vehicle_in_stock')._send_customer_rto_ready_email()
         return records
 
     def write(self, vals):
@@ -141,9 +145,19 @@ class AutomobileRtoRegistration(models.Model):
         if any(rec.state != 'draft' for rec in self):
             raise UserError(_('RTO Registration records cannot be deleted when not in Draft state.'))
 
+    def _check_delivery_vehicles_in_stock(self):
+        for rec in self:
+            if not rec.is_delivery_vehicle_in_stock:
+                raise UserError(_(
+                    'All vehicles in the Delivery Order for %s must have on-hand stock before submitting or registering RTO %s.',
+                    rec.sale_order_id.name,
+                    rec.name,
+                ))
+
     def action_submit_rto(self):
         if not self.env.user.has_group('automobile_sales.group_rto_registration'):
             raise AccessError(_('Only Registration Group members can manage RTO registrations.'))
+        self._check_delivery_vehicles_in_stock()
         for rec in self:
             if rec.state != 'draft':
                 raise UserError(_('Only Draft RTO registrations can be submitted.'))
@@ -157,6 +171,7 @@ class AutomobileRtoRegistration(models.Model):
     def action_mark_registered(self):
         if not self.env.user.has_group('automobile_sales.group_rto_registration'):
             raise AccessError(_('Only Registration Group or Sales Manager can mark a vehicle as Registered.'))
+        self._check_delivery_vehicles_in_stock()
         reg_state = self.env.ref('fleet.fleet_vehicle_state_registered', raise_if_not_found=False)
         for rec in self:
             if rec.state not in ('draft', 'submitted'):

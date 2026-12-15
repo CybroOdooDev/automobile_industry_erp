@@ -127,7 +127,7 @@
         <!-- 5. CONFIGURATION -->
         <menuitem id="menu_auto_config"
                   name="Configuration"
-                  groups="automobile_sales.group_automobile_sales_manager,automobile_sales.group_automobile_admin"
+                  groups="automobile_sales.group_automobile_sales_manager,automobile_sales.group_automobile_admin,automobile_sales.group_quality_inspector,base.group_system"
                   sequence="60">
             <menuitem id="menu_auto_settings"
                       name="Settings"
@@ -137,7 +137,18 @@
             <menuitem id="menu_auto_crm_stages"
                       name="CRM Stages"
                       action="crm.crm_stage_action"
+                      groups="automobile_sales.group_automobile_sales_manager,automobile_sales.group_automobile_admin"
                       sequence="20"/>
+            <menuitem id="automobile_fleet_vehicle_model_category_menu"
+                      name="Vehicle Categories"
+                      action="fleet.fleet_vehicle_model_category_action"
+                      groups="automobile_sales.group_automobile_sales_manager,automobile_sales.group_automobile_admin"
+                      sequence="30"/>
+            <menuitem id="menu_auto_pdi_checklist_items"
+                      name="PDI Checklist Items"
+                      action="action_automobile_pdi_template"
+                      groups="automobile_sales.group_quality_inspector,automobile_sales.group_automobile_admin,base.group_system"
+                      sequence="40"/>
         </menuitem>
     </menuitem>
 </odoo>

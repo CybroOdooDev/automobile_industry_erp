@@ -1,9 +1,11 @@
 # -*- coding: utf-8 -*-
 
+from datetime import timedelta
 import uuid
 
 from odoo import Command, api, fields, models, _
 from odoo.exceptions import AccessError, UserError
+from odoo.tools import html_escape
 
 
 class SaleOrder(models.Model):
@@ -77,6 +79,7 @@ class SaleOrder(models.Model):
     )
     manager_rejection_reason = fields.Text(
         string='Manager Rejection Reason',
+        readonly=True,
         copy=False,
         tracking=True,
     )
@@ -98,6 +101,13 @@ class SaleOrder(models.Model):
     )
     customer_rejection_reason = fields.Text(
         string='Customer Rejection Reason',
+        readonly=True,
+        copy=False,
+        tracking=True,
+    )
+    cancel_reason = fields.Text(
+        string='Cancellation Reason',
+        readonly=True,
         copy=False,
         tracking=True,
     )
@@ -136,10 +146,59 @@ class SaleOrder(models.Model):
         string='Can Process Delivery',
         compute='_compute_can_process_delivery',
     )
+    is_delivery_vehicle_in_stock = fields.Boolean(
+        string='Delivery Vehicles On Hand',
+        compute='_compute_is_delivery_vehicle_in_stock',
+    )
 
     def _compute_pdi_count(self):
         for order in self:
             order.pdi_count = len(order.pdi_ids)
+
+    def _is_delivery_vehicle_in_stock(self):
+        self.ensure_one()
+        pickings = self.picking_ids.filtered(
+            lambda p: p.picking_type_code == 'outgoing' and p.state != 'cancel'
+        )
+        if not pickings:
+            return False
+        if all(p.state == 'done' for p in pickings):
+            return True
+        StockQuant = self.env['stock.quant'].sudo()
+        vehicle_moves = pickings.mapped('move_ids').filtered(
+            lambda m: m.state != 'cancel' and (m.product_id.is_vehicle or m.product_id == self.vehicle_product_id)
+        )
+        if vehicle_moves:
+            needed_by_loc = {}
+            for move in vehicle_moves:
+                if move.state == 'done':
+                    continue
+                reserved = sum(move.move_line_ids.mapped('quantity'))
+                shortfall = max(move.product_uom_qty - reserved, 0.0)
+                if shortfall > 0:
+                    key = (move.product_id.id, move.location_id.id)
+                    needed_by_loc[key] = needed_by_loc.get(key, 0.0) + shortfall
+            for (prod_id, loc_id), shortfall in needed_by_loc.items():
+                prod = self.env['product.product'].browse(prod_id)
+                loc = self.env['stock.location'].browse(loc_id)
+                if StockQuant._get_available_quantity(prod, loc) < shortfall:
+                    return False
+            return True
+        if self.vehicle_product_id:
+            return StockQuant._get_available_quantity(self.vehicle_product_id, pickings[:1].location_id) >= 1.0
+        return False
+
+    @api.depends(
+        'picking_ids.state',
+        'picking_ids.picking_type_code',
+        'picking_ids.move_ids.state',
+        'picking_ids.move_ids.product_uom_qty',
+        'picking_ids.move_ids.move_line_ids.quantity',
+        'vehicle_product_id',
+    )
+    def _compute_is_delivery_vehicle_in_stock(self):
+        for order in self:
+            order.is_delivery_vehicle_in_stock = order._is_delivery_vehicle_in_stock()
 
     @api.depends('state', 'manager_approval_state', 'customer_approval_state')
     def _compute_automobile_stage(self):
@@ -200,10 +259,16 @@ class SaleOrder(models.Model):
         group = self.env.ref('automobile_sales.group_automobile_sales_manager', raise_if_not_found=False)
         if not group:
             return ''
+        managers = self.env['res.users'].sudo().search([
+            ('active', '=', True),
+            ('share', '=', False),
+            ('all_group_ids', 'in', [group.id]),
+        ])
         emails = sorted({
-            u.email.strip()
-            for u in group.sudo().user_ids
-            if u.active and u.email and u.email.strip()
+            self.env['res.company']._sanitize_email_header(email)
+            for u in managers
+            for email in [(u.email or u.partner_id.email or '')]
+            if email and email.strip()
         })
         return ','.join(emails)
 
@@ -240,10 +305,12 @@ class SaleOrder(models.Model):
             })
             order.message_post(body=_('Sales Manager approval requested by %s.', self.env.user.name))
             if template and manager_emails:
-                template.sudo().send_mail(
+                order.company_id._send_automobile_mail(
+                    template,
                     order.id,
+                    email_to=manager_emails,
+                    sender_user=order.user_id or self.env.user,
                     force_send=False,
-                    email_values={'email_to': manager_emails},
                 )
         return True
 
@@ -325,6 +392,9 @@ class SaleOrder(models.Model):
                 raise UserError(_('Quotation %s is not open for customer acceptance.', order.name))
             if order.manager_approval_state != 'approved':
                 raise UserError(_('Quotation %s must be approved by a Sales Manager before customer acceptance.', order.name))
+
+            if order.fleet_vehicle_id:
+                order.fleet_vehicle_id.order_date = fields.Date.today()
             order.sudo().write({
                 'customer_approval_state': 'accepted',
                 'customer_response_date': fields.Datetime.now(),
@@ -360,7 +430,80 @@ class SaleOrder(models.Model):
                     reason,
                 )
             )
+            order._schedule_customer_rejection_call_activity(reason)
         return True
+
+    def _schedule_customer_rejection_call_activity(self, reason):
+        """Schedule an immediate Call Activity + Calendar Event between Customer and Salesperson."""
+        self.ensure_one()
+        salesperson = (
+            self.user_id
+            or (self.job_card_id.user_id if self.job_card_id else False)
+            or self.company_id.user_ids[:1]
+            or self.env.user
+        )
+        now = fields.Datetime.now()
+        attendee_partner_ids = list(dict.fromkeys(
+            pid for pid in (self.partner_id.id, salesperson.partner_id.id if salesperson else False) if pid
+        ))
+        event = self.env['calendar.event'].sudo().create({
+            'name': _('Immediate Call: Customer Rejected Quotation %s', self.name),
+            'start': now,
+            'stop': now + timedelta(minutes=30),
+            'user_id': salesperson.id,
+            'partner_ids': [Command.set(attendee_partner_ids)],
+            'res_model_id': self.env['ir.model']._get_id('sale.order'),
+            'res_id': self.id,
+            'description': _(
+                'Customer %s rejected quotation %s.\nReason: %s',
+                self.partner_id.display_name or '-',
+                self.name,
+                reason,
+            ),
+        })
+        self.sudo().activity_schedule(
+            act_type_xmlid='mail.mail_activity_data_call',
+            date_deadline=fields.Date.context_today(self),
+            summary=_('Immediate Call Customer: Quotation %s Rejected', self.name),
+            note=_(
+                '<p><strong>Quotation Rejected by Customer</strong></p>'
+                '<ul>'
+                '<li><strong>Customer:</strong> %s (%s)</li>'
+                '<li><strong>Salesperson:</strong> %s</li>'
+                '<li><strong>Reason:</strong> %s</li>'
+                '</ul>',
+                html_escape(self.partner_id.display_name or '-'),
+                html_escape(self.partner_id.phone or self.partner_id.email or '-'),
+                html_escape(salesperson.name or '-'),
+                html_escape(reason),
+            ),
+            user_id=salesperson.id,
+            calendar_event_id=event.id,
+        )
+        return event
+
+    def action_cancel(self):
+        if any(order.locked for order in self):
+            raise UserError(_('You cannot cancel a locked order. Please unlock it first.'))
+        reason = (self.env.context.get('sale_cancel_reason') or '').strip()
+        if not reason:
+            if self.env.context.get('skip_cancel_wizard'):
+                raise UserError(_('Please provide a reason before cancelling a Sales Order.'))
+            return {
+                'name': _('Cancellation Reason Required'),
+                'type': 'ir.actions.act_window',
+                'res_model': 'automobile.sale.cancel.wizard',
+                'view_mode': 'form',
+                'target': 'new',
+                'context': {
+                    'default_sale_order_ids': [Command.set(self.ids)],
+                },
+            }
+        res = super().action_cancel()
+        self.write({'cancel_reason': reason})
+        for order in self:
+            order.message_post(body=_('Order cancelled by %s. Reason: %s', self.env.user.name, reason))
+        return res
 
     @api.depends('job_card_id', 'fleet_model_id', 'vehicle_product_id', 'fleet_vehicle_id', 'order_line.product_id', 'order_line.automobile_line_type')
     def _compute_is_automobile_order(self):
@@ -796,9 +939,10 @@ class SaleOrder(models.Model):
         if not vehicle_product:
             return False
 
+        order_sudo = self.sudo()
         FleetVehicle = self.env['fleet.vehicle'].sudo()
         reserved_state = self.env.ref('automobile_sales.fleet_vehicle_state_reserved', raise_if_not_found=False)
-        vehicle = self.fleet_vehicle_id
+        vehicle = order_sudo.fleet_vehicle_id
         if not vehicle:
             domain = [
                 ('vehicle_role', '=', 'showroom_stock'),
@@ -820,9 +964,59 @@ class SaleOrder(models.Model):
             updates = {'sale_order_id': self.id}
             if reserved_state and vehicle.vehicle_role == 'showroom_stock':
                 updates['state_id'] = reserved_state.id
-            vehicle.with_context(skip_fleet_product_sync=True).write(updates)
-            self.fleet_vehicle_id = vehicle.id
+            vehicle.sudo().with_context(skip_fleet_product_sync=True).write(updates)
+            if order_sudo.fleet_vehicle_id != vehicle:
+                order_sudo.fleet_vehicle_id = vehicle.id
         return vehicle
+
+    def _ensure_pdi_and_rto_records(self, picking=None):
+        """Idempotently create standalone PDI (with Quality Inspector) and RTO Registration."""
+        Pdi = self.env['automobile.pdi'].sudo()
+        Rto = self.env['automobile.rto.registration'].sudo()
+        for order in self:
+            if not order.is_automobile_order:
+                continue
+            pk = picking or order.picking_ids.filtered(
+                lambda p: p.picking_type_code == 'outgoing' and p.state != 'cancel'
+            )[:1]
+            vehicle = order._assign_or_create_fleet_unit()
+            created_msgs = []
+            if not order.pdi_id:
+                inspector = Pdi._resolve_default_inspector()
+                pdi = Pdi.create({
+                    'sale_order_id': order.id,
+                    'picking_id': pk.id if pk else False,
+                    'company_id': order.company_id.id,
+                    'fleet_vehicle_id': vehicle.id if vehicle else False,
+                    'inspector_id': inspector.id,
+                })
+                order.sudo().write({'pdi_id': pdi.id})
+                created_msgs.append(_('PDI Checklist %s (Inspector: %s)', pdi.name, inspector.name))
+            elif pk and not order.pdi_id.picking_id:
+                order.pdi_id.sudo().write({'picking_id': pk.id})
+
+            if not order.rto_id:
+                rto = Rto.create({
+                    'sale_order_id': order.id,
+                    'company_id': order.company_id.id,
+                    'fleet_vehicle_id': vehicle.id if vehicle else False,
+                })
+                order.sudo().write({'rto_id': rto.id})
+                created_msgs.append(_('RTO Registration %s', rto.name))
+
+            if created_msgs:
+                msg = _('Created %s on order/delivery confirmation.', ', '.join(created_msgs))
+                order.message_post(body=msg)
+                if pk:
+                    pk.message_post(body=msg)
+            if order.rto_id and not order.rto_id.rto_ready_email_sent and order.is_delivery_vehicle_in_stock:
+                order.rto_id.sudo()._send_customer_rto_ready_email()
+        return True
+
+    def action_confirm(self):
+        res = super().action_confirm()
+        self.filtered('is_automobile_order').sudo()._ensure_pdi_and_rto_records()
+        return res
 
     def _check_and_send_delivery_ready_email(self):
         template = self.env.ref('automobile_sales.mail_template_delivery_ready', raise_if_not_found=False)
