@@ -206,8 +206,16 @@
             <field name="name">Honda</field>
         </record>
 
-        <record id="demo_model_city" model="fleet.vehicle.model">
+        <record id="demo_parent_model_city" model="fleet.vehicle.model">
             <field name="name">City</field>
+            <field name="brand_id" ref="demo_brand_honda"/>
+            <field name="category_id" ref="fleet.model_category_sedan"/>
+            <field name="vehicle_type">car</field>
+        </record>
+
+        <record id="demo_model_city" model="fleet.vehicle.model">
+            <field name="name">ZX</field>
+            <field name="parent_model" ref="demo_parent_model_city"/>
             <field name="brand_id" ref="demo_brand_honda"/>
             <field name="category_id" ref="fleet.model_category_sedan"/>
             <field name="vehicle_type">car</field>
@@ -251,8 +259,16 @@
             <field name="attribute_id" ref="attr_vehicle_transmission"/>
         </record>
 
-        <record id="demo_model_creta" model="fleet.vehicle.model">
+        <record id="demo_parent_model_creta" model="fleet.vehicle.model">
             <field name="name">Creta</field>
+            <field name="brand_id" ref="demo_brand_hyundai"/>
+            <field name="category_id" ref="fleet.model_category_suv"/>
+            <field name="vehicle_type">car</field>
+        </record>
+
+        <record id="demo_model_creta" model="fleet.vehicle.model">
+            <field name="name">SX</field>
+            <field name="parent_model" ref="demo_parent_model_creta"/>
             <field name="brand_id" ref="demo_brand_hyundai"/>
             <field name="category_id" ref="fleet.model_category_suv"/>
             <field name="vehicle_type">car</field>
@@ -274,6 +290,7 @@
 
         <!-- Demo Fleet Vehicles (Catalog Variant, Showroom Stock Unit & Demo Test Drive Vehicle) -->
         <record id="demo_fleet_city_vx_spec" model="fleet.vehicle">
+            <field name="parent_model_id" ref="demo_parent_model_city"/>
             <field name="model_id" ref="demo_model_city"/>
             <field name="vehicle_role">catalog_spec</field>
             <field name="fuel_type">gasoline</field>
@@ -284,6 +301,7 @@
         </record>
 
         <record id="demo_fleet_city_zx_spec" model="fleet.vehicle">
+            <field name="parent_model_id" ref="demo_parent_model_city"/>
             <field name="model_id" ref="demo_model_city"/>
             <field name="vehicle_role">catalog_spec</field>
             <field name="fuel_type">gasoline</field>
@@ -294,6 +312,7 @@
         </record>
 
         <record id="demo_fleet_city_demo_td" model="fleet.vehicle">
+            <field name="parent_model_id" ref="demo_parent_model_city"/>
             <field name="model_id" ref="demo_model_city"/>
             <field name="vehicle_role">demo_test_drive</field>
             <field name="fuel_type">gasoline</field>
@@ -317,6 +336,7 @@
             <field name="type">opportunity</field>
             <field name="partner_id" ref="demo_customer_ananya"/>
             <field name="user_id" ref="demo_user_salesperson"/>
+            <field name="parent_fleet_model_id" ref="demo_parent_model_city"/>
             <field name="fleet_model_id" ref="demo_model_city"/>
             <field name="customer_budget">1600000.0</field>
         </record>

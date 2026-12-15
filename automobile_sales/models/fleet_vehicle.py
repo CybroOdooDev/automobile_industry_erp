@@ -21,6 +21,15 @@ class AutomobileSafetyFeature(models.Model):
 class FleetVehicle(models.Model):
     _inherit = 'fleet.vehicle'
 
+    parent_model_id = fields.Many2one(
+        'fleet.vehicle.model',
+        string='Parent Model',
+        domain="[('parent_model', '=', False)]",
+        tracking=True,
+    )
+    model_id = fields.Many2one(
+        domain="[('parent_model', '!=', False), ('parent_model', '=', parent_model_id)]",
+    )
     customer_id = fields.Many2one(
         'res.partner',
         string='Customer',
@@ -90,17 +99,10 @@ class FleetVehicle(models.Model):
         string='Safety Features',
         readonly=True,
     )
-    product_tmpl_id = fields.Many2one(
-        'product.template',
-        string='Vehicle Product Model',
-        related='model_id.product_tmpl_id',
-        store=True,
-        readonly=True,
-    )
     product_id = fields.Many2one(
         'product.product',
-        string='Vehicle Product Variant',
-        domain="[('is_vehicle', '=', True)]",
+        string='Vehicle Product',
+        domain="[('is_vehicle', '=', True), ('fleet_model_id', '=?', model_id)]",
         copy=False,
         tracking=True,
         index=True,
@@ -122,6 +124,22 @@ class FleetVehicle(models.Model):
         string='Variant On Hand (Showroom)',
         compute='_compute_stock_qty_available',
     )
+
+    @api.onchange('parent_model_id')
+    def _onchange_parent_model_id(self):
+        for vehicle in self:
+            if vehicle.model_id and vehicle.model_id.parent_model != vehicle.parent_model_id:
+                vehicle.model_id = False
+                vehicle.product_id = False
+
+    @api.onchange('model_id')
+    def _onchange_child_model_id(self):
+        for vehicle in self:
+            if vehicle.model_id:
+                if vehicle.model_id.parent_model and vehicle.parent_model_id != vehicle.model_id.parent_model:
+                    vehicle.parent_model_id = vehicle.model_id.parent_model
+                if vehicle.model_id.product_id:
+                    vehicle.product_id = vehicle.model_id.product_id
 
     @api.depends('model_id', 'category_id', 'category_id.seats')
     def _compute_seats(self):
@@ -212,7 +230,7 @@ class FleetVehicle(models.Model):
         return pairs
 
     def _sync_product_variant(self, preserve_explicit_product=False):
-        """Resolve product.product variant on shared product.template and sync price/VIN lot."""
+        """Resolve product.product for the vehicle model and sync price/stock."""
         AttrVal = self.env['product.attribute.value'].sudo()
         PTAL = self.env['product.template.attribute.line'].sudo()
         PTAV = self.env['product.template.attribute.value'].sudo()
@@ -220,16 +238,18 @@ class FleetVehicle(models.Model):
         for vehicle in self:
             if not vehicle.model_id or vehicle.vehicle_role == 'internal_fleet':
                 continue
-            tmpl = vehicle.model_id._ensure_vehicle_product_template()
+            base_product = vehicle.model_id._ensure_vehicle_product()
+            tmpl = base_product.product_tmpl_id
+            parent_id = vehicle.model_id.parent_model.id if vehicle.model_id.parent_model else False
 
-            if preserve_explicit_product and vehicle.product_id and vehicle.product_id.product_tmpl_id == tmpl:
+            if preserve_explicit_product and vehicle.product_id and vehicle.product_id.fleet_model_id == vehicle.model_id:
                 variant = vehicle.product_id
             else:
                 pairs = vehicle._get_variant_attribute_pairs()
-                if not pairs and vehicle.product_id and vehicle.product_id.product_tmpl_id == tmpl:
+                if not pairs and vehicle.product_id and vehicle.product_id.fleet_model_id == vehicle.model_id:
                     variant = vehicle.product_id
                 elif not pairs and not tmpl.attribute_line_ids:
-                    variant = tmpl.product_variant_ids[:1]
+                    variant = base_product
                 else:
                     attr_to_val = {}
                     for attr, val_name in pairs:
@@ -281,11 +301,22 @@ class FleetVehicle(models.Model):
                         variant = tmpl._create_product_variant(combination)
 
             if variant:
+                variant_vals = {}
+                if not variant.is_vehicle:
+                    variant_vals['is_vehicle'] = True
+                if variant.is_vehicle_accessory:
+                    variant_vals['is_vehicle_accessory'] = False
+                if variant.fleet_model_id != vehicle.model_id:
+                    variant_vals['fleet_model_id'] = vehicle.model_id.id
+                if variant.parent_fleet_model_id.id != parent_id:
+                    variant_vals['parent_fleet_model_id'] = parent_id
                 if vehicle.car_value > 0 and vehicle.vehicle_role in ('catalog_spec', 'showroom_stock', 'demo_test_drive'):
-                    if tmpl.list_price <= 0:
-                        tmpl.sudo().write({'list_price': vehicle.car_value})
+                    if variant.list_price <= 0:
+                        variant_vals['list_price'] = vehicle.car_value
                     if variant.fleet_catalog_price != vehicle.car_value:
-                        variant.sudo().write({'fleet_catalog_price': vehicle.car_value})
+                        variant_vals['fleet_catalog_price'] = vehicle.car_value
+                if variant_vals:
+                    variant.sudo().with_context(skip_fleet_flag_lock=True).write(variant_vals)
                 if vehicle.product_id != variant:
                     vehicle.with_context(skip_fleet_product_sync=True).write({'product_id': variant.id})
                 company = vehicle.company_id or self.env.company
@@ -318,6 +349,12 @@ class FleetVehicle(models.Model):
     @api.model_create_multi
     def create(self, vals_list):
         cleaned = [self._normalize_fleet_vals(dict(vals)) for vals in vals_list]
+        Model = self.env['fleet.vehicle.model']
+        for vals in cleaned:
+            if vals.get('model_id') and not vals.get('parent_model_id'):
+                child = Model.browse(vals['model_id'])
+                if child.parent_model:
+                    vals['parent_model_id'] = child.parent_model.id
         vehicles = super().create(cleaned)
         if not self.env.context.get('skip_fleet_product_sync'):
             eligible_roles = ('catalog_spec', 'showroom_stock', 'demo_test_drive')
@@ -328,6 +365,10 @@ class FleetVehicle(models.Model):
 
     def write(self, vals):
         vals = self._normalize_fleet_vals(dict(vals))
+        if vals.get('model_id') and 'parent_model_id' not in vals:
+            child = self.env['fleet.vehicle.model'].browse(vals['model_id'])
+            if child.parent_model:
+                vals['parent_model_id'] = child.parent_model.id
         res = super().write(vals)
         if not self.env.context.get('skip_fleet_product_sync'):
             triggers = {'model_id', 'fuel_type', 'transmission', 'color', 'car_value', 'vin_sn', 'vehicle_role', 'product_id'}

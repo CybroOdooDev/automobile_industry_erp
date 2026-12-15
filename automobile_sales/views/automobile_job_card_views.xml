@@ -105,10 +105,12 @@
                             <field name="lead_id" invisible="lead_id" readonly="not is_editable"/>
                         </group>
                         <group string="Vehicle Selection &amp; Budget">
-                            <field name="fleet_model_id" readonly="not is_editable"/>
-                            <field name="vehicle_product_id" readonly="not is_editable"/>
+                            <field name="parent_fleet_model_id" readonly="not is_editable" string="Interested Vehicle"/>
+                            <field name="fleet_model_id" readonly="not is_editable" string="Interested Vehicle variant"/>
+<!--                            <field name="vehicle_product_id" readonly="not is_editable"/>-->
                             <field name="vehicle_list_price" readonly="1"/>
                             <field name="discount_requested_pct" readonly="state != 'negotiation'"/>
+                            <field name="discount_amount" readonly="1" invisible="discount_requested_pct == 0"/>
                             <field name="customer_budget" readonly="not is_editable"/>
                             <field name="customisation_total" readonly="1"/>
                             <field name="estimated_net_total" readonly="1"/>
@@ -117,10 +119,14 @@
 
                     <notebook>
                         <page string="Customisation &amp; Accessories" name="customisation">
-                            <group invisible="not available_customization_ids">
-                                <field name="available_customization_ids" widget="many2many_tags" readonly="1"/>
-                            </group>
-                            <field name="customisation_line_ids" readonly="not is_editable">
+                            <div class="alert alert-info mb-2"
+                                 role="alert"
+                                 invisible="not fleet_model_id or available_customization_ids">
+                                No customisation accessories are enabled for the selected vehicle model.
+                            </div>
+                            <field name="customisation_line_ids"
+                                   readonly="not is_editable"
+                                   invisible="fleet_model_id and not available_customization_ids">
                                 <list editable="bottom">
                                     <field name="sequence" widget="handle"/>
                                     <field name="product_id" domain="[('id', 'in', parent.selectable_customization_ids)]"/>
@@ -182,6 +188,7 @@
                 <field name="name"/>
                 <field name="partner_id"/>
                 <field name="lead_id"/>
+                <field name="parent_fleet_model_id" optional="show"/>
                 <field name="fleet_model_id"/>
                 <field name="vehicle_product_id"/>
                 <field name="discount_requested_pct"/>
@@ -200,6 +207,7 @@
                 <field name="name"/>
                 <field name="partner_id"/>
                 <field name="lead_id"/>
+                <field name="parent_fleet_model_id"/>
                 <field name="fleet_model_id"/>
                 <field name="vehicle_product_id"/>
                 <field name="user_id"/>
@@ -212,6 +220,7 @@
                 <group>
                     <filter string="Status" name="group_state" context="{'group_by': 'state'}"/>
                     <filter string="Salesperson" name="group_user" context="{'group_by': 'user_id'}"/>
+                    <filter string="Parent Vehicle Model" name="group_parent_model" context="{'group_by': 'parent_fleet_model_id'}"/>
                     <filter string="Vehicle Model" name="group_model" context="{'group_by': 'fleet_model_id'}"/>
                 </group>
             </search>

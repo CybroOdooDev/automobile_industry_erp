@@ -5,6 +5,16 @@
         <field name="model">fleet.vehicle</field>
         <field name="inherit_id" ref="fleet.fleet_vehicle_view_form"/>
         <field name="arch" type="xml">
+            <!-- Select Parent Model first, then Child Model filtered by Parent -->
+            <xpath expr="//field[@name='model_id']" position="before">
+                <field name="parent_model_id" placeholder="Select Parent Model..." class="w-100"/>
+            </xpath>
+            <xpath expr="//field[@name='model_id']" position="attributes">
+                <attribute name="string">Child Model</attribute>
+                <attribute name="domain">[('parent_model', '!=', False), ('parent_model', '=', parent_model_id)]</attribute>
+                <attribute name="placeholder">Select Child Model...</attribute>
+            </xpath>
+
             <!-- Remove Driver section & Driver buttons entirely -->
             <xpath expr="//button[@name='action_accept_driver_change']" position="attributes">
                 <attribute name="invisible">1</attribute>
@@ -22,8 +32,7 @@
                     <field name="customer_id" placeholder="Select Customer..."/>
                     <field name="vehicle_role"/>
                     <field name="car_value" string="Ex-Showroom Price" widget="monetary" options="{'currency_field': 'currency_id'}"/>
-                    <field name="product_tmpl_id"/>
-                    <field name="product_id" domain="[('product_tmpl_id', '=?', product_tmpl_id), ('is_vehicle', '=', True)]"/>
+                    <field name="product_id" domain="[('fleet_model_id', '=?', model_id), ('is_vehicle', '=', True)]"/>
                     <field name="sale_order_id" readonly="1" invisible="not sale_order_id"/>
                     <field name="trade_in_id" readonly="1" invisible="not trade_in_id"/>
                     <field name="company_id" groups="base.group_multi_company" placeholder="Visible to all"/>
@@ -143,6 +152,9 @@
             <xpath expr="//field[@name='future_driver_id']" position="attributes">
                 <attribute name="column_invisible">True</attribute>
             </xpath>
+            <xpath expr="//field[@name='model_id']" position="before">
+                <field name="parent_model_id" optional="show"/>
+            </xpath>
             <xpath expr="//field[@name='model_id']" position="after">
                 <field name="currency_id" column_invisible="True"/>
                 <field name="customer_id" optional="show"/>
@@ -161,6 +173,9 @@
         <field name="model">fleet.vehicle</field>
         <field name="inherit_id" ref="fleet.fleet_vehicle_view_search"/>
         <field name="arch" type="xml">
+            <xpath expr="//field[@name='model_id']" position="before">
+                <field name="parent_model_id"/>
+            </xpath>
             <xpath expr="//field[@name='model_id']" position="after">
                 <field name="customer_id"/>
             </xpath>
@@ -173,6 +188,7 @@
                 <filter string="Trade-In Vehicles" name="role_trade_in" domain="[('vehicle_role', '=', 'trade_in')]"/>
             </xpath>
             <xpath expr="//group" position="inside">
+                <filter string="Parent Model" name="groupby_parent_model" context="{'group_by': 'parent_model_id'}"/>
                 <filter string="Customer" name="groupby_customer" context="{'group_by': 'customer_id'}"/>
                 <filter string="Category" name="groupby_category" context="{'group_by': 'category_id'}"/>
                 <filter string="Dealership Role" name="groupby_role" context="{'group_by': 'vehicle_role'}"/>
@@ -195,15 +211,63 @@
 <!--                            groups="automobile_sales.group_automobile_fleet_mrp,automobile_sales.group_automobile_sales_manager,automobile_sales.group_automobile_admin"/>-->
                 </header>
             </xpath>
+            <!-- Hide Vehicles stat button on Parent Models -->
+            <xpath expr="//div[@name='button_box']/button[@name='action_model_vehicle']" position="attributes">
+                <attribute name="invisible">not parent_model</attribute>
+            </xpath>
             <xpath expr="//div[@name='button_box']" position="inside">
-                <button name="action_view_product_template" type="object" icon="cubes" class="oe_stat_button">
-                    <field name="product_variant_count" widget="statinfo" string="Variants"/>
+                <button name="action_view_child_models"
+                        type="object"
+                        icon="directions_car"
+                        class="oe_stat_button"
+                        invisible="parent_model">
+                    <field name="child_model_count" widget="statinfo" string="Child Models"/>
                 </button>
+                <button name="action_view_product"
+                        type="object"
+                        icon="inventory_2"
+                        class="oe_stat_button"
+                        invisible="not parent_model">
+                    <field name="product_variant_count" widget="statinfo" string="Product"/>
+                </button>
+            </xpath>
+
+            <!-- Lock Manufacturer and Vehicle Type when Parent Model is selected -->
+            <xpath expr="//field[@name='brand_id']" position="attributes">
+                <attribute name="readonly">parent_model</attribute>
+                <attribute name="force_save">1</attribute>
+            </xpath>
+            <xpath expr="//field[@name='vehicle_type']" position="attributes">
+                <attribute name="readonly">parent_model</attribute>
+                <attribute name="force_save">1</attribute>
+            </xpath>
+
+            <!-- Parent Model selector: empty = Parent Model, filled = Child Model -->
+            <xpath expr="//field[@name='brand_id']" position="after">
+                <field name="parent_model"
+                       placeholder="Leave empty for Parent Model..."
+                       options="{'no_create': True}"/>
+            </xpath>
+
+            <!-- Hide remaining header fields on Parent Models -->
+            <xpath expr="//field[@name='company_id']" position="attributes">
+                <attribute name="invisible">not parent_model</attribute>
             </xpath>
             <xpath expr="//field[@name='company_id']" position="after">
                 <field name="currency_id" invisible="1"/>
-                <field name="base_list_price" widget="monetary" options="{'currency_field': 'currency_id'}"/>
-                <field name="product_tmpl_id" readonly="1"/>
+                <field name="product_id" invisible="1"/>
+                <field name="base_list_price"
+                       widget="monetary"
+                       options="{'currency_field': 'currency_id'}"
+                       invisible="not parent_model"/>
+            </xpath>
+
+            <!-- Hide entire notebook (all pages) when parent_model is empty -->
+            <xpath expr="//notebook" position="attributes">
+                <attribute name="invisible">not parent_model</attribute>
+            </xpath>
+            <xpath expr="//page[@name='information']//field[@name='default_fuel_type']" position="attributes">
+                <attribute name="required">parent_model</attribute>
             </xpath>
 
             <!-- Mirror all Model page specifications on fleet.vehicle.model -->
@@ -274,6 +338,37 @@
                         </list>
                     </field>
                 </page>
+            </xpath>
+        </field>
+    </record>
+
+    <record id="fleet_vehicle_model_view_tree_automobile" model="ir.ui.view">
+        <field name="name">fleet.vehicle.model.list.inherit.automobile.sales</field>
+        <field name="model">fleet.vehicle.model</field>
+        <field name="inherit_id" ref="fleet.fleet_vehicle_model_view_tree"/>
+        <field name="arch" type="xml">
+            <xpath expr="//field[@name='name']" position="after">
+                <field name="parent_model" optional="show"/>
+                <field name="product_id" optional="hide"/>
+            </xpath>
+        </field>
+    </record>
+
+    <record id="fleet_vehicle_model_view_search_automobile" model="ir.ui.view">
+        <field name="name">fleet.vehicle.model.search.inherit.automobile.sales</field>
+        <field name="model">fleet.vehicle.model</field>
+        <field name="inherit_id" ref="fleet.fleet_vehicle_model_view_search"/>
+        <field name="arch" type="xml">
+            <xpath expr="//field[@name='brand_id']" position="after">
+                <field name="parent_model"/>
+            </xpath>
+            <xpath expr="//filter[@name='contains_vehicle']" position="after">
+                <separator/>
+                <filter string="Parent Models" name="filter_parent_models" domain="[('parent_model', '=', False)]"/>
+                <filter string="Child Models" name="filter_child_models" domain="[('parent_model', '!=', False)]"/>
+            </xpath>
+            <xpath expr="//group" position="inside">
+                <filter string="Parent Model" name="groupby_parent_model" context="{'group_by': 'parent_model'}"/>
             </xpath>
         </field>
     </record>

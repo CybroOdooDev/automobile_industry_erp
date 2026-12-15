@@ -15,15 +15,22 @@ class SaleOrder(models.Model):
         copy=False,
         tracking=True,
     )
+    parent_fleet_model_id = fields.Many2one(
+        'fleet.vehicle.model',
+        string='Parent Vehicle Model',
+        domain="[('parent_model', '=', False)]",
+        tracking=True,
+    )
     fleet_model_id = fields.Many2one(
         'fleet.vehicle.model',
-        string='Vehicle Model',
+        string='Child Vehicle Model',
+        domain="[('parent_model', '!=', False), ('parent_model', '=', parent_fleet_model_id)]",
         tracking=True,
     )
     vehicle_product_id = fields.Many2one(
         'product.product',
         string='Vehicle Variant',
-        domain="[('is_vehicle', '=', True)]",
+        domain="[('is_vehicle', '=', True), ('fleet_model_id', '=?', fleet_model_id)]",
         tracking=True,
     )
     fleet_vehicle_id = fields.Many2one(
@@ -362,16 +369,35 @@ class SaleOrder(models.Model):
             )
         return True
 
-    @api.depends('job_card_id', 'fleet_model_id', 'vehicle_product_id', 'fleet_vehicle_id', 'order_line.product_id', 'order_line.automobile_line_type')
+    @api.depends('job_card_id', 'parent_fleet_model_id', 'fleet_model_id', 'vehicle_product_id', 'fleet_vehicle_id', 'order_line.product_id', 'order_line.automobile_line_type')
     def _compute_is_automobile_order(self):
         for order in self:
             order.is_automobile_order = bool(
                 order.job_card_id
+                or order.parent_fleet_model_id
                 or order.fleet_model_id
                 or order.vehicle_product_id
                 or order.fleet_vehicle_id
                 or order.order_line.filtered(lambda l: l.automobile_line_type == 'vehicle' or l.product_id.is_vehicle)
             )
+
+    @api.onchange('parent_fleet_model_id')
+    def _onchange_parent_fleet_model_id(self):
+        for order in self:
+            if order.fleet_model_id and order.fleet_model_id.parent_model != order.parent_fleet_model_id:
+                order.fleet_model_id = False
+                order.vehicle_product_id = False
+
+    @api.onchange('fleet_model_id')
+    def _onchange_fleet_model_id(self):
+        for order in self:
+            if order.fleet_model_id:
+                if order.fleet_model_id.parent_model:
+                    order.parent_fleet_model_id = order.fleet_model_id.parent_model
+                if order.fleet_model_id.product_id:
+                    order.vehicle_product_id = order.fleet_model_id.product_id
+            else:
+                order.vehicle_product_id = False
 
     @api.onchange('fleet_vehicle_id')
     def _onchange_fleet_vehicle_id(self):
@@ -379,6 +405,8 @@ class SaleOrder(models.Model):
             if order.fleet_vehicle_id:
                 if order.fleet_vehicle_id.model_id:
                     order.fleet_model_id = order.fleet_vehicle_id.model_id
+                    if order.fleet_vehicle_id.parent_model_id or order.fleet_vehicle_id.model_id.parent_model:
+                        order.parent_fleet_model_id = order.fleet_vehicle_id.parent_model_id or order.fleet_vehicle_id.model_id.parent_model
                 if order.fleet_vehicle_id.product_id:
                     order.vehicle_product_id = order.fleet_vehicle_id.product_id
 
@@ -404,6 +432,13 @@ class SaleOrder(models.Model):
                     vals['vehicle_product_id'] = fv.product_id.id
                 if fv.model_id and not vals.get('fleet_model_id'):
                     vals['fleet_model_id'] = fv.model_id.id
+                parent_m = fv.parent_model_id or (fv.model_id.parent_model if fv.model_id else False)
+                if parent_m and not vals.get('parent_fleet_model_id'):
+                    vals['parent_fleet_model_id'] = parent_m.id
+            if vals.get('fleet_model_id') and not vals.get('parent_fleet_model_id'):
+                child = self.env['fleet.vehicle.model'].browse(vals['fleet_model_id'])
+                if child.parent_model:
+                    vals['parent_fleet_model_id'] = child.parent_model.id
         orders = super().create(vals_list)
         for order in orders:
             if (order.vehicle_product_id or (order.job_card_id and order.job_card_id.customisation_line_ids)) and not order.order_line:
@@ -486,7 +521,7 @@ class SaleOrder(models.Model):
         return res
 
     def _apply_job_card_global_discount(self):
-        """Apply crm_approved_discount_pct as a Global Discount line via sale.order.discount.action_apply_discount()."""
+        """Apply crm_approved_discount_pct as a single Discount line calculated strictly from Ex-Showroom Price."""
         for order in self:
             if order.state in ('sale', 'cancel'):
                 continue
@@ -499,27 +534,40 @@ class SaleOrder(models.Model):
                 existing_discount_lines.unlink()
             pct = order.crm_approved_discount_pct or 0.0
             if pct <= 0:
+                order._sync_automobile_line_sections()
                 continue
-            discountable = order.order_line.filtered(
-                lambda l: not l.display_type and l.automobile_line_type not in ('trade_in', 'discount')
+            vehicle_line = order.order_line.filtered(
+                lambda l: not l.display_type and (l.automobile_line_type == 'vehicle' or l.product_id.is_vehicle)
+            )[:1]
+            ex_showroom_price = (
+                order.fleet_model_id.base_list_price
+                if order.fleet_model_id and order.fleet_model_id.base_list_price > 0
+                else (vehicle_line.price_unit if vehicle_line else 0.0)
             )
-            if not discountable:
+            if ex_showroom_price <= 0:
+                order._sync_automobile_line_sections()
                 continue
-            existing_line_ids = set(order.order_line.ids)
-            wizard = self.env['sale.order.discount'].sudo().with_company(order.company_id).with_context(
-                automobile_exclude_trade_in_discount=True,
-            ).create({
+            wizard = self.env['sale.order.discount'].sudo().with_company(order.company_id).create({
                 'sale_order_id': order.id,
                 'discount_type': 'so_discount',
                 'discount_percentage': pct / 100.0,
             })
-            wizard.action_apply_discount()
-            new_discount_lines = order.order_line.filtered(lambda l: l.id not in existing_line_ids)
-            if new_discount_lines:
-                new_discount_lines.sudo().write({
-                    'automobile_line_type': 'discount',
-                    'sequence': 800,
-                })
+            discount_product = wizard._get_discount_product()
+            discount_amount = order.currency_id.round(ex_showroom_price * (pct / 100.0))
+            if discount_amount <= 0:
+                order._sync_automobile_line_sections()
+                continue
+            pct_label = f'{pct:g}'
+            self.env['sale.order.line'].sudo().with_context(skip_discount_lock=True).create({
+                'order_id': order.id,
+                'sequence': 800,
+                'product_id': discount_product.id,
+                'name': _('Discount %s%% (Ex-Showroom Price)', pct_label),
+                'product_uom_qty': 1.0,
+                'price_unit': -abs(discount_amount),
+                'tax_ids': [Command.set(vehicle_line.tax_ids.ids)] if vehicle_line else [Command.clear()],
+                'automobile_line_type': 'discount',
+            })
             order._sync_automobile_line_sections()
 
     def _sync_automobile_line_sections(self):
@@ -610,13 +658,16 @@ class SaleOrder(models.Model):
             lines_cmds = []
 
             if order.vehicle_product_id and not order.order_line.filtered(lambda l: l.automobile_line_type == 'vehicle'):
-                lines_cmds.append(Command.create({
+                vehicle_vals = {
                     'sequence': 10,
                     'product_id': order.vehicle_product_id.id,
                     'name': _('%s (Ex-Showroom Price)', order.vehicle_product_id.display_name),
                     'product_uom_qty': 1.0,
                     'automobile_line_type': 'vehicle',
-                }))
+                }
+                if order.fleet_model_id and order.fleet_model_id.base_list_price > 0:
+                    vehicle_vals['price_unit'] = order.fleet_model_id.base_list_price
+                lines_cmds.append(Command.create(vehicle_vals))
 
             statutory = [
                 (20, 'road_tax', company._get_automobile_service_product('road_tax'), _('Road Tax')),
@@ -689,6 +740,11 @@ class SaleOrder(models.Model):
 
             # 1. Vehicle line (variant, without per-line discount)
             existing_vehicle_lines = order.order_line.filtered(lambda l: l.automobile_line_type == 'vehicle')
+            ex_showroom_price = (
+                order.fleet_model_id.base_list_price
+                if order.fleet_model_id and order.fleet_model_id.base_list_price > 0
+                else (order.vehicle_product_id.lst_price if order.vehicle_product_id else 0.0)
+            )
             if order.vehicle_product_id:
                 if existing_vehicle_lines:
                     vline = existing_vehicle_lines[:1]
@@ -697,8 +753,10 @@ class SaleOrder(models.Model):
                         v_vals.update({
                             'product_id': order.vehicle_product_id.id,
                             'name': _('%s (Ex-Showroom Price)', order.vehicle_product_id.display_name),
-                            'price_unit': order.vehicle_product_id.lst_price,
+                            'price_unit': ex_showroom_price,
                         })
+                    elif ex_showroom_price > 0 and vline.price_unit != ex_showroom_price:
+                        v_vals['price_unit'] = ex_showroom_price
                     lines_cmds.append(Command.update(vline.id, v_vals))
                 else:
                     lines_cmds.append(Command.create({
@@ -706,6 +764,7 @@ class SaleOrder(models.Model):
                         'product_id': order.vehicle_product_id.id,
                         'name': _('%s (Ex-Showroom Price)', order.vehicle_product_id.display_name),
                         'product_uom_qty': 1.0,
+                        'price_unit': ex_showroom_price,
                         'automobile_line_type': 'vehicle',
                     }))
             elif existing_vehicle_lines:
@@ -855,9 +914,9 @@ class SaleOrder(models.Model):
                 '|', ('sale_order_id', '=', False), ('sale_order_id', '=', self.id),
             ]
             vehicle = FleetVehicle.search(domain, order='id asc', limit=1)
-        if not vehicle and vehicle_product.product_tmpl_id.fleet_model_id:
+        if not vehicle and vehicle_product.fleet_model_id:
             vehicle = FleetVehicle.with_context(skip_fleet_product_sync=True).create({
-                'model_id': vehicle_product.product_tmpl_id.fleet_model_id.id,
+                'model_id': vehicle_product.fleet_model_id.id,
                 'product_id': vehicle_product.id,
                 'company_id': self.company_id.id,
                 'vehicle_role': 'showroom_stock',
