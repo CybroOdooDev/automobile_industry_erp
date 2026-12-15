@@ -96,9 +96,16 @@ class AutomobileJobCard(models.Model):
         string='Tags',
     )
     # --- Vehicle Requirement & Budget ---
+    parent_fleet_model_id = fields.Many2one(
+        'fleet.vehicle.model',
+        string='Parent Vehicle Model',
+        domain="[('parent_model', '=', False)]",
+        tracking=True,
+    )
     fleet_model_id = fields.Many2one(
         'fleet.vehicle.model',
-        string='Vehicle Model',
+        string='Child Vehicle Model',
+        domain="[('parent_model', '!=', False), ('parent_model', '=', parent_fleet_model_id)]",
         tracking=True,
     )
     vehicle_product_id = fields.Many2one(
@@ -151,12 +158,19 @@ class AutomobileJobCard(models.Model):
         tracking=True,
         copy=False,
     )
+    discount_amount = fields.Monetary(
+        string='Discount Amount (on Ex-Showroom)',
+        currency_field='currency_id',
+        compute='_compute_pricing_summary',
+        copy=False,
+        help='Discount amount calculated strictly from the model Ex-Showroom Price.',
+    )
     estimated_net_total = fields.Monetary(
         string='Estimated Vehicle & Customisation Total',
         currency_field='currency_id',
         compute='_compute_pricing_summary',
         copy=False,
-        help='Ex-showroom price plus customisations after global discount, minus approved trade-in credit (excluding statutory fees).',
+        help='Ex-showroom price after discount, plus customisations, minus approved trade-in credit (excluding statutory fees).',
     )
 
     # --- Trade-In Data (handled on Job Card & Trade-In Inspection) ---
@@ -242,18 +256,17 @@ class AutomobileJobCard(models.Model):
 
     @api.depends(
         'vehicle_product_id',
-        'vehicle_product_id.product_tmpl_id.fleet_model_id',
+        'vehicle_product_id.fleet_model_id',
         'fleet_model_id',
         'fleet_model_id.customization_possible',
         'fleet_model_id.possible_customization_ids',
     )
     def _compute_available_customizations(self):
-        all_accessories = self.env['product.product'].sudo().search([('is_vehicle_accessory', '=', True)])
         for rec in self:
-            model = rec.fleet_model_id or (rec.vehicle_product_id and rec.vehicle_product_id.product_tmpl_id.fleet_model_id)
+            model = rec.fleet_model_id or (rec.vehicle_product_id and rec.vehicle_product_id.fleet_model_id)
             allowed = model.possible_customization_ids if (model and model.customization_possible) else self.env['product.product']
             rec.available_customization_ids = allowed
-            rec.selectable_customization_ids = allowed or all_accessories
+            rec.selectable_customization_ids = allowed
 
     @api.depends(
         'vehicle_product_id',
@@ -269,18 +282,20 @@ class AutomobileJobCard(models.Model):
     def _compute_pricing_summary(self):
         for rec in self:
             vehicle_price = (
-                rec.vehicle_product_id.lst_price
-                if rec.vehicle_product_id and rec.vehicle_product_id.lst_price
-                else (rec.fleet_model_id.base_list_price if rec.fleet_model_id else 0.0)
+                rec.fleet_model_id.base_list_price
+                if rec.fleet_model_id and rec.fleet_model_id.base_list_price
+                else (rec.vehicle_product_id.lst_price if rec.vehicle_product_id else 0.0)
             )
             custom_total = sum(rec.customisation_line_ids.mapped('price_subtotal'))
-            discounted_subtotal = (vehicle_price + custom_total) * (1.0 - (rec.discount_requested_pct or 0.0) / 100.0)
+            discount_amount = vehicle_price * ((rec.discount_requested_pct or 0.0) / 100.0)
+            discounted_subtotal = (vehicle_price - discount_amount) + custom_total
             trade_in_credit = (
                 rec.trade_in_id.assessed_value
                 if rec.has_trade_in and rec.trade_in_id and rec.trade_in_id.state in ('customer_accepted', 'applied')
                 else 0.0
             )
             rec.vehicle_list_price = vehicle_price
+            rec.discount_amount = discount_amount
             rec.customisation_total = custom_total
             rec.estimated_net_total = max(discounted_subtotal - trade_in_credit, 0.0)
 
@@ -314,26 +329,49 @@ class AutomobileJobCard(models.Model):
             if lead.tag_ids:
                 rec.tag_ids = [Command.set(lead.tag_ids.ids)]
             rec.customer_budget = lead.customer_budget
-            model = lead.fleet_model_id or (lead.vehicle_product_id and lead.vehicle_product_id.product_tmpl_id.fleet_model_id)
+            model = lead.fleet_model_id or (lead.vehicle_product_id and lead.vehicle_product_id.fleet_model_id)
+            rec.parent_fleet_model_id = lead.parent_fleet_model_id or (model.parent_model if model else False)
             rec.fleet_model_id = model
             if lead.vehicle_product_id:
                 rec.vehicle_product_id = lead.vehicle_product_id
-            elif model and model.product_tmpl_id:
-                variants = model.product_tmpl_id.product_variant_ids
+            elif model and model.product_id:
+                rec.vehicle_product_id = model.product_id
+            elif model and model.product_variant_ids:
+                variants = model.product_variant_ids
                 rec.vehicle_product_id = variants[:1] if len(variants) == 1 else False
             else:
+                rec.vehicle_product_id = False
+
+    @api.onchange('parent_fleet_model_id')
+    def _onchange_parent_fleet_model_id(self):
+        for rec in self:
+            if rec.fleet_model_id and rec.fleet_model_id.parent_model != rec.parent_fleet_model_id:
+                rec.fleet_model_id = False
                 rec.vehicle_product_id = False
 
     @api.onchange('fleet_model_id')
     def _onchange_fleet_model_id_variant(self):
         for rec in self:
             if rec.fleet_model_id:
-                tmpl = rec.fleet_model_id.product_tmpl_id
-                if tmpl and rec.vehicle_product_id.product_tmpl_id != tmpl:
-                    variants = tmpl.product_variant_ids
-                    rec.vehicle_product_id = variants[:1] if len(variants) == 1 else False
+                if rec.fleet_model_id.parent_model:
+                    rec.parent_fleet_model_id = rec.fleet_model_id.parent_model
+                if rec.fleet_model_id.product_id:
+                    rec.vehicle_product_id = rec.fleet_model_id.product_id
+                else:
+                    variants = rec.fleet_model_id.product_variant_ids
+                    if rec.vehicle_product_id not in variants:
+                        rec.vehicle_product_id = variants[:1] if len(variants) == 1 else False
+                allowed = (
+                    rec.fleet_model_id.possible_customization_ids
+                    if rec.fleet_model_id.customization_possible
+                    else self.env['product.product']
+                )
+                invalid_lines = rec.customisation_line_ids.filtered(lambda l: l.product_id and l.product_id not in allowed)
+                if invalid_lines:
+                    rec.customisation_line_ids = [Command.unlink(l.id) for l in invalid_lines]
             else:
                 rec.vehicle_product_id = False
+                rec.customisation_line_ids = [Command.clear()]
 
     @api.constrains('trade_in_year')
     def _check_trade_in_year(self):
@@ -359,7 +397,7 @@ class AutomobileJobCard(models.Model):
                 raise UserError(_('Discount can only be added in the Negotiation & Customisation stage.'))
             if vals.get('lead_id'):
                 lead = self.env['crm.lead'].browse(vals['lead_id'])
-                model = lead.fleet_model_id or (lead.vehicle_product_id and lead.vehicle_product_id.product_tmpl_id.fleet_model_id)
+                model = lead.fleet_model_id or (lead.vehicle_product_id and lead.vehicle_product_id.fleet_model_id)
                 if not vals.get('partner_id') and lead.partner_id:
                     vals['partner_id'] = lead.partner_id.id
                 if not vals.get('email_from') and (lead.email_from or lead.partner_id.email):
@@ -376,8 +414,16 @@ class AutomobileJobCard(models.Model):
                     vals['customer_budget'] = lead.customer_budget
                 if not vals.get('fleet_model_id') and model:
                     vals['fleet_model_id'] = model.id
+                if not vals.get('parent_fleet_model_id'):
+                    parent_m = lead.parent_fleet_model_id or (model.parent_model if model else False)
+                    if parent_m:
+                        vals['parent_fleet_model_id'] = parent_m.id
                 if not vals.get('vehicle_product_id') and lead.vehicle_product_id:
                     vals['vehicle_product_id'] = lead.vehicle_product_id.id
+            if vals.get('fleet_model_id') and not vals.get('parent_fleet_model_id'):
+                child = self.env['fleet.vehicle.model'].browse(vals['fleet_model_id'])
+                if child.parent_model:
+                    vals['parent_fleet_model_id'] = child.parent_model.id
             if not vals.get('name') or vals.get('name') == _('New'):
                 vals['name'] = self.env['ir.sequence'].next_by_code('automobile.job.card') or _('New')
         return super().create(vals_list)
@@ -502,11 +548,12 @@ class AutomobileJobCard(models.Model):
             'team_id': self.team_id.id if self.team_id else False,
             'origin': self.name,
             'tag_ids': [Command.set(self.tag_ids.ids)] if self.tag_ids else [],
+            'parent_fleet_model_id': (self.parent_fleet_model_id or (self.fleet_model_id.parent_model if self.fleet_model_id else False)).id if (self.parent_fleet_model_id or (self.fleet_model_id and self.fleet_model_id.parent_model)) else False,
             'fleet_model_id': self.fleet_model_id.id if self.fleet_model_id else False,
             'vehicle_product_id': self.vehicle_product_id.id if self.vehicle_product_id else False,
             'crm_approved_discount_pct': self.discount_requested_pct if self.discount_requested_pct > 0 else 0.0,
         }
-        if self.has_trade_in and self.trade_in_id and self.trade_in_id.state == 'customer_accepted':
+        if self.has_trade_in and self.trade_in_id and self.trade_in_id._is_available_for_quotation():
             vals.update({
                 'has_trade_in': True,
                 'trade_in_id': self.trade_in_id.id,
@@ -525,16 +572,14 @@ class AutomobileJobCard(models.Model):
             'user_id': self.user_id.id or self.env.uid,
             'team_id': self.team_id.id if self.team_id else False,
             'tag_ids': [Command.set(self.tag_ids.ids)] if self.tag_ids else [Command.clear()],
+            'parent_fleet_model_id': (self.parent_fleet_model_id or (self.fleet_model_id.parent_model if self.fleet_model_id else False)).id if (self.parent_fleet_model_id or (self.fleet_model_id and self.fleet_model_id.parent_model)) else False,
             'fleet_model_id': self.fleet_model_id.id if self.fleet_model_id else False,
             'vehicle_product_id': self.vehicle_product_id.id if self.vehicle_product_id else False,
             'crm_approved_discount_pct': self.discount_requested_pct if self.discount_requested_pct > 0 else 0.0,
         }
         if self.partner_id and order.partner_id != self.partner_id:
             vals['partner_id'] = self.partner_id.id
-        if self.has_trade_in and self.trade_in_id and (
-            self.trade_in_id.state == 'customer_accepted'
-            or (self.trade_in_id.state == 'applied' and self.trade_in_id.sale_order_id == order)
-        ):
+        if self.has_trade_in and self.trade_in_id and self.trade_in_id._is_available_for_quotation(order):
             vals.update({
                 'has_trade_in': True,
                 'trade_in_id': self.trade_in_id.id,
@@ -725,6 +770,26 @@ class AutomobileJobCardLine(models.Model):
     def _compute_price_subtotal(self):
         for line in self:
             line.price_subtotal = (line.quantity or 0.0) * (line.price_unit or 0.0)
+
+    @api.constrains('product_id', 'job_card_id')
+    def _check_allowed_model_customization(self):
+        for line in self:
+            model = line.job_card_id.fleet_model_id or (
+                line.job_card_id.vehicle_product_id and line.job_card_id.vehicle_product_id.fleet_model_id
+            )
+            if not model:
+                continue
+            if not model.customization_possible:
+                raise ValidationError(_(
+                    'Customisations are not allowed for vehicle model "%s".',
+                    model.display_name,
+                ))
+            if line.product_id and line.product_id not in model.possible_customization_ids:
+                raise ValidationError(_(
+                    'Accessory "%s" is not in the allowed customisations for vehicle model "%s".',
+                    line.product_id.display_name,
+                    model.display_name,
+                ))
 
     @api.onchange('product_id')
     def _onchange_product_id(self):

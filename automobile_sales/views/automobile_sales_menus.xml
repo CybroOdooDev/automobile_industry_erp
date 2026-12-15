@@ -113,7 +113,7 @@
                       groups="automobile_sales.group_automobile_fleet_mrp,automobile_sales.group_automobile_sales_manager,automobile_sales.group_automobile_admin"
                       sequence="20"/>
             <menuitem id="menu_auto_vehicles"
-                      name="Vehicle Product Templates"
+                      name="Vehicle Products"
                       action="action_automobile_vehicles"
                       groups="base.group_no_one"
                       sequence="30"/>

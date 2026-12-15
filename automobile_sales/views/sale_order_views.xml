@@ -142,7 +142,8 @@
                             <field name="is_automobile_order" invisible="1"/>
                             <field name="pdi_id" invisible="1"/>
                             <field name="rto_id" invisible="1"/>
-                            <field name="job_card_id" readonly="1" invisible="not job_card_id"/>
+<!--                            <field name="job_card_id" readonly="1" invisible="job_card_id"/>-->
+                            <field name="parent_fleet_model_id" readonly="state in ('sale', 'cancel')"/>
                             <field name="fleet_model_id" readonly="state in ('sale', 'cancel')"/>
                             <field name="vehicle_product_id" readonly="state in ('sale', 'cancel')"/>
                             <field name="fleet_vehicle_id" readonly="state in ('sale', 'cancel')"/>

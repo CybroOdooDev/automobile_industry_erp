@@ -27,15 +27,22 @@ _WON_LEAD_STAGE_CHANGE_FIELDS = frozenset({
 class CrmLead(models.Model):
     _inherit = 'crm.lead'
 
+    parent_fleet_model_id = fields.Many2one(
+        'fleet.vehicle.model',
+        string='Interested Parent Model',
+        domain="[('parent_model', '=', False)]",
+        tracking=True,
+    )
     fleet_model_id = fields.Many2one(
         'fleet.vehicle.model',
-        string='Interested Vehicle Model',
+        string='Interested Child Model',
+        domain="[('parent_model', '!=', False), ('parent_model', '=', parent_fleet_model_id)]",
         tracking=True,
     )
     vehicle_product_id = fields.Many2one(
         'product.product',
         string='Selected Variant',
-        domain="[('is_vehicle', '=', True),('fleet_model_id','=', fleet_model_id)]",
+        domain="[('is_vehicle', '=', True), ('fleet_model_id', '=', fleet_model_id)]",
         tracking=True,
     )
     vehicle_price = fields.Monetary(
@@ -80,29 +87,41 @@ class CrmLead(models.Model):
         for lead in self:
             lead.test_drive_count = len(lead.test_drive_ids)
 
-    @api.depends('vehicle_product_id', 'vehicle_product_id.lst_price')
+    @api.depends('fleet_model_id', 'fleet_model_id.base_list_price')
     def _compute_vehicle_price(self):
         for lead in self:
-            lead.vehicle_price = lead.vehicle_product_id.lst_price if lead.vehicle_product_id else 0.0
+            lead.vehicle_price = lead.fleet_model_id.base_list_price if lead.fleet_model_id else 0.0
 
     @api.depends('won_status', 'stage_id', 'probability', 'active')
     def _compute_is_won_locked(self):
         for lead in self:
             lead.is_won_locked = bool(lead._origin and lead._origin.won_status == 'won')
 
+    @api.onchange('parent_fleet_model_id')
+    def _onchange_parent_fleet_model_id(self):
+        for lead in self:
+            if lead.fleet_model_id and lead.fleet_model_id.parent_model != lead.parent_fleet_model_id:
+                lead.fleet_model_id = False
+                lead.vehicle_product_id = False
+
     @api.onchange('fleet_model_id')
     def _onchange_fleet_model_id_variant(self):
         for lead in self:
             if lead.fleet_model_id:
-                tmpl = lead.fleet_model_id.product_tmpl_id
-                if tmpl and lead.vehicle_product_id.product_tmpl_id != tmpl:
-                    variants = tmpl.product_variant_ids
-                    lead.vehicle_product_id = variants[:1] if len(variants) == 1 else False
+                if lead.fleet_model_id.parent_model:
+                    lead.parent_fleet_model_id = lead.fleet_model_id.parent_model
+                if lead.fleet_model_id.product_id:
+                    lead.vehicle_product_id = lead.fleet_model_id.product_id
+                else:
+                    variants = lead.fleet_model_id.product_variant_ids
+                    if lead.vehicle_product_id not in variants:
+                        lead.vehicle_product_id = variants[:1] if len(variants) == 1 else False
             else:
                 lead.vehicle_product_id = False
 
     def _prepare_job_card_vals(self):
         self.ensure_one()
+        parent_model = self.parent_fleet_model_id or (self.fleet_model_id.parent_model if self.fleet_model_id else False)
         return {
             'lead_id': self.id,
             'company_id': (self.company_id or self.env.company).id,
@@ -112,6 +131,7 @@ class CrmLead(models.Model):
             'user_id': self.user_id.id or self.env.uid,
             'team_id': self.team_id.id if self.team_id else False,
             'tag_ids': [Command.set(self.tag_ids.ids)] if self.tag_ids else [],
+            'parent_fleet_model_id': parent_model.id if parent_model else False,
             'fleet_model_id': self.fleet_model_id.id if self.fleet_model_id else False,
             'vehicle_product_id': self.vehicle_product_id.id if self.vehicle_product_id else False,
             'customer_budget': self.customer_budget,
@@ -134,7 +154,12 @@ class CrmLead(models.Model):
     @api.model_create_multi
     def create(self, vals_list):
         Stage = self.env['crm.stage']
+        Model = self.env['fleet.vehicle.model']
         for vals in vals_list:
+            if vals.get('fleet_model_id') and not vals.get('parent_fleet_model_id'):
+                child = Model.browse(vals['fleet_model_id'])
+                if child.parent_model:
+                    vals['parent_fleet_model_id'] = child.parent_model.id
             if vals.get('stage_id') and Stage.browse(vals['stage_id']).is_won:
                 vals.setdefault('active', True)
                 vals['probability'] = 100

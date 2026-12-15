@@ -665,6 +665,18 @@ class AutomobileTradeIn(models.Model):
             rec.with_context(skip_state_lock=True).write({'state': 'cancelled'})
         return True
 
+    def _is_available_for_quotation(self, order=None):
+        """Return True if this Trade-In is customer-accepted and not applied to another active quotation."""
+        self.ensure_one()
+        if self.state == 'customer_accepted':
+            return True
+        if self.state == 'applied':
+            if not self.sale_order_id or self.sale_order_id.state == 'cancel':
+                return True
+            if order and self.sale_order_id == order:
+                return True
+        return False
+
     def action_apply_to_sale_order(self):
         for rec in self:
             if rec.state != 'customer_accepted':
