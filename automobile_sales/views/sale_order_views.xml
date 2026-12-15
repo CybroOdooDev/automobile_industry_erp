@@ -62,7 +62,10 @@
                        statusbar_visible="draft,pending_approval,manager_approved,sent,customer_accepted,sale"
                        invisible="not is_automobile_order"/>
             </xpath>
-
+            <xpath expr="//field[@name='partner_id']" position="after">
+                <field name="cancel_reason" readonly="1" invisible="not cancel_reason"/>
+                <widget name="web_ribbon" title="Cancelled !" bg_color="text-bg-danger" invisible="state!='cancelled'"/>
+            </xpath>
             <xpath expr="//header" position="after">
                 <div class="alert alert-info mb-0"
                      role="alert"
@@ -120,8 +123,9 @@
                         icon="directions_car"
                         invisible="not fleet_vehicle_id">
                     <div class="o_stat_info">
-                        <span class="o_stat_text">Fleet VIN</span>
-                        <span class="o_stat_value"><field name="fleet_vin_sn" readonly="1"/></span>
+                        <span class="o_stat_text">Fleet Unit</span>
+                        <span class="o_stat_value"><field name="fleet_vehicle_id"
+                                                          readonly="1" options="{'no_open': True}"/></span>
                     </div>
                 </button>
             </xpath>
@@ -151,7 +155,6 @@
                             <field name="trade_in_id" readonly="1" invisible="not trade_in_id"/>
                             <field name="trade_in_state" readonly="1" invisible="not trade_in_id"/>
                             <field name="delivery_ready_email_sent" readonly="1"/>
-                            <field name="cancel_reason" readonly="1" invisible="not cancel_reason"/>
                         </group>
                     </group>
                     <group>

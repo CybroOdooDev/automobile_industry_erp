@@ -1,0 +1,118 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <template id="report_automobile_common_document">
+        <t t-set="layout_document_title" t-value="report_title"/>
+        <t t-call="web.external_layout" company="company" layout_document_title="layout_document_title">
+            <div class="page">
+                <div class="oe_structure"/>
+
+                <div class="mb-3 pb-2 border-bottom">
+<!--                    <h3 class="mb-1" style="color: #1F4E78;">-->
+<!--                        <span t-out="report_title"/>-->
+<!--                    </h3>-->
+                    <div class="small text-muted">
+                        <strong>Applied Filters:</strong>
+                        <span t-out="filter_summary or 'All records'"/>
+                        <span class="ms-3">
+                            <strong>Total Records:</strong>
+                            <span t-out="record_count"/>
+                        </span>
+                        <span class="ms-3" t-if="generated_on">
+                            <strong>Generated:</strong>
+                            <span t-out="generated_on"/>
+                        </span>
+                    </div>
+                </div>
+
+                <table class="table table-sm table-bordered" style="font-size: 11px;">
+                    <thead style="background-color: #D9E1F2; color: #1F4E78;">
+                        <tr>
+                            <t t-foreach="columns" t-as="col">
+                                <th t-attf-class="{{'text-end' if col.get('align') == 'right' else ('text-center' if col.get('align') == 'center' else 'text-start')}}"
+                                    style="vertical-align: middle;">
+                                    <span t-out="col.get('label', '')"/>
+                                </th>
+                            </t>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <t t-if="display_rows">
+                            <t t-foreach="display_rows" t-as="row">
+                                <tr>
+                                    <t t-foreach="row" t-as="cell">
+                                        <t t-set="col_spec" t-value="columns[cell_index] if cell_index &lt; len(columns) else {}"/>
+                                        <td t-attf-class="{{'text-end' if col_spec.get('align') == 'right' else ('text-center' if col_spec.get('align') == 'center' else 'text-start')}}"
+                                            style="vertical-align: middle;">
+                                            <span t-out="cell"/>
+                                        </td>
+                                    </t>
+                                </tr>
+                            </t>
+                        </t>
+                        <t t-else="">
+                            <tr>
+                                <td t-att-colspan="len(columns) or 1" class="text-center text-danger fw-bold py-3">
+                                    No records found matching the selected filter criteria.
+                                </td>
+                            </tr>
+                        </t>
+                    </tbody>
+                    <tfoot t-if="display_rows" style="background-color: #E9ECEF; font-weight: bold;">
+                        <tr>
+                            <t t-foreach="columns" t-as="col">
+                                <t t-set="tot_key" t-value="str(col_index)"/>
+                                <td t-attf-class="{{'text-end' if col.get('align') == 'right' else ('text-center' if col.get('align') == 'center' else 'text-start')}}">
+                                    <t t-if="col_index == 0 and tot_key not in totals">
+                                        Total (<span t-out="record_count"/>)
+                                    </t>
+                                    <t t-elif="tot_key in totals">
+                                        <span t-out="totals[tot_key].get('display', '')"/>
+                                    </t>
+                                </td>
+                            </t>
+                        </tr>
+                    </tfoot>
+                </table>
+
+                <div t-if="summary_notes" class="mt-2 small">
+                    <t t-foreach="summary_notes" t-as="note">
+                        <span class="me-3">
+                            <strong t-out="note[0]"/>:
+                            <span t-out="note[1]"/>
+                        </span>
+                    </t>
+                </div>
+            </div>
+        </t>
+    </template>
+
+    <template id="report_automobile_enquiry">
+        <t t-call="web.html_container">
+            <t t-call="automobile_sales.report_automobile_common_document"/>
+        </t>
+    </template>
+
+    <template id="report_automobile_job_card">
+        <t t-call="web.html_container">
+            <t t-call="automobile_sales.report_automobile_common_document"/>
+        </t>
+    </template>
+
+    <template id="report_automobile_trade_in">
+        <t t-call="web.html_container">
+            <t t-call="automobile_sales.report_automobile_common_document"/>
+        </t>
+    </template>
+
+    <template id="report_automobile_pdi">
+        <t t-call="web.html_container">
+            <t t-call="automobile_sales.report_automobile_common_document"/>
+        </t>
+    </template>
+
+    <template id="report_automobile_sale_order">
+        <t t-call="web.html_container">
+            <t t-call="automobile_sales.report_automobile_common_document"/>
+        </t>
+    </template>
+</odoo>

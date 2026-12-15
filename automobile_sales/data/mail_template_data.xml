@@ -8,18 +8,42 @@
         <field name="email_from">{{ object.company_id.email_formatted or user.email_formatted or object.company_id.alias_domain_id.default_from_email or 'noreply@localhost.localdomain' }}</field>
         <field name="partner_to">{{ object.inspector_id.partner_id.id }}</field>
         <field name="body_html" type="html">
-<div style="margin: 0px; padding: 0px; font-size: 13px;">
-    <p>Hello <strong t-out="object.inspector_id.name or 'Trade-In Inspector'">Trade-In Inspector</strong>,</p>
-    <p>A new Trade-In evaluation record <strong t-out="object.name">TI/00001</strong> has been created and needs a Trade Employee assigned:</p>
-    <ul>
-        <li><strong>Customer:</strong> <t t-out="object.partner_id.display_name or '-'"/></li>
-        <li t-if="object.job_card_id"><strong>Job Card:</strong> <t t-out="object.job_card_id.name"/></li>
-        <li><strong>Vehicle:</strong> <t t-out="object.vehicle_display or '-'"/> (<t t-out="object.vehicle_year or '-'"/>)</li>
-        <li><strong>Customer Expected Value:</strong> <t t-out="object.expected_value"/> <t t-out="object.currency_id.name"/></li>
-        <li><strong>Location / Schedule:</strong> <t t-out="object.inspection_location or '-'"/> / <t t-out="object.inspection_datetime or '-'"/></li>
-    </ul>
-    <p>Please assign a <strong>Trade Employee</strong> in Odoo and send it for inspection to complete the trade evaluation.</p>
-</div>
+            <div style="margin: 0px; padding: 0px; font-size: 13px;">
+                <p>Hello <strong t-out="object.inspector_id.name or 'Trade-In Inspector'">Trade-In Inspector</strong>,
+                </p>
+                <p>A new Trade-In evaluation record <strong t-out="object.name">TI/00001</strong> has been created and
+                    needs a Trade Employee assigned:
+                </p>
+                <ul>
+                    <li>
+                        <strong>Customer:</strong>
+                        <t t-out="object.partner_id.display_name or '-'"/>
+                    </li>
+                    <li t-if="object.job_card_id">
+                        <strong>Job Card:</strong>
+                        <t t-out="object.job_card_id.name"/>
+                    </li>
+                    <li>
+                        <strong>Vehicle:</strong>
+                        <t t-out="object.vehicle_display or '-'"/>
+                        (<t t-out="object.vehicle_year or '-'"/>)
+                    </li>
+                    <li>
+                        <strong>Customer Expected Value:</strong>
+                        <t t-out="object.expected_value"/>
+                        <t t-out="object.currency_id.name"/>
+                    </li>
+                    <li>
+                        <strong>Location / Schedule:</strong>
+                        <t t-out="object.inspection_location or '-'"/>
+                        /
+                        <t t-out="object.inspection_datetime or '-'"/>
+                    </li>
+                </ul>
+                <p>Please assign a <strong>Trade Employee</strong> in Odoo and send it for inspection to complete the
+                    trade evaluation.
+                </p>
+            </div>
         </field>
     </record>
 
@@ -31,18 +55,38 @@
         <field name="email_from">{{ object.company_id.email_formatted or user.email_formatted or object.company_id.alias_domain_id.default_from_email or 'noreply@localhost.localdomain' }}</field>
         <field name="partner_to">{{ object.trade_employee_id.partner_id.id }}</field>
         <field name="body_html" type="html">
-<div style="margin: 0px; padding: 0px; font-size: 13px;">
-    <p>Hello <strong t-out="object.trade_employee_id.name or 'Team Member'">Trade Employee</strong>,</p>
-    <p>A new Trade-In vehicle inspection <strong t-out="object.name">TI/00001</strong> has been assigned to you:</p>
-    <ul>
-        <li><strong>Customer:</strong> <t t-out="object.partner_id.display_name or '-'"/></li>
-        <li><strong>Vehicle:</strong> <t t-out="object.vehicle_display or '-'"/></li>
-        <li><strong>Registration / VIN:</strong> <t t-out="object.registration_number or '-'"/> / <t t-out="object.vin_number or '-'"/></li>
-        <li><strong>Location:</strong> <t t-out="object.inspection_location or '-'"/></li>
-        <li><strong>Date &amp; Time:</strong> <t t-out="object.inspection_datetime or '-'"/></li>
-    </ul>
-    <p>Please complete the physical inspection, upload photos/documents, and submit in Odoo.</p>
-</div>
+            <div style="margin: 0px; padding: 0px; font-size: 13px;">
+                <p>Hello <strong t-out="object.trade_employee_id.name or 'Team Member'">Trade Employee</strong>,
+                </p>
+                <p>A new Trade-In vehicle inspection <strong t-out="object.name">TI/00001</strong> has been assigned to
+                    you:
+                </p>
+                <ul>
+                    <li>
+                        <strong>Customer:</strong>
+                        <t t-out="object.partner_id.display_name or '-'"/>
+                    </li>
+                    <li>
+                        <strong>Vehicle:</strong>
+                        <t t-out="object.vehicle_display or '-'"/>
+                    </li>
+                    <li>
+                        <strong>Registration / VIN:</strong>
+                        <t t-out="object.registration_number or '-'"/>
+                        /
+                        <t t-out="object.vin_number or '-'"/>
+                    </li>
+                    <li>
+                        <strong>Location:</strong>
+                        <t t-out="object.inspection_location or '-'"/>
+                    </li>
+                    <li>
+                        <strong>Date &amp; Time:</strong>
+                        <t t-out="object.inspection_datetime or '-'"/>
+                    </li>
+                </ul>
+                <p>Please complete the physical inspection, upload photos/documents, and submit in Odoo.</p>
+            </div>
         </field>
     </record>
 
@@ -55,25 +99,38 @@
         <field name="partner_to">{{ object.partner_id.id }}</field>
         <field name="report_template_ids" eval="[(4, ref('automobile_sales.action_report_trade_in_evaluation'))]"/>
         <field name="body_html" type="html">
-<div style="margin: 0px; padding: 0px; font-size: 13px;">
-    <p>Dear <strong t-out="object.partner_id.name or 'Customer'">Customer</strong>,</p>
-    <p>Your trade-in vehicle <strong t-out="object.vehicle_display or ''">Vehicle</strong> (<t t-out="object.name"/>) has been inspected and approved by our Trade-In Inspector.</p>
-    <p><strong>Approved Trade-In Valuation:</strong> <span t-out="object.assessed_value"/> <span t-out="object.currency_id.name"/></p>
-    <p>Please find the full Trade-In Inspection &amp; Valuation Report attached as a PDF to this email.</p>
-    <t t-set="urls" t-value="object.get_customer_decision_urls()"/>
-    <p style="margin: 20px 0px;">
-        <a t-att-href="urls['accept_url']"
-           style="background-color: #198754; color: #ffffff; padding: 10px 18px; text-decoration: none; border-radius: 4px; font-weight: bold; margin-right: 12px;">
-            Accept Trade-In Result
-        </a>
-        <a t-att-href="urls['reject_url']"
-           style="background-color: #dc3545; color: #ffffff; padding: 10px 18px; text-decoration: none; border-radius: 4px; font-weight: bold;">
-            Reject Trade-In Result
-        </a>
-    </p>
-    <p style="color: #6c757d; font-size: 12px;">If you choose to reject the result, you can share your reason and request either a re-examination of the same vehicle or a call with our Trade-In Inspector for an extra trade-in.</p>
-    <p>Regards,<br/><t t-out="object.company_id.name or 'Dealership'"/></p>
-</div>
+            <div style="margin: 0px; padding: 0px; font-size: 13px;">
+                <p>Dear <strong t-out="object.partner_id.name or 'Customer'">Customer</strong>,
+                </p>
+                <p>Your trade-in vehicle <strong t-out="object.vehicle_display or ''">Vehicle</strong> (<t
+                        t-out="object.name"/>) has been inspected and approved by our Trade-In Inspector.
+                </p>
+                <p>
+                    <strong>Approved Trade-In Valuation:</strong>
+                    <span t-out="object.assessed_value"/>
+                    <span t-out="object.currency_id.name"/>
+                </p>
+                <p>Please find the full Trade-In Inspection &amp; Valuation Report attached as a PDF to this email.</p>
+                <t t-set="urls" t-value="object.get_customer_decision_urls()"/>
+                <p style="margin: 20px 0px;">
+                    <a t-att-href="urls['accept_url']"
+                       style="background-color: #198754; color: #ffffff; padding: 10px 18px; text-decoration: none; border-radius: 4px; font-weight: bold; margin-right: 12px;">
+                        Accept Trade-In Result
+                    </a>
+                    <a t-att-href="urls['reject_url']"
+                       style="background-color: #dc3545; color: #ffffff; padding: 10px 18px; text-decoration: none; border-radius: 4px; font-weight: bold;">
+                        Reject Trade-In Result
+                    </a>
+                </p>
+                <p style="color: #6c757d; font-size: 12px;">If you choose to reject the result, you can share your
+                    reason and request either a re-examination of the same vehicle or a call with our Trade-In Inspector
+                    for an extra trade-in.
+                </p>
+                <p>Regards,
+                    <br/>
+                    <t t-out="object.company_id.name or 'Dealership'"/>
+                </p>
+            </div>
         </field>
     </record>
 
@@ -86,27 +143,39 @@
         <field name="partner_to">{{ object.partner_id.id }}</field>
         <field name="report_template_ids" eval="[(4, ref('automobile_sales.action_report_trade_in_evaluation'))]"/>
         <field name="body_html" type="html">
-<div style="margin: 0px; padding: 0px; font-size: 13px;">
-    <p>Dear <strong t-out="object.partner_id.name or 'Customer'">Customer</strong>,</p>
-    <p>Thank you for submitting your vehicle <strong t-out="object.vehicle_display or ''">Vehicle</strong> (<t t-out="object.name"/>) for trade-in evaluation.</p>
-    <p>Unfortunately, our Trade-In Inspector was unable to approve this trade-in request.</p>
-    <p><strong>Inspector Remarks:</strong> <t t-out="object.inspector_remarks or '-'"/></p>
-    <p>Please find the complete Trade-In Inspection Report attached as a PDF for your reference.</p>
-    <t t-set="urls" t-value="object.get_customer_decision_urls()"/>
-    <p style="margin: 20px 0px;">
-        <a t-att-href="urls['accept_url']"
-           style="background-color: #198754; color: #ffffff; padding: 10px 18px; text-decoration: none; border-radius: 4px; font-weight: bold; margin-right: 12px;">
-            Accept Rejection Result
-        </a>
-        <a t-att-href="urls['reject_url']"
-           style="background-color: #dc3545; color: #ffffff; padding: 10px 18px; text-decoration: none; border-radius: 4px; font-weight: bold;">
-            Reject &amp; Request Follow-Up
-        </a>
-    </p>
-    <p style="color: #6c757d; font-size: 12px;">If you reject this decision, you can enter your reason and request a re-examination of the same vehicle or schedule a call for an extra trade-in.</p>
-    <p>Your sales advisor will contact you to discuss alternative options.</p>
-    <p>Regards,<br/><t t-out="object.company_id.name or 'Dealership'"/></p>
-</div>
+            <div style="margin: 0px; padding: 0px; font-size: 13px;">
+                <p>Dear <strong t-out="object.partner_id.name or 'Customer'">Customer</strong>,
+                </p>
+                <p>Thank you for submitting your vehicle <strong t-out="object.vehicle_display or ''">Vehicle</strong> (
+                    <t t-out="object.name"/>) for trade-in evaluation.
+                </p>
+                <p>Unfortunately, our Trade-In Inspector was unable to approve this trade-in request.</p>
+                <p>
+                    <strong>Inspector Remarks:</strong>
+                    <t t-out="object.inspector_remarks or '-'"/>
+                </p>
+                <p>Please find the complete Trade-In Inspection Report attached as a PDF for your reference.</p>
+                <t t-set="urls" t-value="object.get_customer_decision_urls()"/>
+                <p style="margin: 20px 0px;">
+                    <a t-att-href="urls['accept_url']"
+                       style="background-color: #198754; color: #ffffff; padding: 10px 18px; text-decoration: none; border-radius: 4px; font-weight: bold; margin-right: 12px;">
+                        Accept Rejection Result
+                    </a>
+                    <a t-att-href="urls['reject_url']"
+                       style="background-color: #dc3545; color: #ffffff; padding: 10px 18px; text-decoration: none; border-radius: 4px; font-weight: bold;">
+                        Reject &amp; Request Follow-Up
+                    </a>
+                </p>
+                <p style="color: #6c757d; font-size: 12px;">If you reject this decision, you can enter your reason and
+                    request a
+                    re-examination of the same vehicle or schedule a call for an extra trade-in.
+                </p>
+                <p>Your sales advisor will contact you to discuss alternative options.</p>
+                <p>Regards,
+                    <br/>
+                    <t t-out="object.company_id.name or 'Dealership'"/>
+                </p>
+            </div>
         </field>
     </record>
 
@@ -118,16 +187,26 @@
         <field name="email_from">{{ object.user_id.email_formatted or object.company_id.email_formatted or user.email_formatted or object.company_id.alias_domain_id.default_from_email or 'noreply@localhost.localdomain' }}</field>
         <field name="partner_to">{{ object.partner_id.id }}</field>
         <field name="body_html" type="html">
-<div style="margin: 0px; padding: 0px; font-size: 13px;">
-    <p>Dear <strong t-out="object.partner_id.name or 'Customer'">Customer</strong>,</p>
-    <p>Great news! Your vehicle for order <strong t-out="object.name">S0001</strong>
-        <t t-if="object.vehicle_product_id">(<strong t-out="object.vehicle_product_id.display_name"/>)</t>
-        has successfully passed <strong>Pre-Delivery Inspection (PDI)</strong> and completed <strong>RTO Registration</strong>
-        <t t-if="object.rto_id and object.rto_id.perm_reg_no">(Registration No: <strong t-out="object.rto_id.perm_reg_no"/>)</t>.
-    </p>
-    <p>Your vehicle is now ready for final delivery at our showroom.</p>
-    <p>Best regards,<br/><t t-out="object.company_id.name or 'Dealership'"/></p>
-</div>
+            <div style="margin: 0px; padding: 0px; font-size: 13px;">
+                <p>Dear <strong t-out="object.partner_id.name or 'Customer'">Customer</strong>,
+                </p>
+                <p>Great news! Your vehicle for order
+                    <strong t-out="object.name">S0001</strong>
+                    <t t-if="object.vehicle_product_id">(<strong t-out="object.vehicle_product_id.display_name"/>)
+                    </t>
+                    has successfully passed <strong>Pre-Delivery Inspection (PDI)</strong> and completed
+                    <strong>RTO Registration</strong>
+                    <t t-if="object.rto_id and object.rto_id.perm_reg_no">(Registration No:<strong
+                            t-out="object.rto_id.perm_reg_no"/>)
+                    </t>
+                    .
+                </p>
+                <p>Your vehicle is now ready for final delivery at our showroom.</p>
+                <p>Best regards,
+                    <br/>
+                    <t t-out="object.company_id.name or 'Dealership'"/>
+                </p>
+            </div>
         </field>
     </record>
 
@@ -138,21 +217,161 @@
         <field name="subject">{{ object.company_id.name }}: Alert — Test Drive KM Limit Exceeded ({{ object.name }})</field>
         <field name="email_from">{{ object.company_id.email_formatted or user.email_formatted or object.company_id.alias_domain_id.default_from_email or 'noreply@localhost.localdomain' }}</field>
         <field name="body_html" type="html">
-<div style="margin: 0px; padding: 0px; font-size: 13px;">
-    <p>Hello Sales Manager,</p>
-    <p>A completed Test Drive appointment has exceeded the allowed kilometer limit:</p>
-    <ul>
-        <li><strong>Test Drive Reference:</strong> <strong t-out="object.name">TD/00001</strong></li>
-        <li><strong>Customer:</strong> <t t-out="object.partner_id.display_name or '-'"/></li>
-        <li t-if="object.lead_id"><strong>CRM Inquiry:</strong> <t t-out="object.lead_id.name or '-'"/></li>
-        <li><strong>Demo Vehicle:</strong> <t t-out="object.fleet_vehicle_id.display_name or '-'"/></li>
-        <li><strong>Assigned Employee:</strong> <t t-out="object.employee_id.name or '-'"/></li>
-        <li><strong>Start Odometer:</strong> <t t-out="object.start_odometer"/> km</li>
-        <li><strong>Ending Odometer:</strong> <t t-out="object.end_odometer"/> km</li>
-        <li><strong>Distance Driven:</strong> <strong style="color: #dc3545;" t-out="object.driven_km"/> km (Limit: <t t-out="object.km_limit"/> km)</li>
-    </ul>
-    <p>Please review this test drive record in Odoo.</p>
-</div>
+            <div style="margin: 0px; padding: 0px; font-size: 13px;">
+                <p>Hello Sales Manager,</p>
+                <p>A completed Test Drive appointment has exceeded the allowed kilometer limit:</p>
+                <ul>
+                    <li>
+                        <strong>Test Drive Reference:</strong>
+                        <strong t-out="object.name">TD/00001</strong>
+                    </li>
+                    <li>
+                        <strong>Customer:</strong>
+                        <t t-out="object.partner_id.display_name or '-'"/>
+                    </li>
+                    <li t-if="object.lead_id">
+                        <strong>CRM Inquiry:</strong>
+                        <t t-out="object.lead_id.name or '-'"/>
+                    </li>
+                    <li>
+                        <strong>Demo Vehicle:</strong>
+                        <t t-out="object.fleet_vehicle_id.display_name or '-'"/>
+                    </li>
+                    <li>
+                        <strong>Assigned Employee:</strong>
+                        <t t-out="object.employee_id.name or '-'"/>
+                    </li>
+                    <li>
+                        <strong>Start Odometer:</strong>
+                        <t t-out="object.start_odometer"/>
+                        km
+                    </li>
+                    <li>
+                        <strong>Ending Odometer:</strong>
+                        <t t-out="object.end_odometer"/>
+                        km
+                    </li>
+                    <li>
+                        <strong>Distance Driven:</strong>
+                        <strong style="color: #dc3545;" t-out="object.driven_km"/>
+                        km (Limit:
+                        <t t-out="object.km_limit"/>
+                        km)
+                    </li>
+                </ul>
+                <p>Please review this test drive record in Odoo.</p>
+            </div>
+        </field>
+    </record>
+
+    <!-- 5b. Auto Email to Quality Inspector When a New or Recreated PDI Checklist Is Created -->
+    <record id="mail_template_pdi_inspector_new" model="mail.template">
+        <field name="name">Automobile: New or Recreated PDI Checklist Created (Quality Inspector)</field>
+        <field name="model_id" ref="automobile_sales.model_automobile_pdi"/>
+        <field name="subject">{{ object.company_id.name }}: PDI Checklist {{ object.previous_pdi_ids and 'Recreated' or 'Created' }} — Assign Inspection Employee ({{ object.name }})</field>
+        <field name="email_from">{{ object.company_id.email_formatted or user.email_formatted or object.company_id.alias_domain_id.default_from_email or 'noreply@localhost.localdomain' }}</field>
+        <field name="partner_to">{{ object.inspector_id.partner_id.id }}</field>
+        <field name="body_html" type="html">
+            <div style="margin: 0px; padding: 0px; font-size: 13px;">
+                <p>Hello <strong t-out="object.inspector_id.name or 'Quality Inspector'">Quality Inspector</strong>,
+                </p>
+                <p t-if="object.previous_pdi_ids">
+                    A <strong>Pre-Delivery Inspection (PDI)</strong> record (<strong t-out="object.name">
+                    PDI/00002</strong>) has been
+                    <strong>recreated</strong>
+                    (Attempt #
+                    <t t-out="object.attempt_number"/>
+                    following failed<strong t-out="', '.join(object.previous_pdi_ids.mapped('name'))"/>) and assigned to
+                    you for oversight:
+                </p>
+                <p t-else="">
+                    A new <strong>Pre-Delivery Inspection (PDI)</strong> record (<strong t-out="object.name">
+                    PDI/00001</strong>) has been created and assigned to you for oversight:
+                </p>
+                <ul>
+                    <li>
+                        <strong>PDI Attempt #:</strong>
+                        <t t-out="object.attempt_number"/>
+                    </li>
+                    <li t-if="object.previous_pdi_ids">
+                        <strong>Previous Failed PDIs:</strong>
+                        <t t-out="', '.join(object.previous_pdi_ids.mapped('name'))"/>
+                    </li>
+                    <li>
+                        <strong>Sales Order:</strong>
+                        <t t-out="object.sale_order_id.name or '-'"/>
+                    </li>
+                    <li t-if="object.picking_id">
+                        <strong>Delivery Order:</strong>
+                        <t t-out="object.picking_id.name"/>
+                    </li>
+                    <li>
+                        <strong>Customer:</strong>
+                        <t t-out="object.partner_id.display_name or '-'"/>
+                    </li>
+                    <li t-if="object.vehicle_product_id">
+                        <strong>Vehicle Variant:</strong>
+                        <t t-out="object.vehicle_product_id.display_name"/>
+                    </li>
+                    <li t-if="object.fleet_vehicle_id">
+                        <strong>Fleet Unit:</strong>
+                        <t t-out="object.fleet_vehicle_id.display_name"/>
+                    </li>
+                </ul>
+                <p>Please open this PDI record in Odoo, assign an <strong>Inspection Employee</strong> (Quality Team)
+                    and <strong>Inspection Deadline</strong>, and click <strong>Assign &amp; Notify Employee</strong>.
+                </p>
+            </div>
+        </field>
+    </record>
+
+    <!-- 5c. Auto Email to Assigned Quality Employee When Assigned PDI Inspection -->
+    <record id="mail_template_pdi_employee_assigned" model="mail.template">
+        <field name="name">Automobile: Quality Inspection Assigned to Quality Employee</field>
+        <field name="model_id" ref="automobile_sales.model_automobile_pdi"/>
+        <field name="subject">{{ object.company_id.name }}: Quality Inspection Assigned to You ({{ object.name }})</field>
+        <field name="email_from">{{ object.company_id.email_formatted or user.email_formatted or object.company_id.alias_domain_id.default_from_email or 'noreply@localhost.localdomain' }}</field>
+        <field name="partner_to">{{ object.quality_user_id.partner_id.id }}</field>
+        <field name="body_html" type="html">
+            <div style="margin: 0px; padding: 0px; font-size: 13px;">
+                <p>Hello <strong t-out="object.quality_user_id.name or 'Quality Team Member'">Quality Team
+                    Member</strong>,
+                </p>
+                <p>
+                    Quality Inspector <strong t-out="object.inspector_id.name or 'Quality Inspector'">Quality
+                    Inspector
+                </strong> assigned you a quality inspection
+                    (<strong t-out="object.name">PDI/00001</strong>, Attempt #<t t-out="object.attempt_number"/>).
+                    Please inspect the vehicle and submit the PDI before
+                    <strong t-out="format_datetime(object.inspection_deadline, tz=object.quality_user_id.tz or object.company_id.partner_id.tz or 'UTC', dt_format='medium') or 'the assigned deadline'"/>
+                    .
+                </p>
+                <ul>
+                    <li>
+                        <strong>Sales Order:</strong>
+                        <t t-out="object.sale_order_id.name or '-'"/>
+                    </li>
+                    <li t-if="object.picking_id">
+                        <strong>Delivery Order:</strong>
+                        <t t-out="object.picking_id.name"/>
+                    </li>
+                    <li>
+                        <strong>Customer:</strong>
+                        <t t-out="object.partner_id.display_name or '-'"/>
+                    </li>
+                    <li t-if="object.vehicle_product_id">
+                        <strong>Vehicle Variant:</strong>
+                        <t t-out="object.vehicle_product_id.display_name"/>
+                    </li>
+                    <li t-if="object.fleet_vehicle_id">
+                        <strong>Fleet Unit:</strong>
+                        <t t-out="object.fleet_vehicle_id.display_name"/>
+                    </li>
+                </ul>
+                <p>Please complete every checklist item with Pass/Fail status and photos, then submit the PDI to the
+                    Quality Inspector before the deadline.
+                </p>
+            </div>
         </field>
     </record>
 
@@ -164,51 +383,61 @@
         <field name="email_from">{{ object.company_id.email_formatted or user.email_formatted or object.company_id.alias_domain_id.default_from_email or 'noreply@localhost.localdomain' }}</field>
         <field name="partner_to">{{ object.partner_id.id }}</field>
         <field name="body_html" type="html">
-<div style="margin: 0px; padding: 0px; font-size: 13px;">
-    <p>Dear <strong t-out="object.partner_id.name or 'Customer'">Customer</strong>,</p>
-    <p>The <strong>Pre-Delivery Inspection (PDI)</strong> (<strong t-out="object.name">PDI/00001</strong>) for your Sales Order
-        <strong t-out="object.sale_order_id.name">S0001</strong>
-        <t t-if="object.vehicle_product_id">(<strong t-out="object.vehicle_product_id.display_name"/>)</t>
-        has been completed.
-    </p>
-    <p>
-        <strong>Inspection Result:</strong>
-        <t t-if="object.state == 'passed'">
-            <span style="color: #198754; font-weight: bold;">PASSED</span>
-        </t>
-        <t t-else="">
-            <span style="color: #dc3545; font-weight: bold;" t-out="object.state"/>
-        </t>
-        <br/>
-        <strong>Inspected By:</strong> <t t-out="object.inspector_id.name or object.quality_user_id.name or '-'"/><br/>
-        <strong>Inspection Date &amp; Time:</strong> <t t-out="object.inspection_date or '-'"/>
-    </p>
-    <p t-if="object.override_reason">
-        <strong>Quality Inspector Override Note (<t t-out="object.overridden_by_id.name or '-'"/>):</strong>
-        <t t-out="object.override_reason"/>
-    </p>
-    <table style="border-collapse: collapse; width: 100%; margin: 12px 0;" border="1" cellpadding="6">
-        <thead>
-            <tr style="background-color: #f8f9fa;">
-                <th align="left">Check Item</th>
-                <th align="left">Result</th>
-                <th align="left">Checked By</th>
-                <th align="left">Checked Date &amp; Time</th>
-                <th align="left">Remarks</th>
-            </tr>
-        </thead>
-        <tbody>
-            <tr t-foreach="object.line_ids" t-as="line">
-                <td t-out="line.name or '-'"/>
-                <td t-out="line.status or '-'"/>
-                <td t-out="line.verified_by_id.name or '-'"/>
-                <td t-out="line.checked_date or '-'"/>
-                <td t-out="line.remarks or '-'"/>
-            </tr>
-        </tbody>
-    </table>
-    <p>Regards,<br/><t t-out="object.company_id.name or 'Dealership'"/></p>
-</div>
+            <div style="margin: 0px; padding: 0px; font-size: 13px;">
+                <p>Dear <strong t-out="object.partner_id.name or 'Customer'">Customer</strong>,
+                </p>
+                <p>The <strong>Pre-Delivery Inspection (PDI)</strong> (<strong t-out="object.name">PDI/00001</strong>)
+                    for your Sales Order
+                    <strong t-out="object.sale_order_id.name">S0001</strong>
+                    <t t-if="object.vehicle_product_id">(<strong t-out="object.vehicle_product_id.display_name"/>)
+                    </t>
+                    has been completed.
+                </p>
+                <p>
+                    <strong>Inspection Result:</strong>
+                    <t t-if="object.state == 'passed'">
+                        <span style="color: #198754; font-weight: bold;">PASSED</span>
+                    </t>
+                    <t t-else="">
+                        <span style="color: #dc3545; font-weight: bold;" t-out="object.state"/>
+                    </t>
+                    <br/>
+                    <strong>Inspected By:</strong>
+                    <t t-out="object.inspector_id.name or object.quality_user_id.name or '-'"/>
+                    <br/>
+                    <strong>Inspection Date &amp; Time:</strong>
+                    <t t-out="object.inspection_date or '-'"/>
+                </p>
+                <p t-if="object.override_reason">
+                    <strong>Quality Inspector Override Note (<t t-out="object.overridden_by_id.name or '-'"/>):
+                    </strong>
+                    <t t-out="object.override_reason"/>
+                </p>
+                <table style="border-collapse: collapse; width: 100%; margin: 12px 0;" border="1" cellpadding="6">
+                    <thead>
+                        <tr style="background-color: #f8f9fa;">
+                            <th align="left">Check Item</th>
+                            <th align="left">Result</th>
+                            <th align="left">Checked By</th>
+                            <th align="left">Checked Date &amp; Time</th>
+                            <th align="left">Remarks</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr t-foreach="object.line_ids" t-as="line">
+                            <td t-out="line.name or '-'"/>
+                            <td t-out="line.status or '-'"/>
+                            <td t-out="line.verified_by_id.name or '-'"/>
+                            <td t-out="line.checked_date or '-'"/>
+                            <td t-out="line.remarks or '-'"/>
+                        </tr>
+                    </tbody>
+                </table>
+                <p>Regards,
+                    <br/>
+                    <t t-out="object.company_id.name or 'Dealership'"/>
+                </p>
+            </div>
         </field>
     </record>
 
@@ -220,16 +449,25 @@
         <field name="email_from">{{ object.sale_order_id.user_id.email_formatted or object.company_id.email_formatted or user.email_formatted or object.company_id.alias_domain_id.default_from_email or 'noreply@localhost.localdomain' }}</field>
         <field name="partner_to">{{ object.partner_id.id }}</field>
         <field name="body_html" type="html">
-<div style="margin: 0px; padding: 0px; font-size: 13px;">
-    <p>Dear <strong t-out="object.partner_id.name or 'Customer'">Customer</strong>,</p>
-    <p>We are pleased to inform you that your purchased vehicle for Sales Order
-        <strong t-out="object.sale_order_id.name">S0001</strong>
-        <t t-if="object.vehicle_product_id">(<strong t-out="object.vehicle_product_id.display_name"/>)</t>
-        is now ready for <strong>RTO Registration</strong> (Reference: <strong t-out="object.name">RTO/00001</strong>).
-    </p>
-    <p>Our registration team will now proceed with submitting the RTO registration application. Please ensure any required customer ID documents are shared with your sales advisor if not already submitted.</p>
-    <p>Best regards,<br/><t t-out="object.company_id.name or 'Dealership'"/></p>
-</div>
+            <div style="margin: 0px; padding: 0px; font-size: 13px;">
+                <p>Dear <strong t-out="object.partner_id.name or 'Customer'">Customer</strong>,
+                </p>
+                <p>We are pleased to inform you that your purchased vehicle for Sales Order
+                    <strong t-out="object.sale_order_id.name">S0001</strong>
+                    <t t-if="object.vehicle_product_id">(<strong t-out="object.vehicle_product_id.display_name"/>)
+                    </t>
+                    is now ready for <strong>RTO Registration</strong> (Reference: <strong t-out="object.name">
+                        RTO/00001</strong>).
+                </p>
+                <p>Our registration team will now proceed with submitting the RTO registration application. Please
+                    ensure any required customer ID documents are shared with your sales advisor if not already
+                    submitted.
+                </p>
+                <p>Best regards,
+                    <br/>
+                    <t t-out="object.company_id.name or 'Dealership'"/>
+                </p>
+            </div>
         </field>
     </record>
 
@@ -237,23 +475,84 @@
     <record id="mail_template_quotation_manager_approval_request" model="mail.template">
         <field name="name">Automobile: Quotation Approval Request (Sales Manager)</field>
         <field name="model_id" ref="sale.model_sale_order"/>
-        <field name="subject">{{ object.company_id.name }}: Quotation Approval Requested ({{ object.name }})</field>
-        <field name="email_from">{{ object.user_id.email_formatted or object.company_id.email_formatted or user.email_formatted }}</field>
+        <field name="subject">{{ object.company_id.name }}: Action Required — Quotation Approval Waiting for You ({{ object.name }})</field>
+        <field name="email_from">{{ object.user_id.email_formatted or object.company_id.email_formatted or user.email_formatted or object.company_id.alias_domain_id.default_from_email or 'noreply@localhost.localdomain' }}</field>
         <field name="body_html" type="html">
-<div style="margin: 0px; padding: 0px; font-size: 13px;">
-    <p>Hello Sales Manager,</p>
-    <p>Salesperson <strong t-out="object.user_id.name or user.name">Salesperson</strong> has submitted automobile quotation <strong t-out="object.name">S0001</strong> for your approval:</p>
-    <ul>
-        <li><strong>Customer:</strong> <t t-out="object.partner_id.display_name or '-'"/></li>
-        <li t-if="object.job_card_id"><strong>Job Card:</strong> <t t-out="object.job_card_id.name"/></li>
-        <li t-if="object.fleet_model_id"><strong>Vehicle Model:</strong> <t t-out="object.fleet_model_id.display_name"/></li>
-        <li t-if="object.vehicle_product_id"><strong>Vehicle Variant:</strong> <t t-out="object.vehicle_product_id.display_name"/></li>
-        <li t-if="object.crm_approved_discount_pct"><strong>Discount:</strong> <t t-out="object.crm_approved_discount_pct"/>%</li>
-        <li t-if="object.has_trade_in and object.trade_in_id"><strong>Trade-In:</strong> <t t-out="object.trade_in_id.vehicle_display"/> (<t t-out="object.trade_in_id.name"/>)</li>
-        <li><strong>Quotation Total:</strong> <strong t-out="format_amount(object.amount_total, object.currency_id)"/></li>
-    </ul>
-    <p>Please review the quotation in Odoo to <strong>Approve</strong> or <strong>Reject</strong> it (with a reason for rework).</p>
-</div>
+            <div style="margin: 0px; padding: 0px; font-size: 13px; color: #212529;">
+                <div style="background-color: #fff3cd; border-left: 4px solid #ffc107; padding: 10px 14px; margin-bottom: 14px; border-radius: 3px;">
+                    <strong style="color: #856404; font-size: 14px;">Quotation Approval Waiting for You</strong>
+                    <div style="margin-top: 4px; color: #664d03;">
+                        Quotation <strong t-out="object.name">S0001</strong> is pending your review and approval before it can be sent to the customer.
+                    </div>
+                </div>
+                <p>Hello Sales Manager,</p>
+                <p>
+                    You have a quotation approval waiting for you from
+                    <strong t-out="object.user_id.name or user.name">Salesperson</strong>
+                    for quotation <strong t-out="object.name">S0001</strong>. Please review the details below:
+                </p>
+                <table style="border-collapse: collapse; width: 100%; margin: 12px 0; background-color: #f8f9fa;" border="1" cellpadding="7">
+                    <tbody>
+                        <tr>
+                            <td style="width: 30%;"><strong>Quotation Reference</strong></td>
+                            <td t-out="object.name or '-'"/>
+                        </tr>
+                        <tr>
+                            <td><strong>Requested By</strong></td>
+                            <td t-out="object.user_id.name or user.name or '-'"/>
+                        </tr>
+                        <tr>
+                            <td><strong>Quotation Date</strong></td>
+                            <td t-out="object.date_order and object.date_order.strftime('%Y-%m-%d') or '-'"/>
+                        </tr>
+                        <tr>
+                            <td><strong>Customer</strong></td>
+                            <td t-out="object.partner_id.display_name or '-'"/>
+                        </tr>
+                        <tr t-if="object.job_card_id">
+                            <td><strong>Job Card</strong></td>
+                            <td t-out="object.job_card_id.name"/>
+                        </tr>
+                        <tr t-if="object.fleet_model_id">
+                            <td><strong>Vehicle Model</strong></td>
+                            <td t-out="object.fleet_model_id.display_name"/>
+                        </tr>
+                        <tr t-if="object.vehicle_product_id">
+                            <td><strong>Vehicle Variant</strong></td>
+                            <td t-out="object.vehicle_product_id.display_name"/>
+                        </tr>
+                        <tr t-if="object.crm_approved_discount_pct">
+                            <td><strong>Discount</strong></td>
+                            <td><t t-out="object.crm_approved_discount_pct"/>%</td>
+                        </tr>
+                        <tr t-if="object.has_trade_in and object.trade_in_id">
+                            <td><strong>Trade-In</strong></td>
+                            <td>
+                                <t t-out="object.trade_in_id.vehicle_display or object.trade_in_id.name"/>
+                                (<t t-out="object.trade_in_id.name"/>)
+                            </td>
+                        </tr>
+                        <tr style="background-color: #e9ecef;">
+                            <td><strong>Quotation Total</strong></td>
+                            <td><strong t-out="format_amount(object.amount_total, object.currency_id)"/></td>
+                        </tr>
+                    </tbody>
+                </table>
+                <p style="margin: 18px 0px;">
+                    <a t-attf-href="{{ object.get_base_url() }}/web#id={{ object.id }}&amp;model=sale.order&amp;view_type=form"
+                       style="background-color: #0d6efd; color: #ffffff; padding: 10px 18px; text-decoration: none; border-radius: 4px; font-weight: bold; display: inline-block;">
+                        Review &amp; Approve Quotation
+                    </a>
+                </p>
+                <p>
+                    Please open quotation <strong t-out="object.name">S0001</strong> in Odoo to
+                    <strong>Approve</strong> it or <strong>Reject</strong> it with a reason for rework.
+                </p>
+                <p>Regards,
+                    <br/>
+                    <t t-out="object.company_id.name or 'Dealership'"/>
+                </p>
+            </div>
         </field>
     </record>
 
@@ -262,132 +561,174 @@
         <field name="name">Automobile: Send Approved Quotation to Customer (Accept / Reject)</field>
         <field name="model_id" ref="sale.model_sale_order"/>
         <field name="subject">{{ object.company_id.name }}: Vehicle Quotation {{ object.name or '' }} Ready for Your Review</field>
-        <field name="email_from">{{ object.user_id.email_formatted or object.company_id.email_formatted or user.email_formatted }}</field>
+        <field name="email_from">{{ object.user_id.email_formatted or object.company_id.email_formatted or user.email_formatted or object.company_id.alias_domain_id.default_from_email or 'noreply@localhost.localdomain' }}</field>
         <field name="partner_to" eval="False"/>
         <field name="use_default_to" eval="True"/>
         <field name="email_layout_xmlid">mail.mail_notification_layout_with_responsible_signature</field>
         <field name="report_template_ids" eval="[(4, ref('sale.action_report_saleorder'))]"/>
         <field name="body_html" type="html">
-<div style="margin: 0px; padding: 0px; font-size: 13px; color: #212529;">
-    <p>Dear <strong t-out="object.partner_id.name or 'Customer'">Customer</strong>,</p>
-    <p>
-        Thank you for your interest in <strong t-out="object.company_id.name or 'our dealership'">Dealership</strong>.
-        Please review the detailed vehicle quotation <strong t-out="object.name or ''">S0001</strong> prepared for you below.
-        A printable PDF copy of this quotation is also attached to this email.
-    </p>
+            <div style="margin: 0px; padding: 0px; font-size: 13px; color: #212529;">
+                <p>Dear <strong t-out="object.partner_id.name or 'Customer'">Customer</strong>,
+                </p>
+                <p>
+                    Thank you for your interest in <strong t-out="object.company_id.name or 'our dealership'">
+                    Dealership</strong>.
+                    Please review the detailed vehicle quotation <strong t-out="object.name or ''">S0001</strong> prepared
+                    for you below.
+                    A printable PDF copy of this quotation is also attached to this email.
+                </p>
 
-    <table style="border-collapse: collapse; width: 100%; margin: 14px 0; background-color: #f8f9fa;" border="1" cellpadding="8">
-        <tbody>
-            <tr>
-                <td style="width: 28%;"><strong>Quotation No.</strong></td>
-                <td t-out="object.name or '-'"/>
-                <td style="width: 22%;"><strong>Date</strong></td>
-                <td t-out="object.date_order and object.date_order.strftime('%Y-%m-%d') or '-'"/>
-            </tr>
-            <tr>
-                <td><strong>Sales Advisor</strong></td>
-                <td t-out="object.user_id.name or '-'"/>
-                <td><strong>Valid Until</strong></td>
-                <td t-out="object.validity_date or '-'"/>
-            </tr>
-            <tr t-if="object.fleet_model_id or object.vehicle_product_id">
-                <td><strong>Vehicle Model</strong></td>
-                <td t-out="object.fleet_model_id.display_name if object.fleet_model_id else '-'"/>
-                <td><strong>Selected Variant</strong></td>
-                <td t-out="object.vehicle_product_id.display_name if object.vehicle_product_id else '-'"/>
-            </tr>
-            <tr t-if="object.job_card_id or object.crm_approved_discount_pct">
-                <td><strong>Job Card Ref.</strong></td>
-                <td t-out="object.job_card_id.name if object.job_card_id else '-'"/>
-                <td><strong>Approved Discount</strong></td>
-                <td>
-                    <t t-if="object.crm_approved_discount_pct">
-                        <t t-out="object.crm_approved_discount_pct"/>%
-                    </t>
-                    <t t-else="">-</t>
-                </td>
-            </tr>
-            <tr t-if="object.has_trade_in and object.trade_in_id">
-                <td><strong>Trade-In Vehicle</strong></td>
-                <td colspan="3">
-                    <t t-out="object.trade_in_id.vehicle_display or object.trade_in_id.name"/>
-                    <t t-if="object.trade_in_id.registration_number"> (<t t-out="object.trade_in_id.registration_number"/>)</t>
-                    — Valuation: <strong t-out="format_amount(object.trade_in_id.assessed_value, object.currency_id)"/>
-                </td>
-            </tr>
-        </tbody>
-    </table>
+                <table style="border-collapse: collapse; width: 100%; margin: 14px 0; background-color: #f8f9fa;"
+                       border="1" cellpadding="8">
+                    <tbody>
+                        <tr>
+                            <td style="width: 28%;">
+                                <strong>Quotation No.</strong>
+                            </td>
+                            <td t-out="object.name or '-'"/>
+                            <td style="width: 22%;">
+                                <strong>Date</strong>
+                            </td>
+                            <td t-out="object.date_order and object.date_order.strftime('%Y-%m-%d') or '-'"/>
+                        </tr>
+                        <tr>
+                            <td>
+                                <strong>Sales Advisor</strong>
+                            </td>
+                            <td t-out="object.user_id.name or '-'"/>
+                            <td>
+                                <strong>Valid Until</strong>
+                            </td>
+                            <td t-out="object.validity_date or '-'"/>
+                        </tr>
+                        <tr t-if="object.fleet_model_id or object.vehicle_product_id">
+                            <td>
+                                <strong>Vehicle Model</strong>
+                            </td>
+                            <td t-out="object.fleet_model_id.display_name if object.fleet_model_id else '-'"/>
+                            <td>
+                                <strong>Selected Variant</strong>
+                            </td>
+                            <td t-out="object.vehicle_product_id.display_name if object.vehicle_product_id else '-'"/>
+                        </tr>
+                        <tr t-if="object.job_card_id or object.crm_approved_discount_pct">
+                            <td>
+                                <strong>Job Card Ref.</strong>
+                            </td>
+                            <td t-out="object.job_card_id.name if object.job_card_id else '-'"/>
+                            <td>
+                                <strong>Approved Discount</strong>
+                            </td>
+                            <td>
+                                <t t-if="object.crm_approved_discount_pct">
+                                    <t t-out="object.crm_approved_discount_pct"/>%
+                                </t>
+                                <t t-else="">-</t>
+                            </td>
+                        </tr>
+                        <tr t-if="object.has_trade_in and object.trade_in_id">
+                            <td>
+                                <strong>Trade-In Vehicle</strong>
+                            </td>
+                            <td colspan="3">
+                                <t t-out="object.trade_in_id.vehicle_display or object.trade_in_id.name"/>
+                                <t t-if="object.trade_in_id.registration_number">(<t
+                                        t-out="object.trade_in_id.registration_number"/>)
+                                </t>
+                                — Valuation:
+                                <strong t-out="format_amount(object.trade_in_id.assessed_value, object.currency_id)"/>
+                            </td>
+                        </tr>
+                    </tbody>
+                </table>
 
-    <h4 style="margin: 16px 0 8px 0; font-size: 14px;">Quotation Breakdown</h4>
-    <table style="border-collapse: collapse; width: 100%; margin-bottom: 14px;" border="1" cellpadding="6">
-        <thead>
-            <tr style="background-color: #e9ecef;">
-                <th align="left">Description</th>
-                <th align="right">Qty</th>
-                <th align="right">Unit Price</th>
-                <th align="right">Disc. %</th>
-                <th align="right">Subtotal</th>
-            </tr>
-        </thead>
-        <tbody>
-            <t t-foreach="object.order_line" t-as="line">
-                <tr t-if="line.display_type in ('line_section', 'line_subsection')" style="background-color: #f1f3f5; font-weight: bold;">
-                    <td colspan="5" t-out="line.name"/>
-                </tr>
-                <tr t-elif="line.display_type == 'line_note'" style="font-style: italic; color: #6c757d;">
-                    <td colspan="5" t-out="line.name"/>
-                </tr>
-                <tr t-else="">
-                    <td t-out="line.name or line.product_id.display_name or '-'"/>
-                    <td align="right" t-out="line.product_uom_qty"/>
-                    <td align="right" t-out="format_amount(line.price_unit, object.currency_id)"/>
-                    <td align="right">
-                        <t t-if="line.discount"><t t-out="line.discount"/>%</t>
-                        <t t-else="">0%</t>
-                    </td>
-                    <td align="right" t-out="format_amount(line.price_subtotal, object.currency_id)"/>
-                </tr>
-            </t>
-        </tbody>
-        <tfoot>
-            <tr>
-                <td colspan="4" align="right"><strong>Untaxed Amount</strong></td>
-                <td align="right" t-out="format_amount(object.amount_untaxed, object.currency_id)"/>
-            </tr>
-            <tr>
-                <td colspan="4" align="right"><strong>Taxes</strong></td>
-                <td align="right" t-out="format_amount(object.amount_tax, object.currency_id)"/>
-            </tr>
-            <tr style="background-color: #f8f9fa; font-size: 14px;">
-                <td colspan="4" align="right"><strong>Total Payable</strong></td>
-                <td align="right"><strong t-out="format_amount(object.amount_total, object.currency_id)"/></td>
-            </tr>
-        </tfoot>
-    </table>
+                <h4 style="margin: 16px 0 8px 0; font-size: 14px;">Quotation Breakdown</h4>
+                <table style="border-collapse: collapse; width: 100%; margin-bottom: 14px;" border="1" cellpadding="6">
+                    <thead>
+                        <tr style="background-color: #e9ecef;">
+                            <th align="left">Description</th>
+                            <th align="right">Qty</th>
+                            <th align="right">Unit Price</th>
+                            <th align="right">Disc. %</th>
+                            <th align="right">Subtotal</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <t t-foreach="object.order_line" t-as="line">
+                            <tr t-if="line.display_type in ('line_section', 'line_subsection')"
+                                style="background-color: #f1f3f5; font-weight: bold;">
+                                <td colspan="5" t-out="line.name"/>
+                            </tr>
+                            <tr t-elif="line.display_type == 'line_note'" style="font-style: italic; color: #6c757d;">
+                                <td colspan="5" t-out="line.name"/>
+                            </tr>
+                            <tr t-else="">
+                                <td t-out="line.name or line.product_id.display_name or '-'"/>
+                                <td align="right" t-out="line.product_uom_qty"/>
+                                <td align="right" t-out="format_amount(line.price_unit, object.currency_id)"/>
+                                <td align="right">
+                                    <t t-if="line.discount"><t t-out="line.discount"/>%
+                                    </t>
+                                    <t t-else="">0%</t>
+                                </td>
+                                <td align="right" t-out="format_amount(line.price_subtotal, object.currency_id)"/>
+                            </tr>
+                        </t>
+                    </tbody>
+                    <tfoot>
+                        <tr>
+                            <td colspan="4" align="right">
+                                <strong>Untaxed Amount</strong>
+                            </td>
+                            <td align="right" t-out="format_amount(object.amount_untaxed, object.currency_id)"/>
+                        </tr>
+                        <tr>
+                            <td colspan="4" align="right">
+                                <strong>Taxes</strong>
+                            </td>
+                            <td align="right" t-out="format_amount(object.amount_tax, object.currency_id)"/>
+                        </tr>
+                        <tr style="background-color: #f8f9fa; font-size: 14px;">
+                            <td colspan="4" align="right">
+                                <strong>Total Payable</strong>
+                            </td>
+                            <td align="right">
+                                <strong t-out="format_amount(object.amount_total, object.currency_id)"/>
+                            </td>
+                        </tr>
+                    </tfoot>
+                </table>
 
-    <t t-set="urls" t-value="object.get_quotation_decision_urls()"/>
-    <p style="margin: 16px 0 8px 0;">
-        Please confirm your decision using the buttons below. If you wish to decline or request changes, click <strong>Reject Quotation</strong> to share your reason with our sales advisor.
-    </p>
-    <p style="margin: 20px 0px;">
-        <a t-att-href="urls['accept_url']"
-           style="background-color: #198754; color: #ffffff; padding: 11px 20px; text-decoration: none; border-radius: 4px; font-weight: bold; margin-right: 12px; display: inline-block;">
-            Accept Quotation
-        </a>
-        <a t-att-href="urls['reject_url']"
-           style="background-color: #dc3545; color: #ffffff; padding: 11px 20px; text-decoration: none; border-radius: 4px; font-weight: bold; display: inline-block;">
-            Reject Quotation
-        </a>
-    </p>
+                <t t-set="urls" t-value="object.get_quotation_decision_urls()"/>
+                <p style="margin: 16px 0 8px 0;">
+                    Please confirm your decision using the buttons below. If you wish to decline or request changes,
+                    click <strong>Reject Quotation</strong> to share your reason with our sales advisor.
+                </p>
+                <p style="margin: 20px 0px;">
+                    <a t-att-href="urls['accept_url']"
+                       style="background-color: #198754; color: #ffffff; padding: 11px 20px; text-decoration: none; border-radius: 4px; font-weight: bold; margin-right: 12px; display: inline-block;">
+                        Accept Quotation
+                    </a>
+                    <a t-att-href="urls['reject_url']"
+                       style="background-color: #dc3545; color: #ffffff; padding: 11px 20px; text-decoration: none; border-radius: 4px; font-weight: bold; display: inline-block;">
+                        Reject Quotation
+                    </a>
+                </p>
 
-    <p>Please do not hesitate to contact us if you have any questions.</p>
-    <t t-if="not is_html_empty(object.user_id.signature)">
-        <div>--<br/><t t-out="object.user_id.signature or ''"/></div>
-    </t>
-    <t t-else="">
-        <p>Best regards,<br/><t t-out="object.company_id.name or 'Dealership'"/></p>
-    </t>
-</div>
+                <p>Please do not hesitate to contact us if you have any questions.</p>
+                <t t-if="not is_html_empty(object.user_id.signature)">
+                    <div>--
+                        <br/>
+                        <t t-out="object.user_id.signature or ''"/>
+                    </div>
+                </t>
+                <t t-else="">
+                    <p>Best regards,
+                        <br/>
+                        <t t-out="object.company_id.name or 'Dealership'"/>
+                    </p>
+                </t>
+            </div>
         </field>
     </record>
 
@@ -399,22 +740,60 @@
         <field name="email_from">{{ object.company_id.email_formatted or user.email_formatted }}</field>
         <field name="partner_to">{{ object.partner_id.id }}</field>
         <field name="body_html" type="html">
-<div style="margin: 0px; padding: 0px; font-size: 13px; color: #212529;">
-    <p>Dear <strong t-out="object.partner_id.name or 'Customer'">Customer</strong>,</p>
-    <p>Your test drive appointment <strong t-out="object.name">TD/00001</strong> has been scheduled. Here are your appointment details:</p>
-    <ul>
-        <li><strong>Reference:</strong> <strong t-out="object.name">TD/00001</strong></li>
-        <li><strong>Demo Vehicle:</strong> <t t-out="object.fleet_vehicle_id.display_name or '-'"/><t t-if="object.fleet_vehicle_id.license_plate"> (<t t-out="object.fleet_vehicle_id.license_plate"/>)</t></li>
-        <li><strong>Appointment Start:</strong> <t t-out="object.scheduled_start or '-'"/></li>
-        <li><strong>Appointment End:</strong> <t t-out="object.scheduled_end or '-'"/></li>
-        <li><strong>Location:</strong> <t t-out="object.location or '-'"/></li>
-        <li><strong>Assigned Staff:</strong> <t t-out="object.employee_id.name or '-'"/><t t-if="object.employee_id.work_phone"> (Phone: <t t-out="object.employee_id.work_phone"/>)</t></li>
-        <li t-if="object.km_limit"><strong>Allowed Distance (KM Limit):</strong> <t t-out="object.km_limit"/> km</li>
-        <li t-if="object.notes"><strong>Notes:</strong> <t t-out="object.notes"/></li>
-    </ul>
-    <p>Please remember to carry a valid driving license for your test drive. We look forward to welcoming you!</p>
-    <p>Best regards,<br/><t t-out="object.company_id.name or 'Dealership'"/></p>
-</div>
+            <div style="margin: 0px; padding: 0px; font-size: 13px; color: #212529;">
+                <p>Dear <strong t-out="object.partner_id.name or 'Customer'">Customer</strong>,
+                </p>
+                <p>Your test drive appointment <strong t-out="object.name">TD/00001</strong> has been scheduled. Here
+                    are your appointment details:
+                </p>
+                <ul>
+                    <li>
+                        <strong>Reference:</strong>
+                        <strong t-out="object.name">TD/00001</strong>
+                    </li>
+                    <li>
+                        <strong>Demo Vehicle:</strong>
+                        <t t-out="object.fleet_vehicle_id.display_name or '-'"/>
+                        <t t-if="object.fleet_vehicle_id.license_plate">(<t
+                                t-out="object.fleet_vehicle_id.license_plate"/>)
+                        </t>
+                    </li>
+                    <li>
+                        <strong>Appointment Start:</strong>
+                        <t t-out="object.scheduled_start or '-'"/>
+                    </li>
+                    <li>
+                        <strong>Appointment End:</strong>
+                        <t t-out="object.scheduled_end or '-'"/>
+                    </li>
+                    <li>
+                        <strong>Location:</strong>
+                        <t t-out="object.location or '-'"/>
+                    </li>
+                    <li>
+                        <strong>Assigned Staff:</strong>
+                        <t t-out="object.employee_id.name or '-'"/>
+                        <t t-if="object.employee_id.work_phone">(Phone:<t t-out="object.employee_id.work_phone"/>)
+                        </t>
+                    </li>
+                    <li t-if="object.km_limit">
+                        <strong>Allowed Distance (KM Limit):</strong>
+                        <t t-out="object.km_limit"/>
+                        km
+                    </li>
+                    <li t-if="object.notes">
+                        <strong>Notes:</strong>
+                        <t t-out="object.notes"/>
+                    </li>
+                </ul>
+                <p>Please remember to carry a valid driving license for your test drive. We look forward to welcoming
+                    you!
+                </p>
+                <p>Best regards,
+                    <br/>
+                    <t t-out="object.company_id.name or 'Dealership'"/>
+                </p>
+            </div>
         </field>
     </record>
 
@@ -425,26 +804,75 @@
         <field name="subject">{{ object.company_id.name }}: Test Drive Assigned to You ({{ object.name }})</field>
         <field name="email_from">{{ object.company_id.email_formatted or user.email_formatted }}</field>
         <field name="body_html" type="html">
-<div style="margin: 0px; padding: 0px; font-size: 13px; color: #212529;">
-    <p>Hello <strong t-out="object.employee_id.name or 'Team Member'">Staff</strong>,</p>
-    <p>You have been assigned to accompany the following scheduled test drive appointment (<strong t-out="object.name">TD/00001</strong>):</p>
-    <ul>
-        <li><strong>Reference:</strong> <strong t-out="object.name">TD/00001</strong></li>
-        <li><strong>Customer:</strong> <t t-out="object.partner_id.display_name or '-'"/></li>
-        <li t-if="object.partner_id.phone"><strong>Customer Phone:</strong> <t t-out="object.partner_id.phone"/></li>
-        <li t-if="object.partner_id.email"><strong>Customer Email:</strong> <t t-out="object.partner_id.email"/></li>
-        <li t-if="object.lead_id"><strong>CRM Inquiry:</strong> <t t-out="object.lead_id.name"/></li>
-        <li><strong>Demo Vehicle:</strong> <t t-out="object.fleet_vehicle_id.display_name or '-'"/><t t-if="object.fleet_vehicle_id.license_plate"> (<t t-out="object.fleet_vehicle_id.license_plate"/>)</t></li>
-        <li><strong>Appointment Start:</strong> <t t-out="object.scheduled_start or '-'"/></li>
-        <li><strong>Appointment End:</strong> <t t-out="object.scheduled_end or '-'"/></li>
-        <li><strong>Location:</strong> <t t-out="object.location or '-'"/></li>
-        <li><strong>Start Odometer:</strong> <t t-out="object.start_odometer"/> km</li>
-        <li t-if="object.km_limit"><strong>KM Limit:</strong> <t t-out="object.km_limit"/> km</li>
-        <li t-if="object.notes"><strong>Notes:</strong> <t t-out="object.notes"/></li>
-    </ul>
-    <p>Please ensure the demo vehicle is prepared prior to the appointment and record the ending odometer reading upon completion.</p>
-    <p>Regards,<br/><t t-out="object.company_id.name or 'Dealership'"/></p>
-</div>
+            <div style="margin: 0px; padding: 0px; font-size: 13px; color: #212529;">
+                <p>Hello <strong t-out="object.employee_id.name or 'Team Member'">Staff</strong>,
+                </p>
+                <p>You have been assigned to accompany the following scheduled test drive appointment (<strong
+                        t-out="object.name">TD/00001</strong>):
+                </p>
+                <ul>
+                    <li>
+                        <strong>Reference:</strong>
+                        <strong t-out="object.name">TD/00001</strong>
+                    </li>
+                    <li>
+                        <strong>Customer:</strong>
+                        <t t-out="object.partner_id.display_name or '-'"/>
+                    </li>
+                    <li t-if="object.partner_id.phone">
+                        <strong>Customer Phone:</strong>
+                        <t t-out="object.partner_id.phone"/>
+                    </li>
+                    <li t-if="object.partner_id.email">
+                        <strong>Customer Email:</strong>
+                        <t t-out="object.partner_id.email"/>
+                    </li>
+                    <li t-if="object.lead_id">
+                        <strong>CRM Inquiry:</strong>
+                        <t t-out="object.lead_id.name"/>
+                    </li>
+                    <li>
+                        <strong>Demo Vehicle:</strong>
+                        <t t-out="object.fleet_vehicle_id.display_name or '-'"/>
+                        <t t-if="object.fleet_vehicle_id.license_plate">(<t
+                                t-out="object.fleet_vehicle_id.license_plate"/>)
+                        </t>
+                    </li>
+                    <li>
+                        <strong>Appointment Start:</strong>
+                        <t t-out="object.scheduled_start or '-'"/>
+                    </li>
+                    <li>
+                        <strong>Appointment End:</strong>
+                        <t t-out="object.scheduled_end or '-'"/>
+                    </li>
+                    <li>
+                        <strong>Location:</strong>
+                        <t t-out="object.location or '-'"/>
+                    </li>
+                    <li>
+                        <strong>Start Odometer:</strong>
+                        <t t-out="object.start_odometer"/>
+                        km
+                    </li>
+                    <li t-if="object.km_limit">
+                        <strong>KM Limit:</strong>
+                        <t t-out="object.km_limit"/>
+                        km
+                    </li>
+                    <li t-if="object.notes">
+                        <strong>Notes:</strong>
+                        <t t-out="object.notes"/>
+                    </li>
+                </ul>
+                <p>Please ensure the demo vehicle is prepared prior to the appointment and record the ending odometer
+                    reading upon completion.
+                </p>
+                <p>Regards,
+                    <br/>
+                    <t t-out="object.company_id.name or 'Dealership'"/>
+                </p>
+            </div>
         </field>
     </record>
 </odoo>
