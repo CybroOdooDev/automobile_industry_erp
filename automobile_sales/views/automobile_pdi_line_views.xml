@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+
+    <record id="view_automobile_pdi_template_list" model="ir.ui.view">
+        <field name="name">automobile.pdi.template.list</field>
+        <field name="model">automobile.pdi.template</field>
+        <field name="arch" type="xml">
+            <list string="PDI Checklist Items" editable="bottom">
+                <field name="sequence" widget="handle"/>
+                <field name="name"/>
+                <field name="active" widget="boolean_toggle"/>
+            </list>
+        </field>
+    </record>
+
+    <record id="view_automobile_pdi_template_search" model="ir.ui.view">
+        <field name="name">automobile.pdi.template.search</field>
+        <field name="model">automobile.pdi.template</field>
+        <field name="arch" type="xml">
+            <search string="PDI Checklist Items">
+                <field name="name"/>
+                <filter string="Archived" name="archived" domain="[('active', '=', False)]"/>
+            </search>
+        </field>
+    </record>
+
+    <record id="action_automobile_pdi_template" model="ir.actions.act_window">
+        <field name="name">PDI Checklist Items</field>
+        <field name="res_model">automobile.pdi.template</field>
+        <field name="view_mode">list</field>
+        <field name="view_id" ref="view_automobile_pdi_template_list"/>
+        <field name="search_view_id" ref="view_automobile_pdi_template_search"/>
+    </record>
+
+</odoo>

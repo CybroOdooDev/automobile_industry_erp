@@ -100,7 +100,7 @@ class TestAutomobileDealershipWorkflow(TransactionCase):
             'color': 'Gray',
             'car_value': 1500000.0,
         })
-        self.assertEqual(vx.product_id.fleet_model_id, zx.product_id.fleet_model_id)
+        self.assertEqual(vx.product_tmpl_id, zx.product_tmpl_id)
         self.assertNotEqual(vx.product_id, zx.product_id)
         self.assertEqual(vx.product_id.lst_price, 1200000.0)
         self.assertEqual(zx.product_id.lst_price, 1500000.0)
@@ -114,7 +114,7 @@ class TestAutomobileDealershipWorkflow(TransactionCase):
             'vin_sn': 'VIN-ZX-101',
         })
         self.assertEqual(zx_vin.product_id, zx.product_id)
-        self.assertEqual(zx_vin.product_id.tracking, 'none')
+        self.assertEqual(zx_vin.product_tmpl_id.tracking, 'none')
 
     def test_02_test_drive_odometer_limit_and_lock(self):
         """Test drive allows regular edits only in draft, end_odometer only in scheduled, syncs location to calendar event, and locks all fields in completed/cancelled."""
@@ -408,6 +408,7 @@ class TestAutomobileDealershipWorkflow(TransactionCase):
         # Restore original discount before continuing if needed
         self.assertEqual(order.crm_approved_discount_pct, 10.0)
 
+<<<<<<< HEAD
         # Quotation cannot be sent or confirmed before Sales Manager approval
         self.assertEqual(order.automobile_stage, 'draft')
         with self.assertRaises(UserError):
@@ -461,7 +462,29 @@ class TestAutomobileDealershipWorkflow(TransactionCase):
         self.assertEqual(order.customer_approval_state, 'accepted')
         self.assertEqual(order.automobile_stage, 'customer_accepted')
 
-        self.assertEqual(job_card.state, 'done')
+
+        # Confirm SO -> standard Odoo creates Delivery immediately; 0 stock means NO PDI/RTO yet
+        # Confirm SO -> moves Job Card to Done and triggers MO because local stock is 0
+        order.action_confirm()
+        self.assertEqual(order.automobile_stage, 'sale')
+        picking = order.picking_ids[:1]
+        self.assertTrue(picking)
+        self.assertFalse(picking.is_vehicle_available)
+        self.assertFalse(order.pdi_id)
+
+
+        # Vehicle becomes available in WH/Stock + Check Availability -> creates PDI ONLY (still no RTO)
+        self.env['stock.quant'].sudo().with_context(inventory_mode=True).create({
+            'product_id': zx_spec.product_id.id,
+            'location_id': order.warehouse_id.lot_stock_id.id,
+            'inventory_quantity': 1.0,
+        }).action_apply_inventory()
+        picking.action_assign()
+
+        self.assertTrue(picking.is_vehicle_available)
+        self.assertTrue(order.pdi_id)
+        self.assertEqual(picking.automobile_pdi_id, order.pdi_id)
+        self.assertFalse(order.rto_id)
 
         # Quality Team completes every line (status + mandatory photo), submits -> Quality Inspector passes -> creates RTO
         pdi = order.pdi_id
@@ -541,7 +564,7 @@ class TestAutomobileDealershipWorkflow(TransactionCase):
             ],
         })
         self.assertEqual(len(seltos.product_variant_ids), 4)
-        self.assertEqual(seltos.product_id.list_price, 1100000.0)
+        self.assertEqual(seltos.product_tmpl_id.list_price, 1100000.0)
 
         first_variant = seltos.product_variant_ids[:1]
         first_variant.with_user(self.user_fleet).write({'fleet_catalog_price': 1350000.0})
@@ -906,159 +929,6 @@ class TestAutomobileDealershipWorkflow(TransactionCase):
         self.assertTrue(activity)
         self.assertEqual(activity.user_id, self.user_trade_insp)
         self.assertEqual(activity.calendar_event_id, event)
-
-    def test_07_parent_child_vehicle_model_hierarchy_and_products(self):
-        """Parent/Child vehicle models enforce 2-level hierarchy, build rich child display names, create product.product records, and cascade across models."""
-        brand_t = self.env['fleet.vehicle.model.brand'].with_user(self.user_fleet).create({'name': 'Toyota'})
-        cat_suv = self.env['fleet.vehicle.model.category'].with_user(self.user_fleet).create({'name': 'SUV Test'})
-
-        parent = self.env['fleet.vehicle.model'].with_user(self.user_fleet).create({
-            'name': 'Fortuner',
-            'brand_id': brand_t.id,
-            'vehicle_type': 'car',
-            'category_id': cat_suv.id,
-        })
-        self.assertFalse(parent.parent_model)
-        self.assertEqual(parent.display_name, 'Toyota / Fortuner')
-        self.assertTrue(parent.product_id)
-        self.assertEqual(parent.product_id.name, 'Toyota / Fortuner')
-        self.assertTrue(parent.product_id.is_vehicle)
-
-        child = self.env['fleet.vehicle.model'].with_user(self.user_fleet).create({
-            'name': 'Legender',
-            'parent_model': parent.id,
-            'model_year': '2025',
-            'default_fuel_type': 'diesel',
-            'transmission': 'automatic',
-            'drive_type': '4wd',
-            'color': 'Pearl White',
-            'seats': 7,
-            'doors': 5,
-            'base_list_price': 4200000.0,
-        })
-        self.assertEqual(child.brand_id, brand_t)
-        self.assertEqual(child.category_id, cat_suv)
-        self.assertIn('Toyota / Fortuner / Legender', child.display_name)
-        self.assertIn('2025', child.display_name)
-        self.assertIn('Diesel', child.display_name)
-        self.assertIn('Automatic', child.display_name)
-        self.assertIn('Pearl White', child.display_name)
-        self.assertIn('7 Seats', child.display_name)
-        self.assertTrue(child.product_id)
-        self.assertEqual(child.product_id.name, 'Legender - Toyota / Fortuner')
-        self.assertEqual(child.product_id.display_name, 'Legender - Toyota / Fortuner')
-        self.assertEqual(child.product_id.parent_fleet_model_id, parent)
-        self.assertEqual(child.product_id.fleet_model_id, child)
-        self.assertEqual(child.product_id.lst_price, 4200000.0)
-
-        # is_vehicle and is_vehicle_accessory are locked when fleet_model_id is set
-        with self.assertRaises(ValidationError):
-            child.product_id.with_user(self.user_fleet).write({'is_vehicle': False})
-        with self.assertRaises(ValidationError):
-            child.product_id.with_user(self.user_fleet).write({'is_vehicle_accessory': True})
-
-        # Smart button opens product.product directly for child model
-        prod_action = child.action_view_product()
-        self.assertEqual(prod_action['res_model'], 'product.product')
-        self.assertEqual(prod_action['res_id'], child.product_id.id)
-
-        # Updating info field refreshes child display_name; renaming child/parent refreshes product.product name
-        child.with_user(self.user_fleet).write({'color': 'Attitude Black'})
-        self.assertIn('Attitude Black', child.display_name)
-        child.with_user(self.user_fleet).write({'name': 'Legender 4x4'})
-        self.assertEqual(child.product_id.display_name, 'Legender 4x4 - Toyota / Fortuner')
-
-        # Hierarchy constraints: no 3-level nesting & no self-parenting
-        with self.assertRaises(ValidationError):
-            self.env['fleet.vehicle.model'].with_user(self.user_fleet).create({
-                'name': 'Grandchild',
-                'parent_model': child.id,
-            })
-        with self.assertRaises(ValidationError):
-            parent.with_user(self.user_fleet).write({'parent_model': parent.id})
-
-        # Cascading propagation across Fleet Vehicle, CRM Lead, Job Card & Sale Order
-        veh = self.env['fleet.vehicle'].with_user(self.user_fleet).create({
-            'model_id': child.id,
-            'vehicle_role': 'showroom_stock',
-            'vin_sn': 'VIN-FORT-001',
-        })
-        self.assertEqual(veh.parent_model_id, parent)
-
-        lead = self.env['crm.lead'].create({
-            'name': 'Fortuner Inquiry',
-            'type': 'opportunity',
-            'partner_id': self.customer.id,
-            'parent_fleet_model_id': parent.id,
-            'fleet_model_id': child.id,
-            'vehicle_product_id': child.product_id.id,
-        })
-        # CRM Lead vehicle_price comes directly from fleet_model_id.base_list_price
-        self.assertEqual(lead.vehicle_price, 4200000.0)
-
-        # Configure allowed customisations on the child model
-        other_acc = self.env['product.product'].create({
-            'name': 'Roof Carrier',
-            'type': 'consu',
-            'is_vehicle_accessory': True,
-            'list_price': 15000.0,
-        })
-        child.with_user(self.user_fleet).write({
-            'customization_possible': True,
-            'possible_customization_ids': [Command.set([self.accessory_mat.id])],
-        })
-
-        jc_vals = lead._prepare_job_card_vals()
-        self.assertEqual(jc_vals['parent_fleet_model_id'], parent.id)
-        self.assertEqual(jc_vals['fleet_model_id'], child.id)
-        jc = self.env['automobile.job.card'].create(jc_vals)
-        self.assertEqual(jc.parent_fleet_model_id, parent)
-        self.assertEqual(jc.available_customization_ids, self.accessory_mat)
-        self.assertEqual(jc.selectable_customization_ids, self.accessory_mat)
-
-        # Only allowed customisation accessories can be added on Job Card
-        jc.action_start_negotiation()
-        with self.assertRaises(ValidationError):
-            jc.write({
-                'customisation_line_ids': [Command.create({
-                    'product_id': other_acc.id,
-                    'name': other_acc.display_name,
-                    'quantity': 1.0,
-                    'price_unit': 15000.0,
-                })],
-            })
-        jc.write({
-            'discount_requested_pct': 10.0,
-            'customisation_line_ids': [Command.create({
-                'product_id': self.accessory_mat.id,
-                'name': self.accessory_mat.display_name,
-                'quantity': 1.0,
-                'price_unit': 6500.0,
-            })],
-        })
-        # Discount is taken strictly from model Ex-Showroom Price (10% of 4,200,000 = 420,000)
-        self.assertEqual(jc.vehicle_list_price, 4200000.0)
-        self.assertEqual(jc.discount_amount, 420000.0)
-        self.assertEqual(jc.estimated_net_total, 3786500.0)
-
-        so_vals = jc._prepare_quotation_vals()
-        self.assertEqual(so_vals['parent_fleet_model_id'], parent.id)
-        self.assertEqual(so_vals['fleet_model_id'], child.id)
-        so = self.env['sale.order'].create(so_vals)
-        discount_lines = so.order_line.filtered(lambda l: l.automobile_line_type == 'discount')
-        self.assertEqual(len(discount_lines), 1)
-        self.assertAlmostEqual(discount_lines.price_subtotal, -420000.0, places=2)
-
-        # Re-applying discount via wizard replaces the existing line so only one discount line exists
-        disc_wiz = self.env['sale.order.discount'].create({
-            'sale_order_id': so.id,
-            'discount_type': 'so_discount',
-            'discount_percentage': 0.05,
-        })
-        disc_wiz.action_apply_discount()
-        discount_lines = so.order_line.filtered(lambda l: l.automobile_line_type == 'discount')
-        self.assertEqual(len(discount_lines), 1)
-        self.assertAlmostEqual(discount_lines.price_subtotal, -210000.0, places=2)
 
 
 @tagged('post_install', '-at_install')

@@ -39,6 +39,11 @@ class StockPicking(models.Model):
         string='RTO Registration',
     )
     pdi_state = fields.Selection(related='sale_id.pdi_state', string='PDI Status')
+    pdi_inspector_id = fields.Many2one(
+        'res.users',
+        related='automobile_pdi_id.inspector_id',
+        string='PDI Quality Inspector',
+    )
     rto_state = fields.Selection(related='sale_id.rto_state', string='RTO Status')
     can_process_delivery = fields.Boolean(
         string='Can Process Delivery',
@@ -83,57 +88,23 @@ class StockPicking(models.Model):
             return False
         if self.state == 'assigned':
             return True
-        vehicle_moves = self.move_ids.filtered(lambda m: m.product_id.is_vehicle and m.state != 'cancel')
-        if not vehicle_moves:
-            return self.products_availability_state == 'available'
-        vehicle_moves.invalidate_recordset(['forecast_availability', 'forecast_expected_date'])
-        vehicle_moves._fields['forecast_availability'].compute_value(vehicle_moves)
-        for move in vehicle_moves:
-            target_qty = 0.0 if move.state == 'draft' else move.product_qty
-            if move.product_id.uom_id.compare(move.forecast_availability, target_qty) == -1:
-                return False
-            if move.forecast_expected_date:
-                return False
-        return True
+        return self.sale_id._is_delivery_vehicle_in_stock()
 
     @api.depends(
         'state', 'picking_type_code', 'sale_id.is_automobile_order',
-        'products_availability_state', 'move_ids.forecast_availability',
-        'move_ids.forecast_expected_date', 'move_ids.state',
+        'sale_id.is_delivery_vehicle_in_stock',
+        'move_ids.state', 'move_ids.product_uom_qty', 'move_ids.move_line_ids.quantity',
     )
     def _compute_is_vehicle_available(self):
         for picking in self:
             picking.is_vehicle_available = picking._is_vehicle_forecast_available()
 
     def _check_and_create_automobile_pdi(self):
-        Pdi = self.env['automobile.pdi'].sudo()
         for picking in self:
             order = picking.sale_id
-            if not order or picking.picking_type_code != 'outgoing' or not order.is_automobile_order:
+            if not order or picking.picking_type_code != 'outgoing' or picking.state == 'cancel' or not order.is_automobile_order:
                 continue
-            if order.pdi_id:
-                if not order.pdi_id.picking_id:
-                    order.pdi_id.sudo().write({'picking_id': picking.id})
-                continue
-            if not picking._is_vehicle_forecast_available():
-                continue
-            vehicle = order._assign_or_create_fleet_unit()
-            pdi = Pdi.create({
-                'sale_order_id': order.id,
-                'picking_id': picking.id,
-                'company_id': order.company_id.id,
-                'fleet_vehicle_id': vehicle.id if vehicle else False,
-            })
-            order.sudo().write({'pdi_id': pdi.id})
-            picking.message_post(body=_(
-                'Vehicle is available in forecast/stock. PDI Checklist (%s) created.',
-                pdi.name,
-            ))
-            order.message_post(body=_(
-                'Vehicle is available on Delivery Order %s. Standalone PDI Checklist (%s) created.',
-                picking.name,
-                pdi.name,
-            ))
+            order.sudo()._ensure_pdi_and_rto_records(picking=picking)
         return True
 
     def _action_confirm(self):
@@ -175,10 +146,8 @@ class StockPicking(models.Model):
         self.ensure_one()
         if not self.is_automobile_delivery:
             raise UserError(_('PDI Checklists only apply to automobile customer delivery orders.'))
-        if self.sale_id.pdi_id:
+        if self.sale_id.pdi_id and self.sale_id.rto_id:
             return self.action_open_pdi()
-        if not self._is_vehicle_forecast_available():
-            raise UserError(_('Vehicle is not yet available in stock / forecast for Delivery Order %s.', self.name))
         self.sudo()._check_and_create_automobile_pdi()
         return self.action_open_pdi()
 

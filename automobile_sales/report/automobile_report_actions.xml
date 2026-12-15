@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="action_report_automobile_enquiry" model="ir.actions.report">
+        <field name="name">Customer Enquiry Report</field>
+        <field name="model">automobile.enquiry.report.wizard</field>
+        <field name="report_type">qweb-pdf</field>
+        <field name="report_name">automobile_sales.report_automobile_enquiry</field>
+        <field name="print_report_name">(object.get_dynamic_report_filename())</field>
+        <field name="binding_type">report</field>
+    </record>
+
+    <record id="action_report_automobile_job_card" model="ir.actions.report">
+        <field name="name">Job Card Report</field>
+        <field name="model">automobile.job.card.report.wizard</field>
+        <field name="report_type">qweb-pdf</field>
+        <field name="report_name">automobile_sales.report_automobile_job_card</field>
+        <field name="print_report_name">(object.get_dynamic_report_filename())</field>
+        <field name="binding_type">report</field>
+    </record>
+
+    <record id="action_report_automobile_trade_in" model="ir.actions.report">
+        <field name="name">Trade-In Report</field>
+        <field name="model">automobile.trade.in.report.wizard</field>
+        <field name="report_type">qweb-pdf</field>
+        <field name="report_name">automobile_sales.report_automobile_trade_in</field>
+        <field name="print_report_name">(object.get_dynamic_report_filename())</field>
+        <field name="binding_type">report</field>
+    </record>
+
+    <record id="action_report_automobile_pdi" model="ir.actions.report">
+        <field name="name">PDI Report</field>
+        <field name="model">automobile.pdi.report.wizard</field>
+        <field name="report_type">qweb-pdf</field>
+        <field name="report_name">automobile_sales.report_automobile_pdi</field>
+        <field name="print_report_name">(object.get_dynamic_report_filename())</field>
+        <field name="binding_type">report</field>
+    </record>
+
+    <record id="action_report_automobile_sale_order" model="ir.actions.report">
+        <field name="name">Sales Order Report</field>
+        <field name="model">automobile.sale.order.report.wizard</field>
+        <field name="report_type">qweb-pdf</field>
+        <field name="report_name">automobile_sales.report_automobile_sale_order</field>
+        <field name="print_report_name">(object.get_dynamic_report_filename())</field>
+        <field name="binding_type">report</field>
+    </record>
+</odoo>

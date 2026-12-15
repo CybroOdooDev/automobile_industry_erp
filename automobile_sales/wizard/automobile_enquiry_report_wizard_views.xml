@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="view_automobile_enquiry_report_wizard_form" model="ir.ui.view">
+        <field name="name">automobile.enquiry.report.wizard.form</field>
+        <field name="model">automobile.enquiry.report.wizard</field>
+        <field name="arch" type="xml">
+            <form string="Customer Enquiry Report">
+                <group>
+                    <group string="Date &amp; Company">
+                        <field name="date_from"/>
+                        <field name="date_to"/>
+                        <field name="company_id" groups="base.group_multi_company" options="{'no_create': True}"/>
+                    </group>
+                    <group string="Enquiry Filters">
+                        <field name="partner_id" options="{'no_create': True}"/>
+                        <field name="user_id" options="{'no_create': True}"/>
+                        <field name="stage_id" options="{'no_create': True}"/>
+                    </group>
+                </group>
+                <footer>
+                    <button name="action_print_pdf" string="Print PDF" type="object" class="btn-primary"/>
+                    <button name="action_print_xlsx" string="Export Excel" type="object" class="btn-secondary"/>
+                    <button string="Cancel" class="btn-secondary" special="cancel"/>
+                </footer>
+            </form>
+        </field>
+    </record>
+
+    <record id="action_automobile_enquiry_report_wizard" model="ir.actions.act_window">
+        <field name="name">Customer Enquiry Report</field>
+        <field name="res_model">automobile.enquiry.report.wizard</field>
+        <field name="view_mode">form</field>
+        <field name="view_id" ref="view_automobile_enquiry_report_wizard_form"/>
+        <field name="target">new</field>
+    </record>
+</odoo>

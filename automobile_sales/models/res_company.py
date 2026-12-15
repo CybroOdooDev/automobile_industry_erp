@@ -1,5 +1,7 @@
 # -*- coding: utf-8 -*-
 
+import re
+
 from odoo import fields, models
 from odoo.tools import formataddr
 
@@ -93,29 +95,35 @@ class ResCompany(models.Model):
             })
         return product or self.env['product.product']
 
+    @staticmethod
+    def _sanitize_email_header(value):
+        if not value or not isinstance(value, str):
+            return value
+        return re.sub(r'[\r\n]+', ' ', value).strip()
+
     def _get_automobile_email_from(self, sender_user=None):
         """Return a guaranteed non-empty RFC sender address for dealership emails."""
         self.ensure_one()
         company_name = self.name or 'Dealership'
         if self.email_formatted:
-            return self.email_formatted
+            return self._sanitize_email_header(self.email_formatted)
         if self.email:
-            return formataddr((company_name, self.email))
+            return self._sanitize_email_header(formataddr((company_name, self.email)))
         user = sender_user or self.env.user
         if user:
             if user.email_formatted:
-                return user.email_formatted
+                return self._sanitize_email_header(user.email_formatted)
             if user.email:
-                return formataddr((user.name or company_name, user.email))
+                return self._sanitize_email_header(formataddr((user.name or company_name, user.email)))
         alias_domain = self.alias_domain_id
         if alias_domain and getattr(alias_domain, 'default_from_email', False):
-            return formataddr((company_name, alias_domain.default_from_email))
+            return self._sanitize_email_header(formataddr((company_name, alias_domain.default_from_email)))
         mail_server = self.env['ir.mail_server'].sudo().search(
             [('smtp_user', 'ilike', '@')], order='sequence', limit=1,
         )
         if mail_server and mail_server.smtp_user:
-            return formataddr((company_name, mail_server.smtp_user))
-        return formataddr((company_name, 'noreply@localhost.localdomain'))
+            return self._sanitize_email_header(formataddr((company_name, mail_server.smtp_user)))
+        return self._sanitize_email_header(formataddr((company_name, 'noreply@localhost.localdomain')))
 
     def _send_automobile_mail(
         self,
@@ -135,11 +143,14 @@ class ResCompany(models.Model):
             'email_from': self._get_automobile_email_from(sender_user=sender_user),
         }
         if email_to:
-            email_values['email_to'] = email_to
+            email_values['email_to'] = self._sanitize_email_header(email_to)
             email_values['recipient_ids'] = [(5, 0, 0)]
         elif recipient_partner:
             email_values['recipient_ids'] = [(6, 0, [recipient_partner.id])]
-            email_values['email_to'] = recipient_partner.email or False
+            email_values['email_to'] = self._sanitize_email_header(recipient_partner.email) or False
         if extra_email_values:
             email_values.update(extra_email_values)
+        for header_key in ('email_from', 'email_to', 'email_cc', 'reply_to', 'subject'):
+            if email_values.get(header_key):
+                email_values[header_key] = self._sanitize_email_header(email_values[header_key])
         return template.sudo().send_mail(res_id, force_send=force_send, email_values=email_values)
