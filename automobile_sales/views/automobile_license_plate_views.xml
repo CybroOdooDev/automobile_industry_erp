@@ -4,14 +4,14 @@
         <field name="name">automobile.license.plate.form</field>
         <field name="model">automobile.license.plate</field>
         <field name="arch" type="xml">
-            <form string="License Plate (HSRP)">
+            <form string="License Plate (HSRP)" duplicate="0">
                 <header>
                     <button name="action_order_plate"
                             string="Order HSRP (Create PO)"
                             type="object"
                             class="btn-primary"
                             groups="automobile_sales.group_rto_registration"
-                            invisible="state != 'not_ordered' or rto_state not in ('rc_pending', 'registered')"/>
+                            invisible="state != 'not_ordered' or rto_state != 'registered'"/>
                     <button name="action_receive_plate"
                             string="Mark Plates Received"
                             type="object"
@@ -24,12 +24,6 @@
                             class="btn-success"
                             groups="automobile_sales.group_rto_registration"
                             invisible="state not in ('ordered', 'received')"/>
-                    <button name="action_send_plate_email"
-                            string="Email License Plate Details"
-                            type="object"
-                            class="btn-secondary"
-                            groups="automobile_sales.group_rto_registration"
-                            invisible="rto_state not in ('rc_pending', 'registered') or not plate_number"/>
                     <field name="state" widget="statusbar" statusbar_visible="not_ordered,ordered,received,affixed"/>
                 </header>
                 <sheet>

@@ -64,5 +64,13 @@
             <field name="padding">5</field>
             <field name="company_id" eval="False"/>
         </record>
+
+        <record id="seq_automobile_fancy_number" model="ir.sequence">
+            <field name="name">Automobile Fancy Number Request</field>
+            <field name="code">automobile.fancy.number</field>
+            <field name="prefix">FNC/%(year)s/</field>
+            <field name="padding">5</field>
+            <field name="company_id" eval="False"/>
+        </record>
     </data>
 </odoo>
