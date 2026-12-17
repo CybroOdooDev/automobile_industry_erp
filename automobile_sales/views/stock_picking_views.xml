@@ -12,12 +12,6 @@
                         class="btn-primary"
                         groups="automobile_sales.group_quality_team,automobile_sales.group_automobile_salesperson,automobile_sales.group_automobile_sales_manager,automobile_sales.group_automobile_admin,base.group_system"
                         invisible="not is_automobile_delivery or automobile_pdi_id or state in ('done', 'cancel')"/>
-                <button name="action_validate_automobile_delivery"
-                        string="Validate Vehicle Delivery"
-                        type="object"
-                        class="oe_highlight"
-                        groups="automobile_sales.group_automobile_salesperson,automobile_sales.group_automobile_sales_manager,automobile_sales.group_automobile_admin,base.group_system"
-                        invisible="not is_automobile_delivery or not can_process_delivery or state in ('draft', 'done', 'cancel')"/>
             </xpath>
             <xpath expr="//div[@name='button_box']" position="inside">
                 <button name="action_open_pdi"

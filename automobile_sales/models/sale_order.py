@@ -19,7 +19,9 @@ class SaleOrder(models.Model):
         copy=False,
         tracking=True,
     )
-    cancel_reason = fields.Char("Quotation Cancel Reason")
+    cancel_reason = fields.Text(
+        string='Cancellation Reason'
+    )
     parent_fleet_model_id = fields.Many2one(
         'fleet.vehicle.model',
         string='Parent Vehicle Model',
@@ -485,16 +487,13 @@ class SaleOrder(models.Model):
             summary=activity_summary,
             note=activity_note,
             user_id=salesperson.id,
-            calendar_event_id=event.id,
         )
-        self.sudo().write({'customer_followup_call_event_id': event.id})
         self.message_post(
             body=_(
                 'Scheduled follow-up Call Activity for Salesperson %s with customer %s on %s (Event: %s).',
                 salesperson.name or '-',
                 self.partner_id.display_name or '-',
                 fields.Datetime.to_string(call_start),
-                event.name,
             )
         )
         if self.job_card_id:
@@ -507,7 +506,7 @@ class SaleOrder(models.Model):
                     salesperson.name or '-',
                 )
             )
-        return event
+        return
 
     def action_customer_reject_quotation(self, reason='', preferred_call_datetime=None):
         reason = (reason or '').strip()
