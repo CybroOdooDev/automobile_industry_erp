@@ -747,7 +747,11 @@ class AutomobileTradeIn(models.Model):
 
     def get_customer_decision_urls(self):
         self.ensure_one()
-        base_url = self.get_base_url()
+        base_url = (
+            self.get_base_url()
+            or self.env['ir.config_parameter'].sudo().get_str('web.base.url')
+            or ''
+        ).rstrip('/')
         token = self.access_token or ''
         return {
             'accept_url': f'{base_url}/automobile/trade_in/{self.id}/accept/{token}',

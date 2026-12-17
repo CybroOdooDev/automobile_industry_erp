@@ -84,6 +84,7 @@ class AutomobileTestDrive(models.Model):
     start_odometer = fields.Float(
         string='Start Odometer (km)',
         tracking=True,
+        copy=False
     )
     km_limit = fields.Float(
         string='KM Limit',
@@ -93,6 +94,7 @@ class AutomobileTestDrive(models.Model):
     end_odometer = fields.Float(
         string='Ending Odometer (km)',
         tracking=True,
+        copy=False
     )
     driven_km = fields.Float(
         string='Distance Driven (km)',
@@ -122,6 +124,7 @@ class AutomobileTestDrive(models.Model):
         default='draft',
         required=True,
         tracking=True,
+        copy=False
     )
     notes = fields.Text(string='Test Drive Notes', tracking=True)
     is_editable = fields.Boolean(compute='_compute_is_editable')
@@ -310,7 +313,7 @@ class AutomobileTestDrive(models.Model):
                         rec.id,
                         email_to=manager_emails,
                         sender_user=self.env.user,
-                        force_send=False,
+                        force_send=True,
                     )
                     rec.with_context(skip_state_lock=True).write({'km_limit_email_sent': True})
                 alert_msg = _(

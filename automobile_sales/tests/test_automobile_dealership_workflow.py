@@ -1068,6 +1068,163 @@ class TestAutomobileDealershipWorkflow(TransactionCase):
         so2 = self.env['sale.order'].browse(so2_action['res_id'])
         self.assertEqual(so2.order_line.filtered(lambda l: l.automobile_line_type == 'vehicle').product_id, child_model.product_id)
 
+    def test_08_trade_in_rejection_email_and_fleet_enhancements(self):
+        """Verify rejection email buttons, Vehicle Types on fleet.vehicle.model, Features filtering, Airbags, naming, and Kanban smart button."""
+        # 1. Trade-In rejection email includes both Accept and Reject buttons
+        ti = self.env['automobile.trade.in'].with_user(self.user_trade_insp).create({
+            'partner_id': self.customer.id,
+            'trade_in_brand': 'BMW',
+            'trade_in_model': 'M4',
+            'trade_employee_id': self.user_trade_emp.id,
+            'inspector_id': self.user_trade_insp.id,
+            'expected_value': 4500000.0,
+        })
+        ti.with_user(self.user_trade_insp).action_send_for_inspection()
+        ti.with_user(self.user_trade_emp).write({
+            'attachment_ids': [Command.create({
+                'name': 'm4_check.png',
+                'raw': b'fake-png',
+                'res_model': 'automobile.trade.in',
+                'res_id': ti.id,
+            })],
+        })
+        ti.with_user(self.user_trade_emp).action_submit_inspection()
+        ti.with_user(self.user_trade_insp).write({'inspector_remarks': 'Chassis damage observed'})
+        ti.with_user(self.user_trade_insp).action_reject_trade_in()
+
+        rej_mail = self.env['mail.mail'].sudo().search([
+            ('model', '=', 'automobile.trade.in'),
+            ('res_id', '=', ti.id),
+        ], order='id desc', limit=1)
+        self.assertTrue(rej_mail)
+        self.assertIn(f'/automobile/trade_in/{ti.id}/accept/{ti.access_token}', rej_mail.body_html)
+        self.assertIn(f'/automobile/trade_in/{ti.id}/reject/{ti.access_token}', rej_mail.body_html)
+        self.assertIn('Accept Rejection Result', rej_mail.body_html)
+        self.assertIn('Reject & Request Follow-Up', rej_mail.body_html)
+
+        # 2. Vehicle Types on fleet.vehicle.model & Features filtering + Airbags
+        vtype_car = self.env.ref('automobile_sales.vehicle_type_car')
+        vtype_bike = self.env.ref('automobile_sales.vehicle_type_bike')
+        self.assertTrue(vtype_car.is_vehicle_type)
+        self.assertTrue(vtype_car.has_airbags)
+        self.assertFalse(vtype_bike.has_airbags)
+
+        feat_car_only = self.env['automobile.safety.feature'].with_user(self.user_fleet).create({
+            'name': 'Panoramic Sunroof',
+            'vehicle_type_ids': [Command.set([vtype_car.id])],
+        })
+        feat_bike_only = self.env['automobile.safety.feature'].with_user(self.user_fleet).create({
+            'name': 'Dual-Channel Bike ABS',
+            'vehicle_type_ids': [Command.set([vtype_bike.id])],
+        })
+
+        airbag_front = self.env.ref('automobile_sales.demo_airbag_type_front_driver')
+        airbag_curtain = self.env.ref('automobile_sales.demo_airbag_type_curtain')
+
+        parent_car = self.env['fleet.vehicle.model'].with_user(self.user_fleet).create({
+            'name': 'Creta',
+            'brand_id': self.brand.id,
+            'vehicle_type_model_id': vtype_car.id,
+        })
+        child_car = self.env['fleet.vehicle.model'].with_user(self.user_fleet).create({
+            'name': 'SX Option',
+            'parent_model': parent_car.id,
+            'default_fuel_type': 'gasoline',
+            'color': 'Pearl White',
+            'safety_feature_ids': [Command.set([feat_car_only.id])],
+        })
+        # Child display_name and product.product name follow Variant Name + Fuel Type + Color
+        self.assertEqual(child_car.display_name, 'SX Option (Gasoline, Pearl White)')
+        self.assertEqual(child_car.product_id.name, 'SX Option (Gasoline, Pearl White)')
+
+        lead = self.env['crm.lead'].with_user(self.user_sales).create({
+            'name': 'Creta Interest',
+            'partner_id': self.customer.id,
+            'parent_fleet_model_id': parent_car.id,
+            'fleet_model_id': child_car.id,
+        })
+        self.assertEqual(lead.fleet_model_id.display_name, 'SX Option (Gasoline, Pearl White)')
+        self.assertEqual(lead.vehicle_product_id.name, 'SX Option (Gasoline, Pearl White)')
+
+        # Feature incompatible with vehicle type raises ValidationError
+        with self.assertRaises(ValidationError):
+            child_car.write({'safety_feature_ids': [Command.link(feat_bike_only.id)]})
+
+        # Bike model hides/clears airbags
+        parent_bike = self.env['fleet.vehicle.model'].with_user(self.user_fleet).create({
+            'name': 'CB350',
+            'brand_id': self.brand.id,
+            'vehicle_type_model_id': vtype_bike.id,
+        })
+        child_bike = self.env['fleet.vehicle.model'].with_user(self.user_fleet).create({
+            'name': 'DLX Pro',
+            'parent_model': parent_bike.id,
+            'default_fuel_type': 'gasoline',
+            'color': 'Matte Black',
+        })
+        veh_bike = self.env['fleet.vehicle'].with_user(self.user_fleet).create({
+            'model_id': child_bike.id,
+            'vehicle_role': 'showroom_stock',
+            'has_airbags': True,
+            'airbag_type_ids': [Command.set([airbag_front.id])],
+        })
+        self.assertFalse(veh_bike.supports_airbags)
+        self.assertFalse(veh_bike.has_airbags)
+        self.assertFalse(veh_bike.airbag_type_ids)
+
+        veh_car = self.env['fleet.vehicle'].with_user(self.user_fleet).create({
+            'model_id': child_car.id,
+            'vehicle_role': 'showroom_stock',
+            'has_airbags': True,
+            'airbag_type_ids': [Command.set([airbag_front.id, airbag_curtain.id])],
+        })
+        self.assertTrue(veh_car.supports_airbags)
+        self.assertTrue(veh_car.has_airbags)
+        self.assertEqual(set(veh_car.airbag_type_ids.ids), {airbag_front.id, airbag_curtain.id})
+        self.assertIn(feat_car_only, veh_car.safety_feature_ids)
+
+        # 3. fleet.vehicle.model smart button opens Kanban filtered to Registered, Reserved, Demo
+        state_reg = self.env.ref('fleet.fleet_vehicle_state_registered')
+        state_res = self.env.ref('automobile_sales.fleet_vehicle_state_reserved')
+        state_demo = self.env.ref('automobile_sales.fleet_vehicle_state_demo')
+        state_sold = self.env.ref('automobile_sales.fleet_vehicle_state_delivered')
+
+        child_car_2 = self.env['fleet.vehicle.model'].with_user(self.user_fleet).create({
+            'name': 'EX Base',
+            'parent_model': parent_car.id,
+            'default_fuel_type': 'diesel',
+            'color': 'Silver',
+        })
+        v_reg = self.env['fleet.vehicle'].create({'model_id': child_car.id, 'state_id': state_reg.id, 'vehicle_role': 'customer_sold'})
+        v_res = self.env['fleet.vehicle'].create({'model_id': child_car_2.id, 'state_id': state_res.id, 'vehicle_role': 'showroom_stock'})
+        v_demo = self.env['fleet.vehicle'].create({'model_id': child_car.id, 'state_id': state_demo.id, 'vehicle_role': 'demo_test_drive'})
+        v_sold = self.env['fleet.vehicle'].create({'model_id': child_car.id, 'state_id': state_sold.id, 'vehicle_role': 'customer_sold'})
+
+        self.assertEqual(parent_car.vehicle_count, 3)
+        self.assertEqual(child_car.vehicle_count, 2)
+        self.assertEqual(child_car_2.vehicle_count, 1)
+
+        parent_act = parent_car.action_model_vehicle()
+        self.assertEqual(parent_act['view_mode'], 'kanban,list,form')
+        parent_vehicles = self.env['fleet.vehicle'].search(parent_act['domain'])
+        self.assertEqual(set(parent_vehicles.ids), {v_reg.id, v_res.id, v_demo.id})
+        self.assertNotIn(v_sold, parent_vehicles)
+
+        child_act = child_car.action_model_vehicle()
+        self.assertEqual(child_act['view_mode'], 'kanban,list,form')
+        child_vehicles = self.env['fleet.vehicle'].search(child_act['domain'])
+        self.assertEqual(set(child_vehicles.ids), {v_reg.id, v_demo.id})
+        self.assertNotIn(v_res, child_vehicles)
+
+        # Even with 0 matching vehicles, smart button opens Kanban rather than a blank form
+        empty_model = self.env['fleet.vehicle.model'].with_user(self.user_fleet).create({
+            'name': 'EmptyModel',
+            'brand_id': self.brand.id,
+            'vehicle_type_model_id': vtype_car.id,
+        })
+        self.assertEqual(empty_model.vehicle_count, 0)
+        self.assertEqual(empty_model.action_model_vehicle()['view_mode'], 'kanban,list,form')
+
 
 @tagged('post_install', '-at_install')
 class TestAutomobileTradeInPortal(HttpCase):

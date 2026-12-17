@@ -19,17 +19,19 @@ class SaleOrder(models.Model):
         copy=False,
         tracking=True,
     )
-    cancel_reason = fields.Char("Quotation Cancel Reason")
+    cancel_reason = fields.Text(
+        string='Cancellation Reason'
+    )
     parent_fleet_model_id = fields.Many2one(
         'fleet.vehicle.model',
         string='Parent Vehicle Model',
-        domain="[('parent_model', '=', False)]",
+        domain="[('parent_model', '=', False), ('is_vehicle_type', '=', False)]",
         tracking=True,
     )
     fleet_model_id = fields.Many2one(
         'fleet.vehicle.model',
         string='Child Vehicle Model',
-        domain="[('parent_model', '!=', False), ('parent_model', '=', parent_fleet_model_id)]",
+        domain="[('parent_model', '!=', False), ('parent_model', '=', parent_fleet_model_id), ('is_vehicle_type', '=', False)]",
         tracking=True,
     )
     vehicle_product_id = fields.Many2one(
@@ -485,7 +487,6 @@ class SaleOrder(models.Model):
             summary=activity_summary,
             note=activity_note,
             user_id=salesperson.id,
-
         )
         self.message_post(
             body=_(
@@ -505,6 +506,7 @@ class SaleOrder(models.Model):
                     salesperson.name or '-',
                 )
             )
+        return
 
     def action_customer_reject_quotation(self, reason='', preferred_call_datetime=None):
         reason = (reason or '').strip()

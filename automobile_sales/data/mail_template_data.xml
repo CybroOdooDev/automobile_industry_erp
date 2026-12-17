@@ -1,5 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
 <odoo noupdate="0">
+    <!-- Ensure previously noupdate="1" mail templates refresh on module upgrade -->
+    <function model="ir.model.data" name="write">
+        <value model="ir.model.data"
+               eval="obj().search([('module', '=', 'automobile_sales'), ('model', '=', 'mail.template'), ('noupdate', '=', True)]).ids"/>
+        <value eval="{'noupdate': False}"/>
+    </function>
+
     <!-- 0. Auto Email to Trade-In Inspector When a New Trade-In Record Is Created -->
     <record id="mail_template_trade_in_inspector_new" model="mail.template">
         <field name="name">Automobile: New Trade-In Created Notification (Trade-In Inspector)</field>
@@ -114,11 +121,11 @@
                 <t t-set="urls" t-value="object.get_customer_decision_urls()"/>
                 <p style="margin: 20px 0px;">
                     <a t-att-href="urls['accept_url']"
-                       style="background-color: #198754; color: #ffffff; padding: 10px 18px; text-decoration: none; border-radius: 4px; font-weight: bold; margin-right: 12px;">
+                       style="background-color: #198754; color: #ffffff; padding: 10px 18px; text-decoration: none; border-radius: 4px; font-weight: bold; margin-right: 12px; display: inline-block;">
                         Accept Trade-In Result
                     </a>
                     <a t-att-href="urls['reject_url']"
-                       style="background-color: #dc3545; color: #ffffff; padding: 10px 18px; text-decoration: none; border-radius: 4px; font-weight: bold;">
+                       style="background-color: #dc3545; color: #ffffff; padding: 10px 18px; text-decoration: none; border-radius: 4px; font-weight: bold; display: inline-block;">
                         Reject Trade-In Result
                     </a>
                 </p>
@@ -158,11 +165,11 @@
                 <t t-set="urls" t-value="object.get_customer_decision_urls()"/>
                 <p style="margin: 20px 0px;">
                     <a t-att-href="urls['accept_url']"
-                       style="background-color: #198754; color: #ffffff; padding: 10px 18px; text-decoration: none; border-radius: 4px; font-weight: bold; margin-right: 12px;">
+                       style="background-color: #198754; color: #ffffff; padding: 10px 18px; text-decoration: none; border-radius: 4px; font-weight: bold; margin-right: 12px; display: inline-block;">
                         Accept Rejection Result
                     </a>
                     <a t-att-href="urls['reject_url']"
-                       style="background-color: #dc3545; color: #ffffff; padding: 10px 18px; text-decoration: none; border-radius: 4px; font-weight: bold;">
+                       style="background-color: #dc3545; color: #ffffff; padding: 10px 18px; text-decoration: none; border-radius: 4px; font-weight: bold; display: inline-block;">
                         Reject &amp; Request Follow-Up
                     </a>
                 </p>

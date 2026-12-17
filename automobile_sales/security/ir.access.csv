@@ -2,7 +2,13 @@ id,name,model_id,group_id/id,operation,domain
 access_safety_feature_user,automobile.safety.feature internal user,automobile.safety.feature,base.group_user,r,
 access_safety_feature_sales_manager,automobile.safety.feature sales manager,automobile.safety.feature,automobile_sales.group_automobile_sales_manager,cru,
 access_safety_feature_fleet,automobile.safety.feature fleet,automobile.safety.feature,automobile_sales.group_automobile_fleet_mrp,crud,
+access_safety_feature_fleet_mgr,automobile.safety.feature fleet manager,automobile.safety.feature,fleet.fleet_group_manager,crud,
 access_safety_feature_admin,automobile.safety.feature admin,automobile.safety.feature,automobile_sales.group_automobile_admin,crud,
+access_airbag_type_user,automobile.airbag.type internal user,automobile.airbag.type,base.group_user,r,
+access_airbag_type_sales_manager,automobile.airbag.type sales manager,automobile.airbag.type,automobile_sales.group_automobile_sales_manager,cru,
+access_airbag_type_fleet,automobile.airbag.type fleet,automobile.airbag.type,automobile_sales.group_automobile_fleet_mrp,crud,
+access_airbag_type_fleet_mgr,automobile.airbag.type fleet manager,automobile.airbag.type,fleet.fleet_group_manager,crud,
+access_airbag_type_admin,automobile.airbag.type admin,automobile.airbag.type,automobile_sales.group_automobile_admin,crud,
 access_job_card_salesperson,automobile.job.card salesperson,automobile.job.card,automobile_sales.group_automobile_salesperson,cru,"[('user_id', '=', user.id)]"
 access_job_card_sales_manager,automobile.job.card sales manager,automobile.job.card,automobile_sales.group_automobile_sales_manager,crud,
 access_job_card_trade_emp,automobile.job.card trade employee,automobile.job.card,automobile_sales.group_trade_employee,r,

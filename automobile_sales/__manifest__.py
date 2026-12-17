@@ -38,6 +38,7 @@
         'data/fleet_data.xml',
         'data/service_product_data.xml',
         'data/pdi_default_data.xml',
+        'data/demo_data.xml',
         'report/trade_in_report.xml',
         'report/automobile_report_actions.xml',
         'report/automobile_report_templates.xml',
@@ -66,7 +67,6 @@
         'views/stock_picking_views.xml',
         'views/automobile_pdi_line_views.xml',
         'views/automobile_sales_menus.xml',
-        'views/automobile_report_menus.xml',
 
     ],
     'assets': {
@@ -74,9 +74,6 @@
             'automobile_sales/static/src/js/xlsx_report_handler.js',
         ],
     },
-    'demo': [
-        'demo/demo_data.xml',
-    ],
     'application': True,
     'installable': True,
 }
