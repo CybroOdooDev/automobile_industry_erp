@@ -44,5 +44,7 @@ class AutomobilePdiOverrideWizard(models.TransientModel):
         reason = (self.override_reason or '').strip()
         if not reason:
             raise UserError(_('Please provide a reason before overriding failed PDI checks.'))
+        if self.pdi_id.state not in ('in_progress', 'submitted'):
+            raise UserError(_('Only In Progress or Submitted PDI inspections can be overridden and passed.'))
         self.pdi_id._finalize_pass_pdi(override_reason=reason)
         return {'type': 'ir.actions.act_window_close'}

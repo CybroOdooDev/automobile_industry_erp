@@ -11,21 +11,45 @@ _WON_LEAD_ALLOWED_WRITE_FIELDS = frozenset({
     'message_ids',
     'activity_ids',
     'order_ids',
+    'test_drive_ids',
+})
+
+_WON_LEAD_STAGE_CHANGE_FIELDS = frozenset({
+    'stage_id',
+    'probability',
+    'automated_probability',
+    'date_last_stage_update',
+    'date_closed',
+    'active',
 })
 
 
 class CrmLead(models.Model):
     _inherit = 'crm.lead'
 
+    parent_fleet_model_id = fields.Many2one(
+        'fleet.vehicle.model',
+        string='Interested Parent Model',
+        domain="[('parent_model', '=', False), ('is_vehicle_type', '=', False)]",
+        tracking=True,
+    )
     fleet_model_id = fields.Many2one(
         'fleet.vehicle.model',
-        string='Interested Vehicle Model',
+        string='Interested Child Model',
+        domain="[('parent_model', '!=', False), ('parent_model', '=', parent_fleet_model_id), ('is_vehicle_type', '=', False)]",
         tracking=True,
     )
     vehicle_product_id = fields.Many2one(
         'product.product',
         string='Selected Variant',
-        domain="[('is_vehicle', '=', True),('fleet_model_id','=', fleet_model_id)]",
+        domain="[('is_vehicle', '=', True), ('fleet_model_id', '=', fleet_model_id)]",
+        tracking=True,
+    )
+    vehicle_price = fields.Monetary(
+        string='Variant Price',
+        currency_field='company_currency',
+        compute='_compute_vehicle_price',
+        store=True,
         tracking=True,
     )
     customer_budget = fields.Monetary(
@@ -54,41 +78,72 @@ class CrmLead(models.Model):
         related='job_card_id.state',
         string='Job Card Status',
     )
+    is_won_locked = fields.Boolean(
+        string='Won Inquiry Locked',
+        compute='_compute_is_won_locked',
+    )
 
     def _compute_test_drive_count(self):
         for lead in self:
             lead.test_drive_count = len(lead.test_drive_ids)
 
+    @api.depends('fleet_model_id', 'fleet_model_id.base_list_price')
+    def _compute_vehicle_price(self):
+        for lead in self:
+            lead.vehicle_price = lead.fleet_model_id.base_list_price if lead.fleet_model_id else 0.0
+
+    @api.depends('won_status', 'stage_id', 'probability', 'active')
+    def _compute_is_won_locked(self):
+        for lead in self:
+            lead.is_won_locked = bool(lead._origin and lead._origin.won_status == 'won')
+
+    @api.onchange('parent_fleet_model_id')
+    def _onchange_parent_fleet_model_id(self):
+        for lead in self:
+            if lead.fleet_model_id and lead.fleet_model_id.parent_model != lead.parent_fleet_model_id:
+                lead.fleet_model_id = False
+                lead.vehicle_product_id = False
+
     @api.onchange('fleet_model_id')
     def _onchange_fleet_model_id_variant(self):
         for lead in self:
             if lead.fleet_model_id:
-                tmpl = lead.fleet_model_id.product_tmpl_id
-                if tmpl and lead.vehicle_product_id.product_tmpl_id != tmpl:
-                    variants = tmpl.product_variant_ids
-                    lead.vehicle_product_id = variants[:1] if len(variants) == 1 else False
+                if lead.fleet_model_id.parent_model:
+                    lead.parent_fleet_model_id = lead.fleet_model_id.parent_model
+                if lead.fleet_model_id.product_id:
+                    lead.vehicle_product_id = lead.fleet_model_id.product_id
+                else:
+                    variants = lead.fleet_model_id.product_variant_ids
+                    if lead.vehicle_product_id not in variants:
+                        lead.vehicle_product_id = variants[:1] if len(variants) == 1 else False
             else:
                 lead.vehicle_product_id = False
 
+    def _resolve_vehicle_product(self):
+        self.ensure_one()
+        if self.vehicle_product_id and self.vehicle_product_id.active:
+            if not self.fleet_model_id or self.vehicle_product_id.fleet_model_id == self.fleet_model_id:
+                return self.vehicle_product_id
+        if self.fleet_model_id:
+            return self.fleet_model_id._get_default_vehicle_product()
+        return self.env['product.product']
+
     def _prepare_job_card_vals(self):
         self.ensure_one()
+        parent_model = self.parent_fleet_model_id or (self.fleet_model_id.parent_model if self.fleet_model_id else False)
+        vehicle_product = self._resolve_vehicle_product()
         return {
             'lead_id': self.id,
             'company_id': (self.company_id or self.env.company).id,
             'partner_id': self.partner_id.id if self.partner_id else False,
-            'contact_name': self.contact_name,
             'email_from': self.email_from,
             'phone': self.phone,
             'user_id': self.user_id.id or self.env.uid,
             'team_id': self.team_id.id if self.team_id else False,
             'tag_ids': [Command.set(self.tag_ids.ids)] if self.tag_ids else [],
-            'campaign_id': self.campaign_id.id if self.campaign_id else False,
-            'medium_id': self.medium_id.id if self.medium_id else False,
-            'source_id': self.source_id.id if self.source_id else False,
-            'expected_revenue': self.expected_revenue,
-            'lead_description': self.description,
+            'parent_fleet_model_id': parent_model.id if parent_model else False,
             'fleet_model_id': self.fleet_model_id.id if self.fleet_model_id else False,
-            'vehicle_product_id': self.vehicle_product_id.id if self.vehicle_product_id else False,
+            'vehicle_product_id': vehicle_product.id if vehicle_product else False,
             'customer_budget': self.customer_budget,
         }
 
@@ -98,7 +153,7 @@ class CrmLead(models.Model):
         for lead in self.filtered(lambda l: not l.job_card_id):
             job_card = JobCard.create(lead._prepare_job_card_vals())
             lead.with_context(skip_won_lock=True).sudo().write({'job_card_id': job_card.id})
-            lead.message_post(body=_('Job Card %s created automatically when opportunity was marked Won.', job_card.name))
+            lead.message_post(body=_('Job Card %s created from opportunity.', job_card.name))
             job_card.message_post(body=_('Job Card created from CRM Opportunity %s.', lead.name))
             created |= job_card
         return created
@@ -108,32 +163,63 @@ class CrmLead(models.Model):
 
     @api.model_create_multi
     def create(self, vals_list):
-        leads = super().create(vals_list)
-        won_leads = leads.filtered(lambda l: l.type == 'opportunity' and l.stage_id.is_won and not l.job_card_id)
-        if won_leads:
-            won_leads._create_job_card_if_needed()
-        return leads
+        Stage = self.env['crm.stage']
+        Model = self.env['fleet.vehicle.model']
+        for vals in vals_list:
+            if vals.get('fleet_model_id'):
+                child = Model.browse(vals['fleet_model_id'])
+                if not vals.get('parent_fleet_model_id') and child.parent_model:
+                    vals['parent_fleet_model_id'] = child.parent_model.id
+                if not vals.get('vehicle_product_id'):
+                    product = child._get_default_vehicle_product()
+                    if product:
+                        vals['vehicle_product_id'] = product.id
+            if vals.get('stage_id') and Stage.browse(vals['stage_id']).is_won:
+                vals.setdefault('active', True)
+                vals['probability'] = 100
+                vals['automated_probability'] = 100
+        leads = super(CrmLead, self.with_context(skip_won_lock=True)).create(vals_list)
+        return leads.with_env(self.env)
 
     def write(self, vals):
         if not self.env.su and not self.env.context.get('skip_won_lock'):
-            if set(vals) - _WON_LEAD_ALLOWED_WRITE_FIELDS:
+            allowed_fields = _WON_LEAD_ALLOWED_WRITE_FIELDS
+            if 'stage_id' in vals:
+                allowed_fields = allowed_fields | _WON_LEAD_STAGE_CHANGE_FIELDS
+            if set(vals) - allowed_fields:
                 won_leads = self.filtered(lambda l: l.won_status == 'won')
                 if won_leads:
                     raise UserError(_(
                         'Won inquiries are read-only and cannot be modified. Please manage further updates on the linked Job Card.'
                     ))
-        previously_not_won = self.filtered(lambda l: not l.stage_id.is_won) if ('stage_id' in vals or 'probability' in vals) else self.env['crm.lead']
+        vals = dict(vals)
+        partial_product_leads = self.env['crm.lead']
+        partial_product_id = False
+        if 'fleet_model_id' in vals:
+            if vals['fleet_model_id']:
+                child = self.env['fleet.vehicle.model'].browse(vals['fleet_model_id'])
+                if 'parent_fleet_model_id' not in vals and child.parent_model:
+                    vals['parent_fleet_model_id'] = child.parent_model.id
+                if 'vehicle_product_id' not in vals:
+                    needs_product = self.filtered(
+                        lambda l: not l.vehicle_product_id or l.vehicle_product_id.fleet_model_id.id != child.id
+                    )
+                    if needs_product:
+                        product = child._get_default_vehicle_product()
+                        if len(needs_product) == len(self):
+                            vals['vehicle_product_id'] = product.id if product else False
+                        else:
+                            partial_product_leads = needs_product
+                            partial_product_id = product.id if product else False
+            elif 'vehicle_product_id' not in vals:
+                vals['vehicle_product_id'] = False
         res = super().write(vals)
-        if previously_not_won:
-            newly_won = previously_not_won.filtered(lambda l: l.type == 'opportunity' and l.stage_id.is_won and not l.job_card_id)
-            if newly_won:
-                newly_won._create_job_card_if_needed()
+        if partial_product_leads:
+            super(CrmLead, partial_product_leads).write({'vehicle_product_id': partial_product_id})
         return res
 
     def action_schedule_test_drive(self):
         self.ensure_one()
-        if self.won_status == 'won':
-            raise UserError(_('Won inquiries are read-only and cannot schedule new test drives.'))
         return {
             'name': _('Schedule Test Drive Appointment'),
             'type': 'ir.actions.act_window',
@@ -180,5 +266,5 @@ class CrmLead(models.Model):
 
     def action_sale_quotations_new(self):
         raise UserError(_(
-            'Quotations cannot be created directly from a Lead. Mark the opportunity as Won to generate a Job Card and create the Quotation from the Job Card.'
+            'Quotations cannot be created directly from a Lead. Mark the opportunity as Won, create a Job Card, and create the Quotation from the Job Card.'
         ))

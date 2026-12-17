@@ -5,6 +5,7 @@
         <field name="model">automobile.trade.in</field>
         <field name="report_type">qweb-pdf</field>
         <field name="report_name">automobile_sales.report_trade_in_evaluation</field>
+        <field name="print_report_name">'trade_in_evaluation_%s_%s' % (time.strftime('%d%b%Y_%H%M'), (object.name or 'TI').replace('/', '_'))</field>
         <field name="binding_type">report</field>
     </record>
 
@@ -31,8 +32,8 @@
                                 <td><strong t-field="doc.name"/></td>
                             </tr>
                             <tr>
-                                <td class="text-muted">CRM Inquiry</td>
-                                <td><span t-out="doc.lead_id.name or '-'"/></td>
+                                <td class="text-muted">Job Card</td>
+                                <td><span t-out="doc.job_card_id.name or '-'"/></td>
                             </tr>
                             <tr>
                                 <td class="text-muted">Inspection Date &amp; Time</td>
@@ -74,10 +75,6 @@
                             <tr>
                                 <td class="text-muted">Trade-In Model</td>
                                 <td><strong t-out="doc.trade_in_model or '-'"/></td>
-                            </tr>
-                            <tr t-if="doc.fleet_model_id">
-                                <td class="text-muted">Fleet Model</td>
-                                <td><span t-out="doc.fleet_model_id.display_name"/></td>
                             </tr>
                             <tr>
                                 <td class="text-muted">Manufacturing Year</td>

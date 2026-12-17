@@ -1,5 +1,129 @@
 <?xml version="1.0" encoding="utf-8"?>
 <odoo>
+    <template id="trade_in_portal_reject_form" name="Automobile Trade-In Rejection &amp; Follow-Up Form">
+        <t t-call="portal.portal_layout">
+            <div class="container py-5">
+                <div class="row justify-content-center">
+                    <div class="col-md-8 col-lg-7">
+                        <div class="card shadow-sm">
+                            <div class="card-body p-4">
+                                <h2 class="mb-2" t-if="trade_in.state == 'rejected'">Respond to Trade-In Rejection</h2>
+                                <h2 class="mb-2" t-else="">Reject Trade-In Valuation</h2>
+                                <p class="text-muted mb-4">
+                                    Please tell us your reason and let us know how you would like our team to proceed.
+                                </p>
+
+                                <div class="border rounded p-3 bg-light mb-4">
+                                    <div><strong>Reference:</strong> <span t-out="trade_in.name"/></div>
+                                    <div><strong>Vehicle:</strong> <span t-out="trade_in.vehicle_display"/></div>
+                                    <t t-if="trade_in.assessed_value &gt; 0">
+                                        <div><strong>Approved Value:</strong> <span t-out="trade_in.assessed_value"/> <span t-out="trade_in.currency_id.name"/></div>
+                                    </t>
+                                    <t t-if="trade_in.state == 'rejected' and trade_in.inspector_remarks">
+                                        <div><strong>Inspector Remarks:</strong> <span t-out="trade_in.inspector_remarks"/></div>
+                                    </t>
+                                </div>
+
+                                <t t-if="error_message">
+                                    <div class="alert alert-danger" role="alert" t-out="error_message"/>
+                                </t>
+
+                                <form t-attf-action="/automobile/trade_in/{{ trade_in.id }}/reject/submit" method="post">
+                                    <input type="hidden" name="csrf_token" t-att-value="request.csrf_token()"/>
+                                    <input type="hidden" name="token" t-att-value="token"/>
+
+                                    <div class="mb-3">
+                                        <label for="rejection_reason" class="form-label fw-bold">
+                                            Reason for Rejection <span class="text-danger">*</span>
+                                        </label>
+                                        <textarea id="rejection_reason"
+                                                  name="rejection_reason"
+                                                  class="form-control"
+                                                  rows="3"
+                                                  required="required"
+                                                  placeholder="Please explain why you are rejecting this valuation (e.g., expected higher price, vehicle condition details)..."><t t-out="rejection_reason"/></textarea>
+                                    </div>
+
+                                    <div class="mb-3">
+                                        <label class="form-label fw-bold">What would you like to do next?</label>
+                                        <div class="form-check mb-2">
+                                            <input class="form-check-input"
+                                                   type="radio"
+                                                   name="followup_action"
+                                                   id="followup_none"
+                                                   value="none"
+                                                   t-att-checked="'checked' if (followup_action or 'none') == 'none' else None"/>
+                                            <label class="form-check-label" for="followup_none">
+                                                <strong>Reject Offer Only</strong> — Decline this trade-in without further follow-up.
+                                            </label>
+                                        </div>
+                                        <div class="form-check mb-2">
+                                            <input class="form-check-input"
+                                                   type="radio"
+                                                   name="followup_action"
+                                                   id="followup_re_examine"
+                                                   value="re_examine"
+                                                   t-att-checked="'checked' if followup_action == 're_examine' else None"/>
+                                            <label class="form-check-label" for="followup_re_examine">
+                                                <strong>Re-Examine the Same Vehicle</strong> — Request a new physical inspection and valuation for <span t-out="trade_in.vehicle_display"/>.
+                                            </label>
+                                        </div>
+                                        <div class="form-check mb-2">
+                                            <input class="form-check-input"
+                                                   type="radio"
+                                                   name="followup_action"
+                                                   id="followup_extra_trade_in"
+                                                   value="extra_trade_in"
+                                                   t-att-checked="'checked' if followup_action == 'extra_trade_in' else None"/>
+                                            <label class="form-check-label" for="followup_extra_trade_in">
+                                                <strong>Request an Extra Trade-In</strong> — Schedule a phone call with our Trade-In Inspector to discuss trading in another/additional vehicle.
+                                            </label>
+                                        </div>
+                                    </div>
+
+                                    <div class="mb-4" id="preferred_call_wrapper" style="display: none;">
+                                        <label for="preferred_call_datetime" class="form-label fw-bold">
+                                            Preferred Call Date &amp; Time (Optional)
+                                        </label>
+                                        <input type="datetime-local"
+                                               id="preferred_call_datetime"
+                                               name="preferred_call_datetime"
+                                               class="form-control"
+                                               t-att-value="preferred_call_datetime"/>
+                                    </div>
+
+                                    <div class="d-flex justify-content-between align-items-center">
+                                        <a t-attf-href="/automobile/trade_in/{{ trade_in.id }}/accept/{{ token }}" class="btn btn-outline-success">
+                                            <t t-if="trade_in.state == 'rejected'">Accept Rejection Instead</t>
+                                            <t t-else="">Accept Offer Instead</t>
+                                        </a>
+                                        <button type="submit" class="btn btn-danger">
+                                            Submit Rejection
+                                        </button>
+                                    </div>
+                                </form>
+                                <script type="text/javascript">
+                                    (function () {
+                                        var extraRadio = document.getElementById('followup_extra_trade_in');
+                                        var callWrapper = document.getElementById('preferred_call_wrapper');
+                                        var radios = document.querySelectorAll('input[name="followup_action"]');
+                                        function toggleCallField() {
+                                            if (callWrapper &amp;&amp; extraRadio) {
+                                                callWrapper.style.display = extraRadio.checked ? 'block' : 'none';
+                                            }
+                                        }
+                                        radios.forEach(function (r) { r.addEventListener('change', toggleCallField); });
+                                        toggleCallField();
+                                    })();
+                                </script>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </t>
+    </template>
+
     <template id="trade_in_portal_response" name="Automobile Trade-In Customer Response">
         <t t-call="portal.portal_layout">
             <div class="container py-5">
@@ -14,6 +138,9 @@
                                         <div><strong>Reference:</strong> <span t-out="trade_in.name"/></div>
                                         <div><strong>Vehicle:</strong> <span t-out="trade_in.vehicle_display"/></div>
                                         <div><strong>Approved Value:</strong> <span t-out="trade_in.assessed_value"/> <span t-out="trade_in.currency_id.name"/></div>
+                                        <t t-if="trade_in.customer_rejection_reason">
+                                            <div><strong>Rejection Reason:</strong> <span t-out="trade_in.customer_rejection_reason"/></div>
+                                        </t>
                                     </div>
                                 </t>
                             </div>

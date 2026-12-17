@@ -6,24 +6,30 @@
         <field name="arch" type="xml">
             <form string="Pre-Delivery Inspection (PDI)">
                 <header>
+                    <button name="action_assign_quality_employee"
+                            string="Assign &amp; Notify Employee"
+                            type="object"
+                            class="btn-primary"
+                            groups="automobile_sales.group_quality_inspector"
+                            invisible="state not in ('draft', 'in_progress') or employee_notified"/>
                     <button name="action_start_inspection"
                             string="Start Inspection"
                             type="object"
                             class="btn-secondary"
                             groups="automobile_sales.group_quality_team"
-                            invisible="state != 'draft'"/>
+                            invisible="state != 'draft' or not is_delivery_vehicle_in_stock or not employee_notified"/>
                     <button name="action_submit_pdi"
                             string="Submit to Quality Inspector"
                             type="object"
                             class="btn-primary"
                             groups="automobile_sales.group_quality_team"
-                            invisible="state not in ('draft', 'in_progress')"/>
+                            invisible="state not in ('draft', 'in_progress') or not is_delivery_vehicle_in_stock or not employee_notified"/>
                     <button name="action_pass_pdi"
                             string="Mark PDI Passed"
                             type="object"
                             class="btn-success"
                             groups="automobile_sales.group_quality_inspector"
-                            invisible="state not in ('in_progress', 'submitted', 'failed')"/>
+                            invisible="state not in ('in_progress', 'submitted')"/>
                     <button name="action_fail_pdi"
                             string="Mark PDI Failed"
                             type="object"
@@ -34,6 +40,23 @@
                 </header>
                 <sheet>
                     <field name="is_editable" invisible="1"/>
+                    <field name="is_inspector_user" invisible="1"/>
+                    <field name="is_delivery_vehicle_in_stock" invisible="1"/>
+                    <field name="followup_pdi_ids"
+                           invisible="1"
+                           groups="automobile_sales.group_quality_inspector,automobile_sales.group_automobile_admin,base.group_system"/>
+                    <div class="alert alert-warning mb-3"
+                         role="alert"
+                         invisible="is_delivery_vehicle_in_stock or state in ('passed', 'failed')">
+                        <strong>Waiting for Delivery Stock:</strong>
+                        All vehicles in the Delivery Order must have on-hand stock before starting or submitting this PDI inspection.
+                    </div>
+                    <div class="alert alert-info mb-3"
+                         role="alert"
+                         invisible="employee_notified or state in ('passed', 'failed')">
+                        <strong>Inspection Employee Required:</strong>
+                        The Quality Inspector must assign a Quality Team employee, set the deadline, and click Assign &amp; Notify Employee.
+                    </div>
                     <div class="oe_button_box" name="button_box">
                         <button name="action_view_sale_order" type="object" class="oe_stat_button" icon="show_chart">
                             <div class="o_stat_info">
@@ -41,10 +64,44 @@
                                 <span class="o_stat_value"><field name="sale_order_id" readonly="1" options="{'no_open': True}"/></span>
                             </div>
                         </button>
+                        <button name="action_view_picking" type="object" class="oe_stat_button" icon="local_shipping" invisible="not picking_id">
+                            <div class="o_stat_info">
+                                <span class="o_stat_text">Delivery</span>
+                                <span class="o_stat_value"><field name="picking_id" readonly="1" options="{'no_open': True}"/></span>
+                            </div>
+                        </button>
                         <button name="action_view_fleet_vehicle" type="object" class="oe_stat_button" icon="directions_car" invisible="not fleet_vehicle_id">
                             <div class="o_stat_info">
                                 <span class="o_stat_text">Fleet Unit</span>
                                 <span class="o_stat_value"><field name="fleet_vehicle_id" readonly="1" options="{'no_open': True}"/></span>
+                            </div>
+                        </button>
+                        <button name="action_view_repair_order" type="object" class="oe_stat_button" icon="wrench" invisible="not repair_order_id">
+                            <div class="o_stat_info">
+                                <span class="o_stat_text">Repair Order</span>
+                                <span class="o_stat_value"><field name="repair_order_id" readonly="1" options="{'no_open': True}"/></span>
+                            </div>
+                        </button>
+                        <button name="action_view_return_picking" type="object" class="oe_stat_button" icon="undo" invisible="not return_picking_id">
+                            <div class="o_stat_info">
+                                <span class="o_stat_text">Vendor Return</span>
+                                <span class="o_stat_value"><field name="return_picking_id" readonly="1" options="{'no_open': True}"/></span>
+                            </div>
+                        </button>
+                        <button name="action_view_replacement_po" type="object" class="oe_stat_button" icon="shopping_cart" invisible="not replacement_po_id">
+                            <div class="o_stat_info">
+                                <span class="o_stat_text">Replacement PO</span>
+                                <span class="o_stat_value"><field name="replacement_po_id" readonly="1" options="{'no_open': True}"/></span>
+                            </div>
+                        </button>
+                        <button name="action_open_latest_followup_pdi"
+                                type="object"
+                                class="oe_stat_button"
+                                icon="refresh"
+                                groups="automobile_sales.group_quality_inspector,automobile_sales.group_automobile_admin,base.group_system"
+                                invisible="not followup_pdi_ids">
+                            <div class="o_stat_info">
+                                <span class="o_stat_text">Re-PDI Attempt</span>
                             </div>
                         </button>
                     </div>
@@ -55,16 +112,36 @@
                         <group string="Vehicle &amp; Order">
                             <field name="company_id" groups="base.group_multi_company" readonly="1"/>
                             <field name="sale_order_id" readonly="1"/>
+                            <field name="picking_id" readonly="1" invisible="not picking_id"/>
                             <field name="partner_id" readonly="1"/>
                             <field name="vehicle_product_id" readonly="1"/>
                             <field name="fleet_vehicle_id" readonly="1"/>
-                            <field name="lot_id" readonly="1"/>
+                            <field name="attempt_number"  string="No.of attempts" readonly="1"/>
                         </group>
                         <group string="Quality Control Sign-Off">
-                            <field name="quality_user_id" readonly="not is_editable"/>
-                            <field name="inspector_id" readonly="1"/>
-                            <field name="inspection_date" readonly="not is_editable"/>
-                            <field name="pdi_result_email_sent" readonly="1"/>
+                            <field name="inspection_date" readonly="employee_notified or not is_editable"/>
+                             <field name="inspection_deadline" readonly="not is_inspector_user or employee_notified or state in ('passed', 'failed')"/>
+                            <field name="previous_pdi_ids"
+                                   widget="many2many_tags"
+                                   readonly="1"
+                                   groups="automobile_sales.group_quality_inspector,automobile_sales.group_automobile_admin,base.group_system"
+                                   invisible="not previous_pdi_ids"/>
+                            <field name="quality_user_id" readonly="not is_inspector_user or employee_notified or state in ('passed', 'failed')"/>
+                            <field name="employee_notified" invisible="1"/>
+                            <field name="inspector_id" required="1" readonly="not is_inspector_user or employee_notified or state in ('passed', 'failed')"/>
+                            <field name="inspector_role" readonly="1" invisible="not inspector_id"/>
+                            <field name="pdi_result_email_sent" invisible="1"/>
+                        </group>
+                    </group>
+                    <group string="Failed PDI Disposition Audit" invisible="not failure_disposition">
+                        <group>
+                            <field name="failure_disposition" readonly="1"/>
+                            <field name="repair_order_id" readonly="1" invisible="not repair_order_id"/>
+                            <field name="return_picking_id" readonly="1" invisible="not return_picking_id"/>
+                            <field name="replacement_po_id" readonly="1" invisible="not replacement_po_id"/>
+                        </group>
+                        <group>
+                            <field name="failure_reason" readonly="1"/>
                         </group>
                     </group>
                     <group string="Failed Check Override Audit" invisible="not override_reason">
@@ -82,6 +159,8 @@
                             <field name="sequence" widget="handle"/>
                             <field name="name"/>
                             <field name="status"/>
+                            <field name="photo_filename" column_invisible="1"/>
+                            <field name="photo" filename="photo_filename" string="Photo"/>
                             <field name="verified_by_id" readonly="1"/>
                             <field name="checked_date" readonly="1"/>
                             <field name="remarks"/>
@@ -102,12 +181,15 @@
         <field name="arch" type="xml">
             <list string="Pre-Delivery Inspections">
                 <field name="name"/>
+                <field name="attempt_number"/>
                 <field name="sale_order_id"/>
                 <field name="partner_id"/>
                 <field name="vehicle_product_id"/>
                 <field name="quality_user_id"/>
+                <field name="inspection_deadline" optional="show"/>
                 <field name="inspector_id"/>
                 <field name="inspection_date"/>
+                <field name="failure_disposition" optional="show"/>
                 <field name="state" widget="badge"/>
             </list>
         </field>
@@ -118,4 +200,6 @@
         <field name="res_model">automobile.pdi</field>
         <field name="view_mode">list,form</field>
     </record>
+
+
 </odoo>

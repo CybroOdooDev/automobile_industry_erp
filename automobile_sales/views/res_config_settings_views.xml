@@ -8,15 +8,7 @@
         <field name="arch" type="xml">
             <xpath expr="//form" position="inside">
                 <app data-string="Automobile Dealership" string="Automobile Dealership" name="automobile_sales" groups="automobile_sales.group_automobile_sales_manager">
-                    <block title="Job Card Discounts &amp; Test Drive Limits" name="automobile_crm_limits">
-                        <setting id="automobile_discount_limit"
-                                 string="Job Card Discount Approval Limit"
-                                 help="Total discount % above which Sales Manager approval is required on a Job Card before Quotation creation.">
-                            <div class="content-group mt-2 d-flex align-items-baseline gap-1">
-                                <field name="discount_approval_limit" class="oe_inline"/>
-                                <span class="text-muted">%</span>
-                            </div>
-                        </setting>
+                    <block title="Test Drive Limits" name="automobile_dealership_limits">
                         <setting id="automobile_test_drive_limit"
                                  string="Default Test Drive KM Limit"
                                  help="Default distance limit per Test Drive Appointment.">
