@@ -47,8 +47,14 @@ class TestAutomobileDealershipWorkflow(TransactionCase):
             'phone': '+91-9999900000',
         })
         cls.brand = cls.env['fleet.vehicle.model.brand'].create({'name': 'Honda'})
+        cls.model_city_parent = cls.env['fleet.vehicle.model'].create({
+            'name': 'City',
+            'brand_id': cls.brand.id,
+            'vehicle_type': 'car',
+        })
         cls.model_city = cls.env['fleet.vehicle.model'].create({
             'name': 'City',
+            'parent_model': cls.model_city_parent.id,
             'brand_id': cls.brand.id,
             'vehicle_type': 'car',
             'default_fuel_type': 'gasoline',
@@ -83,6 +89,7 @@ class TestAutomobileDealershipWorkflow(TransactionCase):
             'transmission': 'automatic',
         })
         self.assertTrue(creta_model)
+        self.assertFalse(creta_model.product_id)
 
         vx = self.env['fleet.vehicle'].with_user(self.user_fleet).create({
             'model_id': self.model_city.id,
@@ -161,6 +168,7 @@ class TestAutomobileDealershipWorkflow(TransactionCase):
         km_mail = self.env['mail.mail'].sudo().search([
             ('model', '=', 'automobile.test.drive'),
             ('res_id', '=', td.id),
+            ('email_to', 'ilike', self.user_sales_mgr.email),
         ], order='id desc', limit=1)
         self.assertTrue(km_mail)
         self.assertIn(td.name, km_mail.subject)
@@ -359,6 +367,20 @@ class TestAutomobileDealershipWorkflow(TransactionCase):
         # Once Trade-In is customer_accepted, it is included on the Quotation
         trade_in.action_customer_accept()
         self.assertEqual(trade_in.state, 'customer_accepted')
+
+        # Select an applicable Insurance Policy before creating Quotation
+        ins_co = self.env['res.partner'].create({'name': 'Default Test Insurer'})
+        ins_partner = self.env['automobile.vehicle.insurance'].with_user(self.user_sales_mgr).create({
+            'insurance_company_id': ins_co.id,
+            'partnership_rate': 10.0,
+            'line_ids': [Command.create({
+                'vehicle_type_id': self.env.ref('automobile_sales.vehicle_type_car').id,
+                'insurance_type': 'bumper_to_bumper',
+                'min_years': '1',
+                'rate_pct': 3.0,
+            })],
+        })
+        job_card.with_user(self.user_sales).write({'insurance_line_id': ins_partner.line_ids[:1].id})
 
         # Create Quotation cleanly from Job Card with discount applied directly
         action = job_card.with_user(self.user_sales).action_create_quotation()
@@ -944,7 +966,9 @@ class TestAutomobileDealershipWorkflow(TransactionCase):
             'default_fuel_type': 'gasoline',
             'base_list_price': 1800000.0,
         })
+        self.assertFalse(parent_model.product_id)
         self.assertTrue(child_model.product_id)
+        self.assertEqual(child_model.product_id.name, 'Honda / Civic ZX Turbo (Gasoline)')
 
         # Create trade-in records in different states: only customer_accepted should go to quotation lines
         ti_draft = self.env['automobile.trade.in'].sudo().create({
@@ -977,11 +1001,22 @@ class TestAutomobileDealershipWorkflow(TransactionCase):
         })
 
         # Create Job Card without passing vehicle_product_id (simulating hidden UI field)
+        ins_co = self.env['res.partner'].create({'name': 'Test07 Insurer'})
+        ins_partner = self.env['automobile.vehicle.insurance'].with_user(self.user_sales_mgr).create({
+            'insurance_company_id': ins_co.id,
+            'line_ids': [Command.create({
+                'vehicle_type_id': self.env.ref('automobile_sales.vehicle_type_car').id,
+                'insurance_type': 'comprehensive',
+                'min_years': '1',
+                'rate_pct': 2.5,
+            })],
+        })
         job_card = self.env['automobile.job.card'].with_user(self.user_sales).create({
             'partner_id': self.customer.id,
             'parent_fleet_model_id': parent_model.id,
             'fleet_model_id': child_model.id,
             'trade_in_ids': [Command.set([ti_draft.id, ti_rejected.id, ti_acc_1.id, ti_acc_2.id])],
+            'insurance_line_id': ins_partner.line_ids[:1].id,
         })
         self.assertEqual(job_card.vehicle_product_id, child_model.product_id)
         self.assertEqual(job_card.trade_in_count, 4)
@@ -1065,6 +1100,7 @@ class TestAutomobileDealershipWorkflow(TransactionCase):
         lead_no_prod.with_user(self.user_sales).action_create_job_card()
         jc2 = lead_no_prod.job_card_id
         self.assertEqual(jc2.vehicle_product_id, child_model.product_id)
+        jc2.with_user(self.user_sales).write({'insurance_line_id': ins_partner.line_ids[:1].id})
         so2_action = jc2.with_user(self.user_sales).action_create_quotation()
         so2 = self.env['sale.order'].browse(so2_action['res_id'])
         self.assertEqual(so2.order_line.filtered(lambda l: l.automobile_line_type == 'vehicle').product_id, child_model.product_id)
@@ -1127,16 +1163,20 @@ class TestAutomobileDealershipWorkflow(TransactionCase):
             'brand_id': self.brand.id,
             'vehicle_type_model_id': vtype_car.id,
         })
+        year_str = str(fields.Date.today().year)
         child_car = self.env['fleet.vehicle.model'].with_user(self.user_fleet).create({
             'name': 'SX Option',
             'parent_model': parent_car.id,
+            'model_year': year_str,
             'default_fuel_type': 'gasoline',
             'color': 'Pearl White',
             'safety_feature_ids': [Command.set([feat_car_only.id])],
         })
-        # Child display_name and product.product name follow Variant Name + Fuel Type + Color
-        self.assertEqual(child_car.display_name, 'SX Option (Gasoline, Pearl White)')
-        self.assertEqual(child_car.product_id.name, 'SX Option (Gasoline, Pearl White)')
+        # Parent model does not create a product; child CRM & product name follow Brand / Parent + Variant + Year + (Fuel Type, Color)
+        expected_car_name = f'Honda / Creta SX Option {year_str} (Gasoline, Pearl White)'
+        self.assertFalse(parent_car.product_id)
+        self.assertEqual(child_car.display_name, expected_car_name)
+        self.assertEqual(child_car.product_id.name, expected_car_name)
 
         lead = self.env['crm.lead'].with_user(self.user_sales).create({
             'name': 'Creta Interest',
@@ -1144,8 +1184,8 @@ class TestAutomobileDealershipWorkflow(TransactionCase):
             'parent_fleet_model_id': parent_car.id,
             'fleet_model_id': child_car.id,
         })
-        self.assertEqual(lead.fleet_model_id.display_name, 'SX Option (Gasoline, Pearl White)')
-        self.assertEqual(lead.vehicle_product_id.name, 'SX Option (Gasoline, Pearl White)')
+        self.assertEqual(lead.fleet_model_id.display_name, expected_car_name)
+        self.assertEqual(lead.vehicle_product_id.name, expected_car_name)
 
         # Feature incompatible with vehicle type raises ValidationError
         with self.assertRaises(ValidationError):
@@ -1225,6 +1265,424 @@ class TestAutomobileDealershipWorkflow(TransactionCase):
         })
         self.assertEqual(empty_model.vehicle_count, 0)
         self.assertEqual(empty_model.action_model_vehicle()['view_mode'], 'kanban,list,form')
+
+    def test_09_insurance_road_tax_category_and_airbag_count(self):
+        """Verify Vehicle Insurance config, 1-5 yr filtering, Job Card gate & calculation, Quotation lines, Road Tax rate, Category filter, and Airbag Count."""
+        vtype_car = self.env.ref('automobile_sales.vehicle_type_car')
+        vtype_bike = self.env.ref('automobile_sales.vehicle_type_bike')
+        vtype_car.with_user(self.user_admin).write({'road_tax_rate': 10.0})
+
+        # 1. Vehicle Category filtering by vehicle_type_ids
+        cat_sedan = self.env['fleet.vehicle.model.category'].with_user(self.user_fleet).create({
+            'name': 'Executive Sedan',
+            'vehicle_type_ids': [Command.set([vtype_car.id])],
+        })
+        cat_cruiser = self.env['fleet.vehicle.model.category'].with_user(self.user_fleet).create({
+            'name': 'Cruiser Bike',
+            'vehicle_type_ids': [Command.set([vtype_bike.id])],
+        })
+        parent_car = self.env['fleet.vehicle.model'].with_user(self.user_fleet).create({
+            'name': 'Accord',
+            'brand_id': self.brand.id,
+            'vehicle_type_model_id': vtype_car.id,
+            'category_id': cat_sedan.id,
+        })
+        with self.assertRaises(ValidationError):
+            parent_car.with_user(self.user_fleet).write({'category_id': cat_cruiser.id})
+
+        child_car = self.env['fleet.vehicle.model'].with_user(self.user_fleet).create({
+            'name': 'Hybrid Tech',
+            'parent_model': parent_car.id,
+            'default_fuel_type': 'full_hybrid',
+            'color': 'Blue',
+            'base_list_price': 2000000.0,
+        })
+
+        # 2. Vehicle Insurance Partner & Plans (1-yr vs 2-yr min + bike plan)
+        partner_icici = self.env['res.partner'].create({'name': 'ICICI Lombard'})
+        partner_hdfc = self.env['res.partner'].create({'name': 'HDFC Ergo'})
+        agent = self.env['res.partner'].create({'name': 'Policy Agent'})
+
+        ins_icici = self.env['automobile.vehicle.insurance'].with_user(self.user_sales_mgr).create({
+            'insurance_company_id': partner_icici.id,
+            'agent_id': agent.id,
+            'branch_location': 'Kochi MG Road',
+            'partnership_rate': 12.0,
+            'line_ids': [
+                Command.create({
+                    'vehicle_type_id': vtype_car.id,
+                    'insurance_type': 'bumper_to_bumper',
+                    'min_years': '1',
+                    'rate_pct': 3.5,
+                }),
+                Command.create({
+                    'vehicle_type_id': vtype_car.id,
+                    'insurance_type': 'zero_dep',
+                    'min_years': '2',
+                    'rate_pct': 4.0,
+                }),
+                Command.create({
+                    'vehicle_type_id': vtype_bike.id,
+                    'insurance_type': 'third_party',
+                    'min_years': '1',
+                    'rate_pct': 2.0,
+                }),
+            ],
+        })
+        ins_hdfc = self.env['automobile.vehicle.insurance'].with_user(self.user_sales_mgr).create({
+            'insurance_company_id': partner_hdfc.id,
+            'branch_location': 'Ernakulam',
+            'partnership_rate': 8.0,
+            'line_ids': [
+                Command.create({
+                    'vehicle_type_id': vtype_car.id,
+                    'insurance_type': 'comprehensive',
+                    'min_years': '1',
+                    'rate_pct': 3.0,
+                }),
+            ],
+        })
+
+        line_1yr = ins_icici.line_ids.filtered(lambda l: l.vehicle_type_id == vtype_car and l.min_years == '1')
+        line_2yr = ins_icici.line_ids.filtered(lambda l: l.vehicle_type_id == vtype_car and l.min_years == '2')
+        line_bike = ins_icici.line_ids.filtered(lambda l: l.vehicle_type_id == vtype_bike)
+        line_hdfc = ins_hdfc.line_ids[:1]
+
+        # 3. Job Card Insurance Tab: year filtering, gate, breakdown & quotation creation
+        jc = self.env['automobile.job.card'].with_user(self.user_sales).create({
+            'partner_id': self.customer.id,
+            'parent_fleet_model_id': parent_car.id,
+            'fleet_model_id': child_car.id,
+            'customer_insurance_years': '1',
+        })
+        self.assertIn(line_1yr, jc.applicable_insurance_line_ids)
+        self.assertIn(line_hdfc, jc.applicable_insurance_line_ids)
+        self.assertNotIn(line_2yr, jc.applicable_insurance_line_ids)
+        self.assertNotIn(line_bike, jc.applicable_insurance_line_ids)
+
+        # Required before creating Quotation
+        with self.assertRaises(UserError):
+            jc.with_user(self.user_sales).action_create_quotation()
+
+        # Select 2 years -> 2-yr min plan becomes applicable
+        jc.with_user(self.user_sales).write({'customer_insurance_years': '2'})
+        self.assertIn(line_2yr, jc.applicable_insurance_line_ids)
+        line_2yr.with_user(self.user_sales).with_context(job_card_id=jc.id).action_select_for_job_card()
+        self.assertEqual(jc.insurance_line_id, line_2yr)
+        # 2,000,000 * 4% = 80,000/yr * 2 yrs = 160,000
+        self.assertEqual(jc.insurance_base_amount, 2000000.0)
+        self.assertEqual(jc.insurance_annual_amount, 80000.0)
+        self.assertEqual(jc.insurance_calculated_amount, 160000.0)
+        self.assertTrue(jc.insurance_calculation_note)
+
+        # Shared insurance service product list_price must NOT be mutated
+        ins_product = self.company._get_automobile_service_product('insurance')
+        orig_ins_list_price = ins_product.list_price
+
+        action = jc.with_user(self.user_sales).action_create_quotation()
+        order = self.env['sale.order'].browse(action['res_id'])
+        self.assertEqual(ins_product.list_price, orig_ins_list_price)
+
+        ins_so_line = order.order_line.filtered(lambda l: l.automobile_line_type == 'insurance')[:1]
+        self.assertIn(line_2yr.name, ins_so_line.name)
+        self.assertEqual(ins_so_line.price_unit, 160000.0)
+
+        # Road tax = 10% of 2,000,000 = 200,000
+        rt_so_line = order.order_line.filtered(lambda l: l.automobile_line_type == 'road_tax')[:1]
+        self.assertEqual(rt_so_line.price_unit, 200000.0)
+
+        # Job card is locked once quoted (including insurance fields)
+        with self.assertRaises(AccessError):
+            jc.with_user(self.user_sales).write({'customer_insurance_years': '3'})
+
+        # 4. fleet.vehicle.model & fleet.vehicle computed airbag_count from len(airbag_type_ids)
+        ab_1 = self.env.ref('automobile_sales.demo_airbag_type_front_driver')
+        ab_2 = self.env.ref('automobile_sales.demo_airbag_type_front_passenger')
+        ab_3 = self.env.ref('automobile_sales.demo_airbag_type_curtain')
+
+        child_car.with_user(self.user_fleet).write({
+            'has_airbags': True,
+            'airbag_type_ids': [Command.set([ab_1.id, ab_2.id])],
+        })
+        self.assertTrue(child_car.supports_airbags)
+        self.assertEqual(child_car.airbag_count, 2)
+
+        veh_from_model = self.env['fleet.vehicle'].with_user(self.user_fleet).create({
+            'model_id': child_car.id,
+            'vehicle_role': 'showroom_stock',
+        })
+        self.assertTrue(veh_from_model.has_airbags)
+        self.assertEqual(veh_from_model.airbag_count, 2)
+        self.assertEqual(set(veh_from_model.airbag_type_ids.ids), {ab_1.id, ab_2.id})
+
+        child_car.with_user(self.user_fleet).write({'has_airbags': False})
+        self.assertEqual(child_car.airbag_count, 0)
+        self.assertFalse(child_car.airbag_type_ids)
+        self.assertEqual(veh_from_model.airbag_count, 0)
+
+        veh = self.env['fleet.vehicle'].with_user(self.user_fleet).create({
+            'model_id': child_car.id,
+            'vehicle_role': 'showroom_stock',
+            'has_airbags': True,
+            'airbag_type_ids': [Command.set([ab_1.id, ab_2.id, ab_3.id])],
+        })
+        self.assertEqual(veh.airbag_count, 3)
+        veh.with_user(self.user_fleet).write({'airbag_type_ids': [Command.set([ab_1.id])]})
+        self.assertEqual(veh.airbag_count, 1)
+        veh.with_user(self.user_fleet).write({'has_airbags': False})
+        self.assertEqual(veh.airbag_count, 0)
+
+    def test_10_insurance_policy_agent_email_reject_call_and_reapply(self):
+        """SO confirmation emails insurance agent; rejection creates Call activity; wizard re-requests same or new insurer; Vendor Bill & issue."""
+        vtype_car = self.env.ref('automobile_sales.vehicle_type_car')
+        parent_car = self.env['fleet.vehicle.model'].with_user(self.user_fleet).create({
+            'name': 'i20',
+            'brand_id': self.brand.id,
+            'vehicle_type_model_id': vtype_car.id,
+        })
+        child_car = self.env['fleet.vehicle.model'].with_user(self.user_fleet).create({
+            'name': 'Asta',
+            'parent_model': parent_car.id,
+            'model_year': str(fields.Date.today().year),
+            'default_fuel_type': 'gasoline',
+            'color': 'Red',
+            'base_list_price': 1000000.0,
+        })
+        self.env['fleet.vehicle'].with_user(self.user_fleet).create({
+            'model_id': child_car.id,
+            'vehicle_role': 'showroom_stock',
+            'vin_sn': 'VIN-INS-1010',
+        })
+        # Ensure stock on hand for SO confirmation
+        warehouse = self.env['stock.warehouse'].search([('company_id', '=', self.company.id)], limit=1)
+        self.env['stock.quant'].sudo().with_context(inventory_mode=True).create({
+            'product_id': child_car.product_id.id,
+            'location_id': warehouse.lot_stock_id.id,
+            'inventory_quantity': 2.0,
+        }).action_apply_inventory()
+
+        ins_co_a = self.env['res.partner'].create({'name': 'Apex Insurer', 'email': 'claims@apex.example.com'})
+        agent_a = self.env['res.partner'].create({'name': 'Agent Alpha', 'email': 'alpha@apex.example.com', 'parent_id': ins_co_a.id})
+        ins_co_b = self.env['res.partner'].create({'name': 'Zenith Insurer', 'email': 'hello@zenith.example.com'})
+        agent_b = self.env['res.partner'].create({'name': 'Agent Beta', 'email': 'beta@zenith.example.com', 'parent_id': ins_co_b.id})
+
+        ins_a = self.env['automobile.vehicle.insurance'].with_user(self.user_sales_mgr).create({
+            'insurance_company_id': ins_co_a.id,
+            'agent_id': agent_a.id,
+            'partnership_rate': 10.0,
+            'line_ids': [
+                Command.create({
+                    'vehicle_type_id': vtype_car.id,
+                    'insurance_type': 'comprehensive',
+                    'min_years': '1',
+                    'rate_pct': 2.0,
+                }),
+                Command.create({
+                    'vehicle_type_id': vtype_car.id,
+                    'insurance_type': 'bumper_to_bumper',
+                    'min_years': '1',
+                    'rate_pct': 3.0,
+                }),
+            ],
+        })
+        plan_a1 = ins_a.line_ids.filtered(lambda l: l.insurance_type == 'comprehensive')[:1]
+        plan_a2 = ins_a.line_ids.filtered(lambda l: l.insurance_type == 'bumper_to_bumper')[:1]
+
+        ins_b = self.env['automobile.vehicle.insurance'].with_user(self.user_sales_mgr).create({
+            'insurance_company_id': ins_co_b.id,
+            'agent_id': agent_b.id,
+            'partnership_rate': 5.0,
+            'line_ids': [
+                Command.create({
+                    'vehicle_type_id': vtype_car.id,
+                    'insurance_type': 'zero_dep',
+                    'min_years': '1',
+                    'rate_pct': 4.0,
+                }),
+            ],
+        })
+        plan_b1 = ins_b.line_ids[:1]
+
+        jc = self.env['automobile.job.card'].with_user(self.user_sales).create({
+            'partner_id': self.customer.id,
+            'user_id': self.user_sales.id,
+            'parent_fleet_model_id': parent_car.id,
+            'fleet_model_id': child_car.id,
+            'customer_insurance_years': '1',
+            'insurance_line_id': plan_a1.id,
+        })
+        jc.with_user(self.user_sales).action_start_negotiation()
+        action = jc.with_user(self.user_sales).action_create_quotation()
+        order = self.env['sale.order'].browse(action['res_id'])
+        order.with_user(self.user_sales).action_request_manager_approval()
+        order.with_user(self.user_sales_mgr).action_manager_approve()
+        order.sudo().write({'customer_approval_state': 'accepted'})
+        order.with_user(self.user_sales).action_confirm()
+
+        policy_1 = order.insurance_policy_id
+        self.assertTrue(policy_1)
+        self.assertEqual(policy_1.state, 'requested')
+        self.assertEqual(policy_1.attempt_number, 1)
+        self.assertEqual(policy_1.customer_amount, 20000.0)
+        self.assertEqual(policy_1.commission_amount, 2000.0)
+        self.assertEqual(policy_1.payable_amount, 18000.0)
+        mail_1 = self.env['mail.mail'].sudo().search([
+            ('model', '=', 'automobile.insurance.policy'),
+            ('res_id', '=', policy_1.id),
+        ], order='id desc', limit=1)
+        self.assertTrue(mail_1)
+        self.assertIn('A new car insurance policy for', mail_1.body_html)
+        self.assertIn('comprehensive plan.', mail_1.body_html)
+        self.assertIn('buyer@customer.example.com, +91-9999900000', mail_1.body_html)
+        self.assertIn(f'/automobile/insurance/{policy_1.id}/accept/{policy_1.access_token}', mail_1.body_html)
+        self.assertIn(f'/automobile/insurance/{policy_1.id}/reject/{policy_1.access_token}', mail_1.body_html)
+
+        # Agent rejects -> state=rejected + immediate Call activity scheduled with customer
+        policy_1.sudo().action_agent_reject('Customer address mismatch on ID proof')
+        self.assertEqual(policy_1.state, 'rejected')
+        self.assertEqual(policy_1.rejection_reason, 'Customer address mismatch on ID proof')
+        call_type = self.env.ref('mail.mail_activity_data_call')
+        call_act = policy_1.activity_ids.filtered(lambda a: a.activity_type_id == call_type)
+        self.assertTrue(call_act)
+        self.assertEqual(call_act.user_id, self.user_sales)
+        self.assertEqual(call_act.date_deadline, fields.Date.context_today(policy_1))
+
+        # Re-request SAME company with updated plan & duration after calling customer
+        wiz_same = self.env['automobile.insurance.reapply.wizard'].with_user(self.user_sales).create({
+            'policy_id': policy_1.id,
+            'reapply_mode': 'same_company',
+            'customer_insurance_years': '2',
+            'insurance_line_id': plan_a2.id,
+            'changes_taken': 'Called customer; address corrected and customer opted for 2-Year Bumper to Bumper.',
+        })
+        self.assertIn(plan_a2, wiz_same.available_insurance_line_ids)
+        self.assertNotIn(plan_b1, wiz_same.available_insurance_line_ids)
+        wiz_same.action_confirm_reapply()
+
+        policy_2 = order.insurance_policy_id
+        self.assertNotEqual(policy_2, policy_1)
+        self.assertEqual(policy_1.state, 'rejected')
+        self.assertFalse(policy_1.activity_ids)
+        self.assertEqual(policy_2.state, 'requested')
+        self.assertEqual(policy_2.attempt_number, 2)
+        self.assertEqual(policy_2.previous_policy_id, policy_1)
+        self.assertEqual(policy_2.customer_amount, 60000.0)
+        ins_so_line = order.order_line.filtered(lambda l: l.automobile_line_type == 'insurance')[:1]
+        self.assertEqual(ins_so_line.price_unit, 60000.0)
+
+        # Agent rejects Attempt #2 -> Salesperson switches to NEW insurance company
+        policy_2.sudo().action_agent_reject('Underwriting limit exceeded for 2yr B2B')
+        self.assertEqual(policy_2.state, 'rejected')
+        wiz_new = self.env['automobile.insurance.reapply.wizard'].with_user(self.user_sales).create({
+            'policy_id': policy_2.id,
+            'reapply_mode': 'new_company',
+            'customer_insurance_years': '2',
+            'insurance_line_id': plan_b1.id,
+            'changes_taken': 'Customer agreed to switch to Zenith Zero Depreciation 2-Year plan.',
+        })
+        self.assertIn(plan_b1, wiz_new.available_insurance_line_ids)
+        self.assertNotIn(plan_a1, wiz_new.available_insurance_line_ids)
+        wiz_new.action_confirm_reapply()
+
+        policy_3 = order.insurance_policy_id
+        self.assertEqual(policy_3.attempt_number, 3)
+        self.assertEqual(policy_3.insurance_company_id, ins_co_b)
+        self.assertEqual(policy_3.state, 'requested')
+        self.assertEqual(policy_3.customer_amount, 80000.0)
+        self.assertEqual(policy_3.commission_amount, 4000.0)
+        self.assertEqual(policy_3.payable_amount, 76000.0)
+
+        # New insurer's agent accepts -> Vendor Bill created -> Issued with document
+        policy_3.sudo().action_agent_accept()
+        self.assertEqual(policy_3.state, 'accepted')
+
+        purchase_journal = self.env['account.journal'].sudo().search([
+            ('company_id', '=', self.company.id),
+            ('type', '=', 'purchase'),
+        ], limit=1)
+        if purchase_journal:
+            policy_3.with_user(self.user_sales_mgr).action_create_vendor_bill()
+            self.assertTrue(policy_3.vendor_bill_id)
+            self.assertEqual(policy_3.vendor_bill_id.partner_id, ins_co_b)
+            self.assertEqual(policy_3.vendor_bill_id.amount_untaxed, 76000.0)
+
+        policy_doc = self.env['ir.attachment'].with_user(self.user_sales).create({
+            'name': 'zenith_policy.txt',
+            'raw': b'Zenith Policy Certificate POL-2026-999',
+        })
+        policy_3.with_user(self.user_sales).write({
+            'policy_number': 'POL-2026-999',
+            'start_date': fields.Date.context_today(policy_3),
+            'expiry_date': fields.Date.add(fields.Date.context_today(policy_3), years=2),
+            'policy_attachment_ids': [Command.set([policy_doc.id])],
+        })
+        policy_3.with_user(self.user_sales).action_mark_issued()
+        self.assertEqual(policy_3.state, 'issued')
+        self.assertEqual(order.fleet_vehicle_id.insurance_policy_id, policy_3)
+        self.assertEqual(order.fleet_vehicle_id.insurance_policy_number, 'POL-2026-999')
+
+    def test_11_test_drive_followup_email_and_lead_conversion(self):
+        """Completing a test drive emails customer without application no.; interested creates CRM lead, not interested marks failed."""
+        # 1. Interested path on standalone Test Drive (no pre-existing lead)
+        td_1 = self.env['automobile.test.drive'].with_user(self.user_sales).create({
+            'partner_id': self.customer.id,
+            'fleet_vehicle_id': self.demo_car.id,
+            'employee_id': self.employee_driver.id,
+            'km_limit': 15.0,
+        })
+        self.assertFalse(td_1.lead_id)
+        td_1.with_user(self.user_sales).action_schedule()
+        td_1.with_user(self.user_sales).write({'end_odometer': td_1.start_odometer + 8.0})
+        td_1.with_user(self.user_sales).action_complete_test_drive()
+
+        self.assertEqual(td_1.state, 'done')
+        self.assertTrue(td_1.followup_email_sent)
+        self.assertEqual(td_1.conversion_status, 'pending')
+
+        followup_mail = self.env['mail.mail'].sudo().search([
+            ('model', '=', 'automobile.test.drive'),
+            ('res_id', '=', td_1.id),
+            ('subject', 'ilike', 'Thank You for Your Test Drive'),
+        ], order='id desc', limit=1)
+        self.assertTrue(followup_mail)
+        self.assertNotIn(td_1.name, followup_mail.subject or '')
+        self.assertNotIn(td_1.name, followup_mail.body_html or '')
+        self.assertIn(f'/automobile/test_drive/{td_1.id}/interested/{td_1.followup_access_token}', followup_mail.body_html)
+        self.assertIn(f'/automobile/test_drive/{td_1.id}/not_interested/{td_1.followup_access_token}', followup_mail.body_html)
+
+        td_1.with_user(self.user_sales).write({
+            'customer_experience_rating': 'excellent',
+            'customer_feedback': 'Smooth ride and great acceleration',
+        })
+        td_1.with_user(self.user_sales).action_mark_interested_create_lead()
+        self.assertEqual(td_1.conversion_status, 'converted')
+        self.assertTrue(td_1.lead_id)
+        self.assertEqual(td_1.lead_id.partner_id, self.customer)
+        self.assertEqual(td_1.lead_id.fleet_model_id, self.model_city)
+        self.assertIn('Smooth ride and great acceleration', td_1.lead_id.description or '')
+
+        # Completed + converted test drive remains locked against subsequent edits
+        with self.assertRaises(UserError):
+            td_1.with_user(self.user_sales).write({'customer_feedback': 'Tampered'})
+
+        # 2. Not interested path -> marks Failed to Convert as Lead, no lead created
+        td_2 = self.env['automobile.test.drive'].with_user(self.user_sales).create({
+            'partner_id': self.customer.id,
+            'fleet_vehicle_id': self.demo_car.id,
+            'employee_id': self.employee_driver.id,
+            'km_limit': 15.0,
+        })
+        td_2.with_user(self.user_sales).action_schedule()
+        td_2.with_user(self.user_sales).write({'end_odometer': td_2.start_odometer + 5.0})
+        td_2.with_user(self.user_sales).action_complete_test_drive()
+        td_2.with_user(self.user_sales).action_customer_not_interested(
+            rating='average',
+            feedback='Prefer a larger SUV cabin',
+        )
+        self.assertEqual(td_2.conversion_status, 'failed')
+        self.assertFalse(td_2.lead_id)
+        self.assertEqual(td_2.customer_experience_rating, 'average')
+        self.assertEqual(td_2.customer_feedback, 'Prefer a larger SUV cabin')
 
 
 @tagged('post_install', '-at_install')
@@ -1341,3 +1799,141 @@ class TestAutomobileTradeInPortal(HttpCase):
         self.assertTrue(ti_extra.extra_trade_in_call_event_id)
         self.assertIn(self.customer, ti_extra.extra_trade_in_call_event_id.partner_ids)
         self.assertIn(self.inspector.partner_id, ti_extra.extra_trade_in_call_event_id.partner_ids)
+
+    def test_02_insurance_agent_portal_accept_and_reject(self):
+        """Insurance agent can accept or reject with reason via signed portal links."""
+        vtype_car = self.env.ref('automobile_sales.vehicle_type_car')
+        ins_co = self.env['res.partner'].create({'name': 'Portal Insurer', 'email': 'portal@ins.example.com'})
+        agent = self.env['res.partner'].create({'name': 'Portal Agent', 'email': 'agent@ins.example.com', 'parent_id': ins_co.id})
+        ins = self.env['automobile.vehicle.insurance'].sudo().create({
+            'insurance_company_id': ins_co.id,
+            'agent_id': agent.id,
+            'line_ids': [Command.create({
+                'vehicle_type_id': vtype_car.id,
+                'insurance_type': 'comprehensive',
+                'min_years': '1',
+                'rate_pct': 2.0,
+            })],
+        })
+        plan = ins.line_ids[:1]
+        so = self.env['sale.order'].sudo().create({
+            'partner_id': self.customer.id,
+            'insurance_line_id': plan.id,
+            'customer_insurance_years': '1',
+            'insurance_amount': 20000.0,
+        })
+        p_accept = self.env['automobile.insurance.policy'].sudo().create({
+            'sale_order_id': so.id,
+            'insurance_line_id': plan.id,
+            'duration_years': '1',
+            'customer_amount': 20000.0,
+            'state': 'requested',
+            'access_token': 'ins-accept-token-1',
+        })
+        res_acc = self.url_open(f'/automobile/insurance/{p_accept.id}/accept/{p_accept.access_token}')
+        self.assertEqual(res_acc.status_code, 200)
+        p_accept.invalidate_recordset()
+        self.assertEqual(p_accept.state, 'accepted')
+
+        p_reject = self.env['automobile.insurance.policy'].sudo().create({
+            'sale_order_id': so.id,
+            'insurance_line_id': plan.id,
+            'duration_years': '1',
+            'customer_amount': 20000.0,
+            'state': 'requested',
+            'access_token': 'ins-reject-token-2',
+        })
+        res_form = self.url_open(f'/automobile/insurance/{p_reject.id}/reject/{p_reject.access_token}')
+        self.assertEqual(res_form.status_code, 200)
+        csrf = self._extract_csrf_token(res_form.text)
+        res_sub = self.url_open(
+            f'/automobile/insurance/{p_reject.id}/reject/submit',
+            data={
+                'csrf_token': csrf,
+                'token': p_reject.access_token,
+                'rejection_reason': 'Need updated customer RC copy',
+            },
+        )
+        self.assertEqual(res_sub.status_code, 200)
+        p_reject.invalidate_recordset()
+        self.assertEqual(p_reject.state, 'rejected')
+        self.assertEqual(p_reject.rejection_reason, 'Need updated customer RC copy')
+        self.assertTrue(p_reject.activity_ids)
+
+    def test_03_test_drive_followup_portal_feedback(self):
+        """Customer portal test drive follow-up submits feedback, creates lead when interested, or marks failed."""
+        brand = self.env['fleet.vehicle.model.brand'].sudo().create({'name': 'PortalBrandTD'})
+        parent_m = self.env['fleet.vehicle.model'].sudo().create({
+            'name': 'Vista',
+            'brand_id': brand.id,
+            'vehicle_type': 'car',
+        })
+        child_m = self.env['fleet.vehicle.model'].sudo().create({
+            'name': 'Top',
+            'parent_model': parent_m.id,
+            'brand_id': brand.id,
+            'vehicle_type': 'car',
+            'default_fuel_type': 'electric',
+            'color': 'Blue',
+        })
+        demo_v = self.env['fleet.vehicle'].sudo().create({
+            'model_id': child_m.id,
+            'vehicle_role': 'demo_test_drive',
+            'license_plate': 'TD-PORTAL-01',
+        })
+        emp = self.env['hr.employee'].sudo().create({'name': 'Portal TD Emp'})
+
+        # Interested via portal POST
+        td_int = self.env['automobile.test.drive'].sudo().create({
+            'partner_id': self.customer.id,
+            'fleet_vehicle_id': demo_v.id,
+            'employee_id': emp.id,
+            'state': 'done',
+            'followup_access_token': 'td-int-token-1',
+        })
+        res_int_form = self.url_open(f'/automobile/test_drive/{td_int.id}/interested/{td_int.followup_access_token}')
+        self.assertEqual(res_int_form.status_code, 200)
+        self.assertNotIn(td_int.name, res_int_form.text)
+        csrf_int = self._extract_csrf_token(res_int_form.text)
+        res_int_post = self.url_open(
+            f'/automobile/test_drive/{td_int.id}/submit',
+            data={
+                'csrf_token': csrf_int,
+                'token': td_int.followup_access_token,
+                'rating': 'excellent',
+                'interest_choice': 'interested',
+                'feedback': 'Loved the quiet EV cabin!',
+            },
+        )
+        self.assertEqual(res_int_post.status_code, 200)
+        td_int.invalidate_recordset()
+        self.assertEqual(td_int.conversion_status, 'converted')
+        self.assertTrue(td_int.lead_id)
+        self.assertEqual(td_int.lead_id.fleet_model_id, child_m)
+
+        # Not interested via portal POST
+        td_fail = self.env['automobile.test.drive'].sudo().create({
+            'partner_id': self.customer.id,
+            'fleet_vehicle_id': demo_v.id,
+            'employee_id': emp.id,
+            'state': 'done',
+            'followup_access_token': 'td-fail-token-2',
+        })
+        res_fail_form = self.url_open(f'/automobile/test_drive/{td_fail.id}/not_interested/{td_fail.followup_access_token}')
+        self.assertEqual(res_fail_form.status_code, 200)
+        csrf_fail = self._extract_csrf_token(res_fail_form.text)
+        res_fail_post = self.url_open(
+            f'/automobile/test_drive/{td_fail.id}/submit',
+            data={
+                'csrf_token': csrf_fail,
+                'token': td_fail.followup_access_token,
+                'rating': 'poor',
+                'interest_choice': 'not_interested',
+                'feedback': 'Range was lower than expected',
+            },
+        )
+        self.assertEqual(res_fail_post.status_code, 200)
+        td_fail.invalidate_recordset()
+        self.assertEqual(td_fail.conversion_status, 'failed')
+        self.assertFalse(td_fail.lead_id)
+        self.assertEqual(td_fail.customer_feedback, 'Range was lower than expected')

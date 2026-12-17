@@ -9,6 +9,8 @@ from odoo import Command, api, fields, models, _
 from odoo.exceptions import AccessError, UserError
 from odoo.tools import html_escape
 
+from .automobile_insurance import INSURANCE_DURATION_SELECTION
+
 
 class SaleOrder(models.Model):
     _inherit = 'sale.order'
@@ -57,6 +59,25 @@ class SaleOrder(models.Model):
     )
     crm_approved_discount_pct = fields.Float(
         string='Approved Job Card Discount (%)',
+        copy=False,
+        tracking=True,
+    )
+    insurance_line_id = fields.Many2one(
+        'automobile.vehicle.insurance.line',
+        string='Insurance Policy',
+        copy=False,
+        tracking=True,
+    )
+    customer_insurance_years = fields.Selection(
+        selection=INSURANCE_DURATION_SELECTION,
+        string='Insurance Duration (Years)',
+        default='1',
+        copy=False,
+        tracking=True,
+    )
+    insurance_amount = fields.Monetary(
+        string='Calculated Insurance Amount',
+        currency_field='currency_id',
         copy=False,
         tracking=True,
     )
@@ -161,6 +182,10 @@ class SaleOrder(models.Model):
     pdi_state = fields.Selection(related='pdi_id.state', string='PDI Status', store=True)
     rto_id = fields.Many2one('automobile.rto.registration', string='RTO Registration', copy=False, tracking=True)
     rto_state = fields.Selection(related='rto_id.state', string='RTO Status', store=True)
+    insurance_policy_id = fields.Many2one('automobile.insurance.policy', string='Active Insurance Policy', copy=False, tracking=True)
+    insurance_policy_ids = fields.One2many('automobile.insurance.policy', 'sale_order_id', string='All Insurance Requests')
+    insurance_policy_count = fields.Integer(string='Insurance Policies', compute='_compute_insurance_policy_count')
+    insurance_policy_state = fields.Selection(related='insurance_policy_id.state', string='Insurance Status', store=True)
     delivery_ready_email_sent = fields.Boolean(string='Delivery Ready Email Sent', copy=False, tracking=True)
     can_process_delivery = fields.Boolean(
         string='Can Process Delivery',
@@ -174,6 +199,10 @@ class SaleOrder(models.Model):
     def _compute_pdi_count(self):
         for order in self:
             order.pdi_count = len(order.pdi_ids)
+
+    def _compute_insurance_policy_count(self):
+        for order in self:
+            order.insurance_policy_count = len(order.insurance_policy_ids)
 
     def _is_delivery_vehicle_in_stock(self):
         self.ensure_one()
@@ -912,6 +941,69 @@ class SaleOrder(models.Model):
                                 **ti_vals,
                             })
 
+    def _prepare_statutory_line_cmds(self, ex_showroom_price=None):
+        """Build create/update commands for Road Tax, Insurance, and RTO Charges without mutating shared products."""
+        self.ensure_one()
+        company = self.company_id
+        if ex_showroom_price is None:
+            ex_showroom_price = (
+                self.fleet_model_id.base_list_price
+                if self.fleet_model_id and self.fleet_model_id.base_list_price > 0
+                else (self.vehicle_product_id.lst_price if self.vehicle_product_id else 0.0)
+            )
+        vtype = (
+            self.fleet_model_id.vehicle_type_model_id
+            or self.parent_fleet_model_id.vehicle_type_model_id
+        )
+        road_tax_label = _('Road Tax')
+        road_tax_price = None
+        if vtype and vtype.road_tax_rate > 0 and ex_showroom_price > 0:
+            road_tax_price = self.currency_id.round(ex_showroom_price * (vtype.road_tax_rate / 100.0))
+            road_tax_label = _('Road Tax (%s%%)', f'{vtype.road_tax_rate:g}')
+
+        ins_label = _('Vehicle Insurance')
+        ins_price = None
+        if self.insurance_line_id:
+            years = int(self.customer_insurance_years or '1')
+            ins_label = f'{self.insurance_line_id.name} ({years} Yr)'
+            if self.insurance_amount > 0:
+                ins_price = self.insurance_amount
+            elif ex_showroom_price > 0:
+                ins_price = self.currency_id.round(
+                    ex_showroom_price * ((self.insurance_line_id.rate_pct or 0.0) / 100.0) * years
+                )
+            else:
+                ins_price = 0.0
+
+        statutory = [
+            (20, 'road_tax', company._get_automobile_service_product('road_tax'), road_tax_label, road_tax_price),
+            (30, 'insurance', company._get_automobile_service_product('insurance'), ins_label, ins_price),
+            (40, 'rto_charge', company._get_automobile_service_product('rto_charge'), _('RTO Registration Charges'), None),
+        ]
+        cmds = []
+        for seq, ltype, product, label, computed_price in statutory:
+            if not product:
+                continue
+            existing = self.order_line.filtered(lambda l, lt=ltype: l.automobile_line_type == lt)[:1]
+            if existing:
+                if computed_price is not None:
+                    cmds.append(Command.update(existing.id, {
+                        'name': label,
+                        'price_unit': computed_price,
+                    }))
+            else:
+                vals = {
+                    'sequence': seq,
+                    'product_id': product.id,
+                    'name': label,
+                    'product_uom_qty': 1.0,
+                    'automobile_line_type': ltype,
+                }
+                if computed_price is not None:
+                    vals['price_unit'] = computed_price
+                cmds.append(Command.create(vals))
+        return cmds
+
     def action_build_automobile_lines(self):
         """Populate Vehicle, Road Tax, Insurance, RTO Charges, Job Card Customisations, Global Discount line, and accepted Trade-Ins."""
         for order in self:
@@ -923,9 +1015,13 @@ class SaleOrder(models.Model):
                     vehicle_product = model._get_default_vehicle_product()
                     if vehicle_product:
                         order.write({'vehicle_product_id': vehicle_product.id})
-            company = order.company_id
             lines_cmds = []
 
+            ex_showroom_price = (
+                order.fleet_model_id.base_list_price
+                if order.fleet_model_id and order.fleet_model_id.base_list_price > 0
+                else (order.vehicle_product_id.lst_price if order.vehicle_product_id else 0.0)
+            )
             if order.vehicle_product_id and not order.order_line.filtered(lambda l: l.automobile_line_type == 'vehicle'):
                 vehicle_vals = {
                     'sequence': 10,
@@ -938,20 +1034,7 @@ class SaleOrder(models.Model):
                     vehicle_vals['price_unit'] = order.fleet_model_id.base_list_price
                 lines_cmds.append(Command.create(vehicle_vals))
 
-            statutory = [
-                (20, 'road_tax', company._get_automobile_service_product('road_tax'), _('Road Tax')),
-                (30, 'insurance', company._get_automobile_service_product('insurance'), _('Vehicle Insurance')),
-                (40, 'rto_charge', company._get_automobile_service_product('rto_charge'), _('RTO Registration Charges')),
-            ]
-            for seq, ltype, product, label in statutory:
-                if product and not order.order_line.filtered(lambda l, lt=ltype: l.automobile_line_type == lt):
-                    lines_cmds.append(Command.create({
-                        'sequence': seq,
-                        'product_id': product.id,
-                        'name': label,
-                        'product_uom_qty': 1.0,
-                        'automobile_line_type': ltype,
-                    }))
+            lines_cmds.extend(order._prepare_statutory_line_cmds(ex_showroom_price=ex_showroom_price))
 
             if order.job_card_id and order.job_card_id.customisation_line_ids:
                 existing_jc_lines = order.order_line.mapped('job_card_line_id')
@@ -1037,21 +1120,8 @@ class SaleOrder(models.Model):
                 for vline in existing_vehicle_lines:
                     lines_cmds.append(Command.delete(vline.id))
 
-            # 2. Statutory lines (add if missing)
-            statutory = [
-                (20, 'road_tax', company._get_automobile_service_product('road_tax'), _('Road Tax')),
-                (30, 'insurance', company._get_automobile_service_product('insurance'), _('Vehicle Insurance')),
-                (40, 'rto_charge', company._get_automobile_service_product('rto_charge'), _('RTO Registration Charges')),
-            ]
-            for seq, ltype, product, label in statutory:
-                if product and not order.order_line.filtered(lambda l, lt=ltype: l.automobile_line_type == lt):
-                    lines_cmds.append(Command.create({
-                        'sequence': seq,
-                        'product_id': product.id,
-                        'name': label,
-                        'product_uom_qty': 1.0,
-                        'automobile_line_type': ltype,
-                    }))
+            # 2. Statutory lines (add or update Road Tax & Insurance from Vehicle Type / Job Card)
+            lines_cmds.extend(order._prepare_statutory_line_cmds(ex_showroom_price=ex_showroom_price))
 
             # 3. Customisation / Accessory lines (create, update, or delete)
             existing_by_jc_line = {sol.job_card_line_id.id: sol for sol in order.order_line.filtered('job_card_line_id')}
@@ -1170,6 +1240,38 @@ class SaleOrder(models.Model):
                 out_picking.sudo().write({'automobile_rto_id': rto.id})
         return True
 
+    def _ensure_insurance_policy_request(self):
+        Policy = self.env['automobile.insurance.policy'].sudo()
+        for order in self:
+            if not order.is_automobile_order or order.state != 'sale' or not order.insurance_line_id:
+                continue
+            active_policy = order.insurance_policy_ids.filtered(lambda p: p.state != 'cancelled')[:1]
+            if active_policy:
+                if order.insurance_policy_id != active_policy:
+                    order.sudo().write({'insurance_policy_id': active_policy.id})
+                continue
+            vehicle_line = order.order_line.filtered(lambda l: l.automobile_line_type == 'vehicle' or l.product_id.is_vehicle)[:1]
+            ex_showroom_price = (
+                order.fleet_model_id.base_list_price
+                if order.fleet_model_id and order.fleet_model_id.base_list_price > 0
+                else (vehicle_line.price_unit if vehicle_line else 0.0)
+            )
+            ins_line = order.order_line.filtered(lambda l: l.automobile_line_type == 'insurance')[:1]
+            customer_amount = order.insurance_amount or (ins_line.price_unit if ins_line else 0.0)
+            policy = Policy.create({
+                'company_id': order.company_id.id,
+                'sale_order_id': order.id,
+                'user_id': (order.user_id or (order.job_card_id.user_id if order.job_card_id else False) or self.env.user).id,
+                'fleet_vehicle_id': order.fleet_vehicle_id.id if order.fleet_vehicle_id else False,
+                'ex_showroom_price': ex_showroom_price,
+                'insurance_line_id': order.insurance_line_id.id,
+                'duration_years': order.customer_insurance_years or '1',
+                'customer_amount': customer_amount,
+            })
+            order.sudo().write({'insurance_policy_id': policy.id})
+            policy.action_send_to_agent()
+        return True
+
     def _action_confirm(self):
         res = super()._action_confirm()
         for order in self:
@@ -1180,6 +1282,7 @@ class SaleOrder(models.Model):
                     body=_('Job Card confirmed and marked as Done upon confirmation of Sales Order %s.', order.name)
                 )
         self.sudo()._ensure_pdi_and_rto_records()
+        self.sudo()._ensure_insurance_policy_request()
         return res
 
     def _assign_or_create_fleet_unit(self):
@@ -1269,6 +1372,24 @@ class SaleOrder(models.Model):
             'type': 'ir.actions.act_window',
             'res_model': 'automobile.rto.registration',
             'res_id': self.rto_id.id,
+            'view_mode': 'form',
+        }
+
+    def action_open_insurance_policy(self):
+        self.ensure_one()
+        if len(self.insurance_policy_ids) > 1 and not self.env.context.get('open_active_policy_form'):
+            return {
+                'name': _('Insurance Policies'),
+                'type': 'ir.actions.act_window',
+                'res_model': 'automobile.insurance.policy',
+                'view_mode': 'list,form',
+                'domain': [('sale_order_id', '=', self.id)],
+            }
+        return {
+            'name': _('Insurance Policy'),
+            'type': 'ir.actions.act_window',
+            'res_model': 'automobile.insurance.policy',
+            'res_id': self.insurance_policy_id.id,
             'view_mode': 'form',
         }
 

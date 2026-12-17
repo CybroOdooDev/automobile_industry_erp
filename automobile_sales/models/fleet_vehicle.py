@@ -132,8 +132,8 @@ class FleetVehicle(models.Model):
         readonly=True,
     )
     airbag_count = fields.Integer(
-        string='Airbags',
-        related='model_id.airbag_count',
+        string='Airbag Count',
+        compute='_compute_airbag_count',
         store=True,
         readonly=True,
     )
@@ -190,6 +190,20 @@ class FleetVehicle(models.Model):
         copy=False,
         tracking=True,
     )
+    insurance_policy_id = fields.Many2one(
+        'automobile.insurance.policy',
+        string='Insurance Policy',
+        copy=False,
+        tracking=True,
+    )
+    insurance_policy_number = fields.Char(
+        related='insurance_policy_id.policy_number',
+        string='Policy Number',
+    )
+    insurance_expiry_date = fields.Date(
+        related='insurance_policy_id.expiry_date',
+        string='Insurance Expiry Date',
+    )
     stock_qty_available = fields.Float(
         string='Variant On Hand (Showroom)',
         compute='_compute_stock_qty_available',
@@ -222,8 +236,16 @@ class FleetVehicle(models.Model):
                     vehicle.parent_model_id = vehicle.model_id.parent_model
                 if vehicle.model_id.product_id:
                     vehicle.product_id = vehicle.model_id.product_id
+                vehicle.has_airbags = bool(vehicle.model_id.supports_airbags and vehicle.model_id.has_airbags)
+                vehicle.airbag_type_ids = (
+                    [Command.set(vehicle.model_id.airbag_type_ids.ids)]
+                    if (vehicle.has_airbags and vehicle.model_id.airbag_type_ids)
+                    else [Command.clear()]
+                )
                 vehicle.safety_feature_ids = [Command.set(self._compatible_model_feature_ids(vehicle.model_id))]
             else:
+                vehicle.has_airbags = False
+                vehicle.airbag_type_ids = [Command.clear()]
                 vehicle.safety_feature_ids = [Command.clear()]
 
     @api.depends('model_id', 'category_id', 'category_id.seats')
@@ -245,6 +267,13 @@ class FleetVehicle(models.Model):
         for vehicle in self:
             vtype = vehicle.model_id.vehicle_type_model_id
             vehicle.supports_airbags = bool(vtype.has_airbags if vtype else vehicle.model_id.has_airbags)
+
+    @api.depends('airbag_type_ids', 'has_airbags', 'model_id.has_airbags', 'model_id.vehicle_type_model_id.has_airbags')
+    def _compute_airbag_count(self):
+        for vehicle in self:
+            vtype = vehicle.model_id.vehicle_type_model_id
+            supports = bool(vtype.has_airbags if vtype else vehicle.model_id.has_airbags)
+            vehicle.airbag_count = len(vehicle.airbag_type_ids) if (supports and vehicle.has_airbags) else 0
 
     @api.onchange('has_airbags', 'model_id')
     def _onchange_airbag_options(self):
@@ -358,6 +387,8 @@ class FleetVehicle(models.Model):
             if not vehicle.model_id or vehicle.vehicle_role == 'internal_fleet':
                 continue
             base_product = vehicle.model_id._ensure_vehicle_product()
+            if not base_product:
+                continue
             tmpl = base_product.product_tmpl_id
             parent_id = vehicle.model_id.parent_model.id if vehicle.model_id.parent_model else False
 
@@ -474,6 +505,10 @@ class FleetVehicle(models.Model):
                 child = Model.browse(vals['model_id'])
                 if not vals.get('parent_model_id') and child.parent_model:
                     vals['parent_model_id'] = child.parent_model.id
+                if 'has_airbags' not in vals and child.supports_airbags and child.airbag_type_ids:
+                    vals['has_airbags'] = bool(child.has_airbags)
+                if 'airbag_type_ids' not in vals and child.supports_airbags and child.has_airbags and child.airbag_type_ids:
+                    vals['airbag_type_ids'] = [Command.set(child.airbag_type_ids.ids)]
                 if 'safety_feature_ids' not in vals:
                     feat_ids = self._compatible_model_feature_ids(child)
                     if feat_ids:
@@ -498,6 +533,14 @@ class FleetVehicle(models.Model):
             child = self.env['fleet.vehicle.model'].browse(vals['model_id'])
             if 'parent_model_id' not in vals and child.parent_model:
                 vals['parent_model_id'] = child.parent_model.id
+            if 'has_airbags' not in vals and child.supports_airbags and child.airbag_type_ids:
+                vals['has_airbags'] = bool(child.has_airbags)
+            if 'airbag_type_ids' not in vals:
+                vals['airbag_type_ids'] = (
+                    [Command.set(child.airbag_type_ids.ids)]
+                    if (child.supports_airbags and child.has_airbags and child.airbag_type_ids)
+                    else [Command.clear()]
+                )
             if 'safety_feature_ids' not in vals:
                 vals['safety_feature_ids'] = [Command.set(self._compatible_model_feature_ids(child))]
         if vals.get('has_airbags') is False and 'airbag_type_ids' not in vals:

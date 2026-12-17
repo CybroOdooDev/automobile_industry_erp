@@ -92,6 +92,11 @@
                       action="action_automobile_rto"
                       groups="automobile_sales.group_rto_registration,automobile_sales.group_automobile_salesperson,automobile_sales.group_automobile_fleet_mrp"
                       sequence="20"/>
+            <menuitem id="menu_auto_insurance_policies"
+                      name="Insurance Policies"
+                      action="action_automobile_insurance_policies"
+                      groups="automobile_sales.group_automobile_salesperson,automobile_sales.group_automobile_sales_manager,automobile_sales.group_automobile_fleet_mrp,automobile_sales.group_automobile_admin"
+                      sequence="30"/>
             <menuitem id="menu_auto_deliveries"
                       name="Vehicle Deliveries"
                       action="action_automobile_deliveries"
@@ -202,6 +207,11 @@
                       action="action_automobile_pdi_template"
                       groups="automobile_sales.group_quality_inspector,automobile_sales.group_automobile_admin,base.group_system"
                       sequence="40"/>
+            <menuitem id="menu_auto_vehicle_insurance"
+                      name="Vehicle Insurance"
+                      action="action_automobile_vehicle_insurance"
+                      groups="automobile_sales.group_automobile_sales_manager,automobile_sales.group_automobile_admin,base.group_system"
+                      sequence="50"/>
         </menuitem>
     </menuitem>
 </odoo>

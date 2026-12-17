@@ -803,4 +803,88 @@
             </div>
         </field>
     </record>
+
+    <!-- 13. Auto Email to Insurance Agent on Sales Order Confirmation -->
+    <record id="mail_template_insurance_agent_request" model="mail.template">
+        <field name="name">Automobile: Vehicle Insurance Inquiry to Agent</field>
+        <field name="model_id" ref="automobile_sales.model_automobile_insurance_policy"/>
+        <field name="subject">{{ object.company_id.name }}: Vehicle Insurance Inquiry {{ object.name }} ({{ object.sale_order_id.name }})</field>
+        <field name="email_from">{{ object.company_id.email_formatted or user.email_formatted or object.company_id.alias_domain_id.default_from_email or 'noreply@localhost.localdomain' }}</field>
+        <field name="partner_to">{{ object._get_agent_recipient_partner().id }}</field>
+        <field name="body_html" type="html">
+            <div style="margin: 0px; padding: 0px; font-size: 13px;">
+                <p>Dear <strong t-out="(object.agent_id.name or object.insurance_company_id.name) or 'Insurance Partner'">Insurance Agent</strong>,</p>
+                <p>
+                    A new <t t-out="(object.vehicle_type_model_id.display_name or 'vehicle').lower()"/> insurance policy for
+                    <t t-out="(object._get_insurance_type_label() or 'selected').lower()"/> plan. Please review the vehicle and policy details below for issuance
+                    (Attempt #<t t-out="object.attempt_number"/>):
+                </p>
+                <ul>
+                    <li><strong>Policy Request Ref:</strong> <t t-out="object.name"/></li>
+                    <li><strong>Customer:</strong> <t t-out="object.partner_id.display_name or '-'"/> (<t t-out="object._get_customer_contact_label()"/>)</li>
+                    <li><strong>Vehicle:</strong> <t t-out="object._get_vehicle_summary_label()"/></li>
+                    <li><strong>Vehicle Type:</strong> <t t-out="object.vehicle_type_model_id.display_name or '-'"/></li>
+                    <li><strong>VIN / Chassis No.:</strong> <t t-out="object.vin_sn or '-'"/></li>
+                    <li t-if="object.license_plate"><strong>License Plate:</strong> <t t-out="object.license_plate"/></li>
+                    <li><strong>Ex-Showroom Price:</strong> <t t-out="object.ex_showroom_price"/> <t t-out="object.currency_id.name"/></li>
+                    <li><strong>Selected Plan:</strong> <t t-out="object.insurance_line_id.name or '-'"/></li>
+                    <li><strong>Duration:</strong> <t t-out="object.duration_years"/> Year(s)</li>
+                    <li><strong>Quoted Premium:</strong> <t t-out="object.customer_amount"/> <t t-out="object.currency_id.name"/></li>
+                    <li t-if="object.changes_taken"><strong>Updates / Changes Noted:</strong> <t t-out="object.changes_taken"/></li>
+                </ul>
+                <p>Please respond using one of the options below:</p>
+                <p style="margin: 18px 0;">
+                    <a t-att-href="object._get_portal_action_url('accept')"
+                       style="background-color: #198754; color: #ffffff; padding: 10px 18px; text-decoration: none; border-radius: 4px; margin-right: 10px; display: inline-block;">
+                        Accept Insurance Inquiry
+                    </a>
+                    <a t-att-href="object._get_portal_action_url('reject')"
+                       style="background-color: #dc3545; color: #ffffff; padding: 10px 18px; text-decoration: none; border-radius: 4px; display: inline-block;">
+                        Reject with Reason
+                    </a>
+                </p>
+                <p>Regards,
+                    <br/>
+                    <t t-out="object.company_id.name or 'Dealership'"/>
+                </p>
+            </div>
+        </field>
+    </record>
+
+    <!-- 14. Auto Follow-Up Email to Customer After Test Drive Completion (No Application No.) -->
+    <record id="mail_template_test_drive_followup_customer" model="mail.template">
+        <field name="name">Automobile: Post Test Drive Customer Follow-Up</field>
+        <field name="model_id" ref="automobile_sales.model_automobile_test_drive"/>
+        <field name="subject">{{ object.company_id.name }}: Thank You for Your Test Drive — {{ object._get_followup_vehicle_name() }}</field>
+        <field name="email_from">{{ object.company_id.email_formatted or user.email_formatted or object.company_id.alias_domain_id.default_from_email or 'noreply@localhost.localdomain' }}</field>
+        <field name="partner_to">{{ object.partner_id.id }}</field>
+        <field name="body_html" type="html">
+            <div style="margin: 0px; padding: 0px; font-size: 13px; color: #212529;">
+                <p>Dear <strong t-out="object.partner_id.name or 'Valued Customer'">Customer</strong>,</p>
+                <p>
+                    Thank you for taking a test drive of the
+                    <strong t-out="object._get_followup_vehicle_name()">Vehicle</strong> with
+                    <strong t-out="object.company_id.name or 'our dealership'">Dealership</strong>.
+                </p>
+                <p>
+                    We would love to hear about your <strong>test drive experience</strong> and know if you are
+                    <strong>interested in proceeding with this vehicle</strong>.
+                </p>
+                <p style="margin: 18px 0;">
+                    <a t-att-href="object._get_followup_portal_url('interested')"
+                       style="background-color: #198754; color: #ffffff; padding: 10px 18px; text-decoration: none; border-radius: 4px; margin-right: 10px; display: inline-block;">
+                        Yes, I'm Interested
+                    </a>
+                    <a t-att-href="object._get_followup_portal_url('not_interested')"
+                       style="background-color: #dc3545; color: #ffffff; padding: 10px 18px; text-decoration: none; border-radius: 4px; display: inline-block;">
+                        No, Not Interested
+                    </a>
+                </p>
+                <p>Best regards,
+                    <br/>
+                    <t t-out="object.company_id.name or 'Dealership'"/>
+                </p>
+            </div>
+        </field>
+    </record>
 </odoo>

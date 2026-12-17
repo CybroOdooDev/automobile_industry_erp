@@ -115,6 +115,16 @@ class FleetVehicleModel(models.Model):
         tracking=True,
         help='Enable if vehicles of this type or model support airbags.',
     )
+    supports_airbags = fields.Boolean(
+        string='Supports Airbags',
+        compute='_compute_supports_airbags',
+    )
+    road_tax_rate = fields.Float(
+        string='Road Tax Rate (%)',
+        default=0.0,
+        tracking=True,
+        help='Percentage of Ex-Showroom Price applied as Road Tax on quotations for this vehicle type.',
+    )
     parent_model = fields.Many2one(
         'fleet.vehicle.model',
         string='Parent Model',
@@ -194,10 +204,22 @@ class FleetVehicleModel(models.Model):
         tracking=True,
         help='Fuel tank capacity in liters (or battery capacity in kWh for electric vehicles).',
     )
+    airbag_type_ids = fields.Many2many(
+        'automobile.airbag.type',
+        'fleet_vehicle_model_airbag_type_rel',
+        'model_id',
+        'airbag_type_id',
+        string='Airbag Types',
+        tracking=True,
+        help='Airbag types equipped in this vehicle model.',
+    )
     airbag_count = fields.Integer(
         string='Airbags',
+        compute='_compute_airbag_count',
+        store=True,
+        readonly=True,
         tracking=True,
-        help='Number of airbags equipped in this vehicle model (e.g. 2, 6, 7).',
+        help='Number of airbags equipped in this vehicle model (computed from Airbag Types).',
     )
     safety_feature_ids = fields.Many2many(
         'automobile.safety.feature',
@@ -323,19 +345,29 @@ class FleetVehicleModel(models.Model):
             model.product_variant_count = count or (1 if model.product_id else 0)
 
     def _get_variant_fuel_color_name(self):
-        """Return Variant Name + Fuel Type + Color label for CRM and product.product naming."""
+        """Return Brand / Parent Model + Variant Name + Year + (Fuel Type, Color) for CRM and product.product naming."""
         self.ensure_one()
         if self.is_vehicle_type:
             return self.name or ''
+        title_parts = []
+        if self.parent_model:
+            parent_label = (self.parent_model.display_name or self.parent_model.name or '').strip()
+            if parent_label:
+                title_parts.append(parent_label)
+        if self.name:
+            title_parts.append(self.name.strip())
+        if self.model_year:
+            title_parts.append(str(self.model_year).strip())
+        base_name = ' '.join(part for part in title_parts if part)
+
         fuel_labels = dict(self._fields['default_fuel_type']._description_selection(self.env))
         details = []
         if self.default_fuel_type:
             details.append(fuel_labels.get(self.default_fuel_type, self.default_fuel_type))
         if self.color and self.color.strip():
             details.append(self.color.strip())
-        base_name = self.name or ''
         if details:
-            return f"{base_name} ({', '.join(details)})"
+            return f"{base_name} ({', '.join(details)})" if base_name else f"({', '.join(details)})"
         return base_name
 
     @api.depends(
@@ -343,6 +375,8 @@ class FleetVehicleModel(models.Model):
         'is_vehicle_type',
         'brand_id.name',
         'parent_model.name',
+        'parent_model.brand_id.name',
+        'model_year',
         'default_fuel_type',
         'color',
     )
@@ -388,6 +422,36 @@ class FleetVehicleModel(models.Model):
                 model.has_airbags = model.parent_model.has_airbags
                 model.category_id = model.parent_model.category_id
 
+    @api.depends('is_vehicle_type', 'has_airbags', 'vehicle_type_model_id', 'vehicle_type_model_id.has_airbags')
+    def _compute_supports_airbags(self):
+        for model in self:
+            if model.is_vehicle_type:
+                model.supports_airbags = bool(model.has_airbags)
+            else:
+                vtype = model.vehicle_type_model_id
+                model.supports_airbags = bool(vtype.has_airbags if vtype else model.has_airbags)
+
+    @api.depends('is_vehicle_type', 'airbag_type_ids', 'has_airbags', 'vehicle_type_model_id', 'vehicle_type_model_id.has_airbags')
+    def _compute_airbag_count(self):
+        for model in self:
+            if model.is_vehicle_type:
+                model.airbag_count = 0
+                continue
+            vtype = model.vehicle_type_model_id
+            supports = bool(vtype.has_airbags if vtype else model.has_airbags)
+            model.airbag_count = len(model.airbag_type_ids) if (supports and model.has_airbags) else 0
+
+    @api.onchange('has_airbags', 'vehicle_type_model_id')
+    def _onchange_airbag_options(self):
+        for model in self:
+            if model.is_vehicle_type:
+                continue
+            if not model.supports_airbags:
+                model.has_airbags = False
+                model.airbag_type_ids = [Command.clear()]
+            elif not model.has_airbags:
+                model.airbag_type_ids = [Command.clear()]
+
     @api.onchange('vehicle_type_model_id')
     def _onchange_vehicle_type_model_id(self):
         for model in self:
@@ -399,6 +463,34 @@ class FleetVehicleModel(models.Model):
                 model.safety_feature_ids = model.safety_feature_ids.filtered(
                     lambda f: model.vehicle_type_model_id in f.vehicle_type_ids
                 )
+            if (
+                model.category_id
+                and model.category_id.vehicle_type_ids
+                and model.vehicle_type_model_id not in model.category_id.vehicle_type_ids
+            ):
+                model.category_id = False
+
+    @api.constrains('road_tax_rate')
+    def _check_road_tax_rate(self):
+        for model in self:
+            if model.road_tax_rate < 0.0:
+                raise ValidationError(_('Road Tax Rate (%) cannot be negative.'))
+
+    @api.constrains('is_vehicle_type', 'vehicle_type_model_id', 'category_id')
+    def _check_category_matches_vehicle_type(self):
+        for model in self:
+            if (
+                not model.is_vehicle_type
+                and model.vehicle_type_model_id
+                and model.category_id
+                and model.category_id.vehicle_type_ids
+                and model.vehicle_type_model_id not in model.category_id.vehicle_type_ids
+            ):
+                raise ValidationError(_(
+                    'Vehicle Category "%s" is not valid for Vehicle Type "%s".',
+                    model.category_id.name,
+                    model.vehicle_type_model_id.display_name,
+                ))
 
     @api.constrains('brand_id', 'is_vehicle_type')
     def _check_brand_required_for_models(self):
@@ -463,15 +555,17 @@ class FleetVehicleModel(models.Model):
                 raise ValidationError(_('Number of Airbags cannot be negative.'))
 
     def _get_vehicle_product_name(self):
-        """Return product name matching CRM naming: Variant Name + Fuel Type + Color for child models."""
+        """Return product name matching CRM naming: Parent Model + Variant Name + Year + (Fuel Type, Color)."""
         self.ensure_one()
         if self.parent_model:
             return self._get_variant_fuel_color_name()
         return self.display_name or self.name
 
     def _get_default_vehicle_product(self):
-        """Return an active vehicle product.product for this model, creating/linking one if missing."""
+        """Return an active vehicle product.product for a child model, creating/linking one if missing."""
         self.ensure_one()
+        if self.is_vehicle_type or not self.parent_model:
+            return self.env['product.product']
         if self.product_id and self.product_id.active:
             return self.product_id
         if self.product_variant_ids:
@@ -482,9 +576,9 @@ class FleetVehicleModel(models.Model):
         return self.sudo()._ensure_vehicle_product()
 
     def _ensure_vehicle_product(self):
-        """Ensure linked vehicle product.product exists and stays synced."""
+        """Ensure linked vehicle product.product exists and stays synced for Child Models only."""
         self.ensure_one()
-        if self.is_vehicle_type:
+        if self.is_vehicle_type or not self.parent_model:
             return self.env['product.product']
         ProductProduct = self.env['product.product'].sudo().with_context(skip_fleet_flag_lock=True)
         product = (
@@ -537,8 +631,10 @@ class FleetVehicleModel(models.Model):
         """Sync fleet.vehicle.model.attribute.line into product.product variants."""
         PTAL = self.env['product.template.attribute.line'].sudo()
         PTAV = self.env['product.template.attribute.value'].sudo()
-        for model in self:
+        for model in self.filtered(lambda m: not m.is_vehicle_type and m.parent_model):
             base_product = model._ensure_vehicle_product()
+            if not base_product:
+                continue
             tmpl = base_product.product_tmpl_id
             parent_id = model.parent_model.id if model.parent_model else False
             desired = {}
@@ -593,8 +689,9 @@ class FleetVehicleModel(models.Model):
 
     def _sync_specs_to_vehicles(self, changed_model_fields):
         """Propagate updated model specification fields down to linked fleet.vehicle records."""
+        sync_airbags = bool({'has_airbags', 'airbag_type_ids'} & set(changed_model_fields))
         spec_fields = [f for f in changed_model_fields if f in MODEL_SPEC_FIELD_MAP]
-        if not spec_fields:
+        if not spec_fields and not sync_airbags:
             return
         Vehicle = self.env['fleet.vehicle'].sudo()
         for model in self:
@@ -605,6 +702,10 @@ class FleetVehicleModel(models.Model):
                 MODEL_SPEC_FIELD_MAP[f]: model[f]
                 for f in spec_fields
             }
+            if 'has_airbags' in changed_model_fields:
+                vehicle_vals['has_airbags'] = model.has_airbags
+            if 'airbag_type_ids' in changed_model_fields:
+                vehicle_vals['airbag_type_ids'] = [Command.set(model.airbag_type_ids.ids)]
             vehicles.with_context(skip_fleet_product_sync=True).write(vehicle_vals)
 
     @api.model_create_multi
@@ -638,11 +739,21 @@ class FleetVehicleModel(models.Model):
                     if 'has_airbags' not in vals:
                         vals['has_airbags'] = vtype.has_airbags
         models_rec = super().create(vals_list)
+        for model in models_rec.filtered(lambda m: not m.is_vehicle_type):
+            if not model.supports_airbags and (model.has_airbags or model.airbag_type_ids):
+                super(FleetVehicleModel, model).write({
+                    'has_airbags': False,
+                    'airbag_type_ids': [Command.clear()],
+                })
+            elif not model.has_airbags and model.airbag_type_ids:
+                super(FleetVehicleModel, model).write({
+                    'airbag_type_ids': [Command.clear()],
+                })
         if not self.env.context.get('skip_model_variant_sync'):
-            normal_models = models_rec.filtered(lambda m: not m.is_vehicle_type)
-            for model in normal_models:
+            child_models = models_rec.filtered(lambda m: not m.is_vehicle_type and m.parent_model)
+            for model in child_models:
                 model._ensure_vehicle_product()
-            to_sync = normal_models.filtered(lambda m: m.attribute_line_ids)
+            to_sync = child_models.filtered(lambda m: m.attribute_line_ids)
             if to_sync:
                 to_sync._sync_model_variants(sync_removals=True)
         return models_rec
@@ -663,6 +774,16 @@ class FleetVehicleModel(models.Model):
                 vals.setdefault('vehicle_type', vtype.vehicle_type or 'other')
                 vals.setdefault('has_airbags', vtype.has_airbags)
         res = super().write(vals)
+        for model in self.filtered(lambda m: not m.is_vehicle_type):
+            if not model.supports_airbags and (model.has_airbags or model.airbag_type_ids):
+                super(FleetVehicleModel, model).write({
+                    'has_airbags': False,
+                    'airbag_type_ids': [Command.clear()],
+                })
+            elif not model.has_airbags and model.airbag_type_ids:
+                super(FleetVehicleModel, model).write({
+                    'airbag_type_ids': [Command.clear()],
+                })
         if not self.env.context.get('skip_model_variant_sync'):
             if {'brand_id', 'vehicle_type', 'vehicle_type_model_id', 'has_airbags'} & set(vals):
                 for model in self.filtered(lambda m: not m.is_vehicle_type and not m.parent_model and m.child_model_ids):
@@ -678,15 +799,16 @@ class FleetVehicleModel(models.Model):
                     if child_updates:
                         model.child_model_ids.with_context(skip_model_variant_sync=True).write(child_updates)
             normal_models = self.filtered(lambda m: not m.is_vehicle_type)
-            if 'attribute_line_ids' in vals and normal_models:
-                normal_models._sync_model_variants(sync_removals=True)
+            child_models = normal_models.filtered('parent_model')
+            if 'attribute_line_ids' in vals and child_models:
+                child_models._sync_model_variants(sync_removals=True)
             elif (CHILD_DISPLAY_INFO_FIELDS | {'base_list_price'}) & set(vals):
-                for model in normal_models:
+                for model in child_models:
                     model._ensure_vehicle_product()
-                    if not model.parent_model and model.child_model_ids:
-                        for child in model.child_model_ids:
-                            child._ensure_vehicle_product()
-        changed_spec_fields = set(vals) & set(MODEL_SPEC_FIELD_MAP)
+                for parent in normal_models.filtered(lambda m: not m.parent_model and m.child_model_ids):
+                    for child in parent.child_model_ids:
+                        child._ensure_vehicle_product()
+        changed_spec_fields = set(vals) & (set(MODEL_SPEC_FIELD_MAP) | {'has_airbags', 'airbag_type_ids'})
         if changed_spec_fields:
             self.filtered(lambda m: not m.is_vehicle_type)._sync_specs_to_vehicles(changed_spec_fields)
         return res
@@ -732,6 +854,8 @@ class FleetVehicleModel(models.Model):
         self.ensure_one()
         product = self._ensure_vehicle_product()
         variants = self.product_variant_ids or product
+        if not variants:
+            return False
         if len(variants) == 1:
             return {
                 'name': _('Vehicle Product'),
