@@ -4,14 +4,14 @@
         <field name="name">automobile.rc.book.form</field>
         <field name="model">automobile.rc.book</field>
         <field name="arch" type="xml">
-            <form string="RC Book">
+            <form string="RC Book" duplicate="0">
                 <header>
                     <button name="action_rc_digital_issued"
                             string="Mark Digital RC Issued"
                             type="object"
                             class="btn-success"
                             groups="automobile_sales.group_rto_registration"
-                            invisible="state != 'pending' or rto_state not in ('rc_pending', 'registered')"/>
+                            invisible="state != 'pending' or rto_state not in ('submitted', 'registered')"/>
                     <field name="state" widget="statusbar" statusbar_visible="pending,digital_issued"/>
                 </header>
                 <sheet>

@@ -68,6 +68,7 @@
         'wizard/automobile_pdi_report_wizard_views.xml',
         'wizard/automobile_sale_order_report_wizard_views.xml',
         'views/automobile_rto_views.xml',
+        'views/automobile_fancy_number_views.xml',
         'views/automobile_license_plate_views.xml',
         'views/automobile_rc_book_views.xml',
         'views/sale_order_views.xml',

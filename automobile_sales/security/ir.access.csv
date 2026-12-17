@@ -57,6 +57,11 @@ access_rc_book_rto_user,automobile.rc.book rto user,automobile.rc.book,automobil
 access_rc_book_sales_manager,automobile.rc.book sales manager,automobile.rc.book,automobile_sales.group_automobile_sales_manager,crud,
 access_rc_book_fleet,automobile.rc.book fleet,automobile.rc.book,automobile_sales.group_automobile_fleet_mrp,r,
 rule_rc_book_company,Automobile RC Book multi-company,automobile.rc.book,,crud,"[('company_id', 'in', company_ids)]"
+access_fancy_number_salesperson,automobile.fancy.number salesperson,automobile.fancy.number,automobile_sales.group_automobile_salesperson,r,
+access_fancy_number_rto_user,automobile.fancy.number rto user,automobile.fancy.number,automobile_sales.group_rto_registration,cru,
+access_fancy_number_sales_manager,automobile.fancy.number sales manager,automobile.fancy.number,automobile_sales.group_automobile_sales_manager,crud,
+access_fancy_number_fleet,automobile.fancy.number fleet,automobile.fancy.number,automobile_sales.group_automobile_fleet_mrp,r,
+rule_fancy_number_company,Automobile Fancy Number multi-company,automobile.fancy.number,,crud,"[('company_id', 'in', company_ids)]"
 access_crm_lead_trade_emp,crm.lead trade employee,crm.lead,automobile_sales.group_trade_employee,r,
 access_crm_lead_trade_insp,crm.lead trade inspector,crm.lead,automobile_sales.group_trade_in_inspector,r,
 access_sale_order_trade_emp,sale.order trade employee,sale.order,automobile_sales.group_trade_employee,r,
