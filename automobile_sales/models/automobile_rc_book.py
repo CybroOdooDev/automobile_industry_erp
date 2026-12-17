@@ -176,11 +176,6 @@ class AutomobileRcBook(models.Model):
     def _check_rc_number(self):
         for rec in self.filtered('rc_number'):
             code = rec.rc_number.strip().upper()
-            if not _RC_NUMBER_RE.fullmatch(code):
-                raise ValidationError(_(
-                    'RC Number "%s" must be 5-30 alphanumeric characters (A-Z, 0-9, /, -).',
-                    code,
-                ))
             if rec.rto_state != 'cancelled':
                 dup = self.sudo().search([
                     ('id', '!=', rec.id),
