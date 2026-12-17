@@ -1,0 +1,114 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <template id="test_drive_portal_feedback_form" name="Automobile Test Drive Customer Feedback">
+        <t t-call="portal.portal_layout">
+            <div class="container py-5">
+                <div class="row justify-content-center">
+                    <div class="col-md-8 col-lg-7">
+                        <div class="card shadow-sm">
+                            <div class="card-body p-4">
+                                <h2 class="mb-2">Share Your Test Drive Experience</h2>
+                                <p class="text-muted mb-4">
+                                    Tell us how your test drive went and whether you would like to proceed with this vehicle.
+                                </p>
+
+                                <div class="border rounded p-3 bg-light mb-4">
+                                    <div><strong>Vehicle:</strong> <span t-out="test_drive._get_followup_vehicle_name()"/></div>
+                                    <div><strong>Dealership:</strong> <span t-out="test_drive.company_id.name or '-'"/></div>
+                                </div>
+
+                                <t t-if="error_message">
+                                    <div class="alert alert-danger" role="alert" t-out="error_message"/>
+                                </t>
+
+                                <form t-attf-action="/automobile/test_drive/{{ test_drive.id }}/submit" method="post">
+                                    <input type="hidden" name="csrf_token" t-att-value="request.csrf_token()"/>
+                                    <input type="hidden" name="token" t-att-value="token"/>
+
+                                    <div class="mb-3">
+                                        <label for="rating" class="form-label fw-bold">How was your test drive experience?</label>
+                                        <select id="rating" name="rating" class="form-select">
+                                            <option value="excellent" t-att-selected="'selected' if rating == 'excellent' else None">Excellent</option>
+                                            <option value="good" t-att-selected="'selected' if rating == 'good' else None">Good</option>
+                                            <option value="average" t-att-selected="'selected' if rating == 'average' else None">Average</option>
+                                            <option value="poor" t-att-selected="'selected' if rating == 'poor' else None">Poor</option>
+                                        </select>
+                                    </div>
+
+                                    <div class="mb-3">
+                                        <label class="form-label fw-bold">Are you interested in this vehicle?</label>
+                                        <div class="form-check mb-2">
+                                            <input class="form-check-input"
+                                                   type="radio"
+                                                   name="interest_choice"
+                                                   id="choice_interested"
+                                                   value="interested"
+                                                   t-att-checked="'checked' if choice == 'interested' else None"/>
+                                            <label class="form-check-label" for="choice_interested">
+                                                <strong>Yes, I'm Interested</strong> — Connect me with a sales advisor to proceed.
+                                            </label>
+                                        </div>
+                                        <div class="form-check mb-2">
+                                            <input class="form-check-input"
+                                                   type="radio"
+                                                   name="interest_choice"
+                                                   id="choice_not_interested"
+                                                   value="not_interested"
+                                                   t-att-checked="'checked' if choice == 'not_interested' else None"/>
+                                            <label class="form-check-label" for="choice_not_interested">
+                                                <strong>No, Not Interested</strong> — Do not create a sales inquiry at this time.
+                                            </label>
+                                        </div>
+                                    </div>
+
+                                    <div class="mb-4">
+                                        <label for="feedback" class="form-label fw-bold">Comments / Feedback (Optional)</label>
+                                        <textarea id="feedback"
+                                                  name="feedback"
+                                                  class="form-control"
+                                                  rows="3"
+                                                  placeholder="Share what you liked or what could be improved..."><t t-out="feedback"/></textarea>
+                                    </div>
+
+                                    <div class="d-flex justify-content-end">
+                                        <button type="submit" class="btn btn-primary">
+                                            Submit Feedback
+                                        </button>
+                                    </div>
+                                </form>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </t>
+    </template>
+
+    <template id="test_drive_portal_response" name="Automobile Test Drive Feedback Confirmation">
+        <t t-call="portal.portal_layout">
+            <div class="container py-5">
+                <div class="row justify-content-center">
+                    <div class="col-md-8">
+                        <div class="card shadow-sm">
+                            <div class="card-body p-4 text-center">
+                                <h2 class="mb-3" t-out="title"/>
+                                <p class="lead mb-4" t-out="message"/>
+                                <t t-if="valid and test_drive">
+                                    <div class="border rounded p-3 bg-light text-start d-inline-block">
+                                        <div><strong>Vehicle:</strong> <span t-out="test_drive._get_followup_vehicle_name()"/></div>
+                                        <t t-if="test_drive.customer_experience_rating">
+                                            <div><strong>Experience Rating:</strong> <span t-out="test_drive.customer_experience_rating"/></div>
+                                        </t>
+                                        <t t-if="test_drive.customer_feedback">
+                                            <div><strong>Your Feedback:</strong> <span t-out="test_drive.customer_feedback"/></div>
+                                        </t>
+                                    </div>
+                                </t>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </t>
+    </template>
+</odoo>

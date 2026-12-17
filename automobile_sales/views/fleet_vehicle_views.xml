@@ -35,6 +35,9 @@
                     <field name="product_id" domain="[('fleet_model_id', '=?', model_id), ('is_vehicle', '=', True)]"/>
                     <field name="sale_order_id" readonly="1" invisible="not sale_order_id"/>
                     <field name="trade_in_id" readonly="1" invisible="not trade_in_id"/>
+                    <field name="insurance_policy_id" readonly="1" invisible="not insurance_policy_id"/>
+                    <field name="insurance_policy_number" readonly="1" invisible="not insurance_policy_number"/>
+                    <field name="insurance_expiry_date" readonly="1" invisible="not insurance_expiry_date"/>
                     <field name="company_id" groups="base.group_multi_company" placeholder="Visible to all"/>
                 </group>
             </xpath>
@@ -267,7 +270,10 @@
                        required="not is_vehicle_type"
                        options="{'no_create': True}"
                        force_save="1"/>
-                <field name="has_airbags" invisible="1"/>
+                <field name="supports_airbags" invisible="1"/>
+            </xpath>
+            <xpath expr="//field[@name='category_id']" position="attributes">
+                <attribute name="domain">[('vehicle_type_ids', 'in', [vehicle_type_model_id])]</attribute>
             </xpath>
 
             <!-- Parent Model selector: empty = Parent Model, filled = Child Model -->
@@ -320,8 +326,17 @@
                 </div>
             </xpath>
             <xpath expr="//page[@name='information']/group" position="inside">
-                <group string="Features" name="group_safety_features">
-                    <field name="airbag_count" invisible="not has_airbags"/>
+                <group string="Model" name="group_model_other" invisible="vehicle_type != 'other'">
+                    <field name="model_year"/>
+                    <field name="color"/>
+                </group>
+                <group string="Features &amp; Airbags" name="group_safety_features">
+                    <field name="has_airbags" widget="boolean_toggle" invisible="not supports_airbags"/>
+                    <field name="airbag_type_ids"
+                           widget="many2many_tags"
+                           options="{'color_field': 'color'}"
+                           invisible="not supports_airbags or not has_airbags"/>
+                    <field name="airbag_count" readonly="1" invisible="not supports_airbags or not has_airbags"/>
                     <field name="safety_feature_ids"
                            string="Features"
                            widget="many2many_tags"
@@ -413,6 +428,7 @@
             <xpath expr="//field[@name='name']" position="after">
                 <field name="seats"/>
                 <field name="doors"/>
+                <field name="vehicle_type_ids" widget="many2many_tags" options="{'no_create': True}"/>
             </xpath>
         </field>
     </record>
@@ -425,6 +441,7 @@
             <xpath expr="//field[@name='name']" position="after">
                 <field name="seats"/>
                 <field name="doors"/>
+                <field name="vehicle_type_ids" widget="many2many_tags" options="{'no_create': True}"/>
             </xpath>
         </field>
     </record>
@@ -453,6 +470,7 @@
             <list string="Vehicle Types">
                 <field name="name" string="Vehicle Type"/>
                 <field name="vehicle_type" string="Base Layout"/>
+                <field name="road_tax_rate"/>
                 <field name="has_airbags" widget="boolean_toggle"/>
                 <field name="active" optional="hide"/>
             </list>
@@ -472,6 +490,7 @@
                             <field name="is_vehicle_type" invisible="1"/>
                             <field name="name" string="Vehicle Type"/>
                             <field name="vehicle_type" string="Base Layout"/>
+                            <field name="road_tax_rate"/>
                             <field name="has_airbags"/>
                             <field name="active" invisible="1"/>
                         </group>

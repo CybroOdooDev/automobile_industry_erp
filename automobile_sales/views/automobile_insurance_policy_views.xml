@@ -1,0 +1,228 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="automobile_insurance_policy_view_tree" model="ir.ui.view">
+        <field name="name">automobile.insurance.policy.list</field>
+        <field name="model">automobile.insurance.policy</field>
+        <field name="arch" type="xml">
+            <list string="Insurance Policies"
+                  decoration-info="state == 'requested'"
+                  decoration-primary="state == 'accepted'"
+                  decoration-danger="state == 'rejected'"
+                  decoration-success="state == 'issued'"
+                  decoration-muted="state == 'cancelled'">
+                <field name="name"/>
+                <field name="attempt_number"/>
+                <field name="sale_order_id"/>
+                <field name="partner_id"/>
+                <field name="vehicle_product_id"/>
+                <field name="vin_sn" optional="show"/>
+                <field name="insurance_company_id"/>
+                <field name="agent_id" optional="show"/>
+                <field name="insurance_line_id" optional="hide"/>
+                <field name="duration_years"/>
+                <field name="customer_amount" widget="monetary" options="{'currency_field': 'currency_id'}"/>
+                <field name="payable_amount" widget="monetary" options="{'currency_field': 'currency_id'}" optional="show"/>
+                <field name="payment_state" widget="badge" optional="show"/>
+                <field name="policy_number" optional="show"/>
+                <field name="expiry_date" optional="hide"/>
+                <field name="state" widget="badge"
+                       decoration-info="state == 'requested'"
+                       decoration-primary="state == 'accepted'"
+                       decoration-danger="state == 'rejected'"
+                       decoration-success="state == 'issued'"
+                       decoration-muted="state == 'cancelled'"/>
+                <field name="currency_id" column_invisible="True"/>
+            </list>
+        </field>
+    </record>
+
+    <record id="automobile_insurance_policy_view_search" model="ir.ui.view">
+        <field name="name">automobile.insurance.policy.search</field>
+        <field name="model">automobile.insurance.policy</field>
+        <field name="arch" type="xml">
+            <search string="Insurance Policies">
+                <field name="name"/>
+                <field name="sale_order_id"/>
+                <field name="partner_id"/>
+                <field name="insurance_company_id"/>
+                <field name="agent_id"/>
+                <field name="vin_sn"/>
+                <field name="policy_number"/>
+                <filter string="Requested" name="requested" domain="[('state', '=', 'requested')]"/>
+                <filter string="Accepted" name="accepted" domain="[('state', '=', 'accepted')]"/>
+                <filter string="Rejected" name="rejected" domain="[('state', '=', 'rejected')]"/>
+                <filter string="Issued" name="issued" domain="[('state', '=', 'issued')]"/>
+                <separator/>
+                <filter string="Insurance Company" name="group_company" context="{'group_by': 'insurance_company_id'}"/>
+                <filter string="Status" name="group_state" context="{'group_by': 'state'}"/>
+                <filter string="Sales Order" name="group_so" context="{'group_by': 'sale_order_id'}"/>
+            </search>
+        </field>
+    </record>
+
+    <record id="automobile_insurance_policy_view_form" model="ir.ui.view">
+        <field name="name">automobile.insurance.policy.form</field>
+        <field name="model">automobile.insurance.policy</field>
+        <field name="arch" type="xml">
+            <form string="Vehicle Insurance Policy">
+                <header>
+                    <button name="action_send_to_agent"
+                            string="Send Request to Agent"
+                            type="object"
+                            class="btn-primary"
+                            groups="automobile_sales.group_automobile_salesperson,automobile_sales.group_automobile_sales_manager"
+                            invisible="state != 'draft'"/>
+                    <button name="action_resend_to_agent"
+                            string="Resend Agent Email"
+                            type="object"
+                            class="btn-secondary"
+                            groups="automobile_sales.group_automobile_salesperson,automobile_sales.group_automobile_sales_manager"
+                            invisible="state != 'requested'"/>
+                    <button name="action_agent_accept"
+                            string="Mark Accepted"
+                            type="object"
+                            class="btn-success"
+                            groups="automobile_sales.group_automobile_sales_manager"
+                            invisible="state != 'requested'"/>
+                    <button name="action_open_reapply_wizard"
+                            string="Choose Another Plan / Re-Request"
+                            type="object"
+                            class="btn-primary"
+                            groups="automobile_sales.group_automobile_salesperson,automobile_sales.group_automobile_sales_manager"
+                            invisible="state != 'rejected'"/>
+                    <button name="action_create_vendor_bill"
+                            string="Create Vendor Bill"
+                            type="object"
+                            class="btn-primary"
+                            groups="automobile_sales.group_automobile_salesperson,automobile_sales.group_automobile_sales_manager"
+                            invisible="state not in ('accepted', 'issued') or vendor_bill_id"/>
+                    <button name="action_mark_issued"
+                            string="Mark Policy Issued"
+                            type="object"
+                            class="btn-success"
+                            groups="automobile_sales.group_automobile_salesperson,automobile_sales.group_automobile_sales_manager"
+                            invisible="state != 'accepted'"/>
+                    <button name="action_cancel"
+                            string="Cancel"
+                            type="object"
+                            groups="automobile_sales.group_automobile_sales_manager"
+                            invisible="state in ('issued', 'cancelled')"/>
+                    <field name="state" widget="statusbar" statusbar_visible="draft,requested,accepted,issued"/>
+                </header>
+                <div class="alert alert-danger mb-0" role="alert" invisible="state != 'rejected'">
+                    <strong>Insurance Rejected by Agent:</strong>
+                    <field name="rejection_reason" readonly="1" nolabel="1" class="d-inline ms-1"/>
+                    <div class="mt-1">An immediate Call activity has been scheduled with the customer. Call the customer, record needed changes, and click <strong>Choose Another Plan / Re-Request</strong>.</div>
+                </div>
+                <div class="alert alert-info mb-0" role="alert" invisible="state != 'requested'">
+                    <strong>Awaiting Insurance Agent Decision:</strong>
+                    Email sent on <field name="request_sent_date" readonly="1" nolabel="1" class="d-inline"/>.
+                </div>
+                <sheet>
+                    <div class="oe_button_box" name="button_box">
+                        <button name="action_view_sale_order"
+                                type="object"
+                                class="oe_stat_button"
+                                icon="shopping_cart"
+                                invisible="not sale_order_id">
+                            <div class="o_stat_info">
+                                <span class="o_stat_text">Sales Order</span>
+                                <span class="o_stat_value"><field name="sale_order_id" readonly="1" options="{'no_open': True}"/></span>
+                            </div>
+                        </button>
+                        <button name="action_view_vendor_bill"
+                                type="object"
+                                class="oe_stat_button"
+                                icon="receipt_long"
+                                invisible="not vendor_bill_id">
+                            <div class="o_stat_info">
+                                <span class="o_stat_text">Vendor Bill</span>
+                                <span class="o_stat_value"><field name="payment_state" readonly="1"/></span>
+                            </div>
+                        </button>
+                        <button name="action_view_previous_policy"
+                                type="object"
+                                class="oe_stat_button"
+                                icon="history"
+                                invisible="not previous_policy_id">
+                            <div class="o_stat_info">
+                                <span class="o_stat_text">Previous Attempt</span>
+                            </div>
+                        </button>
+                    </div>
+                    <div class="oe_title">
+                        <h1>
+                            <field name="name" readonly="1"/>
+                        </h1>
+                    </div>
+                    <group>
+                        <group string="Customer &amp; Vehicle">
+                            <field name="currency_id" invisible="1"/>
+                            <field name="company_id" groups="base.group_multi_company" readonly="state != 'draft'"/>
+                            <field name="sale_order_id" readonly="1"/>
+                            <field name="job_card_id" readonly="1"/>
+                            <field name="partner_id" readonly="1"/>
+                            <field name="customer_phone" readonly="1"/>
+                            <field name="customer_email" readonly="1"/>
+                            <field name="user_id" readonly="state in ('issued', 'cancelled')"/>
+                            <field name="fleet_vehicle_id" readonly="state in ('issued', 'cancelled')"/>
+                            <field name="vin_sn" readonly="1"/>
+                            <field name="license_plate" readonly="1"/>
+                            <field name="vehicle_product_id" readonly="1"/>
+                            <field name="vehicle_type_model_id" readonly="1"/>
+                            <field name="ex_showroom_price" readonly="1" widget="monetary" options="{'currency_field': 'currency_id'}"/>
+                        </group>
+                        <group string="Insurance Plan &amp; Payment">
+                            <field name="attempt_number" readonly="1"/>
+                            <field name="insurance_line_id" readonly="state != 'draft'"/>
+                            <field name="insurance_company_id" readonly="1"/>
+                            <field name="agent_id" readonly="1"/>
+                            <field name="insurance_type" readonly="1"/>
+                            <field name="duration_years" readonly="state != 'draft'"/>
+                            <field name="rate_pct" readonly="1"/>
+                            <field name="partnership_rate" readonly="1"/>
+                            <field name="customer_amount" readonly="state != 'draft'" widget="monetary" options="{'currency_field': 'currency_id'}"/>
+                            <field name="commission_amount" readonly="1" widget="monetary" options="{'currency_field': 'currency_id'}"/>
+                            <field name="payable_amount" readonly="1" widget="monetary" options="{'currency_field': 'currency_id'}"/>
+                            <field name="vendor_bill_id" readonly="1" invisible="not vendor_bill_id"/>
+                            <field name="payment_state" widget="badge" readonly="1" invisible="not vendor_bill_id"/>
+                        </group>
+                    </group>
+                    <notebook>
+                        <page string="Policy Details &amp; Documents" name="page_policy_details">
+                            <group>
+                                <group string="Policy Issuance">
+                                    <field name="policy_number" readonly="state in ('issued', 'cancelled')"/>
+                                    <field name="start_date" readonly="state in ('issued', 'cancelled')"/>
+                                    <field name="expiry_date" readonly="state in ('issued', 'cancelled')"/>
+                                    <field name="policy_attachment_ids" widget="many2many_binary" readonly="state in ('issued', 'cancelled')"/>
+                                </group>
+                                <group string="Agent Response &amp; Changes">
+                                    <field name="request_sent_date" readonly="1"/>
+                                    <field name="agent_response_date" readonly="1"/>
+                                    <field name="rejection_reason" readonly="1" invisible="not rejection_reason"/>
+                                    <field name="changes_taken" readonly="state in ('issued', 'cancelled')"/>
+                                    <field name="notes" readonly="state in ('issued', 'cancelled')"/>
+                                </group>
+                            </group>
+                        </page>
+                        <page string="Attempt History" name="page_history" invisible="not previous_policy_id and not reapplied_policy_ids">
+                            <group>
+                                <field name="previous_policy_id" readonly="1"/>
+                            </group>
+                            <field name="reapplied_policy_ids" readonly="1"/>
+                        </page>
+                    </notebook>
+                </sheet>
+                <chatter/>
+            </form>
+        </field>
+    </record>
+
+    <record id="action_automobile_insurance_policies" model="ir.actions.act_window">
+        <field name="name">Insurance Policies</field>
+        <field name="res_model">automobile.insurance.policy</field>
+        <field name="view_mode">list,form</field>
+        <field name="search_view_id" ref="automobile_insurance_policy_view_search"/>
+    </record>
+</odoo>

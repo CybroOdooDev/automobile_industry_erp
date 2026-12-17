@@ -21,4 +21,6 @@ from . import stock_picking
 from . import repair_order
 from . import purchase_order
 from . import automobile_pdi_template
+from . import automobile_insurance
+from . import automobile_insurance_policy
 from . import automobile_report_wizard_mixin

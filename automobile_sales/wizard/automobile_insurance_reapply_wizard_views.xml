@@ -1,0 +1,51 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="automobile_insurance_reapply_wizard_view_form" model="ir.ui.view">
+        <field name="name">automobile.insurance.reapply.wizard.form</field>
+        <field name="model">automobile.insurance.reapply.wizard</field>
+        <field name="arch" type="xml">
+            <form string="Choose Another Insurance Plan / Re-Request">
+                <div class="alert alert-warning" role="alert" invisible="not previous_rejection_reason">
+                    <strong>Previous Rejection Reason:</strong>
+                    <field name="previous_rejection_reason" readonly="1" nolabel="1" class="d-inline ms-1"/>
+                </div>
+                <group>
+                    <group string="Re-Request Setup">
+                        <field name="policy_id" readonly="1"/>
+                        <field name="sale_order_id" readonly="1"/>
+                        <field name="company_id" invisible="1"/>
+                        <field name="currency_id" invisible="1"/>
+                        <field name="vehicle_type_model_id" readonly="1"/>
+                        <field name="previous_insurance_company_id" readonly="1"/>
+                        <field name="reapply_mode" widget="radio"/>
+                        <field name="customer_insurance_years"/>
+                    </group>
+                    <group string="New Insurance Plan &amp; Premium">
+                        <field name="available_insurance_line_ids" invisible="1"/>
+                        <field name="insurance_line_id"
+                               domain="[('id', 'in', available_insurance_line_ids)]"
+                               options="{'no_create': True}"/>
+                        <field name="ex_showroom_price" readonly="1" widget="monetary" options="{'currency_field': 'currency_id'}"/>
+                        <field name="rate_pct" readonly="1"/>
+                        <field name="calculated_amount" readonly="1" widget="monetary" options="{'currency_field': 'currency_id'}"/>
+                        <field name="can_update_so_line" invisible="1"/>
+                        <field name="update_so_line" invisible="not can_update_so_line"/>
+                    </group>
+                </group>
+                <group string="Call Outcome &amp; Changes Needed">
+                    <field name="changes_taken"
+                           nolabel="1"
+                           colspan="2"
+                           placeholder="Summarize customer call outcome, updated documents/VIN/tenure, and why this plan was chosen..."/>
+                </group>
+                <footer>
+                    <button name="action_confirm_reapply"
+                            string="Submit &amp; Re-Request Agent"
+                            type="object"
+                            class="btn-primary"/>
+                    <button string="Cancel" class="btn-secondary" special="cancel"/>
+                </footer>
+            </form>
+        </field>
+    </record>
+</odoo>

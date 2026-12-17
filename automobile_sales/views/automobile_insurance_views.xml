@@ -1,0 +1,99 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="view_automobile_vehicle_insurance_tree" model="ir.ui.view">
+        <field name="name">automobile.vehicle.insurance.list</field>
+        <field name="model">automobile.vehicle.insurance</field>
+        <field name="arch" type="xml">
+            <list string="Vehicle Insurance">
+                <field name="name"/>
+                <field name="insurance_company_id"/>
+                <field name="agent_id" optional="show"/>
+                <field name="branch_location" optional="show"/>
+                <field name="partnership_rate"/>
+                <field name="company_id" groups="base.group_multi_company" optional="show"/>
+            </list>
+        </field>
+    </record>
+
+    <record id="view_automobile_vehicle_insurance_form" model="ir.ui.view">
+        <field name="name">automobile.vehicle.insurance.form</field>
+        <field name="model">automobile.vehicle.insurance</field>
+        <field name="arch" type="xml">
+            <form string="Vehicle Insurance">
+                <sheet>
+                    <widget name="web_ribbon" text="Archived" bg_color="text-bg-danger" invisible="active"/>
+                    <div class="oe_title">
+                        <h1><field name="name" placeholder="Insurance Partner Name..."/></h1>
+                    </div>
+                    <group>
+                        <group>
+                            <field name="insurance_company_id"/>
+                            <field name="agent_id"/>
+                            <field name="branch_location"/>
+                        </group>
+                        <group>
+                            <field name="partnership_rate"/>
+                            <field name="company_id" groups="base.group_multi_company"/>
+                            <field name="active" invisible="1"/>
+                        </group>
+                    </group>
+                    <notebook>
+                        <page string="Insurance Plans" name="insurance_plans">
+                            <field name="line_ids">
+                                <list editable="bottom">
+                                    <field name="vehicle_type_id" options="{'no_create': True}"/>
+                                    <field name="insurance_type"/>
+                                    <field name="min_years"/>
+                                    <field name="rate_pct"/>
+                                    <field name="name" optional="show"/>
+                                    <field name="active" optional="hide"/>
+                                </list>
+                            </field>
+                        </page>
+                    </notebook>
+                </sheet>
+                <chatter/>
+            </form>
+        </field>
+    </record>
+
+    <record id="view_automobile_vehicle_insurance_search" model="ir.ui.view">
+        <field name="name">automobile.vehicle.insurance.search</field>
+        <field name="model">automobile.vehicle.insurance</field>
+        <field name="arch" type="xml">
+            <search string="Search Vehicle Insurance">
+                <field name="name"/>
+                <field name="insurance_company_id"/>
+                <field name="agent_id"/>
+                <field name="branch_location"/>
+                <group>
+                    <filter string="Insurance Company" name="group_insurance_company" context="{'group_by': 'insurance_company_id'}"/>
+                </group>
+            </search>
+        </field>
+    </record>
+
+    <record id="view_automobile_vehicle_insurance_line_search" model="ir.ui.view">
+        <field name="name">automobile.vehicle.insurance.line.search</field>
+        <field name="model">automobile.vehicle.insurance.line</field>
+        <field name="arch" type="xml">
+            <search string="Search Insurance Plans">
+                <field name="name"/>
+                <field name="insurance_company_id"/>
+                <field name="vehicle_type_id"/>
+                <field name="insurance_type"/>
+                <group>
+                    <filter string="Insurance Company" name="group_insurance_company" context="{'group_by': 'insurance_company_id'}"/>
+                    <filter string="Vehicle Type" name="group_vehicle_type" context="{'group_by': 'vehicle_type_id'}"/>
+                    <filter string="Coverage Type" name="group_insurance_type" context="{'group_by': 'insurance_type'}"/>
+                </group>
+            </search>
+        </field>
+    </record>
+
+    <record id="action_automobile_vehicle_insurance" model="ir.actions.act_window">
+        <field name="name">Vehicle Insurance</field>
+        <field name="res_model">automobile.vehicle.insurance</field>
+        <field name="view_mode">list,form</field>
+    </record>
+</odoo>
