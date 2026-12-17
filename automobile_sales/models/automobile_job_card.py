@@ -5,6 +5,8 @@ import re
 from odoo import Command, api, fields, models, _
 from odoo.exceptions import AccessError, UserError, ValidationError
 
+from .automobile_insurance import INSURANCE_DURATION_SELECTION
+
 
 _JOB_CARD_SYSTEM_WRITE_FIELDS = frozenset({
     'message_main_attachment_id',
@@ -249,6 +251,94 @@ class AutomobileJobCard(models.Model):
         tracking=True,
     )
 
+    # --- Insurance Selection & Calculation ---
+    vehicle_type_model_id = fields.Many2one(
+        'fleet.vehicle.model',
+        string='Vehicle Type',
+        compute='_compute_vehicle_type_model_id',
+        store=True,
+    )
+    customer_insurance_years = fields.Selection(
+        selection=INSURANCE_DURATION_SELECTION,
+        string='Insurance Duration (Years)',
+        default='1',
+        tracking=True,
+        copy=False,
+    )
+    applicable_insurance_line_ids = fields.Many2many(
+        'automobile.vehicle.insurance.line',
+        string='Applicable Insurance Plans',
+        compute='_compute_applicable_insurance_lines',
+    )
+    insurance_line_id = fields.Many2one(
+        'automobile.vehicle.insurance.line',
+        string='Selected Insurance Policy',
+        domain="[('id', 'in', applicable_insurance_line_ids)]",
+        tracking=True,
+        copy=False,
+    )
+    insurance_company_id = fields.Many2one(
+        'res.partner',
+        related='insurance_line_id.insurance_company_id',
+        string='Insurance Company',
+        readonly=True,
+    )
+    insurance_agent_id = fields.Many2one(
+        'res.partner',
+        related='insurance_line_id.agent_id',
+        string='Agent',
+        readonly=True,
+    )
+    insurance_branch_location = fields.Char(
+        related='insurance_line_id.branch_location',
+        string='Branch Location',
+        readonly=True,
+    )
+    insurance_partnership_rate = fields.Float(
+        related='insurance_line_id.partnership_rate',
+        string='Partnership Rate (%)',
+        readonly=True,
+    )
+    insurance_type = fields.Selection(
+        related='insurance_line_id.insurance_type',
+        string='Coverage Type',
+        readonly=True,
+    )
+    insurance_min_years = fields.Selection(
+        related='insurance_line_id.min_years',
+        string='Plan Min. Years',
+        readonly=True,
+    )
+    insurance_rate_pct = fields.Float(
+        related='insurance_line_id.rate_pct',
+        string='Insurance Rate (%)',
+        readonly=True,
+    )
+    insurance_base_amount = fields.Monetary(
+        string='Base Ex-Showroom Amount',
+        currency_field='currency_id',
+        compute='_compute_insurance_amounts',
+    )
+    insurance_annual_amount = fields.Monetary(
+        string='Annual Insurance Premium',
+        currency_field='currency_id',
+        compute='_compute_insurance_amounts',
+    )
+    insurance_calculated_amount = fields.Monetary(
+        string='Total Insurance Amount',
+        currency_field='currency_id',
+        compute='_compute_insurance_amounts',
+    )
+    insurance_calculation_note = fields.Char(
+        string='Calculation Breakdown',
+        compute='_compute_insurance_amounts',
+    )
+    road_tax_rate = fields.Float(
+        related='vehicle_type_model_id.road_tax_rate',
+        string='Road Tax Rate (%)',
+        readonly=True,
+    )
+
     # --- Linked Test Drives & Quotations ---
     test_drive_ids = fields.Many2many(
         'automobile.test.drive',
@@ -353,6 +443,72 @@ class AutomobileJobCard(models.Model):
             rec.customisation_total = custom_total
             rec.estimated_net_total = max(discounted_subtotal - trade_in_credit, 0.0)
 
+    @api.depends(
+        'fleet_model_id',
+        'fleet_model_id.vehicle_type_model_id',
+        'parent_fleet_model_id',
+        'parent_fleet_model_id.vehicle_type_model_id',
+    )
+    def _compute_vehicle_type_model_id(self):
+        for rec in self:
+            rec.vehicle_type_model_id = (
+                rec.fleet_model_id.vehicle_type_model_id
+                or rec.parent_fleet_model_id.vehicle_type_model_id
+                or False
+            )
+
+    @api.depends('vehicle_type_model_id', 'customer_insurance_years', 'company_id')
+    def _compute_applicable_insurance_lines(self):
+        Line = self.env['automobile.vehicle.insurance.line']
+        for rec in self:
+            vtype = rec.vehicle_type_model_id
+            if not vtype:
+                rec.applicable_insurance_line_ids = Line
+                continue
+            years = int(rec.customer_insurance_years or '1')
+            domain = [
+                ('active', '=', True),
+                ('insurance_id.active', '=', True),
+                ('vehicle_type_id', '=', vtype.id),
+                ('company_id', 'in', [(rec.company_id or self.env.company).id, False]),
+            ]
+            lines = Line.search(domain).filtered(lambda l: int(l.min_years or '1') <= years)
+            rec.applicable_insurance_line_ids = lines
+
+    @api.depends(
+        'insurance_line_id',
+        'insurance_line_id.rate_pct',
+        'customer_insurance_years',
+        'vehicle_list_price',
+        'currency_id',
+    )
+    def _compute_insurance_amounts(self):
+        for rec in self:
+            base = rec.vehicle_list_price or 0.0
+            rec.insurance_base_amount = base
+            if not rec.insurance_line_id:
+                rec.insurance_annual_amount = 0.0
+                rec.insurance_calculated_amount = 0.0
+                rec.insurance_calculation_note = False
+                continue
+            rate = rec.insurance_line_id.rate_pct or 0.0
+            years = int(rec.customer_insurance_years or '1')
+            annual = base * (rate / 100.0)
+            total = annual * years
+            if rec.currency_id:
+                annual = rec.currency_id.round(annual)
+                total = rec.currency_id.round(total)
+            rec.insurance_annual_amount = annual
+            rec.insurance_calculated_amount = total
+            rec.insurance_calculation_note = _(
+                'Ex-Showroom (%s) × %s%% = %s / yr × %s yr(s) = %s',
+                f'{base:,.2f}',
+                f'{rate:g}',
+                f'{annual:,.2f}',
+                years,
+                f'{total:,.2f}',
+            )
+
     @api.depends('lead_id', 'lead_id.test_drive_ids')
     def _compute_test_drives(self):
         for rec in self:
@@ -404,6 +560,8 @@ class AutomobileJobCard(models.Model):
                 rec.vehicle_product_id = False
             if not rec.fleet_model_id:
                 rec.vehicle_product_id = rec.parent_fleet_model_id.product_id if rec.parent_fleet_model_id else False
+            if rec.insurance_line_id and rec.insurance_line_id not in rec.applicable_insurance_line_ids:
+                rec.insurance_line_id = False
 
     @api.onchange('fleet_model_id')
     def _onchange_fleet_model_id_variant(self):
@@ -428,6 +586,14 @@ class AutomobileJobCard(models.Model):
             else:
                 rec.vehicle_product_id = False
                 rec.customisation_line_ids = [Command.clear()]
+            if rec.insurance_line_id and rec.insurance_line_id not in rec.applicable_insurance_line_ids:
+                rec.insurance_line_id = False
+
+    @api.onchange('customer_insurance_years')
+    def _onchange_customer_insurance_years(self):
+        for rec in self:
+            if rec.insurance_line_id and rec.insurance_line_id not in rec.applicable_insurance_line_ids:
+                rec.insurance_line_id = False
 
     @api.onchange('is_fancy_number')
     def _onchange_is_fancy_number(self):
@@ -704,6 +870,24 @@ class AutomobileJobCard(models.Model):
         self.ensure_one()
         if not self.partner_id:
             raise UserError(_('Please select a Customer on Job Card %s before creating a Quotation.', self.name))
+        if not self.insurance_line_id:
+            raise UserError(_(
+                'Please select an Insurance Policy on the Insurance tab of Job Card %s before creating a Quotation.',
+                self.name,
+            ))
+        if self.vehicle_type_model_id and self.insurance_line_id.vehicle_type_id != self.vehicle_type_model_id:
+            raise UserError(_(
+                'Selected Insurance Policy "%s" is not applicable to vehicle type "%s".',
+                self.insurance_line_id.name,
+                self.vehicle_type_model_id.display_name,
+            ))
+        years = int(self.customer_insurance_years or '1')
+        if int(self.insurance_line_id.min_years or '1') > years:
+            raise UserError(_(
+                'Selected Insurance Policy "%s" requires at least %s year(s).',
+                self.insurance_line_id.name,
+                self.insurance_line_id.min_years,
+            ))
 
     def _check_no_existing_active_quotation(self):
         self.ensure_one()
@@ -732,6 +916,9 @@ class AutomobileJobCard(models.Model):
             'fleet_model_id': self.fleet_model_id.id if self.fleet_model_id else False,
             'vehicle_product_id': vehicle_product.id if vehicle_product else False,
             'crm_approved_discount_pct': self.discount_requested_pct if self.discount_requested_pct > 0 else 0.0,
+            'insurance_line_id': self.insurance_line_id.id if self.insurance_line_id else False,
+            'customer_insurance_years': self.customer_insurance_years or '1',
+            'insurance_amount': self.insurance_calculated_amount if self.insurance_line_id else 0.0,
             'is_fancy_number': self.is_fancy_number,
             'fancy_requested_no': self.fancy_requested_no if self.is_fancy_number else False,
             'fancy_number_fee': self.fancy_number_fee if self.is_fancy_number else 0.0,
@@ -763,6 +950,9 @@ class AutomobileJobCard(models.Model):
             'fleet_model_id': self.fleet_model_id.id if self.fleet_model_id else False,
             'vehicle_product_id': vehicle_product.id if vehicle_product else False,
             'crm_approved_discount_pct': self.discount_requested_pct if self.discount_requested_pct > 0 else 0.0,
+            'insurance_line_id': self.insurance_line_id.id if self.insurance_line_id else False,
+            'customer_insurance_years': self.customer_insurance_years or '1',
+            'insurance_amount': self.insurance_calculated_amount if self.insurance_line_id else 0.0,
             'is_fancy_number': self.is_fancy_number,
             'fancy_requested_no': self.fancy_requested_no if self.is_fancy_number else False,
             'fancy_number_fee': self.fancy_number_fee if self.is_fancy_number else 0.0,

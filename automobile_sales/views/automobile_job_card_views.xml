@@ -56,6 +56,8 @@
                     <field name="available_customization_ids" invisible="1"/>
                     <field name="selectable_customization_ids" invisible="1"/>
                     <field name="vehicle_product_id" invisible="1"/>
+                    <field name="vehicle_type_model_id" invisible="1"/>
+                    <field name="applicable_insurance_line_ids" invisible="1"/>
                     <field name="trade_in_id" invisible="1"/>
                     <div class="oe_button_box" name="button_box">
                         <button name="action_view_lead"
@@ -147,6 +149,58 @@
                                 </list>
                             </field>
 
+                        </page>
+
+                        <page string="Insurance" name="insurance">
+                            <group>
+                                <group string="Customer Insurance Selection">
+                                    <field name="customer_insurance_years" readonly="not is_editable"/>
+                                    <field name="insurance_line_id"
+                                           readonly="not is_editable"
+                                           options="{'no_create': True}"
+                                           placeholder="Select applicable insurance policy..."/>
+                                    <field name="road_tax_rate" readonly="1"/>
+                                </group>
+                                <group string="Insurance Calculation Breakdown" invisible="not insurance_line_id">
+                                    <field name="insurance_company_id" readonly="1"/>
+                                    <field name="insurance_agent_id" readonly="1"/>
+                                    <field name="insurance_branch_location" readonly="1"/>
+                                    <field name="insurance_type" readonly="1"/>
+                                    <field name="insurance_min_years" readonly="1"/>
+                                    <field name="insurance_rate_pct" readonly="1"/>
+                                    <field name="insurance_partnership_rate" readonly="1"/>
+                                    <field name="insurance_base_amount" readonly="1"/>
+                                    <field name="insurance_annual_amount" readonly="1"/>
+                                    <field name="insurance_calculated_amount" readonly="1"/>
+                                    <field name="insurance_calculation_note" readonly="1"/>
+                                </group>
+                            </group>
+                            <separator string="Applicable Insurance Plans (Grouped by Insurance Company)"/>
+                            <div class="alert alert-info mb-2" role="alert" invisible="vehicle_type_model_id">
+                                Select a Vehicle Model / Variant above to list applicable insurance plans.
+                            </div>
+                            <div class="alert alert-warning mb-2" role="alert" invisible="not vehicle_type_model_id or applicable_insurance_line_ids">
+                                No active insurance plans match the selected Vehicle Type and Insurance Duration.
+                            </div>
+                            <field name="applicable_insurance_line_ids"
+                                   readonly="1"
+                                   invisible="not applicable_insurance_line_ids">
+                                <list default_group_by="insurance_company_id" create="false" edit="false" delete="false">
+                                    <field name="insurance_company_id"/>
+                                    <field name="insurance_type"/>
+                                    <field name="rate_pct"/>
+                                    <field name="min_years"/>
+                                    <field name="partnership_rate" optional="show"/>
+                                    <field name="branch_location" optional="show"/>
+                                    <field name="name" optional="hide"/>
+                                    <button name="action_select_for_job_card"
+                                            string="Select Policy"
+                                            type="object"
+                                            class="btn-link"
+                                            context="{'job_card_id': parent.id}"
+                                            invisible="not parent.id or not parent.is_editable"/>
+                                </list>
+                            </field>
                         </page>
 
                         <page string="Trade-In Details" name="trade_in">
