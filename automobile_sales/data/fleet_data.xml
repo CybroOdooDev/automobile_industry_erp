@@ -31,6 +31,8 @@
         </function>
 
         <!-- Default Vehicle Features (linked to supported Vehicle Types) -->
+    <data noupdate="1">
+        <!-- Default Vehicle Safety Features -->
         <record id="safety_feature_airbags" model="automobile.safety.feature">
             <field name="name">Airbags</field>
             <field name="color">1</field>
