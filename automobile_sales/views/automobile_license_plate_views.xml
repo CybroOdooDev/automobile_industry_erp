@@ -1,0 +1,168 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="view_automobile_license_plate_form" model="ir.ui.view">
+        <field name="name">automobile.license.plate.form</field>
+        <field name="model">automobile.license.plate</field>
+        <field name="arch" type="xml">
+            <form string="License Plate (HSRP)">
+                <header>
+                    <button name="action_order_plate"
+                            string="Order HSRP (Create PO)"
+                            type="object"
+                            class="btn-primary"
+                            groups="automobile_sales.group_rto_registration"
+                            invisible="state != 'not_ordered' or rto_state not in ('rc_pending', 'registered')"/>
+                    <button name="action_receive_plate"
+                            string="Mark Plates Received"
+                            type="object"
+                            class="btn-secondary"
+                            groups="automobile_sales.group_rto_registration"
+                            invisible="state != 'ordered'"/>
+                    <button name="action_affix_plate"
+                            string="Confirm Plate Affixed"
+                            type="object"
+                            class="btn-success"
+                            groups="automobile_sales.group_rto_registration"
+                            invisible="state not in ('ordered', 'received')"/>
+                    <button name="action_send_plate_email"
+                            string="Email License Plate Details"
+                            type="object"
+                            class="btn-secondary"
+                            groups="automobile_sales.group_rto_registration"
+                            invisible="rto_state not in ('rc_pending', 'registered') or not plate_number"/>
+                    <field name="state" widget="statusbar" statusbar_visible="not_ordered,ordered,received,affixed"/>
+                </header>
+                <sheet>
+                    <field name="is_editable" invisible="1"/>
+                    <field name="rto_state" invisible="1"/>
+                    <field name="currency_id" invisible="1"/>
+                    <div class="oe_button_box" name="button_box">
+                        <button name="action_view_purchase_order"
+                                type="object"
+                                class="oe_stat_button"
+                                icon="shopping_cart"
+                                invisible="not hsrp_po_id">
+                            <div class="o_stat_info">
+                                <span class="o_stat_text">Purchase Order</span>
+                                <span class="o_stat_value"><field name="hsrp_po_id" readonly="1" options="{'no_open': True}"/></span>
+                            </div>
+                        </button>
+                        <button name="action_view_rto" type="object" class="oe_stat_button" icon="assignment">
+                            <div class="o_stat_info">
+                                <span class="o_stat_text">RTO Registration</span>
+                                <span class="o_stat_value"><field name="rto_id" readonly="1" options="{'no_open': True}"/></span>
+                            </div>
+                        </button>
+                        <button name="action_view_sale_order" type="object" class="oe_stat_button" icon="show_chart" invisible="not sale_order_id">
+                            <div class="o_stat_info">
+                                <span class="o_stat_text">Sales Order</span>
+                                <span class="o_stat_value"><field name="sale_order_id" readonly="1" options="{'no_open': True}"/></span>
+                            </div>
+                        </button>
+                        <button name="action_view_fleet_vehicle" type="object" class="oe_stat_button" icon="directions_car" invisible="not fleet_vehicle_id">
+                            <div class="o_stat_info">
+                                <span class="o_stat_text">Fleet Unit</span>
+                                <span class="o_stat_value"><field name="fleet_vehicle_id" readonly="1" options="{'no_open': True}"/></span>
+                            </div>
+                        </button>
+                    </div>
+                    <div class="oe_title">
+                        <h1><field name="name" readonly="1"/></h1>
+                    </div>
+                    <group>
+                        <group string="Vehicle &amp; Allotted Number">
+                            <field name="company_id" groups="base.group_multi_company" readonly="1"/>
+                            <field name="rto_id" readonly="1"/>
+                            <field name="sale_order_id" readonly="1"/>
+                            <field name="partner_id" readonly="1"/>
+                            <field name="vehicle_product_id" readonly="1"/>
+                            <field name="fleet_vehicle_id" readonly="1"/>
+                            <field name="plate_number" readonly="1"/>
+                            <field name="is_fancy_number" readonly="1"/>
+                        </group>
+                        <group string="HSRP Order &amp; Purchase">
+                            <field name="hsrp_vendor_id" readonly="not is_editable or state != 'not_ordered'"/>
+                            <field name="hsrp_product_id" readonly="not is_editable or state != 'not_ordered'"/>
+                            <field name="hsrp_unit_cost" readonly="not is_editable or state != 'not_ordered'"/>
+                            <field name="hsrp_po_state" readonly="1" invisible="not hsrp_po_id"/>
+                            <field name="hsrp_order_no" readonly="not is_editable" placeholder="Auto-filled from PO"/>
+                            <field name="hsrp_order_date" readonly="not is_editable"/>
+
+                        </group>
+                    </group>
+                    <group string="Laser Codes &amp; Fitment Proof">
+                        <group>
+                            <field name="hsrp_front_laser_code" readonly="not is_editable" placeholder="e.g. IN-F-000123"/>
+                            <field name="hsrp_rear_laser_code" readonly="not is_editable" placeholder="e.g. IN-R-000124"/>
+                            <field name="plate_affixed_date" readonly="not is_editable"/>
+                        </group>
+                        <group>
+                            <field name="plate_fitment_photo" widget="image" class="oe_avatar" readonly="not is_editable"/>
+                            <field name="notes" readonly="not is_editable"/>
+                        </group>
+                    </group>
+                </sheet>
+                <chatter/>
+            </form>
+        </field>
+    </record>
+
+    <record id="view_automobile_license_plate_list" model="ir.ui.view">
+        <field name="name">automobile.license.plate.list</field>
+        <field name="model">automobile.license.plate</field>
+        <field name="arch" type="xml">
+            <list string="License Plates (HSRP)">
+                <field name="name"/>
+                <field name="rto_id"/>
+                <field name="sale_order_id"/>
+                <field name="partner_id"/>
+                <field name="plate_number"/>
+                <field name="is_fancy_number" optional="show"/>
+                <field name="hsrp_vendor_id"/>
+                <field name="hsrp_po_id"/>
+                <field name="hsrp_order_no" optional="hide"/>
+                <field name="plate_affixed_date" optional="show"/>
+                <field name="state" widget="badge"
+                       decoration-success="state == 'affixed'"
+                       decoration-info="state in ('ordered', 'received')"
+                       decoration-warning="state == 'not_ordered'"/>
+            </list>
+        </field>
+    </record>
+
+    <record id="view_automobile_license_plate_search" model="ir.ui.view">
+        <field name="name">automobile.license.plate.search</field>
+        <field name="model">automobile.license.plate</field>
+        <field name="arch" type="xml">
+            <search string="Search License Plates (HSRP)">
+                <field name="name"/>
+                <field name="rto_id"/>
+                <field name="sale_order_id"/>
+                <field name="partner_id"/>
+                <field name="plate_number"/>
+                <field name="hsrp_vendor_id"/>
+                <field name="hsrp_po_id"/>
+                <field name="hsrp_order_no"/>
+                <field name="hsrp_front_laser_code"/>
+                <field name="hsrp_rear_laser_code"/>
+                <filter string="Not Ordered" name="not_ordered" domain="[('state', '=', 'not_ordered')]"/>
+                <filter string="Ordered" name="ordered" domain="[('state', '=', 'ordered')]"/>
+                <filter string="Received" name="received" domain="[('state', '=', 'received')]"/>
+                <filter string="Affixed" name="affixed" domain="[('state', '=', 'affixed')]"/>
+                <separator/>
+                <filter string="Fancy Numbers" name="fancy" domain="[('is_fancy_number', '=', True)]"/>
+                <group>
+                    <filter string="Status" name="group_state" context="{'group_by': 'state'}"/>
+                    <filter string="HSRP Vendor" name="group_vendor" context="{'group_by': 'hsrp_vendor_id'}"/>
+                </group>
+            </search>
+        </field>
+    </record>
+
+    <record id="action_automobile_license_plate" model="ir.actions.act_window">
+        <field name="name">License Plates (HSRP)</field>
+        <field name="res_model">automobile.license.plate</field>
+        <field name="view_mode">list,form</field>
+        <field name="search_view_id" ref="view_automobile_license_plate_search"/>
+    </record>
+</odoo>

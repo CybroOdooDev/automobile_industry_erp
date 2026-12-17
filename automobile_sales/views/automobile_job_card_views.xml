@@ -114,6 +114,14 @@
                             <field name="customer_budget" readonly="not is_editable"/>
                             <field name="customisation_total" readonly="1"/>
                             <field name="estimated_net_total" readonly="1"/>
+                            <field name="is_fancy_number" readonly="not is_editable"/>
+                            <field name="fancy_requested_no"
+                                   invisible="not is_fancy_number"
+                                   readonly="not is_editable"
+                                   placeholder="e.g. 0007 or KL-07-CD-0007"/>
+                            <field name="fancy_number_fee"
+                                   invisible="not is_fancy_number"
+                                   readonly="not is_editable"/>
                         </group>
                     </group>
 
