@@ -138,9 +138,7 @@
                                     <field name="currency_id" column_invisible="1"/>
                                 </list>
                             </field>
-                            <group string="Customisation Specifications">
-                                <field name="customisation_notes" nolabel="1" placeholder="Enter colour trim requests, interior/exterior customisation notes, fitting instructions..." readonly="not is_editable"/>
-                            </group>
+
                         </page>
 
                         <page string="Trade-In Details" name="trade_in">
@@ -157,25 +155,6 @@
                                     <field name="trade_in_inspection_location" invisible="not has_trade_in" readonly="trade_in_id or not is_editable"/>
                                     <field name="trade_in_inspection_datetime" invisible="not has_trade_in" readonly="trade_in_id or not is_editable"/>
                                 </group>
-                            </group>
-                            <group string="Trade-In Records">
-                                <field name="trade_in_ids"
-                                       nolabel="1"
-                                       colspan="2"
-                                       readonly="not is_editable"
-                                       domain="[('partner_id', '=?', partner_id)]"
-                                       context="{'default_partner_id': partner_id, 'default_job_card_id': id, 'default_company_id': company_id}">
-                                    <list>
-                                        <field name="name"/>
-                                        <field name="trade_in_brand"/>
-                                        <field name="trade_in_model"/>
-                                        <field name="vehicle_year"/>
-                                        <field name="expected_value"/>
-                                        <field name="assessed_value"/>
-                                        <field name="state" widget="badge"/>
-                                        <field name="currency_id" column_invisible="1"/>
-                                    </list>
-                                </field>
                             </group>
                         </page>
 

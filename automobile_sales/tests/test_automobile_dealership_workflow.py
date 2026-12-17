@@ -340,7 +340,6 @@ class TestAutomobileDealershipWorkflow(TransactionCase):
         # Add Customisation / Accessory & Discount on Job Card
         job_card.with_user(self.user_sales).write({
             'discount_requested_pct': 8.0,
-            'customisation_notes': 'Install 3D mats before delivery',
             'customisation_line_ids': [Command.create({
                 'product_id': self.accessory_mat.id,
                 'name': '3D Floor Mats',

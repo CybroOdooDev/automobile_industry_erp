@@ -142,10 +142,6 @@ class AutomobileJobCard(models.Model):
         'job_card_id',
         string='Vehicle Customisations & Accessories',
     )
-    customisation_notes = fields.Text(
-        string='Customisation Notes & Specifications',
-        tracking=True,
-    )
     customisation_total = fields.Monetary(
         string='Customisation Total',
         currency_field='currency_id',
