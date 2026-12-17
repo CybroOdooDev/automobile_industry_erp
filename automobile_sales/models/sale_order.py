@@ -15,7 +15,9 @@ class SaleOrder(models.Model):
         copy=False,
         tracking=True,
     )
-    cancel_reason = fields.Char("Quotation Cancel Reason")
+    cancel_reason = fields.Text(
+        string='Cancellation Reason'
+    )
     parent_fleet_model_id = fields.Many2one(
         'fleet.vehicle.model',
         string='Parent Vehicle Model',
