@@ -37,10 +37,29 @@ class AutomobileAirbagType(models.Model):
     color = fields.Integer(string='Color')
     active = fields.Boolean(default=True)
 
-    _name_unique = models.Constraint(
-        'unique(name)',
-        'Airbag Type name must be unique.',
-    )
+    # _name_unique = models.Constraint(
+    #     'unique(name)',
+    #     'Airbag Type name must be unique.',
+    # )
+
+    def _load_records_create(self, vals_list):
+        """Reuse existing airbag type records if a matching name already exists in DB."""
+        res_ids = []
+        AirbagType = self.sudo().with_context(active_test=False)
+        for vals in vals_list:
+            name = vals.get('name')
+            existing = AirbagType
+            if name:
+                existing = AirbagType.search([('name', '=', name)], limit=1)
+                if not existing and self.env.lang != 'en_US':
+                    existing = AirbagType.with_context(lang='en_US').search([('name', '=', name)], limit=1)
+            if existing:
+                existing.write(vals)
+                res_ids.append(existing.id)
+            else:
+                created = super(AutomobileAirbagType, self)._load_records_create([vals])
+                res_ids.append(created.id)
+        return self.browse(res_ids)
 
 
 class FleetVehicle(models.Model):

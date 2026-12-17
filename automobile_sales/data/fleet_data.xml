@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <odoo>
     <!-- Vehicle Types (stored on fleet.vehicle.model with is_vehicle_type=True) -->
-    <data noupdate="0">
+    <data noupdate="1">
         <record id="vehicle_type_car" model="fleet.vehicle.model">
             <field name="name">Car</field>
             <field name="is_vehicle_type" eval="True"/>
@@ -20,17 +20,7 @@
             <field name="vehicle_type">other</field>
             <field name="has_airbags" eval="False"/>
         </record>
-
-        <function model="fleet.vehicle.model" name="_backfill_vehicle_type_models"/>
-
-        <!-- Ensure existing feature records refresh vehicle_type_ids on upgrade -->
-        <function model="ir.model.data" name="write">
-            <value model="ir.model.data"
-                   eval="obj().search([('module', '=', 'automobile_sales'), ('model', '=', 'automobile.safety.feature'), ('noupdate', '=', True)]).ids"/>
-            <value eval="{'noupdate': False}"/>
-        </function>
-
-        <!-- Default Vehicle Features (linked to supported Vehicle Types) -->
+    </data>
     <data noupdate="1">
         <!-- Default Vehicle Safety Features -->
         <record id="safety_feature_airbags" model="automobile.safety.feature">
