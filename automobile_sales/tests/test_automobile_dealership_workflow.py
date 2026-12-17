@@ -1504,7 +1504,9 @@ class TestAutomobileDealershipWorkflow(TransactionCase):
         plate_rec.with_user(self.user_rto).action_receive_plate()
         self.assertEqual(plate_rec.state, 'received')
         self.assertEqual(po_receipt.state, 'done')
-        self.assertEqual(plate_rec.hsrp_po_id.order_line[:1].qty_received, 1.0)
+        po_line = plate_rec.hsrp_po_id.sudo().order_line.filtered(lambda l: not l.display_type)[:1]
+        self.assertEqual(po_line.qty_received, 1.0)
+        self.assertEqual(plate_rec.hsrp_po_id.sudo().receipt_status, 'full')
 
         # Identical front/rear laser codes rejected
         with self.assertRaises(ValidationError):

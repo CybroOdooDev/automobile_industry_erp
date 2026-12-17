@@ -408,8 +408,10 @@ class AutomobileLicensePlate(models.Model):
                 if receipt.state == 'draft':
                     receipt.action_confirm()
                 for move in receipt.move_ids.filtered(lambda m: m.state not in ('done', 'cancel')):
-                    if move.quantity < move.product_uom_qty:
-                        move.quantity = move.product_uom_qty
+                    move.write({
+                        'quantity': move.product_uom_qty,
+                        'picked': True,
+                    })
                 receipt.with_context(skip_backorder=True, skip_sms=True).button_validate()
             for line in po.order_line.filtered(
                 lambda l: not l.display_type and l.product_id.type == 'service' and l.qty_received < l.product_qty
