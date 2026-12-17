@@ -9,30 +9,33 @@
                     <button name="action_submit_rto"
                             string="Submit RTO Application"
                             type="object"
-                            class="btn-secondary"
+                            class="btn-primary"
                             groups="automobile_sales.group_rto_registration"
                             invisible="state != 'draft' or not is_delivery_vehicle_in_stock"/>
                     <button name="action_mark_registered"
-                            string="Mark Registered"
+                            string="Finish RTO Registration"
                             type="object"
                             class="btn-success"
                             groups="automobile_sales.group_rto_registration"
-                            invisible="state not in ('draft', 'submitted') or not is_delivery_vehicle_in_stock"/>
+                            invisible="state != 'rc_pending'"/>
                     <button name="action_cancel"
                             string="Cancel"
                             type="object"
                             groups="automobile_sales.group_automobile_sales_manager"
                             invisible="state in ('registered', 'cancelled')"/>
-                    <field name="state" widget="statusbar" statusbar_visible="draft,submitted,registered"/>
+                    <field name="state" widget="statusbar" statusbar_visible="draft,rc_pending,registered"/>
                 </header>
                 <sheet>
                     <field name="is_editable" invisible="1"/>
+                    <field name="is_post_submit_editable" invisible="1"/>
                     <field name="is_delivery_vehicle_in_stock" invisible="1"/>
+                    <field name="license_plate_id" invisible="1"/>
+                    <field name="rc_book_id" invisible="1"/>
                     <div class="alert alert-warning mb-3"
                          role="alert"
-                         invisible="is_delivery_vehicle_in_stock or state in ('registered', 'cancelled')">
+                         invisible="is_delivery_vehicle_in_stock or state in ('rc_pending', 'registered', 'cancelled')">
                         <strong>Waiting for Delivery Stock:</strong>
-                        All vehicles in the Delivery Order must have on-hand stock before submitting or marking this RTO Registration as Registered.
+                        All vehicles in the Delivery Order must have on-hand stock before submitting or proceeding with this RTO Registration.
                     </div>
                     <div class="oe_button_box" name="button_box">
                         <button name="action_view_sale_order" type="object" class="oe_stat_button" icon="show_chart">
@@ -47,36 +50,138 @@
                                 <span class="o_stat_value"><field name="fleet_vehicle_id" readonly="1" options="{'no_open': True}"/></span>
                             </div>
                         </button>
+                        <button name="action_open_license_plate"
+                                type="object"
+                                class="oe_stat_button"
+                                icon="pin"
+                                invisible="not license_plate_id and state not in ('rc_pending', 'registered')">
+                            <div class="o_stat_info">
+                                <span class="o_stat_text">License Plate (HSRP)</span>
+                                <span class="o_stat_value"><field name="plate_state" readonly="1"/></span>
+                            </div>
+                        </button>
+                        <button name="action_open_rc_book"
+                                type="object"
+                                class="oe_stat_button"
+                                icon="badge"
+                                invisible="not rc_book_id and state not in ('rc_pending', 'registered')">
+                            <div class="o_stat_info">
+                                <span class="o_stat_text">RC Book</span>
+                                <span class="o_stat_value"><field name="rc_state" readonly="1"/></span>
+                            </div>
+                        </button>
                     </div>
                     <div class="oe_title">
                         <h1><field name="name" readonly="1"/></h1>
                     </div>
                     <group>
-                        <group string="Order &amp; Customer ID">
+                        <group string="Order &amp; Customer Documents">
                             <field name="currency_id" invisible="1"/>
                             <field name="company_id" groups="base.group_multi_company" readonly="1"/>
                             <field name="sale_order_id" readonly="1"/>
                             <field name="partner_id" readonly="1"/>
                             <field name="vehicle_product_id" readonly="1"/>
                             <field name="fleet_vehicle_id" readonly="1"/>
-                            <field name="id_proof_type" readonly="not is_editable"/>
-                            <field name="id_proof_number" readonly="not is_editable"/>
+                            <field name="attachment_ids"
+                                   widget="many2many_binary"
+                                   readonly="not is_post_submit_editable"
+                                   required="state in ('rc_pending', 'registered')"/>
                         </group>
                         <group string="RTO Registration Details">
                             <field name="rto_user_id" readonly="not is_editable"/>
                             <field name="rto_office" readonly="not is_editable"/>
-                            <field name="application_no" readonly="not is_editable"/>
-                            <field name="temp_reg_no" readonly="not is_editable"/>
-                            <field name="perm_reg_no" readonly="not is_editable"/>
-                            <field name="rto_fee_paid" readonly="not is_editable"/>
-                            <field name="registration_date" readonly="not is_editable"/>
-                            <field name="rto_ready_email_sent" readonly="1"/>
+                            <field name="application_no" readonly="not is_post_submit_editable"/>
+                            <field name="perm_reg_no" readonly="not is_post_submit_editable" placeholder="e.g. KL-07-CD-1234"/>
+                            <field name="rto_fee_paid" readonly="not is_post_submit_editable"/>
+                            <field name="registration_date" readonly="not is_post_submit_editable"/>
+                            <field name="rto_ready_email_sent" readonly="1" invisible="1"/>
                         </group>
                     </group>
-                    <group string="RTO Documents &amp; Notes">
-                        <field name="attachment_ids" widget="many2many_binary" readonly="not is_editable"/>
-                        <field name="notes" readonly="not is_editable"/>
-                    </group>
+                    <notebook>
+                        <page string="Fancy / Choice Number" name="fancy_number_page">
+                            <div class="alert alert-info mb-3"
+                                 role="alert"
+                                 invisible="not is_fancy_number or fancy_status != 'fallback_regular'">
+                                <strong>Fallback to Regular Number:</strong>
+                                Enter the regular RTO Permanent Registration No. above and click <strong>Submit RTO Application</strong>, or click <strong>Retry Another Fancy No.</strong> to request a different choice number.
+                            </div>
+                            <group>
+                                <group string="Fancy Number Request">
+                                    <field name="is_fancy_number" readonly="not is_editable"/>
+                                    <field name="fancy_requested_no"
+                                           invisible="not is_fancy_number"
+                                           required="is_fancy_number and fancy_status != 'fallback_regular'"
+                                           readonly="not is_post_submit_editable or fancy_status == 'fallback_regular'"
+                                           placeholder="e.g. KL-07-CD-0007"/>
+                                    <field name="fancy_status"
+                                           widget="badge"
+                                           invisible="not is_fancy_number"
+                                           readonly="1"
+                                           decoration-success="fancy_status == 'allotted'"
+                                           decoration-warning="fancy_status in ('requested', 'auction_pending')"
+                                           decoration-muted="fancy_status == 'fallback_regular'"/>
+                                    <div colspan="2" class="mt-2" invisible="not is_fancy_number or state != 'draft'">
+                                        <button name="action_fancy_start_auction"
+                                                string="Book / Start Auction"
+                                                type="object"
+                                                class="btn-secondary me-1"
+                                                groups="automobile_sales.group_rto_registration"
+                                                invisible="fancy_status != 'requested'"/>
+                                        <button name="action_fancy_mark_allotted"
+                                                string="Confirm Fancy Allotted"
+                                                type="object"
+                                                class="btn-success me-1"
+                                                groups="automobile_sales.group_rto_registration"
+                                                invisible="fancy_status not in ('requested', 'auction_pending')"/>
+                                        <button name="action_fancy_fallback_regular"
+                                                string="Fallback to Regular No."
+                                                type="object"
+                                                class="btn-warning me-1"
+                                                groups="automobile_sales.group_rto_registration"
+                                                invisible="fancy_status not in ('requested', 'auction_pending')"/>
+                                        <button name="action_fancy_retry"
+                                                string="Retry Another Fancy No."
+                                                type="object"
+                                                class="btn-secondary"
+                                                groups="automobile_sales.group_rto_registration"
+                                                invisible="fancy_status != 'fallback_regular'"/>
+                                    </div>
+                                </group>
+                                <group string="Allotment &amp; Fee Details"
+                                       invisible="not is_fancy_number or fancy_status == 'fallback_regular'">
+                                    <field name="fancy_booking_ref" readonly="not is_post_submit_editable"/>
+                                    <field name="fancy_allotment_expiry" readonly="not is_post_submit_editable"/>
+                                    <field name="fancy_fee_paid_by" readonly="not is_post_submit_editable"/>
+                                    <field name="fancy_number_fee" readonly="not is_post_submit_editable"/>
+                                    <field name="fancy_allotment_doc"
+                                           filename="fancy_allotment_filename"
+                                           readonly="not is_post_submit_editable"/>
+                                    <field name="fancy_allotment_filename" invisible="1"/>
+                                </group>
+                            </group>
+                        </page>
+                        <page string="Government RC Document" name="rc_pdf_page" invisible="not rc_book_id">
+                            <group>
+                                <group string="RC Summary">
+                                    <field name="rc_digital_filename" invisible="1"/>
+                                </group>
+                            </group>
+                            <div class="alert alert-info mb-2" role="alert" invisible="rc_digital_copy">
+                                RC PDF has not been uploaded yet. Open the <strong>RC Book</strong> smart button to upload the RC PDF and mark Digital RC Issued.
+                            </div>
+                            <field name="rc_digital_copy"
+                                   widget="pdf_viewer"
+                                   filename="rc_digital_filename"
+                                   readonly="1"
+                                   nolabel="1"
+                                   invisible="not rc_digital_copy"/>
+                        </page>
+                        <page string="Notes" name="rto_notes_page">
+                            <group>
+                                <field name="notes"/>
+                            </group>
+                        </page>
+                    </notebook>
                 </sheet>
                 <chatter/>
             </form>
@@ -93,10 +198,49 @@
                 <field name="partner_id"/>
                 <field name="vehicle_product_id"/>
                 <field name="rto_office"/>
+                <field name="is_fancy_number" optional="show"/>
                 <field name="perm_reg_no"/>
                 <field name="rto_fee_paid"/>
-                <field name="state" widget="badge"/>
+                <field name="state" widget="badge"
+                       decoration-success="state == 'registered'"
+                       decoration-warning="state == 'rc_pending'"
+                       decoration-muted="state == 'cancelled'"/>
+                <field name="plate_state" widget="badge"
+                       decoration-success="plate_state == 'affixed'"
+                       decoration-info="plate_state in ('ordered', 'received')"
+                       decoration-warning="plate_state == 'not_ordered'"/>
+                <field name="rc_state" widget="badge"
+                       decoration-success="rc_state == 'digital_issued'"
+                       decoration-warning="rc_state == 'pending'"/>
             </list>
+        </field>
+    </record>
+
+    <record id="view_automobile_rto_search" model="ir.ui.view">
+        <field name="name">automobile.rto.registration.search</field>
+        <field name="model">automobile.rto.registration</field>
+        <field name="arch" type="xml">
+            <search string="Search RTO Registrations">
+                <field name="name"/>
+                <field name="sale_order_id"/>
+                <field name="partner_id"/>
+                <field name="rto_office"/>
+                <field name="perm_reg_no"/>
+                <field name="application_no"/>
+                <filter string="Draft" name="draft" domain="[('state', '=', 'draft')]"/>
+                <filter string="RC Pending" name="rc_pending_state" domain="[('state', '=', 'rc_pending')]"/>
+                <filter string="Registered" name="registered" domain="[('state', '=', 'registered')]"/>
+                <separator/>
+                <filter string="Fancy Number" name="fancy_number" domain="[('is_fancy_number', '=', True)]"/>
+                <filter string="HSRP Pending Fitment" name="hsrp_pending" domain="[('state', 'in', ('rc_pending', 'registered')), ('plate_state', '!=', 'affixed')]"/>
+                <filter string="RC Pending" name="rc_pending" domain="[('state', '=', 'rc_pending'), ('rc_state', '!=', 'digital_issued')]"/>
+                <group>
+                    <filter string="Registration Status" name="group_state" context="{'group_by': 'state'}"/>
+                    <filter string="Plate Status" name="group_plate_state" context="{'group_by': 'plate_state'}"/>
+                    <filter string="RC Status" name="group_rc_state" context="{'group_by': 'rc_state'}"/>
+                    <filter string="RTO Office" name="group_rto_office" context="{'group_by': 'rto_office'}"/>
+                </group>
+            </search>
         </field>
     </record>
 
@@ -104,5 +248,6 @@
         <field name="name">RTO Registrations</field>
         <field name="res_model">automobile.rto.registration</field>
         <field name="view_mode">list,form</field>
+        <field name="search_view_id" ref="view_automobile_rto_search"/>
     </record>
 </odoo>

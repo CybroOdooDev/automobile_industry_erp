@@ -192,6 +192,11 @@
                             <field name="trade_in_ids" widget="many2many_tags" readonly="1" invisible="not trade_in_ids"/>
                             <field name="trade_in_id" readonly="1" invisible="not trade_in_id or trade_in_ids"/>
                             <field name="trade_in_state" readonly="1" invisible="not trade_in_id or trade_in_ids"/>
+                            <field name="is_fancy_number" readonly="state in ('sale', 'cancel')"/>
+                            <field name="fancy_requested_no" invisible="not is_fancy_number" readonly="state in ('sale', 'cancel')"/>
+                            <field name="fancy_number_fee" invisible="not is_fancy_number" readonly="state in ('sale', 'cancel')"/>
+                            <field name="rto_plate_state" readonly="1" invisible="not rto_id"/>
+                            <field name="rto_rc_state" readonly="1" invisible="not rto_id"/>
                             <field name="delivery_ready_email_sent" readonly="1"/>
                         </group>
                     </group>

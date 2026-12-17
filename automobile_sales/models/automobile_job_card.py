@@ -144,10 +144,6 @@ class AutomobileJobCard(models.Model):
         'job_card_id',
         string='Vehicle Customisations & Accessories',
     )
-    customisation_notes = fields.Text(
-        string='Customisation Notes & Specifications',
-        tracking=True,
-    )
     customisation_total = fields.Monetary(
         string='Customisation Total',
         currency_field='currency_id',
@@ -173,6 +169,24 @@ class AutomobileJobCard(models.Model):
         compute='_compute_pricing_summary',
         copy=False,
         help='Ex-showroom price after discount, plus customisations, minus approved trade-in credit (excluding statutory fees).',
+    )
+
+    # --- Fancy / Choice License Number Preference ---
+    is_fancy_number = fields.Boolean(
+        string='Fancy / Choice Number Requested',
+        tracking=True,
+        copy=False,
+    )
+    fancy_requested_no = fields.Char(
+        string='Requested Fancy / Choice No.',
+        tracking=True,
+        copy=False,
+    )
+    fancy_number_fee = fields.Monetary(
+        string='Estimated Fancy Number Fee',
+        currency_field='currency_id',
+        tracking=True,
+        copy=False,
     )
 
     # --- Trade-In Data (handled on Job Card & Trade-In Inspection) ---
@@ -581,6 +595,13 @@ class AutomobileJobCard(models.Model):
             if rec.insurance_line_id and rec.insurance_line_id not in rec.applicable_insurance_line_ids:
                 rec.insurance_line_id = False
 
+    @api.onchange('is_fancy_number')
+    def _onchange_is_fancy_number(self):
+        for rec in self:
+            if not rec.is_fancy_number:
+                rec.fancy_requested_no = False
+                rec.fancy_number_fee = 0.0
+
     @api.constrains('trade_in_year')
     def _check_trade_in_year(self):
         max_year = fields.Date.context_today(self).year + 1
@@ -898,6 +919,9 @@ class AutomobileJobCard(models.Model):
             'insurance_line_id': self.insurance_line_id.id if self.insurance_line_id else False,
             'customer_insurance_years': self.customer_insurance_years or '1',
             'insurance_amount': self.insurance_calculated_amount if self.insurance_line_id else 0.0,
+            'is_fancy_number': self.is_fancy_number,
+            'fancy_requested_no': self.fancy_requested_no if self.is_fancy_number else False,
+            'fancy_number_fee': self.fancy_number_fee if self.is_fancy_number else 0.0,
         }
         if eligible_trade_ins:
             vals.update({
@@ -929,6 +953,9 @@ class AutomobileJobCard(models.Model):
             'insurance_line_id': self.insurance_line_id.id if self.insurance_line_id else False,
             'customer_insurance_years': self.customer_insurance_years or '1',
             'insurance_amount': self.insurance_calculated_amount if self.insurance_line_id else 0.0,
+            'is_fancy_number': self.is_fancy_number,
+            'fancy_requested_no': self.fancy_requested_no if self.is_fancy_number else False,
+            'fancy_number_fee': self.fancy_number_fee if self.is_fancy_number else 0.0,
         }
         if self.partner_id and order.partner_id != self.partner_id:
             vals['partner_id'] = self.partner_id.id

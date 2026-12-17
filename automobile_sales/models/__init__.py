@@ -12,6 +12,8 @@ from . import automobile_job_card
 from . import automobile_test_drive
 from . import automobile_trade_in
 from . import automobile_pdi
+from . import automobile_license_plate
+from . import automobile_rc_book
 from . import automobile_rto
 from . import sale_order_line
 from . import sale_order
