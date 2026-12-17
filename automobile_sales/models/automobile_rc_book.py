@@ -41,6 +41,7 @@ class AutomobileRcBook(models.Model):
         'automobile.rto.registration',
         string='RTO Registration',
         required=True,
+        copy=False,
         ondelete='cascade',
         index=True,
         tracking=True,
@@ -94,14 +95,15 @@ class AutomobileRcBook(models.Model):
         string='RC Book Status',
         default='pending',
         required=True,
+        copy=False,
         tracking=True,
     )
-    rc_number = fields.Char(string='RC Number', tracking=True)
-    rc_issue_date = fields.Date(string='RC Issue Date', tracking=True)
-    rc_valid_upto = fields.Date(string='RC Valid Upto', tracking=True)
-    rc_digital_copy = fields.Binary(string='RC Document (PDF)', attachment=True)
-    rc_digital_filename = fields.Char(string='RC PDF Filename')
-    notes = fields.Text(string='RC Notes', tracking=True)
+    rc_number = fields.Char(string='RC Number', copy=False, tracking=True)
+    rc_issue_date = fields.Date(string='RC Issue Date', copy=False, tracking=True)
+    rc_valid_upto = fields.Date(string='RC Valid Upto', copy=False, tracking=True)
+    rc_digital_copy = fields.Binary(string='RC Document (PDF)', attachment=True, copy=False)
+    rc_digital_filename = fields.Char(string='RC PDF Filename', copy=False)
+    notes = fields.Text(string='RC Notes', copy=False, tracking=True)
     is_editable = fields.Boolean(compute='_compute_is_editable')
 
     def _compute_is_editable(self):
@@ -110,7 +112,7 @@ class AutomobileRcBook(models.Model):
         for rec in self:
             rec.is_editable = is_mgr or (
                 is_rto
-                and rec.rto_state in ('rc_pending', 'registered')
+                and rec.rto_state in ('submitted', 'registered')
                 and rec.state != 'digital_issued'
             )
 
@@ -154,7 +156,23 @@ class AutomobileRcBook(models.Model):
     def _check_rc_pdf(self):
         self._validate_pdf_document()
 
-    @api.constrains('rc_number', 'company_id')
+    @api.constrains('rto_id', 'sale_order_id', 'rto_state')
+    def _check_unique_sale_order(self):
+        for rec in self:
+            if rec.sale_order_id and rec.rto_state != 'cancelled':
+                dup = self.sudo().search([
+                    ('id', '!=', rec.id),
+                    ('sale_order_id', '=', rec.sale_order_id.id),
+                    ('rto_state', '!=', 'cancelled'),
+                ], limit=1)
+                if dup:
+                    raise ValidationError(_(
+                        'Only one active RC Book is allowed per Sales Order. Sales Order %s already has %s.',
+                        rec.sale_order_id.name,
+                        dup.name,
+                    ))
+
+    @api.constrains('rc_number', 'company_id', 'rto_state')
     def _check_rc_number(self):
         for rec in self.filtered('rc_number'):
             code = rec.rc_number.strip().upper()
@@ -163,17 +181,19 @@ class AutomobileRcBook(models.Model):
                     'RC Number "%s" must be 5-30 alphanumeric characters (A-Z, 0-9, /, -).',
                     code,
                 ))
-            dup = self.sudo().search([
-                ('id', '!=', rec.id),
-                ('company_id', '=', rec.company_id.id),
-                ('rc_number', '=', code),
-            ], limit=1)
-            if dup:
-                raise ValidationError(_(
-                    'RC Number "%s" is already assigned to %s.',
-                    code,
-                    dup.name,
-                ))
+            if rec.rto_state != 'cancelled':
+                dup = self.sudo().search([
+                    ('id', '!=', rec.id),
+                    ('company_id', '=', rec.company_id.id),
+                    ('rto_state', '!=', 'cancelled'),
+                    ('rc_number', '=', code),
+                ], limit=1)
+                if dup:
+                    raise ValidationError(_(
+                        'RC Number "%s" is already assigned to %s.',
+                        code,
+                        dup.name,
+                    ))
 
     @api.constrains('rc_issue_date', 'rc_valid_upto')
     def _check_rc_dates(self):
@@ -200,31 +220,60 @@ class AutomobileRcBook(models.Model):
 
     @api.model_create_multi
     def create(self, vals_list):
+        Rto = self.env['automobile.rto.registration'].sudo()
         cleaned = []
+        seen_orders = set()
         for vals in vals_list:
             vals = self._normalize_vals(dict(vals))
+            if vals.get('rto_id'):
+                rto = Rto.browse(vals['rto_id'])
+                if rto.state == 'cancelled':
+                    raise ValidationError(_(
+                        'Cannot create an RC Book for cancelled RTO Registration %s.',
+                        rto.name,
+                    ))
+                if rto.sale_order_id:
+                    if rto.sale_order_id.id in seen_orders:
+                        raise ValidationError(_(
+                            'Multiple RC Book records cannot be created for Sales Order %s.',
+                            rto.sale_order_id.name,
+                        ))
+                    existing = self.sudo().search([
+                        ('sale_order_id', '=', rto.sale_order_id.id),
+                        ('rto_state', '!=', 'cancelled'),
+                    ], limit=1)
+                    if existing:
+                        raise ValidationError(_(
+                            'Only one active RC Book is allowed per Sales Order. Sales Order %s already has %s.',
+                            rto.sale_order_id.name,
+                            existing.name,
+                        ))
+                    seen_orders.add(rto.sale_order_id.id)
             if not vals.get('name') or vals.get('name') == _('New'):
                 vals['name'] = self.env['ir.sequence'].next_by_code('automobile.rc.book') or _('New')
             cleaned.append(vals)
         return super().create(cleaned)
 
+    def copy(self, default=None):
+        raise UserError(_(
+            'RC Book records cannot be duplicated. Only one active record is allowed per Sales Order.'
+        ))
+
     def write(self, vals):
         vals = self._normalize_vals(dict(vals))
-        if (
-            not self.env.context.get('skip_state_lock')
-            and not self.env.su
-            and not self.env.user.has_group('automobile_sales.group_automobile_sales_manager')
-        ):
+        if not self.env.context.get('skip_state_lock') and not self.env.su:
             written = set(vals.keys()) - _RC_SYSTEM_WRITE_FIELDS
             if written:
-                locked = self.filtered(
-                    lambda r: r.state == 'digital_issued' or r.rto_state not in ('rc_pending', 'registered')
-                )
-                if locked:
-                    raise AccessError(_(
-                        'RC Book %s is locked. Only a Sales Manager can modify issued or unregistered RC records.',
-                        ', '.join(locked.mapped('name')),
-                    ))
+                self._check_rto_group()
+                if not self.env.user.has_group('automobile_sales.group_automobile_sales_manager'):
+                    locked = self.filtered(
+                        lambda r: r.state == 'digital_issued' or r.rto_state not in ('submitted', 'registered')
+                    )
+                    if locked:
+                        raise AccessError(_(
+                            'RC Book %s is locked. Only a Sales Manager can modify issued or unregistered RC records.',
+                            ', '.join(locked.mapped('name')),
+                        ))
         res = super().write(vals)
         if {'rc_digital_copy', 'rc_digital_filename', 'state'} & set(vals):
             self._validate_pdf_document()
@@ -243,16 +292,14 @@ class AutomobileRcBook(models.Model):
         self._check_rto_group()
         today = fields.Date.context_today(self)
         for rec in self:
-            if rec.rto_state not in ('rc_pending', 'registered'):
-                raise UserError(_('RTO Registration must be in RC Pending or Registered state before issuing the RC Book.'))
+            if rec.rto_state not in ('submitted', 'registered'):
+                raise UserError(_('RTO Registration must be in Submitted or Registered state before issuing the RC Book.'))
             if rec.state != 'pending':
                 raise UserError(_('RC Book %s is already marked Digital RC Issued.', rec.name))
             if not rec.rc_digital_copy:
                 raise UserError(_('Please upload the RC Document (PDF) before marking Digital RC Issued.'))
             rec._validate_pdf_document()
-            rc_no = (rec.rc_number or rec.plate_number or '').strip().upper()
-            if not rc_no:
-                raise UserError(_('Please enter the RC Number (or ensure the vehicle has an allotted registration number).'))
+            rc_no = (rec.rc_number or rec.plate_number or '').strip().upper() or False
             issue_date = rec.rc_issue_date or today
             valid_upto = rec.rc_valid_upto or (issue_date + relativedelta(years=15))
             rec.with_context(skip_state_lock=True).write({
@@ -261,11 +308,14 @@ class AutomobileRcBook(models.Model):
                 'rc_issue_date': issue_date,
                 'rc_valid_upto': valid_upto,
             })
-            msg = _('Digital RC issued (RC No: %s, Valid Upto: %s).', rc_no, valid_upto)
+            msg = _(
+                'Digital RC issued (RC No: %s, Valid Upto: %s). Registration button is now available on RTO %s.',
+                rc_no or 'Pending Reg No.',
+                valid_upto,
+                rec.rto_id.name,
+            )
             rec.message_post(body=msg)
             rec.rto_id.sudo().message_post(body=msg)
-            if rec.rto_id.state == 'rc_pending':
-                rec.rto_id.sudo()._complete_rto_from_rc()
         return True
 
     def action_view_rto(self):

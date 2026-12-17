@@ -512,8 +512,7 @@
                         <t t-out="object.fleet_vehicle_id.vin_sn"/>
                     </li>
                 </ul>
-                <p>We will now proceed with your High Security Registration Plate (HSRP) order and notify you once the
-                    license plates are affixed to your vehicle.
+                <p>We will now proceed with your High Security Registration Plate (HSRP) order and fitment on your vehicle.
                 </p>
                 <p>Best regards,
                     <br/>

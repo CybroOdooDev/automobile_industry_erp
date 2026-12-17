@@ -38,6 +38,7 @@ class AutomobileLicensePlate(models.Model):
         'automobile.rto.registration',
         string='RTO Registration',
         required=True,
+        copy=False,
         ondelete='cascade',
         index=True,
         tracking=True,
@@ -108,11 +109,13 @@ class AutomobileLicensePlate(models.Model):
         string='Plate Status',
         default='not_ordered',
         required=True,
+        copy=False,
         tracking=True,
     )
     hsrp_vendor_id = fields.Many2one(
         'res.partner',
         string='HSRP Vendor',
+        copy=False,
         default=lambda self: self.env.company.automobile_hsrp_vendor_id,
         tracking=True,
     )
@@ -120,12 +123,14 @@ class AutomobileLicensePlate(models.Model):
         'product.product',
         string='HSRP Product',
         domain="[('purchase_ok', '=', True)]",
+        copy=False,
         default=lambda self: self.env.company._get_automobile_hsrp_product(),
         tracking=True,
     )
     hsrp_unit_cost = fields.Monetary(
         string='HSRP Cost',
         currency_field='currency_id',
+        copy=False,
         tracking=True,
     )
     hsrp_po_id = fields.Many2one(
@@ -140,14 +145,14 @@ class AutomobileLicensePlate(models.Model):
         string='PO Status',
         readonly=True,
     )
-    hsrp_order_no = fields.Char(string='HSRP Order No.', tracking=True)
-    hsrp_order_date = fields.Date(string='HSRP Order Date', tracking=True)
-    hsrp_front_laser_code = fields.Char(string='Front Plate Laser Code', tracking=True)
-    hsrp_rear_laser_code = fields.Char(string='Rear Plate Laser Code', tracking=True)
-    plate_affixed_date = fields.Date(string='Plate Affixed Date', tracking=True)
-    plate_fitment_photo = fields.Image(string='Plate Fitment Photo', max_width=1024, max_height=1024)
+    hsrp_order_no = fields.Char(string='HSRP Order No.', copy=False, tracking=True)
+    hsrp_order_date = fields.Date(string='HSRP Order Date', copy=False, tracking=True)
+    hsrp_front_laser_code = fields.Char(string='Front Plate Laser Code', copy=False, tracking=True)
+    hsrp_rear_laser_code = fields.Char(string='Rear Plate Laser Code', copy=False, tracking=True)
+    plate_affixed_date = fields.Date(string='Plate Affixed Date', copy=False, tracking=True)
+    plate_fitment_photo = fields.Image(string='Plate Fitment Photo', max_width=1024, max_height=1024, copy=False)
     plate_allotted_email_sent = fields.Boolean(string='Plate Allotted Email Sent', copy=False, tracking=True)
-    notes = fields.Text(string='HSRP Notes', tracking=True)
+    notes = fields.Text(string='HSRP Notes', copy=False, tracking=True)
     is_editable = fields.Boolean(compute='_compute_is_editable')
 
     @api.depends('rto_id.is_fancy_number', 'rto_id.fancy_status')
@@ -160,7 +165,7 @@ class AutomobileLicensePlate(models.Model):
         is_rto = self.env.user.has_group('automobile_sales.group_rto_registration')
         for rec in self:
             rec.is_editable = is_mgr or (
-                is_rto and rec.rto_state in ('rc_pending', 'registered') and rec.state != 'affixed'
+                is_rto and rec.rto_state == 'registered' and rec.state != 'affixed'
             )
 
     @staticmethod
@@ -170,18 +175,37 @@ class AutomobileLicensePlate(models.Model):
                 vals[fname] = vals[fname].strip().upper() or False
         return vals
 
+    @api.constrains('rto_id', 'sale_order_id', 'rto_state')
+    def _check_unique_sale_order(self):
+        for rec in self:
+            if rec.sale_order_id and rec.rto_state != 'cancelled':
+                dup = self.sudo().search([
+                    ('id', '!=', rec.id),
+                    ('sale_order_id', '=', rec.sale_order_id.id),
+                    ('rto_state', '!=', 'cancelled'),
+                ], limit=1)
+                if dup:
+                    raise ValidationError(_(
+                        'Only one active License Plate (HSRP) is allowed per Sales Order. Sales Order %s already has %s.',
+                        rec.sale_order_id.name,
+                        dup.name,
+                    ))
+
     @api.constrains('hsrp_unit_cost')
     def _check_hsrp_unit_cost(self):
         for rec in self:
             if rec.hsrp_unit_cost < 0:
                 raise ValidationError(_('HSRP Cost cannot be negative.'))
 
-    @api.constrains('hsrp_order_no', 'company_id')
+    @api.constrains('hsrp_order_no', 'company_id', 'rto_state')
     def _check_unique_hsrp_order_no(self):
         for rec in self.filtered('hsrp_order_no'):
+            if rec.rto_state == 'cancelled':
+                continue
             dup = self.sudo().search([
                 ('id', '!=', rec.id),
                 ('company_id', '=', rec.company_id.id),
+                ('rto_state', '!=', 'cancelled'),
                 ('hsrp_order_no', '=', rec.hsrp_order_no),
             ], limit=1)
             if dup:
@@ -191,7 +215,7 @@ class AutomobileLicensePlate(models.Model):
                     dup.name,
                 ))
 
-    @api.constrains('hsrp_front_laser_code', 'hsrp_rear_laser_code', 'company_id')
+    @api.constrains('hsrp_front_laser_code', 'hsrp_rear_laser_code', 'company_id', 'rto_state')
     def _check_laser_codes(self):
         for rec in self:
             front = (rec.hsrp_front_laser_code or '').strip().upper()
@@ -200,9 +224,10 @@ class AutomobileLicensePlate(models.Model):
             if front and rear and front == rear:
                 raise ValidationError(_('Front and Rear HSRP Laser Codes must be different.'))
             codes = [c for c in (front, rear) if c]
-            if codes:
+            if codes and rec.rto_state != 'cancelled':
                 dup = self.sudo().search([
                     ('id', '!=', rec.id),
+                    ('rto_state', '!=', 'cancelled'),
                     '|',
                     ('hsrp_front_laser_code', 'in', codes),
                     ('hsrp_rear_laser_code', 'in', codes),
@@ -240,13 +265,48 @@ class AutomobileLicensePlate(models.Model):
 
     @api.model_create_multi
     def create(self, vals_list):
+        Rto = self.env['automobile.rto.registration'].sudo()
         cleaned = []
+        seen_orders = set()
         for vals in vals_list:
             vals = self._normalize_vals(dict(vals))
+            if vals.get('rto_id'):
+                rto = Rto.browse(vals['rto_id'])
+                if rto.state == 'cancelled':
+                    raise ValidationError(_(
+                        'Cannot create a License Plate (HSRP) for cancelled RTO Registration %s.',
+                        rto.name,
+                    ))
+                if rto.sale_order_id:
+                    if rto.sale_order_id.id in seen_orders:
+                        raise ValidationError(_(
+                            'Multiple License Plate (HSRP) records cannot be created for Sales Order %s.',
+                            rto.sale_order_id.name,
+                        ))
+                    existing = self.sudo().search([
+                        ('sale_order_id', '=', rto.sale_order_id.id),
+                        ('rto_state', '!=', 'cancelled'),
+                    ], limit=1)
+                    if existing:
+                        raise ValidationError(_(
+                            'Only one active License Plate (HSRP) is allowed per Sales Order. Sales Order %s already has %s.',
+                            rto.sale_order_id.name,
+                            existing.name,
+                        ))
+                    seen_orders.add(rto.sale_order_id.id)
             if not vals.get('name') or vals.get('name') == _('New'):
                 vals['name'] = self.env['ir.sequence'].next_by_code('automobile.license.plate') or _('New')
             cleaned.append(vals)
-        return super().create(cleaned)
+        records = super().create(cleaned)
+        records.filtered(
+            lambda r: r.rto_state == 'registered' and r.plate_number
+        ).sudo()._send_customer_plate_email()
+        return records
+
+    def copy(self, default=None):
+        raise UserError(_(
+            'License Plate (HSRP) records cannot be duplicated. Only one active record is allowed per Sales Order.'
+        ))
 
     def write(self, vals):
         vals = self._normalize_vals(dict(vals))
@@ -258,7 +318,7 @@ class AutomobileLicensePlate(models.Model):
             written = set(vals.keys()) - _PLATE_SYSTEM_WRITE_FIELDS
             if written:
                 locked = self.filtered(
-                    lambda r: r.state == 'affixed' or r.rto_state not in ('rc_pending', 'registered')
+                    lambda r: r.state == 'affixed' or r.rto_state != 'registered'
                 )
                 if locked:
                     raise AccessError(_(
@@ -279,13 +339,13 @@ class AutomobileLicensePlate(models.Model):
         if not self.env.user.has_group('automobile_sales.group_rto_registration'):
             raise AccessError(_('Only Registration Group members can manage License Plate (HSRP) records.'))
 
-    def _send_customer_plate_email(self, stage='allotted', force_resend=False):
-        """Send license plate allotted notification email to the customer."""
+    def _send_customer_plate_email(self, force_resend=False):
+        """Automatically send license plate allotted notification email to the customer when RTO is registered."""
         template = self.env.ref('automobile_sales.mail_template_rto_plate_allotted_customer', raise_if_not_found=False)
         for rec in self:
             if not force_resend and rec.plate_allotted_email_sent:
                 continue
-            if not rec.plate_number:
+            if rec.rto_state != 'registered' or not rec.plate_number:
                 continue
             if template and rec.partner_id.email:
                 rec.company_id._send_automobile_mail(
@@ -310,8 +370,8 @@ class AutomobileLicensePlate(models.Model):
         today = fields.Date.context_today(self)
         PurchaseOrder = self.env['purchase.order'].sudo()
         for rec in self:
-            if rec.rto_state not in ('rc_pending', 'registered') or not rec.plate_number:
-                raise UserError(_('RTO Registration must have a Permanent Number allotted (RC Pending / Registered) before ordering HSRP.'))
+            if rec.rto_state != 'registered' or not rec.plate_number:
+                raise UserError(_('RTO Registration must be Registered with a Permanent Number before ordering HSRP.'))
             if rec.state != 'not_ordered':
                 raise UserError(_('HSRP has already been ordered for %s.', rec.name))
             vendor = rec.hsrp_vendor_id or rec.company_id.automobile_hsrp_vendor_id
@@ -442,8 +502,8 @@ class AutomobileLicensePlate(models.Model):
         self._check_rto_group()
         today = fields.Date.context_today(self)
         for rec in self:
-            if rec.rto_state not in ('rc_pending', 'registered'):
-                raise UserError(_('RTO Registration must have a Permanent Number allotted before confirming HSRP fitment.'))
+            if rec.rto_state != 'registered':
+                raise UserError(_('RTO Registration must be marked Registered before confirming HSRP fitment.'))
             if rec.state not in ('ordered', 'received'):
                 raise UserError(_('HSRP must be Ordered or Received before confirming fitment.'))
             rec.with_context(skip_state_lock=True).write({
@@ -459,14 +519,6 @@ class AutomobileLicensePlate(models.Model):
             rec.message_post(body=msg)
             rec.rto_id.sudo().message_post(body=msg)
             rec.sale_order_id.sudo()._check_and_send_delivery_ready_email()
-        return True
-
-    def action_send_plate_email(self):
-        self._check_rto_group()
-        for rec in self:
-            if rec.rto_state not in ('rc_pending', 'registered') or not rec.plate_number:
-                raise UserError(_('Vehicle must have a Permanent Number allotted before emailing the customer.'))
-            rec._send_customer_plate_email(force_resend=True)
         return True
 
     def action_view_purchase_order(self):

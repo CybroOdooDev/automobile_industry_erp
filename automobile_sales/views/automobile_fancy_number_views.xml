@@ -1,0 +1,177 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="view_automobile_fancy_number_form" model="ir.ui.view">
+        <field name="name">automobile.fancy.number.form</field>
+        <field name="model">automobile.fancy.number</field>
+        <field name="arch" type="xml">
+            <form string="Fancy / Choice Number Request" duplicate="0">
+                <header>
+                    <button name="action_start_auction"
+                            string="Book / Start Auction"
+                            type="object"
+                            class="btn-primary"
+                            groups="automobile_sales.group_rto_registration"
+                            invisible="state != 'requested' or rto_state != 'draft'"/>
+                    <button name="action_mark_allotted"
+                            string="Confirm Fancy Allotted"
+                            type="object"
+                            class="btn-success"
+                            groups="automobile_sales.group_rto_registration"
+                            invisible="state not in ('requested', 'auction_pending') or rto_state != 'draft'"/>
+                    <button name="action_fallback_regular"
+                            string="Fallback to Regular No."
+                            type="object"
+                            class="btn-warning"
+                            groups="automobile_sales.group_rto_registration"
+                            invisible="state not in ('requested', 'auction_pending') or rto_state != 'draft'"/>
+                    <button name="action_retry"
+                            string="Retry Another Fancy No."
+                            type="object"
+                            class="btn-secondary"
+                            groups="automobile_sales.group_rto_registration"
+                            invisible="state != 'fallback_regular' or rto_state != 'draft'"/>
+                    <field name="state" widget="statusbar" statusbar_visible="requested,auction_pending,allotted"/>
+                </header>
+                <sheet>
+                    <field name="is_editable" invisible="1"/>
+                    <field name="rto_state" invisible="1"/>
+                    <field name="currency_id" invisible="1"/>
+                    <div class="alert alert-info mb-3"
+                         role="alert"
+                         invisible="state != 'fallback_regular'">
+                        <strong>Fallback to Regular Number:</strong>
+                        You can now return to RTO Registration and click <strong>RTO Submitted</strong> with a regular RTO number, or click <strong>Retry Another Fancy No.</strong> while RTO is still in Draft.
+                    </div>
+                    <div class="alert alert-success mb-3"
+                         role="alert"
+                         invisible="state != 'allotted'">
+                        <strong>Fancy Number Allotted:</strong>
+                        The allotted number has been synced to the RTO Registration. Return to RTO Registration to click <strong>RTO Submitted</strong>.
+                    </div>
+                    <div class="oe_button_box" name="button_box">
+                        <button name="action_view_rto" type="object" class="oe_stat_button" icon="assignment">
+                            <div class="o_stat_info">
+                                <span class="o_stat_text">RTO Registration</span>
+                                <span class="o_stat_value"><field name="rto_id" readonly="1" options="{'no_open': True}"/></span>
+                            </div>
+                        </button>
+                        <button name="action_view_sale_order" type="object" class="oe_stat_button" icon="show_chart" invisible="not sale_order_id">
+                            <div class="o_stat_info">
+                                <span class="o_stat_text">Sales Order</span>
+                                <span class="o_stat_value"><field name="sale_order_id" readonly="1" options="{'no_open': True}"/></span>
+                            </div>
+                        </button>
+                        <button name="action_view_fleet_vehicle" type="object" class="oe_stat_button" icon="directions_car" invisible="not fleet_vehicle_id">
+                            <div class="o_stat_info">
+                                <span class="o_stat_text">Fleet Unit</span>
+                                <span class="o_stat_value"><field name="fleet_vehicle_id" readonly="1" options="{'no_open': True}"/></span>
+                            </div>
+                        </button>
+                    </div>
+                    <div class="oe_title">
+                        <h1><field name="name" readonly="1"/></h1>
+                    </div>
+                    <group>
+                        <group string="Vehicle &amp; Customer">
+                            <field name="company_id" groups="base.group_multi_company" readonly="1"/>
+                            <field name="rto_id" readonly="1"/>
+                            <field name="sale_order_id" readonly="1"/>
+                            <field name="partner_id" readonly="1"/>
+                            <field name="vehicle_product_id" readonly="1"/>
+                            <field name="fleet_vehicle_id" readonly="1"/>
+                        </group>
+                        <group string="Fancy Number &amp; Allotment Details">
+                            <field name="fancy_requested_no"
+                                   readonly="not is_editable"
+                                   required="state != 'fallback_regular'"
+                                   placeholder="e.g. KL-07-CD-0007"/>
+                            <field name="allotted_number"
+                                   readonly="not is_editable"
+                                   invisible="state == 'fallback_regular'"
+                                   placeholder="Defaults to Requested No. on allotment"/>
+                            <field name="fancy_booking_ref"
+                                   readonly="not is_editable"
+                                   invisible="state == 'fallback_regular'"/>
+                            <field name="fancy_allotment_expiry"
+                                   readonly="not is_editable"
+                                   invisible="state == 'fallback_regular'"/>
+                            <field name="fancy_fee_paid_by"
+                                   readonly="not is_editable"
+                                   invisible="state == 'fallback_regular'"/>
+                            <field name="fancy_number_fee"
+                                   readonly="not is_editable"
+                                   invisible="state == 'fallback_regular'"/>
+                            <field name="fancy_allotment_doc"
+                                   filename="fancy_allotment_filename"
+                                   readonly="not is_editable"
+                                   required="state == 'allotted'"
+                                   invisible="state == 'fallback_regular'"/>
+                            <field name="fancy_allotment_filename" invisible="1"/>
+                        </group>
+                    </group>
+                    <notebook>
+                        <page string="Allotment Letter (PDF)" name="allotment_pdf_page" invisible="not fancy_allotment_doc">
+                            <field name="fancy_allotment_doc" widget="pdf_viewer" readonly="1" nolabel="1"/>
+                        </page>
+                        <page string="Notes" name="notes_page">
+                            <field name="notes" placeholder="Auction details, Parivahan receipt notes, or fallback remarks..."/>
+                        </page>
+                    </notebook>
+                </sheet>
+                <chatter/>
+            </form>
+        </field>
+    </record>
+
+    <record id="view_automobile_fancy_number_list" model="ir.ui.view">
+        <field name="name">automobile.fancy.number.list</field>
+        <field name="model">automobile.fancy.number</field>
+        <field name="arch" type="xml">
+            <list string="Fancy Number Requests">
+                <field name="name"/>
+                <field name="rto_id"/>
+                <field name="sale_order_id"/>
+                <field name="partner_id"/>
+                <field name="fancy_requested_no"/>
+                <field name="allotted_number" optional="show"/>
+                <field name="fancy_fee_paid_by" optional="show"/>
+                <field name="fancy_number_fee" optional="show"/>
+                <field name="state" widget="badge"
+                       decoration-success="state == 'allotted'"
+                       decoration-warning="state in ('requested', 'auction_pending')"
+                       decoration-muted="state == 'fallback_regular'"/>
+            </list>
+        </field>
+    </record>
+
+    <record id="view_automobile_fancy_number_search" model="ir.ui.view">
+        <field name="name">automobile.fancy.number.search</field>
+        <field name="model">automobile.fancy.number</field>
+        <field name="arch" type="xml">
+            <search string="Search Fancy Number Requests">
+                <field name="name"/>
+                <field name="rto_id"/>
+                <field name="sale_order_id"/>
+                <field name="partner_id"/>
+                <field name="fancy_requested_no"/>
+                <field name="allotted_number"/>
+                <field name="fancy_booking_ref"/>
+                <filter string="Requested" name="requested" domain="[('state', '=', 'requested')]"/>
+                <filter string="Auction Pending" name="auction_pending" domain="[('state', '=', 'auction_pending')]"/>
+                <filter string="Allotted" name="allotted" domain="[('state', '=', 'allotted')]"/>
+                <filter string="Fallback to Regular" name="fallback_regular" domain="[('state', '=', 'fallback_regular')]"/>
+                <group>
+                    <filter string="Status" name="group_state" context="{'group_by': 'state'}"/>
+                    <filter string="Fee Paid By" name="group_fee_paid_by" context="{'group_by': 'fancy_fee_paid_by'}"/>
+                </group>
+            </search>
+        </field>
+    </record>
+
+    <record id="action_automobile_fancy_number" model="ir.actions.act_window">
+        <field name="name">Fancy Number Requests</field>
+        <field name="res_model">automobile.fancy.number</field>
+        <field name="view_mode">list,form</field>
+        <field name="search_view_id" ref="view_automobile_fancy_number_search"/>
+    </record>
+</odoo>

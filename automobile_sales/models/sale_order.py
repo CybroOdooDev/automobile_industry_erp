@@ -1180,7 +1180,6 @@ class SaleOrder(models.Model):
         if is_fancy:
             vals.update({
                 'is_fancy_number': True,
-                'fancy_status': 'requested',
                 'fancy_requested_no': self.fancy_requested_no or (
                     self.job_card_id.fancy_requested_no if self.job_card_id else False
                 ),
@@ -1223,15 +1222,15 @@ class SaleOrder(models.Model):
                 out_picking.sudo().write({'automobile_pdi_id': pdi.id})
 
             rto = order.rto_id
-            if not rto:
+            if not rto and pdi and pdi.state == 'passed':
                 rto = Rto.create(order._prepare_rto_vals(vehicle=vehicle))
                 order.sudo().write({'rto_id': rto.id})
-            else:
+            elif rto:
                 if vehicle and not rto.fleet_vehicle_id:
                     rto.with_context(skip_state_lock=True).write({'fleet_vehicle_id': vehicle.id})
                 if not rto.rto_ready_email_sent and order._is_delivery_vehicle_in_stock():
                     rto._send_customer_rto_ready_email()
-            if out_picking and not out_picking.automobile_rto_id:
+            if out_picking and rto and not out_picking.automobile_rto_id:
                 out_picking.sudo().write({'automobile_rto_id': rto.id})
         return True
 
