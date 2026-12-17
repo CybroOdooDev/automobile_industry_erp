@@ -6,15 +6,40 @@ from odoo.exceptions import UserError, ValidationError
 
 class AutomobileSafetyFeature(models.Model):
     _name = 'automobile.safety.feature'
-    _description = 'Vehicle Safety Feature'
+    _description = 'Vehicle Feature'
     _order = 'name'
 
-    name = fields.Char(string='Safety Feature', required=True, translate=True)
+    name = fields.Char(string='Feature', required=True, translate=True)
     color = fields.Integer(string='Color')
+    vehicle_type_ids = fields.Many2many(
+        'fleet.vehicle.model',
+        'automobile_feature_vehicle_type_rel',
+        'feature_id',
+        'vehicle_type_id',
+        string='Supported Vehicle Types',
+        domain="[('is_vehicle_type', '=', True)]",
+    )
 
     _name_unique = models.Constraint(
         'unique(name)',
-        'Safety Feature name must be unique.',
+        'Feature name must be unique.',
+    )
+
+
+class AutomobileAirbagType(models.Model):
+    _name = 'automobile.airbag.type'
+    _description = 'Vehicle Airbag Type'
+    _order = 'sequence, name'
+
+    name = fields.Char(string='Airbag Type', required=True, translate=True)
+    code = fields.Char(string='Code')
+    sequence = fields.Integer(default=10)
+    color = fields.Integer(string='Color')
+    active = fields.Boolean(default=True)
+
+    _name_unique = models.Constraint(
+        'unique(name)',
+        'Airbag Type name must be unique.',
     )
 
 
@@ -24,11 +49,11 @@ class FleetVehicle(models.Model):
     parent_model_id = fields.Many2one(
         'fleet.vehicle.model',
         string='Parent Model',
-        domain="[('parent_model', '=', False)]",
+        domain="[('parent_model', '=', False), ('is_vehicle_type', '=', False)]",
         tracking=True,
     )
     model_id = fields.Many2one(
-        domain="[('parent_model', '!=', False), ('parent_model', '=', parent_model_id)]",
+        domain="[('parent_model', '!=', False), ('parent_model', '=', parent_model_id), ('is_vehicle_type', '=', False)]",
     )
     customer_id = fields.Many2one(
         'res.partner',
@@ -93,11 +118,37 @@ class FleetVehicle(models.Model):
         store=True,
         readonly=True,
     )
+    vehicle_type_model_id = fields.Many2one(
+        'fleet.vehicle.model',
+        related='model_id.vehicle_type_model_id',
+        string='Vehicle Type',
+        store=True,
+        readonly=True,
+    )
+    supports_airbags = fields.Boolean(
+        string='Supports Airbags',
+        compute='_compute_supports_airbags',
+    )
+    has_airbags = fields.Boolean(
+        string='Enable Airbags',
+        default=False,
+        tracking=True,
+    )
+    airbag_type_ids = fields.Many2many(
+        'automobile.airbag.type',
+        'fleet_vehicle_airbag_type_rel',
+        'vehicle_id',
+        'airbag_type_id',
+        string='Airbag Types',
+        tracking=True,
+    )
     safety_feature_ids = fields.Many2many(
         'automobile.safety.feature',
-        related='model_id.safety_feature_ids',
-        string='Safety Features',
-        readonly=True,
+        'fleet_vehicle_feature_rel',
+        'vehicle_id',
+        'feature_id',
+        string='Features',
+        domain="[('vehicle_type_ids', 'in', [vehicle_type_model_id])]",
     )
     product_id = fields.Many2one(
         'product.product',
@@ -132,6 +183,18 @@ class FleetVehicle(models.Model):
                 vehicle.model_id = False
                 vehicle.product_id = False
 
+    @api.model
+    def _compatible_model_feature_ids(self, model):
+        if not model or not model.safety_feature_ids:
+            return []
+        vtype = model.vehicle_type_model_id
+        features = (
+            model.safety_feature_ids.filtered(lambda f: vtype in f.vehicle_type_ids)
+            if vtype
+            else model.safety_feature_ids
+        )
+        return features.ids
+
     @api.onchange('model_id')
     def _onchange_child_model_id(self):
         for vehicle in self:
@@ -140,6 +203,9 @@ class FleetVehicle(models.Model):
                     vehicle.parent_model_id = vehicle.model_id.parent_model
                 if vehicle.model_id.product_id:
                     vehicle.product_id = vehicle.model_id.product_id
+                vehicle.safety_feature_ids = [Command.set(self._compatible_model_feature_ids(vehicle.model_id))]
+            else:
+                vehicle.safety_feature_ids = [Command.clear()]
 
     @api.depends('model_id', 'category_id', 'category_id.seats')
     def _compute_seats(self):
@@ -155,6 +221,26 @@ class FleetVehicle(models.Model):
             if vehicle.category_id and vehicle.category_id.doors:
                 vehicle.doors = vehicle.category_id.doors
 
+    @api.depends('model_id', 'model_id.has_airbags', 'model_id.vehicle_type_model_id.has_airbags')
+    def _compute_supports_airbags(self):
+        for vehicle in self:
+            vtype = vehicle.model_id.vehicle_type_model_id
+            vehicle.supports_airbags = bool(vtype.has_airbags if vtype else vehicle.model_id.has_airbags)
+
+    @api.onchange('has_airbags', 'model_id')
+    def _onchange_airbag_options(self):
+        for vehicle in self:
+            if not vehicle.supports_airbags:
+                vehicle.has_airbags = False
+                vehicle.airbag_type_ids = [Command.clear()]
+            elif not vehicle.has_airbags:
+                vehicle.airbag_type_ids = [Command.clear()]
+            vtype = vehicle.model_id.vehicle_type_model_id
+            if vtype and vehicle.safety_feature_ids:
+                vehicle.safety_feature_ids = vehicle.safety_feature_ids.filtered(
+                    lambda f: vtype in f.vehicle_type_ids
+                )
+
     @api.depends('model_id')
     def _compute_model_extra_specs(self):
         for vehicle in self:
@@ -168,6 +254,20 @@ class FleetVehicle(models.Model):
             vehicle.frame_type = model.frame_type
             vehicle.frame_size = model.frame_size
             vehicle.power_unit = model.power_unit or vehicle.power_unit or 'power'
+
+    @api.constrains('model_id', 'safety_feature_ids')
+    def _check_features_match_vehicle_type(self):
+        for vehicle in self:
+            vtype = vehicle.vehicle_type_model_id
+            if not vtype or not vehicle.safety_feature_ids:
+                continue
+            invalid = vehicle.safety_feature_ids.filtered(lambda f: vtype not in f.vehicle_type_ids)
+            if invalid:
+                raise ValidationError(_(
+                    'Features (%s) are not supported for vehicle type %s.',
+                    ', '.join(invalid.mapped('name')),
+                    vtype.display_name,
+                ))
 
     @api.constrains('vin_sn', 'product_id', 'company_id', 'active')
     def _check_unique_vin_per_product(self):
@@ -351,11 +451,21 @@ class FleetVehicle(models.Model):
         cleaned = [self._normalize_fleet_vals(dict(vals)) for vals in vals_list]
         Model = self.env['fleet.vehicle.model']
         for vals in cleaned:
-            if vals.get('model_id') and not vals.get('parent_model_id'):
+            if vals.get('model_id'):
                 child = Model.browse(vals['model_id'])
-                if child.parent_model:
+                if not vals.get('parent_model_id') and child.parent_model:
                     vals['parent_model_id'] = child.parent_model.id
+                if 'safety_feature_ids' not in vals:
+                    feat_ids = self._compatible_model_feature_ids(child)
+                    if feat_ids:
+                        vals['safety_feature_ids'] = [Command.set(feat_ids)]
         vehicles = super().create(cleaned)
+        for vehicle in vehicles:
+            if not vehicle.supports_airbags and (vehicle.has_airbags or vehicle.airbag_type_ids):
+                super(FleetVehicle, vehicle).write({
+                    'has_airbags': False,
+                    'airbag_type_ids': [Command.clear()],
+                })
         if not self.env.context.get('skip_fleet_product_sync'):
             eligible_roles = ('catalog_spec', 'showroom_stock', 'demo_test_drive')
             for vehicle, vals in zip(vehicles, cleaned):
@@ -365,11 +475,21 @@ class FleetVehicle(models.Model):
 
     def write(self, vals):
         vals = self._normalize_fleet_vals(dict(vals))
-        if vals.get('model_id') and 'parent_model_id' not in vals:
+        if vals.get('model_id'):
             child = self.env['fleet.vehicle.model'].browse(vals['model_id'])
-            if child.parent_model:
+            if 'parent_model_id' not in vals and child.parent_model:
                 vals['parent_model_id'] = child.parent_model.id
+            if 'safety_feature_ids' not in vals:
+                vals['safety_feature_ids'] = [Command.set(self._compatible_model_feature_ids(child))]
+        if vals.get('has_airbags') is False and 'airbag_type_ids' not in vals:
+            vals['airbag_type_ids'] = [Command.clear()]
         res = super().write(vals)
+        for vehicle in self:
+            if not vehicle.supports_airbags and (vehicle.has_airbags or vehicle.airbag_type_ids):
+                super(FleetVehicle, vehicle).write({
+                    'has_airbags': False,
+                    'airbag_type_ids': [Command.clear()],
+                })
         if not self.env.context.get('skip_fleet_product_sync'):
             triggers = {'model_id', 'fuel_type', 'transmission', 'color', 'car_value', 'vin_sn', 'vehicle_role', 'product_id'}
             if triggers & set(vals):

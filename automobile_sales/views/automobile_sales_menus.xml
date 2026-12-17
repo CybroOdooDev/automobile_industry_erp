@@ -111,7 +111,7 @@
             <menuitem id="menu_auto_fleet_models"
                       name="Vehicle Models"
                       action="action_automobile_fleet_models"
-                      groups="automobile_sales.group_automobile_fleet_mrp,automobile_sales.group_automobile_sales_manager,automobile_sales.group_automobile_salesperson,automobile_sales.group_automobile_admin,"
+                      groups="automobile_sales.group_automobile_fleet_mrp,automobile_sales.group_automobile_sales_manager,automobile_sales.group_automobile_salesperson,automobile_sales.group_automobile_admin"
                       sequence="20"/>
             <menuitem id="menu_auto_vehicles"
                       name="Vehicle Products"
@@ -123,12 +123,24 @@
                       action="action_automobile_accessories"
                       groups="automobile_sales.group_automobile_sales_manager,automobile_sales.group_automobile_salesperson,automobile_sales.group_automobile_fleet_mrp"
                       sequence="40"/>
+            <menuitem id="menu_auto_vehicle_types"
+                      name="Vehicle Types"
+                      action="action_automobile_vehicle_types"
+                      groups="automobile_sales.group_automobile_fleet_mrp,fleet.fleet_group_manager,automobile_sales.group_automobile_admin,base.group_system"
+                      sequence="50"/>
+            <menuitem id="menu_auto_features"
+                      name="Features"
+                      action="action_automobile_features"
+                      groups="automobile_sales.group_automobile_fleet_mrp,fleet.fleet_group_manager,automobile_sales.group_automobile_admin,base.group_system"
+                      sequence="60"/>
+            <menuitem id="menu_auto_airbag_types"
+                      name="Airbag Types"
+                      action="action_automobile_airbag_types"
+                      groups="automobile_sales.group_automobile_fleet_mrp,fleet.fleet_group_manager,automobile_sales.group_automobile_admin,base.group_system"
+                      sequence="70"/>
         </menuitem>
 
-
-
         <!-- 5. REPORTING -> REPORTS (Restricted to appropriate Managers & Administrators) -->
-    <menuitem id="menu_auto_reporting"
         <menuitem id="menu_auto_reporting"
                   name="Reporting"
                   groups="automobile_sales.group_automobile_sales_manager,automobile_sales.group_trade_in_inspector,automobile_sales.group_quality_inspector,automobile_sales.group_automobile_admin,base.group_system"
@@ -164,7 +176,6 @@
                           sequence="50"/>
             </menuitem>
         </menuitem>
-
 
         <!-- 6. CONFIGURATION -->
         <menuitem id="menu_auto_config"

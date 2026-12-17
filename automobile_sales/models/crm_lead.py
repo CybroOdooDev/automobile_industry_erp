@@ -30,13 +30,13 @@ class CrmLead(models.Model):
     parent_fleet_model_id = fields.Many2one(
         'fleet.vehicle.model',
         string='Interested Parent Model',
-        domain="[('parent_model', '=', False)]",
+        domain="[('parent_model', '=', False), ('is_vehicle_type', '=', False)]",
         tracking=True,
     )
     fleet_model_id = fields.Many2one(
         'fleet.vehicle.model',
         string='Interested Child Model',
-        domain="[('parent_model', '!=', False), ('parent_model', '=', parent_fleet_model_id)]",
+        domain="[('parent_model', '!=', False), ('parent_model', '=', parent_fleet_model_id), ('is_vehicle_type', '=', False)]",
         tracking=True,
     )
     vehicle_product_id = fields.Many2one(

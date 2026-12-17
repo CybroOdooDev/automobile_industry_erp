@@ -1,40 +1,79 @@
 <?xml version="1.0" encoding="utf-8"?>
 <odoo>
-    <data noupdate="1">
-        <!-- Default Vehicle Safety Features -->
+    <!-- Vehicle Types (stored on fleet.vehicle.model with is_vehicle_type=True) -->
+    <data noupdate="0">
+        <record id="vehicle_type_car" model="fleet.vehicle.model">
+            <field name="name">Car</field>
+            <field name="is_vehicle_type" eval="True"/>
+            <field name="vehicle_type">car</field>
+            <field name="has_airbags" eval="True"/>
+        </record>
+        <record id="vehicle_type_bike" model="fleet.vehicle.model">
+            <field name="name">Bike</field>
+            <field name="is_vehicle_type" eval="True"/>
+            <field name="vehicle_type">bike</field>
+            <field name="has_airbags" eval="False"/>
+        </record>
+        <record id="vehicle_type_other" model="fleet.vehicle.model">
+            <field name="name">Other</field>
+            <field name="is_vehicle_type" eval="True"/>
+            <field name="vehicle_type">other</field>
+            <field name="has_airbags" eval="False"/>
+        </record>
+
+        <function model="fleet.vehicle.model" name="_backfill_vehicle_type_models"/>
+
+        <!-- Ensure existing feature records refresh vehicle_type_ids on upgrade -->
+        <function model="ir.model.data" name="write">
+            <value model="ir.model.data"
+                   eval="obj().search([('module', '=', 'automobile_sales'), ('model', '=', 'automobile.safety.feature'), ('noupdate', '=', True)]).ids"/>
+            <value eval="{'noupdate': False}"/>
+        </function>
+
+        <!-- Default Vehicle Features (linked to supported Vehicle Types) -->
         <record id="safety_feature_airbags" model="automobile.safety.feature">
             <field name="name">Airbags</field>
             <field name="color">1</field>
+            <field name="vehicle_type_ids" eval="[(6, 0, [ref('automobile_sales.vehicle_type_car')])]"/>
         </record>
         <record id="safety_feature_abs_ebd" model="automobile.safety.feature">
             <field name="name">ABS with EBD</field>
             <field name="color">2</field>
+            <field name="vehicle_type_ids" eval="[(6, 0, [ref('automobile_sales.vehicle_type_car'), ref('automobile_sales.vehicle_type_bike')])]"/>
         </record>
         <record id="safety_feature_esc" model="automobile.safety.feature">
             <field name="name">Electronic Stability Control (ESC)</field>
             <field name="color">3</field>
+            <field name="vehicle_type_ids" eval="[(6, 0, [ref('automobile_sales.vehicle_type_car')])]"/>
         </record>
         <record id="safety_feature_adas" model="automobile.safety.feature">
             <field name="name">ADAS</field>
             <field name="color">4</field>
+            <field name="vehicle_type_ids" eval="[(6, 0, [ref('automobile_sales.vehicle_type_car')])]"/>
         </record>
         <record id="safety_feature_hill_hold" model="automobile.safety.feature">
             <field name="name">Hill Hold Assist</field>
             <field name="color">5</field>
+            <field name="vehicle_type_ids" eval="[(6, 0, [ref('automobile_sales.vehicle_type_car')])]"/>
         </record>
         <record id="safety_feature_360_camera" model="automobile.safety.feature">
             <field name="name">360° Camera</field>
             <field name="color">6</field>
+            <field name="vehicle_type_ids" eval="[(6, 0, [ref('automobile_sales.vehicle_type_car')])]"/>
         </record>
         <record id="safety_feature_tpms" model="automobile.safety.feature">
             <field name="name">TPMS (Tyre Pressure Monitoring)</field>
             <field name="color">7</field>
+            <field name="vehicle_type_ids" eval="[(6, 0, [ref('automobile_sales.vehicle_type_car'), ref('automobile_sales.vehicle_type_bike')])]"/>
         </record>
         <record id="safety_feature_isofix" model="automobile.safety.feature">
             <field name="name">ISOFIX Child Seat Mounts</field>
             <field name="color">8</field>
+            <field name="vehicle_type_ids" eval="[(6, 0, [ref('automobile_sales.vehicle_type_car')])]"/>
         </record>
+    </data>
 
+    <data noupdate="1">
         <!-- Dealership Fleet States -->
         <record id="fleet_vehicle_state_showroom_stock" model="fleet.vehicle.state">
             <field name="name">In Showroom Stock</field>
