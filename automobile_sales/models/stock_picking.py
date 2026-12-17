@@ -140,6 +140,23 @@ class StockPicking(models.Model):
                     reason='replacement_received',
                     source_label=po.name,
                 )
+        for receipt in self.filtered(
+            lambda pk: pk.picking_type_code == 'incoming'
+            and pk.state == 'done'
+            and pk.purchase_id
+            and pk.purchase_id.automobile_license_plate_id
+        ):
+            plate = receipt.purchase_id.automobile_license_plate_id
+            plate.sudo()._sync_plate_charge_to_sale_order()
+            if plate.state == 'ordered':
+                plate.sudo().with_context(skip_state_lock=True).write({'state': 'received'})
+                msg = _(
+                    'HSRP plates received via incoming receipt %s (PO: %s).',
+                    receipt.name,
+                    receipt.purchase_id.name,
+                )
+                plate.sudo().message_post(body=msg)
+                plate.rto_id.sudo().message_post(body=msg)
         return res
 
     def action_create_pdi(self):
@@ -164,6 +181,8 @@ class StockPicking(models.Model):
                 raise UserError(_('PDI Checklist must be marked PASSED before delivering %s.', order.name))
             if not order.rto_id or order.rto_id.state != 'registered':
                 raise UserError(_('RTO Registration must be marked REGISTERED before delivering %s.', order.name))
+            if order.rto_id.plate_state != 'affixed':
+                raise UserError(_('HSRP License Plate must be AFFIXED on the vehicle before delivering %s.', order.name))
 
         res = True
         if auto_pickings:

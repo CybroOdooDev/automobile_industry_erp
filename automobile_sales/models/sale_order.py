@@ -161,6 +161,11 @@ class SaleOrder(models.Model):
     pdi_state = fields.Selection(related='pdi_id.state', string='PDI Status', store=True)
     rto_id = fields.Many2one('automobile.rto.registration', string='RTO Registration', copy=False, tracking=True)
     rto_state = fields.Selection(related='rto_id.state', string='RTO Status', store=True)
+    rto_plate_state = fields.Selection(related='rto_id.plate_state', string='License Plate Status', store=True)
+    rto_rc_state = fields.Selection(related='rto_id.rc_state', string='RC Book Status', store=True)
+    is_fancy_number = fields.Boolean(string='Fancy / Choice Number Requested', copy=False, tracking=True)
+    fancy_requested_no = fields.Char(string='Requested Fancy / Choice No.', copy=False, tracking=True)
+    fancy_number_fee = fields.Monetary(string='Estimated Fancy Number Fee', currency_field='currency_id', copy=False, tracking=True)
     delivery_ready_email_sent = fields.Boolean(string='Delivery Ready Email Sent', copy=False, tracking=True)
     can_process_delivery = fields.Boolean(
         string='Can Process Delivery',
@@ -767,7 +772,9 @@ class SaleOrder(models.Model):
                 15,
                 20,
                 _('Service Fees'),
-                lambda l: not l.display_type and l.automobile_line_type in ('road_tax', 'insurance', 'rto_charge'),
+                lambda l: not l.display_type and l.automobile_line_type in (
+                    'road_tax', 'insurance', 'rto_charge', 'fancy_number', 'hsrp_plate',
+                ),
             ),
             (
                 'customisation',
@@ -815,7 +822,13 @@ class SaleOrder(models.Model):
                             'automobile_section_key': key,
                         }))
                     if key == 'service_fee':
-                        fee_seq_map = {'road_tax': 20, 'insurance': 30, 'rto_charge': 40}
+                        fee_seq_map = {
+                            'road_tax': 20,
+                            'insurance': 30,
+                            'rto_charge': 40,
+                            'fancy_number': 42,
+                            'hsrp_plate': 44,
+                        }
                         for idx, line in enumerate(matched_lines):
                             target_seq = fee_seq_map.get(line.automobile_line_type, item_base_seq + idx)
                             if line.sequence != target_seq:
@@ -1121,6 +1134,62 @@ class SaleOrder(models.Model):
                     return _('Trade-In must be accepted by the customer (or removed) before confirming the Sales Order.')
         return False
 
+    def _upsert_automobile_charge_line(self, line_type, product_key, label, price_unit, sequence=40):
+        """Create or update a statutory/RTO/Fancy/HSRP charge line on the Sales Order (including confirmed SO)."""
+        self.ensure_one()
+        if self.state == 'cancel' or price_unit <= 0:
+            return self.env['sale.order.line']
+        product = self.company_id._get_automobile_service_product(product_key)
+        if not product:
+            return self.env['sale.order.line']
+        was_locked = bool(self.locked)
+        if was_locked:
+            self.sudo().write({'locked': False})
+        try:
+            line = self.order_line.filtered(
+                lambda l: not l.display_type and l.automobile_line_type == line_type
+            )[:1]
+            if line:
+                if line.qty_invoiced == 0:
+                    line.sudo().with_context(skip_discount_lock=True).write({
+                        'name': label,
+                        'price_unit': price_unit,
+                    })
+                return line
+            return self.env['sale.order.line'].sudo().with_context(skip_discount_lock=True).create({
+                'order_id': self.id,
+                'sequence': sequence,
+                'product_id': product.id,
+                'name': label,
+                'product_uom_qty': 1.0,
+                'price_unit': price_unit,
+                'automobile_line_type': line_type,
+            })
+        finally:
+            if was_locked:
+                self.sudo().write({'locked': True})
+
+    def _prepare_rto_vals(self, vehicle=False):
+        self.ensure_one()
+        vals = {
+            'sale_order_id': self.id,
+            'company_id': self.company_id.id,
+            'fleet_vehicle_id': vehicle.id if vehicle else False,
+        }
+        is_fancy = self.is_fancy_number or (self.job_card_id.is_fancy_number if self.job_card_id else False)
+        if is_fancy:
+            vals.update({
+                'is_fancy_number': True,
+                'fancy_status': 'requested',
+                'fancy_requested_no': self.fancy_requested_no or (
+                    self.job_card_id.fancy_requested_no if self.job_card_id else False
+                ),
+                'fancy_number_fee': self.fancy_number_fee or (
+                    self.job_card_id.fancy_number_fee if self.job_card_id else 0.0
+                ),
+            })
+        return vals
+
     def _ensure_pdi_and_rto_records(self, picking=None):
         Pdi = self.env['automobile.pdi'].sudo()
         Rto = self.env['automobile.rto.registration'].sudo()
@@ -1155,11 +1224,7 @@ class SaleOrder(models.Model):
 
             rto = order.rto_id
             if not rto:
-                rto = Rto.create({
-                    'sale_order_id': order.id,
-                    'company_id': order.company_id.id,
-                    'fleet_vehicle_id': vehicle.id if vehicle else False,
-                })
+                rto = Rto.create(order._prepare_rto_vals(vehicle=vehicle))
                 order.sudo().write({'rto_id': rto.id})
             else:
                 if vehicle and not rto.fleet_vehicle_id:
@@ -1222,7 +1287,11 @@ class SaleOrder(models.Model):
         for order in self:
             if order.delivery_ready_email_sent:
                 continue
-            if order.pdi_id and order.pdi_id.state == 'passed' and order.rto_id and order.rto_id.state == 'registered':
+            if (
+                order.pdi_id and order.pdi_id.state == 'passed'
+                and order.rto_id and order.rto_id.state == 'registered'
+                and order.rto_id.plate_state == 'affixed'
+            ):
                 if template and order.partner_id.email:
                     order.company_id._send_automobile_mail(
                         template,
@@ -1232,7 +1301,7 @@ class SaleOrder(models.Model):
                         force_send=False,
                     )
                 order.delivery_ready_email_sent = True
-                order.message_post(body=_('Both PDI and RTO Registration are complete. Customer delivery readiness email sent.'))
+                order.message_post(body=_('PDI, RTO Registration, and HSRP License Plate fitment are complete. Customer delivery readiness email sent.'))
 
     def action_view_job_card(self):
         self.ensure_one()

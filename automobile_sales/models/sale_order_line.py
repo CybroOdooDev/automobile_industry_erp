@@ -8,6 +8,8 @@ AUTOMOBILE_LINE_TYPES = [
     ('road_tax', 'Road Tax'),
     ('insurance', 'Vehicle Insurance'),
     ('rto_charge', 'RTO Registration Charges'),
+    ('fancy_number', 'Fancy / Choice Number Fee'),
+    ('hsrp_plate', 'HSRP License Plate Charges'),
     ('accessory', 'Accessory / Option'),
     ('trade_in', 'Trade-In Deduction'),
     ('discount', 'Global Discount'),
@@ -65,6 +67,10 @@ class SaleOrderLine(models.Model):
                 line.automobile_line_type = 'insurance'
             elif line.product_id == company._get_automobile_service_product('rto_charge', create_if_missing=False):
                 line.automobile_line_type = 'rto_charge'
+            elif line.product_id == company._get_automobile_service_product('fancy_number', create_if_missing=False):
+                line.automobile_line_type = 'fancy_number'
+            elif line.product_id == company._get_automobile_service_product('hsrp_plate', create_if_missing=False):
+                line.automobile_line_type = 'hsrp_plate'
             elif line.product_id == company._get_automobile_service_product('trade_in', create_if_missing=False):
                 line.automobile_line_type = 'trade_in'
             elif company.sale_discount_product_id and line.product_id == company.sale_discount_product_id:

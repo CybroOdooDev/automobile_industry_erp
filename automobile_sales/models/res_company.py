@@ -9,6 +9,8 @@ SERVICE_PRODUCT_DEFS = {
     'road_tax': ('automobile_road_tax_product_id', 'automobile_sales.prod_service_road_tax', 'AUTO-ROAD-TAX', 'Road Tax (Statutory Service Fee)', 45000.0),
     'insurance': ('automobile_insurance_product_id', 'automobile_sales.prod_service_insurance', 'AUTO-INSURANCE', 'Comprehensive Vehicle Insurance', 35000.0),
     'rto_charge': ('automobile_rto_charge_product_id', 'automobile_sales.prod_service_rto_fee', 'AUTO-RTO-FEE', 'RTO Registration Service Fee', 12000.0),
+    'fancy_number': ('automobile_fancy_number_product_id', 'automobile_sales.prod_service_fancy_number', 'AUTO-FANCY-NO', 'Fancy / Choice Number Fee', 0.0),
+    'hsrp_plate': ('automobile_hsrp_charge_product_id', 'automobile_sales.prod_service_hsrp_charge', 'AUTO-HSRP-CHARGE', 'HSRP License Plate Charges', 1000.0),
     'trade_in': ('automobile_trade_in_product_id', 'automobile_sales.prod_service_trade_in', 'AUTO-TRADE-IN', 'Used Vehicle Trade-In Deduction', 0.0),
 }
 
@@ -38,6 +40,18 @@ class ResCompany(models.Model):
         string='RTO Registration Fee Product',
         domain="[('type', '=', 'service')]",
         default=lambda self: self.env.ref('automobile_sales.prod_service_rto_fee', raise_if_not_found=False),
+    )
+    automobile_fancy_number_product_id = fields.Many2one(
+        'product.product',
+        string='Fancy Number Fee Product',
+        domain="[('type', '=', 'service')]",
+        default=lambda self: self.env.ref('automobile_sales.prod_service_fancy_number', raise_if_not_found=False),
+    )
+    automobile_hsrp_charge_product_id = fields.Many2one(
+        'product.product',
+        string='HSRP License Plate Charge Product',
+        domain="[('type', '=', 'service')]",
+        default=lambda self: self.env.ref('automobile_sales.prod_service_hsrp_charge', raise_if_not_found=False),
     )
     automobile_trade_in_product_id = fields.Many2one(
         'product.product',
@@ -69,6 +83,15 @@ class ResCompany(models.Model):
         string='Auto-Receive Showroom Fleet VIN Into Stock',
         default=False,
     )
+    automobile_hsrp_vendor_id = fields.Many2one(
+        'res.partner',
+        string='Default HSRP Vendor',
+    )
+    automobile_hsrp_product_id = fields.Many2one(
+        'product.product',
+        string='HSRP License Plate Product',
+        domain="[('purchase_ok', '=', True)]",
+    )
 
     def _get_automobile_service_product(self, key, create_if_missing=True):
         """Return default statutory/trade-in service product without requiring Settings config."""
@@ -94,6 +117,29 @@ class ResCompany(models.Model):
                 'company_id': False,
             })
         return product or self.env['product.product']
+
+    def _get_automobile_hsrp_product(self):
+        """Return configured HSRP plate product, or auto-create a non-storable consumable so PO generates a receipt without polluting stock."""
+        self.ensure_one()
+        if self.automobile_hsrp_product_id:
+            return self.automobile_hsrp_product_id
+        Product = self.env['product.product'].sudo()
+        product = Product.search([
+            '|', ('default_code', '=', 'AUTO-HSRP-PLATE'),
+            ('name', '=', 'HSRP License Plate Set'),
+        ], limit=1)
+        if not product:
+            product = Product.create({
+                'name': 'HSRP License Plate Set',
+                'default_code': 'AUTO-HSRP-PLATE',
+                'type': 'consu',
+                'is_storable': False,
+                'purchase_ok': True,
+                'sale_ok': False,
+                'standard_price': 1000.0,
+                'company_id': False,
+            })
+        return product
 
     @staticmethod
     def _sanitize_email_header(value):

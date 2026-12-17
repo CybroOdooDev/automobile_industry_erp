@@ -48,6 +48,23 @@
                             <field name="automobile_auto_create_fleet_stock"/>
                         </setting>
                     </block>
+
+                    <block title="RTO &amp; HSRP License Plate Procurement" name="automobile_hsrp_procurement">
+                        <setting id="automobile_hsrp_defaults"
+                                 string="Default HSRP Vendor &amp; Product"
+                                 help="When a default HSRP Vendor is set, a Purchase Order is automatically created and confirmed as soon as RTO Registration is marked Registered.">
+                            <div class="content-group mt-2">
+                                <div class="row align-items-baseline">
+                                    <label for="automobile_hsrp_vendor_id" string="Default HSRP Vendor" class="col-lg-5 o_light_label"/>
+                                    <field name="automobile_hsrp_vendor_id" class="col-lg-7"/>
+                                </div>
+                                <div class="row align-items-baseline mt-2">
+                                    <label for="automobile_hsrp_product_id" string="HSRP Plate Product" class="col-lg-5 o_light_label"/>
+                                    <field name="automobile_hsrp_product_id" class="col-lg-7"/>
+                                </div>
+                            </div>
+                        </setting>
+                    </block>
                 </app>
             </xpath>
         </field>

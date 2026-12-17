@@ -41,5 +41,25 @@
             <field name="purchase_ok" eval="False"/>
             <field name="company_id" eval="False"/>
         </record>
+
+        <record id="prod_service_fancy_number" model="product.product">
+            <field name="name">Fancy / Choice Number Fee</field>
+            <field name="default_code">AUTO-FANCY-NO</field>
+            <field name="type">service</field>
+            <field name="list_price">0.0</field>
+            <field name="sale_ok" eval="True"/>
+            <field name="purchase_ok" eval="False"/>
+            <field name="company_id" eval="False"/>
+        </record>
+
+        <record id="prod_service_hsrp_charge" model="product.product">
+            <field name="name">HSRP License Plate Charges</field>
+            <field name="default_code">AUTO-HSRP-CHARGE</field>
+            <field name="type">service</field>
+            <field name="list_price">1000.0</field>
+            <field name="sale_ok" eval="True"/>
+            <field name="purchase_ok" eval="False"/>
+            <field name="company_id" eval="False"/>
+        </record>
     </data>
 </odoo>

@@ -340,7 +340,6 @@ class TestAutomobileDealershipWorkflow(TransactionCase):
         # Add Customisation / Accessory & Discount on Job Card
         job_card.with_user(self.user_sales).write({
             'discount_requested_pct': 8.0,
-            'customisation_notes': 'Install 3D mats before delivery',
             'customisation_line_ids': [Command.create({
                 'product_id': self.accessory_mat.id,
                 'name': '3D Floor Mats',
@@ -513,14 +512,50 @@ class TestAutomobileDealershipWorkflow(TransactionCase):
         ], order='id desc', limit=1)
         self.assertTrue(rto_mail)
         self.assertIn(rto.name, rto_mail.subject or '')
+        rto_doc = self.env['ir.attachment'].sudo().create({
+            'name': 'rto_kyc_form20.pdf',
+            'raw': b'%PDF-1.4 rto-doc',
+            'mimetype': 'application/pdf',
+            'res_model': 'automobile.rto.registration',
+            'res_id': rto.id,
+        })
         rto.with_user(self.user_rto).write({
             'rto_office': 'Ernakulam RTO',
             'perm_reg_no': 'KL-07-ZZ-9999',
+            'attachment_ids': [Command.set([rto_doc.id])],
         })
-        rto.with_user(self.user_rto).action_mark_registered()
+        rto.with_user(self.user_rto).action_submit_rto()
+        self.assertEqual(rto.state, 'rc_pending')
+        self.assertTrue(rto.license_plate_id)
+        self.assertTrue(rto.rc_book_id)
+        self.assertTrue(rto.plate_allotted_email_sent)
+        self.assertFalse(order.delivery_ready_email_sent)
+        self.assertEqual(order.fleet_vehicle_id.license_plate, 'KL-07-ZZ-9999')
+
+        # Complete HSRP License Plate fitment via separate License Plate record & PO
+        hsrp_vendor = self.env['res.partner'].create({'name': 'Rosmerta HSRP Vendor'})
+        plate_rec = rto.license_plate_id
+        plate_rec.with_user(self.user_rto).write({'hsrp_vendor_id': hsrp_vendor.id, 'hsrp_unit_cost': 1200.0})
+        plate_rec.with_user(self.user_rto).action_order_plate()
+        self.assertTrue(plate_rec.hsrp_po_id)
+        plate_rec.with_user(self.user_rto).action_receive_plate()
+        plate_rec.with_user(self.user_rto).write({
+            'hsrp_front_laser_code': 'IN-F-999901',
+            'hsrp_rear_laser_code': 'IN-R-999902',
+            'plate_fitment_photo': 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=',
+        })
+        plate_rec.with_user(self.user_rto).action_affix_plate()
+        self.assertEqual(rto.plate_state, 'affixed')
+
+        # Upload RC PDF & mark Digital RC Issued -> finishes RTO Registration & triggers Delivery Ready email
+        rto.rc_book_id.with_user(self.user_rto).write({
+            'rc_number': 'RC-KL07-9999',
+            'rc_digital_copy': base64.b64encode(b'%PDF-1.4 rc-zz-9999').decode(),
+            'rc_digital_filename': 'rc_zz_9999.pdf',
+        })
+        rto.rc_book_id.with_user(self.user_rto).action_rc_digital_issued()
         self.assertEqual(rto.state, 'registered')
         self.assertTrue(order.delivery_ready_email_sent)
-        self.assertEqual(order.fleet_vehicle_id.license_plate, 'KL-07-ZZ-9999')
 
         with self.assertRaises(AccessError):
             rto.with_user(self.user_rto).write({'rto_office': 'Tamper'})
@@ -656,9 +691,45 @@ class TestAutomobileDealershipWorkflow(TransactionCase):
         self.assertTrue(order.rto_id)
         self.assertEqual(picking.automobile_rto_id, order.rto_id)
 
-        # Complete RTO so delivery gates pass
-        order.rto_id.with_user(self.user_rto).write({'perm_reg_no': 'KL-07-AA-1234'})
-        order.rto_id.with_user(self.user_rto).action_mark_registered()
+        # Complete RTO registration; delivery stays blocked until HSRP plate is affixed
+        rto_doc_aa = self.env['ir.attachment'].sudo().create({
+            'name': 'rto_aa_doc.pdf',
+            'raw': b'%PDF-1.4 rto-aa-doc',
+            'mimetype': 'application/pdf',
+            'res_model': 'automobile.rto.registration',
+            'res_id': order.rto_id.id,
+        })
+        order.rto_id.with_user(self.user_rto).write({
+            'rto_office': 'Ernakulam RTO',
+            'perm_reg_no': 'KL-07-AA-1234',
+            'attachment_ids': [Command.set([rto_doc_aa.id])],
+        })
+        order.rto_id.with_user(self.user_rto).action_submit_rto()
+        picking.move_ids.write({'quantity': 1.0})
+        with self.assertRaises(UserError):
+            picking.with_user(self.user_sales).button_validate()
+
+        # Affix HSRP plate via linked License Plate record & PO
+        hsrp_vendor = self.env['res.partner'].create({'name': 'Rosmerta HSRP AA'})
+        plate_rec = order.rto_id.license_plate_id
+        plate_rec.with_user(self.user_rto).write({'hsrp_vendor_id': hsrp_vendor.id})
+        plate_rec.with_user(self.user_rto).action_order_plate()
+        plate_rec.with_user(self.user_rto).write({
+            'hsrp_front_laser_code': 'IN-F-123401',
+            'hsrp_rear_laser_code': 'IN-R-123402',
+            'plate_fitment_photo': 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=',
+        })
+        plate_rec.with_user(self.user_rto).action_affix_plate()
+
+        # Issue Digital RC PDF to finish RTO Registration -> delivery gate passes
+        order.rto_id.rc_book_id.with_user(self.user_rto).write({
+            'rc_number': 'RC-KL07-1234',
+            'rc_digital_copy': base64.b64encode(b'%PDF-1.4 rc-aa-1234').decode(),
+            'rc_digital_filename': 'rc_aa_1234.pdf',
+        })
+        order.rto_id.rc_book_id.with_user(self.user_rto).action_rc_digital_issued()
+        self.assertEqual(order.rto_id.state, 'registered')
+        self.assertEqual(order.rto_id.rc_state, 'digital_issued')
 
         # Non-authorized users cannot validate delivery
         with self.assertRaises(AccessError):
@@ -668,7 +739,6 @@ class TestAutomobileDealershipWorkflow(TransactionCase):
         with self.assertRaises(AccessError):
             picking.with_user(self.user_rto).button_validate()
 
-        picking.move_ids.write({'quantity': 1.0})
         picking.with_user(self.user_sales).button_validate()
         self.assertEqual(picking.state, 'done')
 
@@ -1225,6 +1295,277 @@ class TestAutomobileDealershipWorkflow(TransactionCase):
         })
         self.assertEqual(empty_model.vehicle_count, 0)
         self.assertEqual(empty_model.action_model_vehicle()['view_mode'], 'kanban,list,form')
+
+    def test_09_fancy_number_hsrp_plate_emails_and_rc_workflow(self):
+        """End-to-end Fancy Number (Job Card -> SO -> RTO), HSRP Plate emails & gate, and post-delivery RC tracking."""
+        self.company.automobile_hsrp_vendor_id = False
+        child_city = self.env['fleet.vehicle.model'].create({
+            'name': 'City VX Fancy',
+            'brand_id': self.brand.id,
+            'parent_model': self.model_city.id,
+            'vehicle_type': 'car',
+            'default_fuel_type': 'gasoline',
+            'transmission': 'automatic',
+            'base_list_price': 1450000.0,
+        })
+        spec = self.env['fleet.vehicle'].create({
+            'model_id': child_city.id,
+            'vehicle_role': 'catalog_spec',
+            'fuel_type': 'gasoline',
+            'transmission': 'automatic',
+            'color': 'Pearl White',
+            'car_value': 1450000.0,
+        })
+        self.env['fleet.vehicle'].create({
+            'model_id': child_city.id,
+            'vehicle_role': 'showroom_stock',
+            'product_id': spec.product_id.id,
+            'vin_sn': 'VIN-FANCY-0007',
+        })
+        warehouse = self.env['stock.warehouse'].search([('company_id', '=', self.company.id)], limit=1)
+        self.env['stock.quant'].sudo().with_context(inventory_mode=True).create({
+            'product_id': spec.product_id.id,
+            'location_id': warehouse.lot_stock_id.id,
+            'inventory_quantity': 1.0,
+        }).action_apply_inventory()
+
+        # 1. Capture fancy number request on Job Card -> flows to Quotation & SO
+        jc = self.env['automobile.job.card'].with_user(self.user_sales).create({
+            'partner_id': self.customer.id,
+            'parent_fleet_model_id': self.model_city.id,
+            'fleet_model_id': child_city.id,
+            'vehicle_product_id': spec.product_id.id,
+            'is_fancy_number': True,
+            'fancy_requested_no': 'KL-07-CD-0007',
+            'fancy_number_fee': 25000.0,
+        })
+        jc.action_start_negotiation()
+        jc.action_create_quotation()
+        order = jc.sale_order_ids[:1]
+        self.assertTrue(order.is_fancy_number)
+        self.assertEqual(order.fancy_requested_no, 'KL-07-CD-0007')
+        self.assertEqual(order.fancy_number_fee, 25000.0)
+
+        order.with_user(self.user_sales).action_request_manager_approval()
+        order.with_user(self.user_sales_mgr).action_manager_approve()
+        order.action_customer_accept_quotation()
+        order.with_user(self.user_sales).action_confirm()
+
+        # Pass PDI (assign inspector & quality employee so PDI passes cleanly on any DB)
+        pdi = order.pdi_id
+        self.assertTrue(pdi)
+        pdi.sudo().write({'inspector_id': self.user_quality_insp.id})
+        pdi.with_user(self.user_quality_insp).write({
+            'quality_user_id': self.user_quality.id,
+            'inspection_deadline': fields.Datetime.now(),
+        })
+        pdi.with_user(self.user_quality_insp).action_assign_quality_employee()
+        pdi.with_user(self.user_quality).action_start_inspection()
+        sample_photo = base64.b64encode(b'fancy-pdi-photo').decode()
+        for line in pdi.line_ids:
+            line.with_user(self.user_quality).write({
+                'status': 'passed',
+                'photo': sample_photo,
+                'photo_filename': f'fancy_{line.id}.jpg',
+            })
+        pdi.with_user(self.user_quality).action_submit_pdi()
+        pdi.with_user(self.user_quality_insp).action_pass_pdi()
+
+        rto = order.rto_id
+        self.assertTrue(rto)
+        self.assertTrue(rto.is_fancy_number)
+        self.assertEqual(rto.fancy_status, 'requested')
+        self.assertEqual(rto.fancy_requested_no, 'KL-07-CD-0007')
+        self.assertEqual(rto.fancy_number_fee, 25000.0)
+
+        # 2. RTO validations before submit: missing RTO office, missing documents, invalid reg no, negative fee, fancy gate
+        with self.assertRaises(UserError):
+            rto.with_user(self.user_rto).action_submit_rto()
+        with self.assertRaises(ValidationError):
+            rto.with_user(self.user_rto).write({'rto_fee_paid': -100.0})
+        with self.assertRaises(ValidationError):
+            rto.with_user(self.user_rto).write({'perm_reg_no': 'INVALID@@'})
+        with self.assertRaises(UserError):
+            rto.with_user(self.user_rto).action_open_license_plate()
+
+        # Submit RTO requires at least one RTO document
+        rto.with_user(self.user_rto).write({'rto_office': 'Ernakulam RTO'})
+        with self.assertRaises(UserError):
+            rto.with_user(self.user_rto).action_submit_rto()
+
+        rto_doc = self.env['ir.attachment'].sudo().create({
+            'name': 'customer_rto_docs.pdf',
+            'raw': b'%PDF-1.4 rto-documents-pdf',
+            'mimetype': 'application/pdf',
+            'res_model': 'automobile.rto.registration',
+            'res_id': rto.id,
+        })
+        rto.with_user(self.user_rto).write({
+            'attachment_ids': [Command.set([rto_doc.id])],
+            'fancy_booking_ref': 'PARI-FANCY-0007',
+            'fancy_fee_paid_by': 'dealership',
+            'rto_fee_paid': 15500.0,
+        })
+
+        # Submit must fail while fancy auction is still pending (still in Draft)
+        rto.with_user(self.user_rto).action_fancy_start_auction()
+        self.assertEqual(rto.fancy_status, 'auction_pending')
+        with self.assertRaises(UserError):
+            rto.with_user(self.user_rto).action_submit_rto()
+
+        # 3. Fancy number allotted (paid by company) + RTO fee -> Submit validates perm_reg_no & moves directly to RC Pending
+        rto.with_user(self.user_rto).action_fancy_mark_allotted()
+        self.assertEqual(rto.fancy_status, 'allotted')
+        self.assertEqual(rto.perm_reg_no, 'KL-07-CD-0007')
+
+        rto.with_user(self.user_rto).action_submit_rto()
+        self.assertEqual(rto.state, 'rc_pending')
+        self.assertTrue(rto.license_plate_id)
+        self.assertTrue(rto.rc_book_id)
+        self.assertTrue(rto.plate_allotted_email_sent)
+
+        # Once out of Draft, all data fields are locked (only notes can be updated)
+        with self.assertRaises(AccessError):
+            rto.with_user(self.user_rto).write({'attachment_ids': [Command.clear()]})
+        with self.assertRaises(AccessError):
+            rto.with_user(self.user_rto).write({'rto_fee_paid': 9999.0})
+        rto.with_user(self.user_rto).write({'notes': 'Submitted to RTO office'})
+        self.assertEqual(rto.notes, 'Submitted to RTO office')
+
+        # Cannot finish RTO Registration while RC is still pending
+        with self.assertRaises(UserError):
+            rto.with_user(self.user_rto).action_mark_registered()
+
+        # Verify RTO Fee and Company-Paid Fancy Number Fee synced onto confirmed Sales Order lines
+        rto_so_line = order.order_line.filtered(lambda l: l.automobile_line_type == 'rto_charge')[:1]
+        fancy_so_line = order.order_line.filtered(lambda l: l.automobile_line_type == 'fancy_number')[:1]
+        self.assertTrue(rto_so_line)
+        self.assertEqual(rto_so_line.price_unit, 15500.0)
+        self.assertTrue(fancy_so_line)
+        self.assertEqual(fancy_so_line.price_unit, 25000.0)
+
+        # Smart buttons open the dedicated License Plate & RC Book forms
+        plate_act = rto.with_user(self.user_rto).action_open_license_plate()
+        self.assertEqual(plate_act['res_model'], 'automobile.license.plate')
+        self.assertEqual(plate_act['res_id'], rto.license_plate_id.id)
+        rc_act = rto.with_user(self.user_rto).action_open_rc_book()
+        self.assertEqual(rc_act['res_model'], 'automobile.rc.book')
+        self.assertEqual(rc_act['res_id'], rto.rc_book_id.id)
+
+        plate_rec = rto.license_plate_id
+        rc_rec = rto.rc_book_id
+        allotted_mail = self.env['mail.mail'].sudo().search([
+            ('model', '=', 'automobile.license.plate'),
+            ('res_id', '=', plate_rec.id),
+            ('subject', 'ilike', 'KL-07-CD-0007'),
+        ], order='id desc', limit=1)
+        self.assertTrue(allotted_mail)
+
+        # 4. Delivery stays blocked until HSRP affixed AND Government RC Received (RTO Registered)
+        picking = order.picking_ids.filtered(lambda p: p.picking_type_code == 'outgoing')[:1]
+        picking.move_ids.write({'quantity': 1.0})
+        with self.assertRaises(UserError):
+            picking.with_user(self.user_sales).button_validate()
+
+        # Without HSRP vendor configured or selected, ordering raises UserError
+        with self.assertRaises(UserError):
+            plate_rec.with_user(self.user_rto).action_order_plate()
+
+        hsrp_vendor = self.env['res.partner'].create({'name': 'Rosmerta HSRP Pvt Ltd'})
+        with self.assertRaises(ValidationError):
+            plate_rec.with_user(self.user_rto).write({'hsrp_unit_cost': -50.0})
+        plate_rec.with_user(self.user_rto).write({
+            'hsrp_vendor_id': hsrp_vendor.id,
+            'hsrp_unit_cost': 1150.0,
+        })
+        plate_rec.with_user(self.user_rto).action_order_plate()
+        self.assertEqual(plate_rec.state, 'ordered')
+        self.assertTrue(plate_rec.hsrp_po_id)
+        self.assertEqual(plate_rec.hsrp_po_id.state, 'purchase')
+        self.assertEqual(plate_rec.hsrp_po_id.partner_id, hsrp_vendor)
+        self.assertEqual(plate_rec.hsrp_po_id.automobile_license_plate_id, plate_rec)
+        self.assertEqual(plate_rec.hsrp_order_no, plate_rec.hsrp_po_id.name)
+        po_act = plate_rec.with_user(self.user_rto).action_view_purchase_order()
+        self.assertEqual(po_act['res_model'], 'purchase.order')
+        self.assertEqual(po_act['res_id'], plate_rec.hsrp_po_id.id)
+
+        # Verify HSRP License Plate purchase cost synced onto confirmed Sales Order line, and updates when PO price changes
+        hsrp_so_line = order.order_line.filtered(lambda l: l.automobile_line_type == 'hsrp_plate')[:1]
+        self.assertTrue(hsrp_so_line)
+        self.assertEqual(hsrp_so_line.price_unit, 1150.0)
+        plate_rec.hsrp_po_id.sudo().order_line[:1].write({'price_unit': 1350.0})
+        self.assertEqual(plate_rec.hsrp_unit_cost, 1350.0)
+        self.assertEqual(hsrp_so_line.price_unit, 1350.0)
+
+        # Clicking Mark Plates Received automatically receives the linked HSRP Purchase Order & incoming receipt
+        po_receipt = plate_rec.hsrp_po_id.picking_ids.filtered(lambda p: p.picking_type_code == 'incoming')[:1]
+        self.assertTrue(po_receipt)
+        self.assertNotEqual(po_receipt.state, 'done')
+        plate_rec.with_user(self.user_rto).action_receive_plate()
+        self.assertEqual(plate_rec.state, 'received')
+        self.assertEqual(po_receipt.state, 'done')
+        self.assertEqual(plate_rec.hsrp_po_id.order_line[:1].qty_received, 1.0)
+
+        # Identical front/rear laser codes rejected
+        with self.assertRaises(ValidationError):
+            plate_rec.with_user(self.user_rto).write({
+                'hsrp_front_laser_code': 'IN-0007AA',
+                'hsrp_rear_laser_code': 'IN-0007AA',
+            })
+
+        plate_rec.with_user(self.user_rto).write({
+            'hsrp_front_laser_code': 'IN-F-0007A',
+            'hsrp_rear_laser_code': 'IN-R-0007B',
+            'plate_fitment_photo': 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=',
+        })
+        plate_rec.with_user(self.user_rto).action_affix_plate()
+        self.assertEqual(plate_rec.state, 'affixed')
+        self.assertEqual(rto.plate_state, 'affixed')
+        # Delivery still blocked while RTO is in rc_pending (waiting for Digital RC PDF)
+        self.assertFalse(order.delivery_ready_email_sent)
+        with self.assertRaises(UserError):
+            picking.with_user(self.user_sales).button_validate()
+
+        # Affixed plate is locked for non-managers
+        with self.assertRaises(AccessError):
+            plate_rec.with_user(self.user_rto).write({'notes': 'Tamper'})
+
+        # 5. RC Book PDF validations & Digital RC Issued -> automatically finishes RTO Registration
+        with self.assertRaises(ValidationError):
+            rc_rec.with_user(self.user_rto).write({'rc_number': '12'})
+        # PDF is required before marking Digital RC Issued
+        with self.assertRaises(UserError):
+            rc_rec.with_user(self.user_rto).action_rc_digital_issued()
+        # Non-PDF file must be rejected
+        with self.assertRaises(ValidationError):
+            rc_rec.with_user(self.user_rto).write({
+                'rc_digital_copy': base64.b64encode(b'not-a-pdf-image').decode(),
+                'rc_digital_filename': 'rc_photo.jpg',
+            })
+
+        valid_pdf = base64.b64encode(b'%PDF-1.4\n% Government RC Book PDF').decode()
+        rc_rec.with_user(self.user_rto).write({
+            'rc_digital_copy': valid_pdf,
+            'rc_digital_filename': 'RC-KL07-0007.pdf',
+        })
+        rc_rec.with_user(self.user_rto).action_rc_digital_issued()
+        self.assertEqual(rc_rec.state, 'digital_issued')
+        self.assertEqual(rto.rc_state, 'digital_issued')
+        self.assertEqual(rc_rec.rc_number, 'KL-07-CD-0007')
+        self.assertTrue(rc_rec.rc_valid_upto and rc_rec.rc_valid_upto > rc_rec.rc_issue_date)
+        self.assertEqual(rto.state, 'registered')
+        self.assertTrue(rto.rc_digital_copy)
+        self.assertEqual(rto.rc_digital_filename, 'RC-KL07-0007.pdf')
+        self.assertEqual(rto.rc_number, 'KL-07-CD-0007')
+        self.assertTrue(order.delivery_ready_email_sent)
+
+        # Issued RC Book is locked for non-managers
+        with self.assertRaises(AccessError):
+            rc_rec.with_user(self.user_rto).write({'notes': 'TAMPER'})
+
+        # Now Delivery Order validates cleanly (PDI Passed + HSRP Affixed + RC Received / RTO Registered)
+        picking.with_user(self.user_sales).button_validate()
+        self.assertEqual(picking.state, 'done')
 
 
 @tagged('post_install', '-at_install')

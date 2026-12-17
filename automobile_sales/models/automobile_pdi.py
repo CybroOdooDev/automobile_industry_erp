@@ -563,11 +563,7 @@ class AutomobilePdi(models.Model):
                     order.rto_id.sudo()._send_customer_rto_ready_email()
                 continue
             vehicle = order.sudo()._assign_or_create_fleet_unit()
-            rto = Rto.create({
-                'sale_order_id': order.id,
-                'company_id': order.company_id.id,
-                'fleet_vehicle_id': vehicle.id if vehicle else False,
-            })
+            rto = Rto.create(order.sudo()._prepare_rto_vals(vehicle=vehicle))
             order.sudo().write({'rto_id': rto.id})
             order.sudo().message_post(body=_(
                 'PDI Checklist (%s) passed.  RTO Registration (%s) created.',

@@ -478,6 +478,51 @@
         </field>
     </record>
 
+    <!-- 7b. Auto Email to Customer When Permanent / Fancy License Plate Number Is Allotted -->
+    <record id="mail_template_rto_plate_allotted_customer" model="mail.template">
+        <field name="name">Automobile: License Plate Number Allotted (Customer)</field>
+        <field name="model_id" ref="automobile_sales.model_automobile_license_plate"/>
+        <field name="subject">{{ object.company_id.name }}: Your Vehicle Registration Number {{ object.plate_number }} Has Been Allotted</field>
+        <field name="email_from">{{ object.sale_order_id.user_id.email_formatted or object.company_id.email_formatted or user.email_formatted or object.company_id.alias_domain_id.default_from_email or 'noreply@localhost.localdomain' }}</field>
+        <field name="partner_to">{{ object.partner_id.id }}</field>
+        <field name="body_html" type="html">
+            <div style="margin: 0px; padding: 0px; font-size: 13px;">
+                <p>Dear <strong t-out="object.partner_id.name or 'Customer'">Customer</strong>,</p>
+                <p>We are pleased to inform you that your vehicle
+                    <t t-if="object.vehicle_product_id"><strong t-out="object.vehicle_product_id.display_name"/> </t>
+                    (Sales Order <strong t-out="object.sale_order_id.name">S0001</strong>)
+                    has been officially registered with the RTO.
+                </p>
+                <ul>
+                    <li>
+                        <strong>Registration / License Plate Number:</strong>
+                        <strong t-out="object.plate_number">KL-07-CD-0007</strong>
+                        <t t-if="object.is_fancy_number and object.fancy_status == 'allotted'"> (Fancy / Choice Number)</t>
+                    </li>
+                    <li>
+                        <strong>RTO Office:</strong>
+                        <t t-out="object.rto_id.rto_office or '-'"/>
+                    </li>
+                    <li>
+                        <strong>Registration Date:</strong>
+                        <t t-out="object.rto_id.registration_date or '-'"/>
+                    </li>
+                    <li t-if="object.fleet_vehicle_id and object.fleet_vehicle_id.vin_sn">
+                        <strong>VIN / Chassis No.:</strong>
+                        <t t-out="object.fleet_vehicle_id.vin_sn"/>
+                    </li>
+                </ul>
+                <p>We will now proceed with your High Security Registration Plate (HSRP) order and notify you once the
+                    license plates are affixed to your vehicle.
+                </p>
+                <p>Best regards,
+                    <br/>
+                    <t t-out="object.company_id.name or 'Dealership'"/>
+                </p>
+            </div>
+        </field>
+    </record>
+
     <!-- 8. Sales Manager Approval Request Notification -->
     <record id="mail_template_quotation_manager_approval_request" model="mail.template">
         <field name="name">Automobile: Quotation Approval Request (Sales Manager)</field>
