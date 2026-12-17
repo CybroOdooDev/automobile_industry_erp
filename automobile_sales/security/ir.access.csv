@@ -65,7 +65,7 @@ access_fleet_category_auto_fleet,fleet.vehicle.model.category auto fleet,fleet.v
 access_fleet_tag_auto_fleet,fleet.vehicle.tag auto fleet,fleet.vehicle.tag,automobile_sales.group_automobile_fleet_mrp,cru,
 access_fleet_state_auto_fleet,fleet.vehicle.state auto fleet,fleet.vehicle.state,automobile_sales.group_automobile_fleet_mrp,r,
 access_fleet_state_auto_quality,fleet.vehicle.state auto quality,fleet.vehicle.state,automobile_sales.group_quality_team,r,
-access_product_tmpl_auto_fleet,product.template auto fleet,product.template,automobile_sales.group_automobile_fleet_mrp,ru,
+access_product_tmpl_auto_fleet,product.template auto fleet,product.template,automobile_sales.group_automobile_fleet_mrp,cru,
 access_product_prod_auto_fleet,product.product auto fleet,product.product,automobile_sales.group_automobile_fleet_mrp,cru,
 access_fleet_model_attr_line_fleet,fleet.vehicle.model.attribute.line fleet,fleet.vehicle.model.attribute.line,automobile_sales.group_automobile_fleet_mrp,crud,
 access_fleet_model_attr_line_mgr,fleet.vehicle.model.attribute.line mgr,fleet.vehicle.model.attribute.line,automobile_sales.group_automobile_sales_manager,r,

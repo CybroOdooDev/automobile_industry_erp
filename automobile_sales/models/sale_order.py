@@ -1,9 +1,13 @@
 # -*- coding: utf-8 -*-
 
+from datetime import datetime, timedelta
 import uuid
+
+import pytz
 
 from odoo import Command, api, fields, models, _
 from odoo.exceptions import AccessError, UserError
+from odoo.tools import html_escape
 
 
 class SaleOrder(models.Model):
@@ -55,6 +59,15 @@ class SaleOrder(models.Model):
         tracking=True,
     )
     has_trade_in = fields.Boolean(string='Has Trade-In', tracking=True)
+    trade_in_ids = fields.Many2many(
+        'automobile.trade.in',
+        'sale_order_automobile_trade_in_rel',
+        'sale_order_id',
+        'trade_in_id',
+        string='Trade-In Records',
+        copy=False,
+        tracking=True,
+    )
     trade_in_id = fields.Many2one('automobile.trade.in', string='Trade-In Record', copy=False, tracking=True)
     trade_in_state = fields.Selection(related='trade_in_id.state', string='Trade-In Status')
 
@@ -106,6 +119,13 @@ class SaleOrder(models.Model):
     )
     customer_rejection_reason = fields.Text(
         string='Customer Rejection Reason',
+        copy=False,
+        tracking=True,
+    )
+    customer_followup_call_event_id = fields.Many2one(
+        'calendar.event',
+        string='Customer Follow-Up Call Event',
+        readonly=True,
         copy=False,
         tracking=True,
     )
@@ -398,7 +418,98 @@ class SaleOrder(models.Model):
             order.message_post(body=_('Customer accepted Quotation %s. Ready for order confirmation.', order.name))
         return True
 
-    def action_customer_reject_quotation(self, reason=''):
+    def _parse_followup_call_datetime(self, raw_value, salesperson=None):
+        """Parse optional customer-preferred call datetime (naive UTC for Odoo storage)."""
+        default_dt = (fields.Datetime.now() + timedelta(days=1)).replace(hour=4, minute=30, second=0, microsecond=0)
+        if not raw_value:
+            return default_dt
+        if isinstance(raw_value, datetime):
+            dt = raw_value
+        else:
+            cleaned = str(raw_value).strip().replace('T', ' ')
+            if len(cleaned) == 16:
+                cleaned = f'{cleaned}:00'
+            try:
+                dt = datetime.fromisoformat(cleaned)
+            except ValueError:
+                return default_dt
+        if dt.tzinfo is not None:
+            return dt.astimezone(pytz.UTC).replace(tzinfo=None)
+        tz_name = (salesperson.tz if salesperson else False) or self.env.user.tz or 'UTC'
+        try:
+            local_tz = pytz.timezone(tz_name)
+            return local_tz.localize(dt).astimezone(pytz.UTC).replace(tzinfo=None)
+        except Exception:
+            return dt
+
+    def _schedule_customer_rejection_followup_call(self, reason, preferred_call_datetime=None):
+        """Schedule a Call activity + Calendar Event between Customer and Salesperson when a Quotation is rejected."""
+        self.ensure_one()
+        salesperson = self.user_id or (self.job_card_id.user_id if self.job_card_id else False) or self.env.user
+        call_start = self._parse_followup_call_datetime(preferred_call_datetime, salesperson=salesperson)
+        attendee_partner_ids = list(dict.fromkeys(
+            pid for pid in (
+                self.partner_id.id if self.partner_id else False,
+                salesperson.partner_id.id if salesperson and salesperson.partner_id else False,
+            ) if pid
+        ))
+        vehicle_label = (
+            self.vehicle_product_id.display_name
+            if self.vehicle_product_id
+            else (self.fleet_model_id.display_name if self.fleet_model_id else '-')
+        )
+        activity_summary = _(
+            'Follow-Up Call with %s: Rejected Quotation %s',
+            self.partner_id.display_name or '-',
+            self.name,
+        )
+        activity_note = _(
+            '<p><strong>Customer Rejected Quotation — Follow-Up Call Scheduled</strong></p>'
+            '<ul>'
+            '<li><strong>Quotation:</strong> %s</li>'
+            '<li><strong>Customer:</strong> %s (%s)</li>'
+            '<li><strong>Salesperson:</strong> %s</li>'
+            '<li><strong>Vehicle:</strong> %s</li>'
+            '<li><strong>Rejection Reason:</strong> %s</li>'
+            '</ul>',
+            html_escape(self.name or '-'),
+            html_escape(self.partner_id.display_name or '-'),
+            html_escape(self.partner_id.phone or self.partner_id.email or '-'),
+            html_escape(salesperson.name or '-'),
+            html_escape(vehicle_label),
+            html_escape(reason),
+        )
+        self.sudo().activity_schedule(
+            act_type_xmlid='mail.mail_activity_data_call',
+            date_deadline=call_start.date(),
+            summary=activity_summary,
+            note=activity_note,
+            user_id=salesperson.id,
+            calendar_event_id=event.id,
+        )
+        self.sudo().write({'customer_followup_call_event_id': event.id})
+        self.message_post(
+            body=_(
+                'Scheduled follow-up Call Activity for Salesperson %s with customer %s on %s (Event: %s).',
+                salesperson.name or '-',
+                self.partner_id.display_name or '-',
+                fields.Datetime.to_string(call_start),
+                event.name,
+            )
+        )
+        if self.job_card_id:
+            self.job_card_id.sudo().message_post(
+                body=_(
+                    'Customer %s rejected Quotation %s. Reason: %s. Follow-up call scheduled for %s.',
+                    self.partner_id.display_name or '-',
+                    self.name,
+                    reason,
+                    salesperson.name or '-',
+                )
+            )
+        return event
+
+    def action_customer_reject_quotation(self, reason='', preferred_call_datetime=None):
         reason = (reason or '').strip()
         if not reason:
             raise UserError(_('Please provide a reason for rejecting this quotation.'))
@@ -424,6 +535,10 @@ class SaleOrder(models.Model):
                     order.name,
                     reason,
                 )
+            )
+            order._schedule_customer_rejection_followup_call(
+                reason=reason,
+                preferred_call_datetime=preferred_call_datetime,
             )
         return True
 
@@ -493,13 +608,30 @@ class SaleOrder(models.Model):
                 parent_m = fv.parent_model_id or (fv.model_id.parent_model if fv.model_id else False)
                 if parent_m and not vals.get('parent_fleet_model_id'):
                     vals['parent_fleet_model_id'] = parent_m.id
-            if vals.get('fleet_model_id') and not vals.get('parent_fleet_model_id'):
+            if vals.get('fleet_model_id'):
                 child = self.env['fleet.vehicle.model'].browse(vals['fleet_model_id'])
-                if child.parent_model:
+                if not vals.get('parent_fleet_model_id') and child.parent_model:
                     vals['parent_fleet_model_id'] = child.parent_model.id
+                if not vals.get('vehicle_product_id'):
+                    product = child._get_default_vehicle_product()
+                    if product:
+                        vals['vehicle_product_id'] = product.id
+            elif vals.get('parent_fleet_model_id') and not vals.get('vehicle_product_id'):
+                parent = self.env['fleet.vehicle.model'].browse(vals['parent_fleet_model_id'])
+                product = parent._get_default_vehicle_product()
+                if product:
+                    vals['vehicle_product_id'] = product.id
+            if vals.get('trade_in_id') and 'trade_in_ids' not in vals:
+                vals['trade_in_ids'] = [Command.link(vals['trade_in_id'])]
         orders = super().create(vals_list)
         for order in orders:
-            if (order.vehicle_product_id or (order.job_card_id and order.job_card_id.customisation_line_ids)) and not order.order_line:
+            if (
+                order.vehicle_product_id
+                or order.fleet_model_id
+                or order.parent_fleet_model_id
+                or order.trade_in_ids
+                or (order.job_card_id and (order.job_card_id.customisation_line_ids or order.job_card_id._get_quotation_trade_ins(order)))
+            ) and not order.order_line:
                 order.action_build_automobile_lines()
         return orders
 
@@ -534,8 +666,10 @@ class SaleOrder(models.Model):
     def _action_cancel(self):
         res = super()._action_cancel()
         for order in self:
-            trade_in = order.trade_in_id
-            if trade_in and trade_in.sale_order_id == order and trade_in.state == 'applied':
+            trade_ins = (order.trade_in_ids | order.trade_in_id).filtered(
+                lambda ti: ti.sale_order_id == order and ti.state == 'applied'
+            )
+            for trade_in in trade_ins:
                 trade_in.sudo().with_context(skip_state_lock=True).write({
                     'state': 'customer_accepted',
                     'sale_order_id': False,
@@ -564,18 +698,9 @@ class SaleOrder(models.Model):
                 'quotation_decision_token': False,
             })
             for order in auto_orders:
-                trade_in = order.trade_in_id
-                if order.has_trade_in and trade_in:
-                    if trade_in._is_available_for_quotation(order):
-                        trade_in.sudo().with_context(skip_state_lock=True).write({
-                            'sale_order_id': order.id,
-                            'state': 'customer_accepted',
-                        })
-                        trade_in.action_apply_to_sale_order()
-                    else:
-                        order.sudo().write({'has_trade_in': False, 'trade_in_id': False})
-                        order.order_line.filtered(lambda l: l.automobile_line_type == 'trade_in').unlink()
-                        order._sync_automobile_line_sections()
+                if order.has_trade_in or order.trade_in_ids or order.trade_in_id:
+                    order._sync_trade_in_lines()
+                    order._sync_automobile_line_sections()
         return res
 
     def _apply_job_card_global_discount(self):
@@ -707,11 +832,98 @@ class SaleOrder(models.Model):
             if cmds:
                 order.with_context(skip_discount_lock=True).write({'order_line': cmds})
 
+    def _sync_trade_in_lines(self):
+        """Apply all customer-accepted (or already applied to this order) trade-ins as separate quotation lines, and remove stale lines."""
+        for order in self:
+            if order.state in ('sale', 'cancel'):
+                continue
+            company = order.company_id
+            if order.job_card_id:
+                candidates = order.job_card_id._get_quotation_trade_ins(order)
+            else:
+                candidates = order.trade_in_ids | order.trade_in_id
+            eligible = candidates.filtered(lambda ti: ti._is_available_for_quotation(order))
+
+            previously_applied = self.env['automobile.trade.in'].sudo().search([
+                ('sale_order_id', '=', order.id),
+                ('state', '=', 'applied'),
+            ])
+            removed = previously_applied - eligible
+            if removed:
+                removed.sudo().with_context(skip_state_lock=True).write({
+                    'state': 'customer_accepted',
+                    'sale_order_id': False,
+                })
+
+            header_updates = {}
+            if set(order.trade_in_ids.ids) != set(eligible.ids):
+                header_updates['trade_in_ids'] = [Command.set(eligible.ids)]
+            expected_primary = eligible[:1].id if eligible else False
+            if order.trade_in_id.id != expected_primary:
+                header_updates['trade_in_id'] = expected_primary
+            expected_has_ti = bool(eligible)
+            if order.has_trade_in != expected_has_ti:
+                header_updates['has_trade_in'] = expected_has_ti
+            if header_updates:
+                order.sudo().write(header_updates)
+
+            stale_lines = order.order_line.filtered(
+                lambda l: l.automobile_line_type == 'trade_in' and (
+                    not eligible
+                    or (l.trade_in_id and l.trade_in_id not in eligible)
+                    or (not l.trade_in_id and len(eligible) > 1)
+                )
+            )
+            if stale_lines:
+                stale_lines.unlink()
+
+            for idx, trade_in in enumerate(eligible):
+                if trade_in.sale_order_id != order or trade_in.state != 'applied':
+                    if trade_in.state == 'customer_accepted' or not trade_in.sale_order_id or trade_in.sale_order_id.state == 'cancel':
+                        trade_in.sudo().with_context(skip_state_lock=True).write({
+                            'sale_order_id': order.id,
+                            'state': 'customer_accepted',
+                        })
+                if trade_in.state == 'customer_accepted':
+                    trade_in.action_apply_to_sale_order()
+                elif trade_in.state == 'applied' and trade_in.sale_order_id == order:
+                    existing_ti_line = order.order_line.filtered(
+                        lambda l, ti=trade_in: l.automobile_line_type == 'trade_in' and l.trade_in_id == ti
+                    )[:1]
+                    if not existing_ti_line and len(eligible) == 1:
+                        existing_ti_line = order.order_line.filtered(
+                            lambda l: l.automobile_line_type == 'trade_in' and not l.trade_in_id
+                        )[:1]
+                    ti_vals = {
+                        'name': _('Trade-In Credit: %s (%s)', trade_in.vehicle_display, trade_in.registration_number or trade_in.vin_number or trade_in.name),
+                        'price_unit': -abs(trade_in.assessed_value),
+                        'trade_in_id': trade_in.id,
+                    }
+                    if existing_ti_line:
+                        existing_ti_line.write(ti_vals)
+                    else:
+                        ti_product = company._get_automobile_service_product('trade_in')
+                        if ti_product:
+                            self.env['sale.order.line'].create({
+                                'order_id': order.id,
+                                'sequence': 900 + idx,
+                                'product_id': ti_product.id,
+                                'product_uom_qty': 1.0,
+                                'automobile_line_type': 'trade_in',
+                                **ti_vals,
+                            })
+
     def action_build_automobile_lines(self):
-        """Populate Vehicle, Road Tax, Insurance, RTO Charges, Job Card Customisations, Global Discount line, and accepted Trade-In."""
+        """Populate Vehicle, Road Tax, Insurance, RTO Charges, Job Card Customisations, Global Discount line, and accepted Trade-Ins."""
         for order in self:
             if order.state in ('sale', 'cancel'):
                 raise UserError(_('Cannot rebuild lines on a confirmed or cancelled Sales Order.'))
+            if not order.vehicle_product_id:
+                model = order.fleet_model_id or order.parent_fleet_model_id
+                if model:
+                    vehicle_product = model._get_default_vehicle_product()
+                    if vehicle_product:
+                        order.write({'vehicle_product_id': vehicle_product.id})
             company = order.company_id
             lines_cmds = []
 
@@ -765,23 +977,13 @@ class SaleOrder(models.Model):
             if lines_cmds:
                 order.with_context(skip_discount_lock=True).write({'order_line': lines_cmds})
 
-            if order.has_trade_in and order.trade_in_id and order.trade_in_id._is_available_for_quotation(order):
-                trade_in = order.trade_in_id
-                if trade_in.sale_order_id != order or trade_in.state != 'customer_accepted':
-                    if trade_in.state == 'customer_accepted' or not trade_in.sale_order_id or trade_in.sale_order_id.state == 'cancel':
-                        trade_in.sudo().with_context(skip_state_lock=True).write({
-                            'sale_order_id': order.id,
-                            'state': 'customer_accepted',
-                        })
-                if trade_in.state == 'customer_accepted':
-                    trade_in.action_apply_to_sale_order()
-
+            order._sync_trade_in_lines()
             order._apply_job_card_global_discount()
             order._sync_automobile_line_sections()
         return True
 
     def action_sync_from_job_card(self):
-        """Sync updated header fields, vehicle/discount, customisations, and trade-in from the linked Job Card."""
+        """Sync updated header fields, vehicle/discount, customisations, and trade-ins from the linked Job Card."""
         for order in self:
             job_card = order.job_card_id
             if not job_card:
@@ -792,6 +994,13 @@ class SaleOrder(models.Model):
             header_vals = job_card._prepare_quotation_update_vals(order)
             if header_vals:
                 order.write(header_vals)
+
+            if not order.vehicle_product_id:
+                model = order.fleet_model_id or order.parent_fleet_model_id
+                if model:
+                    vehicle_product = model._get_default_vehicle_product()
+                    if vehicle_product:
+                        order.write({'vehicle_product_id': vehicle_product.id})
 
             company = order.company_id
             lines_cmds = []
@@ -876,39 +1085,8 @@ class SaleOrder(models.Model):
             if lines_cmds:
                 order.with_context(skip_discount_lock=True).write({'order_line': lines_cmds})
 
-            # 4. Trade-In line
-            if order.has_trade_in and order.trade_in_id and order.trade_in_id._is_available_for_quotation(order):
-                if not order.trade_in_id.sale_order_id or order.trade_in_id.sale_order_id.state == 'cancel':
-                    order.trade_in_id.sudo().with_context(skip_state_lock=True).write({
-                        'sale_order_id': order.id,
-                        'state': 'customer_accepted',
-                    })
-                if order.trade_in_id.state == 'customer_accepted':
-                    order.trade_in_id.action_apply_to_sale_order()
-                elif order.trade_in_id.state == 'applied':
-                    trade_in = order.trade_in_id
-                    existing_ti_line = order.order_line.filtered(lambda l: l.automobile_line_type == 'trade_in')[:1]
-                    ti_vals = {
-                        'name': _('Trade-In Credit: %s (%s)', trade_in.vehicle_display, trade_in.registration_number or trade_in.vin_number or trade_in.name),
-                        'price_unit': -abs(trade_in.assessed_value),
-                    }
-                    if existing_ti_line:
-                        existing_ti_line.write(ti_vals)
-                    else:
-                        ti_product = company._get_automobile_service_product('trade_in')
-                        if ti_product:
-                            self.env['sale.order.line'].create({
-                                'order_id': order.id,
-                                'sequence': 900,
-                                'product_id': ti_product.id,
-                                'product_uom_qty': 1.0,
-                                'automobile_line_type': 'trade_in',
-                                **ti_vals,
-                            })
-            else:
-                ti_lines = order.order_line.filtered(lambda l: l.automobile_line_type == 'trade_in')
-                if ti_lines:
-                    ti_lines.unlink()
+            # 4. Trade-In lines (all customer-accepted trade-ins from Job Card)
+            order._sync_trade_in_lines()
 
             # 5. Global Discount line via sale.order.discount.action_apply_discount()
             order._apply_job_card_global_discount()
@@ -939,7 +1117,8 @@ class SaleOrder(models.Model):
             if self.customer_approval_state != 'accepted':
                 return _('Customer acceptance is required before confirming Quotation %s.', self.name)
             if self.has_trade_in:
-                if not self.trade_in_id or self.trade_in_id.state not in ('customer_accepted', 'applied'):
+                trade_ins = self.trade_in_ids | self.trade_in_id
+                if not trade_ins or any(ti.state not in ('customer_accepted', 'applied') for ti in trade_ins):
                     return _('Trade-In must be accepted by the customer (or removed) before confirming the Sales Order.')
         return False
 

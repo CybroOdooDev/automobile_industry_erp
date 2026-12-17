@@ -42,6 +42,12 @@ class SaleOrderLine(models.Model):
         copy=False,
         ondelete='set null',
     )
+    trade_in_id = fields.Many2one(
+        'automobile.trade.in',
+        string='Trade-In Record',
+        copy=False,
+        ondelete='set null',
+    )
 
     @api.onchange('product_id')
     def _onchange_product_id_auto_type(self):

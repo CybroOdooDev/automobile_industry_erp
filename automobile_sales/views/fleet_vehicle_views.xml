@@ -317,27 +317,27 @@
                     </field>
 
                 </page>
-                <page string="Attributes &amp; Variants" name="automobile_attributes_variants">
-                    <separator string="Vehicle Variant Attributes"/>
-                    <field name="attribute_line_ids">
-                        <list editable="bottom">
-                            <field name="sequence" widget="handle"/>
-                            <field name="attribute_id"/>
-                            <field name="value_ids" widget="many2many_tags" options="{'color_field': 'color', 'no_create_edit': False}"/>
-                        </list>
-                    </field>
-                    <separator string="Generated Vehicle Product Variants"/>
-                    <field name="product_variant_ids">
-                        <list editable="bottom" create="false" delete="false">
-                            <field name="display_name" string="Variant" readonly="1"/>
-                            <field name="product_template_variant_value_ids" widget="many2many_tags" string="Attributes" readonly="1" optional="show"/>
-                            <field name="default_code" string="Reference" optional="hide"/>
-                            <field name="fleet_catalog_price" string="Ex-Showroom Price"/>
-                            <field name="lst_price" string="Sales Price" readonly="1"/>
-                            <field name="qty_available" string="On Hand" readonly="1" optional="show"/>
-                        </list>
-                    </field>
-                </page>
+<!--                <page string="Attributes &amp; Variants" name="automobile_attributes_variants">-->
+<!--                    <separator string="Vehicle Variant Attributes"/>-->
+<!--                    <field name="attribute_line_ids">-->
+<!--                        <list editable="bottom">-->
+<!--                            <field name="sequence" widget="handle"/>-->
+<!--                            <field name="attribute_id"/>-->
+<!--                            <field name="value_ids" widget="many2many_tags" options="{'color_field': 'color', 'no_create_edit': False}"/>-->
+<!--                        </list>-->
+<!--                    </field>-->
+<!--                    <separator string="Generated Vehicle Product Variants"/>-->
+<!--                    <field name="product_variant_ids">-->
+<!--                        <list editable="bottom" create="false" delete="false">-->
+<!--                            <field name="display_name" string="Variant" readonly="1"/>-->
+<!--                            <field name="product_template_variant_value_ids" widget="many2many_tags" string="Attributes" readonly="1" optional="show"/>-->
+<!--                            <field name="default_code" string="Reference" optional="hide"/>-->
+<!--                            <field name="fleet_catalog_price" string="Ex-Showroom Price"/>-->
+<!--                            <field name="lst_price" string="Sales Price" readonly="1"/>-->
+<!--                            <field name="qty_available" string="On Hand" readonly="1" optional="show"/>-->
+<!--                        </list>-->
+<!--                    </field>-->
+<!--                </page>-->
             </xpath>
         </field>
     </record>
