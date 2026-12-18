@@ -101,13 +101,13 @@ class AutomobileJobCard(models.Model):
     parent_fleet_model_id = fields.Many2one(
         'fleet.vehicle.model',
         string='Parent Vehicle Model',
-        domain="[('parent_model', '=', False), ('is_vehicle_type', '=', False)]",
+        domain="[('parent_model', '=', False)]",
         tracking=True,
     )
     fleet_model_id = fields.Many2one(
         'fleet.vehicle.model',
         string='Child Vehicle Model',
-        domain="[('parent_model', '!=', False), ('parent_model', '=', parent_fleet_model_id), ('is_vehicle_type', '=', False)]",
+        domain="[('parent_model', '!=', False), ('parent_model', '=', parent_fleet_model_id)]",
         tracking=True,
     )
     vehicle_product_id = fields.Many2one(
@@ -253,7 +253,7 @@ class AutomobileJobCard(models.Model):
 
     # --- Insurance Selection & Calculation ---
     vehicle_type_model_id = fields.Many2one(
-        'fleet.vehicle.model',
+        'fleet.vehicle.type',
         string='Vehicle Type',
         compute='_compute_vehicle_type_model_id',
         store=True,

@@ -1,22 +1,19 @@
 <?xml version="1.0" encoding="utf-8"?>
 <odoo>
-    <!-- Vehicle Types (stored on fleet.vehicle.model with is_vehicle_type=True) -->
+    <!-- Vehicle Types -->
     <data noupdate="1">
-        <record id="vehicle_type_car" model="fleet.vehicle.model">
+        <record id="vehicle_type_car" model="fleet.vehicle.type">
             <field name="name">Car</field>
-            <field name="is_vehicle_type" eval="True"/>
             <field name="vehicle_type">car</field>
             <field name="has_airbags" eval="True"/>
         </record>
-        <record id="vehicle_type_bike" model="fleet.vehicle.model">
+        <record id="vehicle_type_bike" model="fleet.vehicle.type">
             <field name="name">Bike</field>
-            <field name="is_vehicle_type" eval="True"/>
             <field name="vehicle_type">bike</field>
             <field name="has_airbags" eval="False"/>
         </record>
-        <record id="vehicle_type_other" model="fleet.vehicle.model">
+        <record id="vehicle_type_other" model="fleet.vehicle.type">
             <field name="name">Other</field>
-            <field name="is_vehicle_type" eval="True"/>
             <field name="vehicle_type">other</field>
             <field name="has_airbags" eval="False"/>
         </record>

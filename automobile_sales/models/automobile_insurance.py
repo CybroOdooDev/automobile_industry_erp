@@ -139,9 +139,8 @@ class AutomobileVehicleInsuranceLine(models.Model):
         readonly=False,
     )
     vehicle_type_id = fields.Many2one(
-        'fleet.vehicle.model',
+        'fleet.vehicle.type',
         string='Vehicle Type',
-        domain="[('is_vehicle_type', '=', True)]",
         required=True,
     )
     insurance_type = fields.Selection(
