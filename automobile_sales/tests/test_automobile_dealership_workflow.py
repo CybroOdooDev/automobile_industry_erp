@@ -113,7 +113,7 @@ class TestAutomobileDealershipWorkflow(TransactionCase):
     def _issue_order_insurance_policy(self, order, policy_number='POL-AUTO-001'):
         self._ensure_order_insurance_line(order)
         if not order.insurance_policy_id:
-            self._create_and_pay_customer_invoice(order)
+            order.sudo()._ensure_insurance_policy_request()
         policy = order.insurance_policy_id
         self.assertTrue(policy)
         if policy.state != 'issued':
@@ -128,6 +128,8 @@ class TestAutomobileDealershipWorkflow(TransactionCase):
                 policy_number=policy_number,
                 attachment_ids=[doc.id],
             )
+        if not order.is_customer_invoice_paid:
+            self._create_and_pay_customer_invoice(order)
         return policy
 
     def _advance_rto_payment_to_registration(self, rto, amount=45000.0):
@@ -587,6 +589,8 @@ class TestAutomobileDealershipWorkflow(TransactionCase):
         pdi.with_user(self.user_quality_insp).write({'notes': 'Inspector checked & verified'})
         pdi.with_user(self.user_quality_insp).action_pass_pdi()
         self.assertEqual(pdi.state, 'passed')
+        self.assertNotIn('repair', dict(pdi._fields['failure_disposition'].selection))
+        self.assertNotIn('repair', dict(self.env['automobile.pdi.fail.wizard']._fields['disposition'].selection))
         self.assertFalse(order.rto_id)
 
         # Customer Invoice creation + Payment -> creates Insurance Policy; Policy Issue -> creates RTO & notifies assigned RTO
@@ -853,7 +857,7 @@ class TestAutomobileDealershipWorkflow(TransactionCase):
         self.assertEqual(picking.state, 'done')
 
     def test_06_pdi_photo_gate_repair_loop_and_vendor_return_replacement(self):
-        """Enforce mandatory per-line photo, Repair repeat loop, Vendor Return without/with replacement PO & fresh PDI."""
+        """Enforce mandatory per-line photo, Re-PDI loop (no Repair option), Vendor Return without/with replacement PO & fresh PDI."""
         zx_spec = self.env['fleet.vehicle'].create({
             'model_id': self.model_city.id,
             'vehicle_role': 'catalog_spec',
@@ -904,21 +908,21 @@ class TestAutomobileDealershipWorkflow(TransactionCase):
             line.with_user(self.user_quality).write({'photo': sample_photo, 'photo_filename': f'{line.id}.jpg'})
         pdi1.with_user(self.user_quality).action_submit_pdi()
 
-        # 4.4 + 4.5: Fail with Repair -> creates Repair Order -> completion creates Attempt #2 PDI
+        # 4.4: Fail with Re-PDI (no Repair option) -> creates Attempt #2 PDI
         fail_act = pdi1.with_user(self.user_quality_insp).action_fail_pdi()
         self.assertEqual(fail_act.get('res_model'), 'automobile.pdi.fail.wizard')
-        fail_wiz1 = self.env['automobile.pdi.fail.wizard'].with_user(self.user_quality_insp).create({
+        FailWiz = self.env['automobile.pdi.fail.wizard']
+        self.assertNotIn('repair', dict(FailWiz._fields['disposition'].selection))
+        fail_wiz1 = FailWiz.with_user(self.user_quality_insp).create({
             'pdi_id': pdi1.id,
-            'disposition': 'repair',
+            'disposition': 're_pdi',
             'failure_reason': 'Scratch on front bumper',
-            'repair_user_id': self.user_quality.id,
+            're_pdi_employee_mode': 'same',
+            're_pdi_user_id': self.user_quality.id,
         })
         fail_wiz1.action_confirm_fail()
         self.assertEqual(pdi1.state, 'failed')
-        self.assertEqual(pdi1.failure_disposition, 'repair')
-        self.assertTrue(pdi1.repair_order_id)
-
-        pdi1.repair_order_id.sudo().action_repair_done()
+        self.assertEqual(pdi1.failure_disposition, 're_pdi')
         pdi2 = order.pdi_id
         self.assertNotEqual(pdi2, pdi1)
         self.assertEqual(pdi2.previous_pdi_id, pdi1)
@@ -1699,11 +1703,13 @@ class TestAutomobileDealershipWorkflow(TransactionCase):
             })
         pdi.with_user(self.user_quality).action_submit_pdi()
         pdi.with_user(self.user_quality_insp).action_pass_pdi()
-        self._create_and_pay_customer_invoice(order)
 
+        # Passing PDI auto-creates Insurance Policy #1; invoicing stays blocked until Insurance is Issued
         policy_1 = order.insurance_policy_id
         self.assertTrue(policy_1)
         self.assertEqual(policy_1.state, 'requested')
+        with self.assertRaises(UserError):
+            order._create_invoices()
         self.assertEqual(policy_1.attempt_number, 1)
         self.assertEqual(policy_1.customer_amount, 20000.0)
         self.assertEqual(policy_1.commission_amount, 2000.0)
@@ -1749,10 +1755,12 @@ class TestAutomobileDealershipWorkflow(TransactionCase):
         self.assertEqual(policy_2.attempt_number, 2)
         self.assertEqual(policy_2.previous_policy_id, policy_1)
         self.assertEqual(policy_2.customer_amount, 60000.0)
-        self.assertFalse(wiz_same.can_update_so_line)
+        # SO insurance line is NOT prematurely overwritten while replacement policy is still Requested
         self.assertEqual(order.insurance_amount, 20000.0)
         ins_so_line = order.order_line.filtered(lambda l: l.automobile_line_type == 'insurance')[:1]
         self.assertEqual(ins_so_line.price_unit, 20000.0)
+        with self.assertRaises(UserError):
+            order._create_invoices()
 
         # Agent rejects Attempt #2 -> Salesperson switches to NEW insurance company
         policy_2.sudo().action_agent_reject('Underwriting limit exceeded for 2yr B2B')
@@ -1804,6 +1812,26 @@ class TestAutomobileDealershipWorkflow(TransactionCase):
         self.assertEqual(policy_3.state, 'issued')
         self.assertEqual(order.fleet_vehicle_id.insurance_policy_id, policy_3)
         self.assertEqual(order.fleet_vehicle_id.insurance_policy_number, 'POL-2026-999')
+
+        # Issuing replacement policy #3 automatically updates the SO insurance fields & SO insurance line
+        self.assertEqual(order.insurance_line_id, plan_b1)
+        self.assertEqual(order.customer_insurance_years, '2')
+        self.assertEqual(order.insurance_amount, 80000.0)
+        ins_so_line = order.order_line.filtered(lambda l: l.automobile_line_type == 'insurance')[:1]
+        self.assertTrue(ins_so_line)
+        self.assertEqual(ins_so_line.price_unit, 80000.0)
+        self.assertIn(plan_b1.name, ins_so_line.name)
+
+        # RTO is still NOT created and cannot be created before full customer payment
+        self.assertFalse(order.rto_id)
+        with self.assertRaises(UserError):
+            self.env['automobile.rto.registration'].sudo().create({'sale_order_id': order.id})
+
+        # Now invoice creation succeeds with the updated insurance line & full payment creates RTO
+        invoices = self._create_and_pay_customer_invoice(order)
+        self.assertIn(invoices.payment_state, ('in_payment', 'paid'))
+        self.assertTrue(order.is_customer_invoice_paid)
+        self.assertTrue(order.rto_id)
 
     def test_11_test_drive_followup_email_and_lead_conversion(self):
         """Completing a test drive emails customer without application no.; interested creates CRM lead, not interested marks failed."""
@@ -1925,7 +1953,7 @@ class TestAutomobileDealershipWorkflow(TransactionCase):
         self.assertEqual(lead_ni.lost_reason_id.name, 'Not Interested')
 
     def test_12_license_plate_receive_repair_auto_affix(self):
-        """Receiving HSRP plates creates & confirms a Repair Order; completing the repair auto-runs action_affix_plate(), and removed settings are gone."""
+        """Receiving HSRP plates and clicking Affixed on Vehicle updates plate state directly without repair module, and removed settings are gone."""
         # 1. Verify Fleet & Variant Synchronization fields removed from Configuration Settings
         SettingsModel = self.env['res.config.settings']
         for removed_field in (
@@ -2042,22 +2070,13 @@ class TestAutomobileDealershipWorkflow(TransactionCase):
         plate.with_user(self.user_rto).write({'hsrp_vendor_id': hsrp_vendor.id, 'hsrp_unit_cost': 1100.0})
         plate.with_user(self.user_rto).action_order_plate()
         self.assertEqual(plate.state, 'ordered')
-        self.assertFalse(plate.repair_order_id)
 
-        # 3. Receive plate -> auto-creates & confirms Repair Order
+        # 3. Receive plate -> ready for direct Affixed on Vehicle action
         plate.with_user(self.user_rto).action_receive_plate()
         self.assertEqual(plate.state, 'received')
-        repair = plate.repair_order_id
-        self.assertTrue(repair)
-        self.assertEqual(repair.state, 'confirmed')
-        self.assertEqual(repair.automobile_license_plate_id, plate)
-        repair_act = plate.with_user(self.user_rto).action_view_repair_order()
-        self.assertEqual(repair_act['res_model'], 'repair.order')
-        self.assertEqual(repair_act['res_id'], repair.id)
 
-        # 4. Completing Repair Order automatically triggers action_affix_plate()
-        repair.sudo().action_repair_end()
-        self.assertEqual(repair.state, 'done')
+        # 4. Clicking Affixed on Vehicle directly transitions plate state to affixed
+        plate.with_user(self.user_rto).action_affix_plate()
         self.assertEqual(plate.state, 'affixed')
         self.assertEqual(rto.plate_state, 'affixed')
         self.assertTrue(plate.plate_affixed_date)
@@ -2090,18 +2109,13 @@ class TestAutomobileDealershipWorkflow(TransactionCase):
             'color': 'Pearl White',
             'car_value': 1450000.0,
         })
-        self.env['fleet.vehicle'].create({
+        stock_unit = self.env['fleet.vehicle'].create({
             'model_id': child_city.id,
             'vehicle_role': 'showroom_stock',
             'product_id': spec.product_id.id,
             'vin_sn': 'VIN-FANCY-0007',
         })
-        warehouse = self.env['stock.warehouse'].search([('company_id', '=', self.company.id)], limit=1)
-        self.env['stock.quant'].sudo().with_context(inventory_mode=True).create({
-            'product_id': spec.product_id.id,
-            'location_id': warehouse.lot_stock_id.id,
-            'inventory_quantity': 1.0,
-        }).action_apply_inventory()
+        stock_unit._receive_into_showroom_stock(self.company)
 
         # 1. Capture fancy number request on Job Card -> flows to Quotation & SO
         vtype_car = self.env.ref('automobile_sales.vehicle_type_car')
@@ -2287,6 +2301,13 @@ class TestAutomobileDealershipWorkflow(TransactionCase):
         self.assertTrue(fancy_so_line)
         self.assertEqual(fancy_so_line.price_unit, 25000.0)
 
+        # Dealership-paid fancy number fee adds a new SO line that must also be invoiced & paid before registering RTO
+        with self.assertRaises(UserError):
+            rto.with_user(self.user_rto).action_mark_registered()
+        self._create_and_pay_customer_invoice(order)
+        order.invalidate_recordset(['is_customer_invoice_paid'])
+        self.assertTrue(order.is_customer_invoice_paid)
+
         # 4. Mark Registered -> locks perm_reg_no, creates License Plate + RC Book + sends email
         rto.with_user(self.user_rto).action_mark_registered()
         self.assertEqual(rto.state, 'registered')
@@ -2373,12 +2394,11 @@ class TestAutomobileDealershipWorkflow(TransactionCase):
         self.assertEqual(po_act['res_model'], 'purchase.order')
         self.assertEqual(po_act['res_id'], plate_rec.hsrp_po_id.id)
 
-        hsrp_so_line = order.order_line.filtered(lambda l: l.automobile_line_type == 'hsrp_plate')[:1]
-        self.assertTrue(hsrp_so_line)
-        self.assertEqual(hsrp_so_line.price_unit, 1150.0)
+        # HSRP purchase cost is already included in the RTO registration fee and must not be added to the Sales Order
+        self.assertFalse(order.order_line.filtered(lambda l: l.automobile_line_type == 'hsrp_plate'))
         plate_rec.hsrp_po_id.sudo().order_line[:1].write({'price_unit': 1350.0})
         self.assertEqual(plate_rec.hsrp_unit_cost, 1350.0)
-        self.assertEqual(hsrp_so_line.price_unit, 1350.0)
+        self.assertFalse(order.order_line.filtered(lambda l: l.automobile_line_type == 'hsrp_plate'))
 
         po_receipt = plate_rec.hsrp_po_id.picking_ids.filtered(lambda p: p.picking_type_code == 'incoming')[:1]
         self.assertTrue(po_receipt)
@@ -2386,12 +2406,6 @@ class TestAutomobileDealershipWorkflow(TransactionCase):
         plate_rec.with_user(self.user_rto).action_receive_plate()
         self.assertEqual(plate_rec.state, 'received')
         self.assertEqual(po_receipt.state, 'done')
-        self.assertTrue(plate_rec.repair_order_id)
-        self.assertEqual(plate_rec.repair_order_id.state, 'confirmed')
-        self.assertEqual(plate_rec.repair_order_id.automobile_license_plate_id, plate_rec)
-        repair_act = plate_rec.with_user(self.user_rto).action_view_repair_order()
-        self.assertEqual(repair_act['res_model'], 'repair.order')
-        self.assertEqual(repair_act['res_id'], plate_rec.repair_order_id.id)
         po_line = plate_rec.hsrp_po_id.sudo().order_line.filtered(lambda l: not l.display_type)[:1]
         self.assertEqual(po_line.qty_received, 1.0)
         self.assertEqual(plate_rec.hsrp_po_id.sudo().receipt_status, 'full')
@@ -2407,9 +2421,8 @@ class TestAutomobileDealershipWorkflow(TransactionCase):
             'hsrp_rear_laser_code': 'IN-R-0007B',
             'plate_fitment_photo': 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=',
         })
-        # Completing the Plate Fitment Repair Order automatically runs action_affix_plate()
-        plate_rec.repair_order_id.sudo().action_repair_end()
-        self.assertEqual(plate_rec.repair_order_id.state, 'done')
+        # Direct Affixed on Vehicle action runs action_affix_plate()
+        plate_rec.with_user(self.user_rto).action_affix_plate()
         self.assertEqual(plate_rec.state, 'affixed')
         self.assertEqual(rto.plate_state, 'affixed')
         self.assertFalse(order.picking_ids)
@@ -2451,17 +2464,12 @@ class TestAutomobileDealershipWorkflow(TransactionCase):
             'color': 'Black',
             'base_list_price': 1500000.0,
         })
-        self.env['fleet.vehicle'].with_user(self.user_fleet).create({
+        stock_unit_13 = self.env['fleet.vehicle'].with_user(self.user_fleet).create({
             'model_id': child_car.id,
             'vehicle_role': 'showroom_stock',
             'vin_sn': 'VIN-GATE-1313',
         })
-        warehouse = self.env['stock.warehouse'].search([('company_id', '=', self.company.id)], limit=1)
-        self.env['stock.quant'].sudo().with_context(inventory_mode=True).create({
-            'product_id': child_car.product_id.id,
-            'location_id': warehouse.lot_stock_id.id,
-            'inventory_quantity': 1.0,
-        }).action_apply_inventory()
+        stock_unit_13._receive_into_showroom_stock(self.company)
 
         ins_co = self.env['res.partner'].create({'name': 'Shield General Insurance', 'email': 'claims@shield.example.com'})
         agent = self.env['res.partner'].create({'name': 'Agent Priya', 'email': 'priya@shield.example.com', 'parent_id': ins_co.id})
@@ -2527,19 +2535,18 @@ class TestAutomobileDealershipWorkflow(TransactionCase):
         pdi.with_user(self.user_quality).action_submit_pdi()
         pdi.with_user(self.user_quality_insp).action_pass_pdi()
         self.assertEqual(pdi.state, 'passed')
-        self.assertFalse(order.insurance_policy_id)
-        self.assertFalse(order.rto_id)
-
-        # 3. Create & Pay Customer Invoice -> automatically creates Insurance Policy request
-        invoices = self._create_and_pay_customer_invoice(order)
-        self.assertIn(invoices.payment_state, ('in_payment', 'paid'))
-        self.assertTrue(order.is_customer_invoice_paid)
+        self.assertNotIn('repair', dict(pdi._fields['failure_disposition'].selection))
+        self.assertNotIn('repair', dict(self.env['automobile.pdi.fail.wizard']._fields['disposition'].selection))
         policy = order.insurance_policy_id
         self.assertTrue(policy)
         self.assertEqual(policy.state, 'requested')
         self.assertFalse(order.rto_id)
 
-        # 4. Issuing Insurance Policy -> creates RTO assigned to SO rto_user_id, sends notification & fetches insurance details
+        # 3. Invoice creation remains blocked while Insurance is not yet Issued
+        with self.assertRaises(UserError):
+            order.sudo()._create_invoices()
+
+        # 4. Issuing Insurance Policy unlocks invoice creation (RTO still waits for full payment)
         policy_doc = self.env['ir.attachment'].sudo().create({
             'name': 'shield_policy_1313.pdf',
             'raw': b'%PDF-1.4\n% Shield Policy Certificate',
@@ -2552,6 +2559,30 @@ class TestAutomobileDealershipWorkflow(TransactionCase):
             attachment_ids=[policy_doc.id],
         )
         self.assertEqual(policy.state, 'issued')
+        self.assertFalse(order.rto_id)
+        with self.assertRaises(UserError):
+            self.env['automobile.rto.registration'].sudo().create({'sale_order_id': order.id})
+
+        # 5. Partial payment does not create RTO; full customer payment creates RTO assigned to SO rto_user_id
+        invoices = order.sudo()._create_invoices()
+        invoices.sudo().action_post()
+        partial_reg = self.env['account.payment.register'].with_context(
+            active_model='account.move',
+            active_ids=invoices.ids,
+        ).sudo().create({'amount': 1000.0})
+        partial_reg.action_create_payments()
+        order.invalidate_recordset(['is_customer_invoice_paid'])
+        self.assertFalse(order.is_customer_invoice_paid)
+        self.assertFalse(order.rto_id)
+
+        final_reg = self.env['account.payment.register'].with_context(
+            active_model='account.move',
+            active_ids=invoices.ids,
+        ).sudo().create({})
+        final_reg.action_create_payments()
+        order.invalidate_recordset(['is_customer_invoice_paid'])
+        self.assertIn(invoices.payment_state, ('in_payment', 'paid'))
+        self.assertTrue(order.is_customer_invoice_paid)
 
         rto = order.rto_id
         self.assertTrue(rto)
@@ -2622,7 +2653,7 @@ class TestAutomobileDealershipWorkflow(TransactionCase):
         plate.with_user(self.user_rto).write({'hsrp_vendor_id': hsrp_vendor.id, 'hsrp_unit_cost': 1000.0})
         plate.with_user(self.user_rto).action_order_plate()
         plate.with_user(self.user_rto).action_receive_plate()
-        plate.repair_order_id.sudo().action_repair_end()
+        plate.with_user(self.user_rto).action_affix_plate()
         self.assertEqual(plate.state, 'affixed')
 
         rto.rc_book_id.with_user(self.user_rto).write({

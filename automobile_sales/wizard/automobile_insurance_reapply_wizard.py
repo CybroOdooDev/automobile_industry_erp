@@ -189,25 +189,11 @@ class AutomobileInsuranceReapplyWizard(models.TransientModel):
         })
 
         order = old_policy.sale_order_id.sudo()
-        so_updates = {'insurance_policy_id': new_policy.id}
-        if self.update_so_line and self.can_update_so_line:
-            so_updates.update({
-                'insurance_line_id': self.insurance_line_id.id,
-                'customer_insurance_years': self.customer_insurance_years,
-                'insurance_amount': amount,
-            })
-            ins_lines = order.order_line.filtered(lambda l: l.automobile_line_type == 'insurance')
-            if ins_lines:
-                years = int(self.customer_insurance_years or 1)
-                ins_desc = f'{self.insurance_line_id.name} ({years} Yr)'
-                ins_lines[:1].write({
-                    'name': ins_desc,
-                    'price_unit': amount,
-                })
-        order.write(so_updates)
+        order.write({'insurance_policy_id': new_policy.id})
         order.message_post(
             body=_(
-                'Salesperson re-requested insurance (%s, Attempt #%s) with %s (%s). Changes noted: %s',
+                'Salesperson re-requested insurance (%s, Attempt #%s) with %s (%s). '
+                'Sales Order insurance line will be updated automatically once the new policy is Issued. Changes noted: %s',
                 new_policy.name,
                 new_policy.attempt_number,
                 new_policy.insurance_company_id.display_name or '-',

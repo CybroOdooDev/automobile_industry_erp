@@ -152,18 +152,6 @@ class AutomobileLicensePlate(models.Model):
     plate_affixed_date = fields.Date(string='Plate Affixed Date', copy=False, tracking=True)
     plate_fitment_photo = fields.Image(string='Plate Fitment Photo', max_width=1024, max_height=1024, copy=False)
     plate_allotted_email_sent = fields.Boolean(string='Plate Allotted Email Sent', copy=False, tracking=True)
-    repair_order_id = fields.Many2one(
-        'repair.order',
-        string='Plate Fitment Repair Order',
-        readonly=True,
-        copy=False,
-        tracking=True,
-    )
-    repair_order_state = fields.Selection(
-        related='repair_order_id.state',
-        string='Repair Status',
-        readonly=True,
-    )
     notes = fields.Text(string='HSRP Notes', copy=False, tracking=True)
     is_editable = fields.Boolean(compute='_compute_is_editable')
 
@@ -337,10 +325,7 @@ class AutomobileLicensePlate(models.Model):
                         'License Plate %s is locked. Only a Sales Manager can modify affixed or unregistered plate records.',
                         ', '.join(locked.mapped('name')),
                     ))
-        res = super().write(vals)
-        if 'hsrp_unit_cost' in vals:
-            self.filtered(lambda r: r.state in ('ordered', 'received', 'affixed'))._sync_plate_charge_to_sale_order()
-        return res
+        return super().write(vals)
 
     @api.ondelete(at_uninstall=False)
     def _unlink_not_ordered_only(self):
@@ -435,7 +420,6 @@ class AutomobileLicensePlate(models.Model):
                 'hsrp_order_no': rec.hsrp_order_no or po.name,
                 'hsrp_order_date': rec.hsrp_order_date or today,
             })
-            rec._sync_plate_charge_to_sale_order()
             msg = _(
                 'HSRP Purchase Order %s created & confirmed for vendor %s (Plate: %s).',
                 po.name,
@@ -445,29 +429,6 @@ class AutomobileLicensePlate(models.Model):
             rec.message_post(body=msg)
             rec.rto_id.sudo().message_post(body=msg)
         return True
-
-    def _sync_plate_charge_to_sale_order(self):
-        """Add or update the HSRP License Plate purchase cost line on the linked Sales Order."""
-        for rec in self:
-            order = rec.sale_order_id
-            if not order or order.state == 'cancel':
-                continue
-            po_amount = sum(rec.hsrp_po_id.sudo().order_line.mapped('price_subtotal')) if rec.hsrp_po_id else 0.0
-            amount = po_amount or rec.hsrp_unit_cost or 0.0
-            if amount > 0:
-                ref_label = rec.hsrp_po_id.name if rec.hsrp_po_id else rec.name
-                label = _(
-                    'HSRP License Plate Charges (%s — %s)',
-                    rec.plate_number or rec.name,
-                    ref_label,
-                )
-                order.sudo()._upsert_automobile_charge_line(
-                    'hsrp_plate',
-                    'hsrp_plate',
-                    label,
-                    amount,
-                    sequence=44,
-                )
 
     def _receive_hsrp_purchase_order(self):
         """Automatically receive the linked HSRP Purchase Order (validate incoming receipts / receive service lines)."""
@@ -498,52 +459,6 @@ class AutomobileLicensePlate(models.Model):
                 lambda l: not l.display_type and l.product_id.type == 'service' and l.qty_received < l.product_qty
             ):
                 line.qty_received = line.product_qty
-            rec._sync_plate_charge_to_sale_order()
-
-    def _ensure_plate_fitment_repair_order(self):
-        """Create and confirm a Repair Order to fix the received license plate onto the vehicle."""
-        RepairOrder = self.env['repair.order'].sudo()
-        for rec in self:
-            if rec.repair_order_id and rec.repair_order_id.state != 'cancel':
-                continue
-            product = rec.vehicle_product_id or rec.fleet_vehicle_id.product_id
-            if not product:
-                continue
-            out_picking = rec.sale_order_id.picking_ids.filtered(
-                lambda p: p.picking_type_code == 'outgoing' and p.state != 'cancel'
-            )[:1] if rec.sale_order_id else self.env['stock.picking']
-            responsible = (
-                (rec.sale_order_id.user_id if rec.sale_order_id else False)
-                or (rec.rto_id.rto_user_id if rec.rto_id else False)
-                or self.env.user
-            )
-            repair = RepairOrder.with_company(rec.company_id).create({
-                'product_id': product.id,
-                'company_id': rec.company_id.id,
-                'picking_id': out_picking.id if out_picking else False,
-                'partner_id': rec.partner_id.id if rec.partner_id else False,
-                'user_id': responsible.id,
-                'internal_notes': _(
-                    'Fix HSRP License Plate %s onto vehicle %s (VIN: %s, Front Laser: %s, Rear Laser: %s).',
-                    rec.plate_number or rec.name,
-                    product.display_name,
-                    rec.fleet_vehicle_id.vin_sn or '-',
-                    rec.hsrp_front_laser_code or '-',
-                    rec.hsrp_rear_laser_code or '-',
-                ),
-                'automobile_license_plate_id': rec.id,
-                'automobile_sale_order_id': rec.sale_order_id.id if rec.sale_order_id else False,
-            })
-            repair.action_validate()
-            rec.with_context(skip_state_lock=True).sudo().write({'repair_order_id': repair.id})
-            msg = _(
-                'Plate Fitment Repair Order %s created and confirmed for HSRP %s.',
-                repair.name,
-                rec.plate_number or rec.name,
-            )
-            rec.message_post(body=msg)
-            rec.rto_id.sudo().message_post(body=msg)
-        return True
 
     def action_receive_plate(self):
         self._check_rto_group()
@@ -552,7 +467,6 @@ class AutomobileLicensePlate(models.Model):
                 raise UserError(_('HSRP must be in Ordered state to mark as Received.'))
             rec.with_context(skip_state_lock=True).write({'state': 'received'})
             rec._receive_hsrp_purchase_order()
-            rec._ensure_plate_fitment_repair_order()
             if rec.hsrp_po_id:
                 msg = _(
                     'HSRP plates received at dealership for %s (Purchase Order %s received automatically).',
@@ -625,17 +539,5 @@ class AutomobileLicensePlate(models.Model):
             'type': 'ir.actions.act_window',
             'res_model': 'fleet.vehicle',
             'res_id': self.fleet_vehicle_id.id,
-            'view_mode': 'form',
-        }
-
-    def action_view_repair_order(self):
-        self.ensure_one()
-        if not self.repair_order_id:
-            return False
-        return {
-            'name': _('Plate Fitment Repair Order'),
-            'type': 'ir.actions.act_window',
-            'res_model': 'repair.order',
-            'res_id': self.repair_order_id.id,
             'view_mode': 'form',
         }

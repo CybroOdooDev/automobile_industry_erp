@@ -8,7 +8,7 @@ from odoo.exceptions import AccessError, UserError
 
 class AutomobilePdiFailWizard(models.TransientModel):
     _name = 'automobile.pdi.fail.wizard'
-    _description = 'PDI Failure Disposition Wizard (Repair or Vendor Return)'
+    _description = 'PDI Failure Disposition Wizard (Vendor Return or Re-PDI)'
 
     pdi_id = fields.Many2one(
         'automobile.pdi',
@@ -19,26 +19,18 @@ class AutomobilePdiFailWizard(models.TransientModel):
     )
     disposition = fields.Selection(
         selection=[
-            ('repair', 'Repair Vehicle'),
             ('vendor_return', 'Return Vehicle to Purchase Vendor'),
             ('re_pdi', 'Re-PDI Inspection'),
         ],
         string='Disposition Action',
         required=True,
-        default='repair',
+        default='re_pdi',
     )
     failure_reason = fields.Text(
         string='Failure / Return Reason',
         required=True,
         help='Explain why the PDI inspection failed and the chosen disposition.',
     )
-    repair_user_id = fields.Many2one(
-        'res.users',
-        string='Assigned Repair Responsible',
-        domain="[('share', '=', False)]",
-        default=lambda self: self.env.user,
-    )
-    repair_notes = fields.Text(string='Repair Instructions')
     re_pdi_employee_mode = fields.Selection(
         selection=[
             ('same', 'Same Inspection Employee'),
@@ -83,8 +75,6 @@ class AutomobilePdiFailWizard(models.TransientModel):
                     vals['source_picking_id'] = src_picking.id
                 if vendor and 'vendor_id' in fields_list:
                     vals['vendor_id'] = vendor.id
-                if 'repair_user_id' in fields_list and pdi.quality_user_id:
-                    vals['repair_user_id'] = pdi.quality_user_id.id
                 if 're_pdi_user_id' in fields_list and pdi.quality_user_id:
                     vals['re_pdi_user_id'] = pdi.quality_user_id.id
         return vals
@@ -125,8 +115,6 @@ class AutomobilePdiFailWizard(models.TransientModel):
         reason = (self.failure_reason or '').strip()
         if not reason:
             raise UserError(_('Please provide the failure reason.'))
-        if self.disposition == 'repair' and not self.repair_user_id:
-            raise UserError(_('Please assign a Repair Responsible user.'))
         re_pdi_user = False
         if self.disposition == 're_pdi':
             re_pdi_user = (
@@ -141,8 +129,6 @@ class AutomobilePdiFailWizard(models.TransientModel):
         self.pdi_id._apply_failure_disposition(
             disposition=self.disposition,
             reason=reason,
-            repair_user=self.repair_user_id,
-            repair_notes=self.repair_notes or '',
             source_picking=self.source_picking_id,
             vendor=self.vendor_id,
             re_pdi_user=re_pdi_user,

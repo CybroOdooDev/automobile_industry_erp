@@ -45,10 +45,10 @@
                 <attribute name="invisible">state != 'draft' or (is_automobile_order and (manager_approval_state != 'approved' or customer_approval_state != 'accepted'))</attribute>
             </xpath>
             <xpath expr="//button[@id='create_invoice']" position="attributes">
-                <attribute name="invisible">(invoice_status != 'to invoice' and not (has_overages and invoice_status == 'upselling')) or (is_automobile_order and pdi_state != 'passed')</attribute>
+                <attribute name="invisible">(invoice_status != 'to invoice' and not (has_overages and invoice_status == 'upselling')) or (is_automobile_order and (pdi_state != 'passed' or insurance_policy_state != 'issued'))</attribute>
             </xpath>
             <xpath expr="//button[@id='create_invoice_percentage']" position="attributes">
-                <attribute name="invisible">invoice_status != 'no' or state != 'sale' or (is_automobile_order and pdi_state != 'passed')</attribute>
+                <attribute name="invisible">invoice_status != 'no' or state != 'sale' or (is_automobile_order and (pdi_state != 'passed' or insurance_policy_state != 'issued'))</attribute>
             </xpath>
 
 <!--            <xpath expr="//header/field[@name='state']" position="before">-->
@@ -115,6 +115,18 @@
                             type="object"
                             class="btn btn-sm btn-danger ms-2"
                             context="{'open_active_policy_form': True}"/>
+                </div>
+                <div class="alert alert-info mb-0"
+                     role="alert"
+                     invisible="not is_automobile_order or state != 'sale' or pdi_state != 'passed' or insurance_policy_state in ('issued', 'rejected')">
+                    <strong>Awaiting Insurance Policy Issuance:</strong>
+                    Customer invoice creation will be enabled once the Vehicle Insurance Policy is marked <strong>Issued</strong>.
+                </div>
+                <div class="alert alert-info mb-0"
+                     role="alert"
+                     invisible="not is_automobile_order or state != 'sale' or pdi_state != 'passed' or insurance_policy_state != 'issued' or is_customer_invoice_paid">
+                    <strong>Awaiting Full Customer Payment:</strong>
+                    Create the customer invoice and complete full payment to initiate <strong>RTO Registration</strong>.
                 </div>
             </xpath>
 
@@ -191,6 +203,7 @@
                             <field name="pdi_id" invisible="1"/>
                             <field name="rto_id" invisible="1"/>
                             <field name="insurance_policy_id" invisible="1"/>
+                            <field name="is_customer_invoice_paid" invisible="1"/>
 <!--                            <field name="job_card_id" readonly="1" invisible="job_card_id"/>-->
                             <field name="parent_fleet_model_id" readonly="state in ('sale', 'cancel')"/>
                             <field name="fleet_model_id" readonly="state in ('sale', 'cancel')"/>

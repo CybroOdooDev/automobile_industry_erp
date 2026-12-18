@@ -193,6 +193,7 @@ class SaleOrder(models.Model):
     is_customer_invoice_paid = fields.Boolean(
         string='Customer Invoice Paid',
         compute='_compute_is_customer_invoice_paid',
+        compute_sudo=True,
     )
     delivery_call_activity_scheduled = fields.Boolean(
         string='Delivery Call Activity Scheduled',
@@ -303,13 +304,21 @@ class SaleOrder(models.Model):
         'invoice_ids.move_type',
         'invoice_ids.payment_state',
         'invoice_ids.amount_total',
+        'invoice_ids.amount_residual',
         'invoice_status',
         'amount_total',
     )
     def _compute_is_customer_invoice_paid(self):
         for order in self:
-            posted_invoices = order.invoice_ids.filtered(
+            order_sudo = order.sudo()
+            draft_invoices = order_sudo.invoice_ids.filtered(
+                lambda m: m.move_type == 'out_invoice' and m.state == 'draft'
+            )
+            posted_invoices = order_sudo.invoice_ids.filtered(
                 lambda m: m.move_type == 'out_invoice' and m.state == 'posted'
+            )
+            posted_refunds = order_sudo.invoice_ids.filtered(
+                lambda m: m.move_type == 'out_refund' and m.state == 'posted'
             )
             paid_invoices = posted_invoices.filtered(
                 lambda m: m.payment_state in ('in_payment', 'paid')
@@ -317,14 +326,12 @@ class SaleOrder(models.Model):
             unpaid_invoices = posted_invoices.filtered(
                 lambda m: m.payment_state not in ('in_payment', 'paid')
             )
-            paid_total = sum(paid_invoices.mapped('amount_total'))
+            net_paid_total = sum(paid_invoices.mapped('amount_total')) - sum(posted_refunds.mapped('amount_total'))
             order.is_customer_invoice_paid = bool(
                 paid_invoices
+                and not draft_invoices
                 and not unpaid_invoices
-                and (
-                    order.invoice_status == 'invoiced'
-                    or paid_total >= max(order.amount_total or 0.0, 0.0) - 0.01
-                )
+                and net_paid_total >= max(order_sudo.amount_total or 0.0, 0.0) - 0.01
             )
 
     @api.depends('state', 'manager_approval_state', 'customer_approval_state')
@@ -756,6 +763,11 @@ class SaleOrder(models.Model):
             if not order.pdi_id or order.pdi_id.state != 'passed':
                 raise UserError(_(
                     'Customer invoice cannot be created for %s until the Vehicle PDI Checklist is marked Passed.',
+                    order.name,
+                ))
+            if not order.insurance_policy_id or order.insurance_policy_id.state != 'issued':
+                raise UserError(_(
+                    'Customer invoice cannot be created for %s until the Vehicle Insurance Policy is marked Issued.',
                     order.name,
                 ))
 
@@ -1398,7 +1410,7 @@ class SaleOrder(models.Model):
                     out_picking.sudo().write({'automobile_rto_id': rto.id})
         return True
 
-    def _ensure_rto_record_after_insurance(self):
+    def _ensure_rto_record_after_payment(self):
         Rto = self.env['automobile.rto.registration'].sudo()
         for order in self:
             if not order.is_automobile_order or order.state != 'sale':
@@ -1406,6 +1418,8 @@ class SaleOrder(models.Model):
             if not order.pdi_id or order.pdi_id.state != 'passed':
                 continue
             if not order.insurance_policy_id or order.insurance_policy_id.state != 'issued':
+                continue
+            if not order.is_customer_invoice_paid:
                 continue
             if order.rto_id and order.rto_id.state != 'cancelled':
                 continue
@@ -1419,12 +1433,15 @@ class SaleOrder(models.Model):
                 out_picking.sudo().write({'automobile_rto_id': rto.id})
             rto.sudo()._notify_assigned_rto_member()
             order.sudo().message_post(body=_(
-                'Insurance Policy (%s) issued. RTO Registration (%s) created and assigned to %s.',
+                'Customer payment completed (Insurance Policy %s issued). RTO Registration (%s) created and assigned to %s.',
                 order.insurance_policy_id.policy_number or order.insurance_policy_id.name,
                 rto.name,
                 rto.rto_user_id.display_name if rto.rto_user_id else _('RTO Registration Team'),
             ))
         return True
+
+    def _ensure_rto_record_after_insurance(self):
+        return self._ensure_rto_record_after_payment()
 
     def _ensure_insurance_policy_request(self):
         Policy = self.env['automobile.insurance.policy'].sudo()
