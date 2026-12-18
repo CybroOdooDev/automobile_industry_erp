@@ -1,7 +1,10 @@
 # -*- coding: utf-8 -*-
 
+import uuid
+
 from odoo import Command, api, fields, models, _
 from odoo.exceptions import UserError, ValidationError
+from odoo.tools import html_escape
 
 
 _TEST_DRIVE_SYSTEM_WRITE_FIELDS = frozenset({
@@ -84,6 +87,7 @@ class AutomobileTestDrive(models.Model):
     start_odometer = fields.Float(
         string='Start Odometer (km)',
         tracking=True,
+        copy=False
     )
     km_limit = fields.Float(
         string='KM Limit',
@@ -93,6 +97,7 @@ class AutomobileTestDrive(models.Model):
     end_odometer = fields.Float(
         string='Ending Odometer (km)',
         tracking=True,
+        copy=False
     )
     driven_km = fields.Float(
         string='Distance Driven (km)',
@@ -122,8 +127,35 @@ class AutomobileTestDrive(models.Model):
         default='draft',
         required=True,
         tracking=True,
+        copy=False
     )
     notes = fields.Text(string='Test Drive Notes', tracking=True)
+    followup_access_token = fields.Char(string='Follow-Up Portal Token', copy=False, readonly=True)
+    followup_email_sent = fields.Boolean(string='Follow-Up Email Sent', copy=False, readonly=True, tracking=True)
+    customer_experience_rating = fields.Selection(
+        selection=[
+            ('excellent', 'Excellent'),
+            ('good', 'Good'),
+            ('average', 'Average'),
+            ('poor', 'Poor'),
+        ],
+        string='Test Drive Experience',
+        tracking=True,
+        copy=False,
+    )
+    customer_feedback = fields.Text(string='Customer Experience Feedback', tracking=True, copy=False)
+    customer_response_date = fields.Datetime(string='Customer Response On', readonly=True, tracking=True, copy=False)
+    conversion_status = fields.Selection(
+        selection=[
+            ('pending', 'Awaiting Customer Response'),
+            ('converted', 'Lead Created / Interested'),
+            ('failed', 'Failed to Convert as Lead'),
+        ],
+        string='Lead Conversion Status',
+        default='pending',
+        copy=False,
+        tracking=True,
+    )
     is_editable = fields.Boolean(compute='_compute_is_editable')
 
     def _compute_is_editable(self):
@@ -165,8 +197,16 @@ class AutomobileTestDrive(models.Model):
         if not self.env.su and not self.env.context.get('skip_state_lock'):
             non_system_fields = set(vals) - _TEST_DRIVE_SYSTEM_WRITE_FIELDS
             if non_system_fields:
-                if any(rec.state in ('done', 'cancelled') for rec in self):
-                    raise UserError(_('Completed or Cancelled test drives are read-only and cannot be modified.'))
+                followup_fields = {'customer_experience_rating', 'customer_feedback'}
+                for rec in self:
+                    if rec.state in ('done', 'cancelled'):
+                        if (
+                            rec.state == 'done'
+                            and rec.conversion_status == 'pending'
+                            and non_system_fields <= followup_fields
+                        ):
+                            continue
+                        raise UserError(_('Completed or Cancelled test drives are read-only and cannot be modified.'))
                 if (non_system_fields - {'end_odometer'}) and any(rec.state == 'scheduled' for rec in self):
                     raise UserError(_('When a Test Drive is Scheduled, only the Ending Odometer can be edited.'))
                 if 'end_odometer' in vals and vals['end_odometer']:
@@ -310,7 +350,7 @@ class AutomobileTestDrive(models.Model):
                         rec.id,
                         email_to=manager_emails,
                         sender_user=self.env.user,
-                        force_send=False,
+                        force_send=True,
                     )
                     rec.with_context(skip_state_lock=True).write({'km_limit_email_sent': True})
                 alert_msg = _(
@@ -325,7 +365,159 @@ class AutomobileTestDrive(models.Model):
                 rec.message_post(body=alert_msg)
                 if rec.lead_id:
                     rec.lead_id.message_post(body=alert_msg)
+            rec._send_followup_email()
         return True
+
+    def _get_followup_vehicle_name(self):
+        self.ensure_one()
+        vehicle = self.fleet_vehicle_id
+        if vehicle.model_id:
+            return vehicle.model_id.display_name or vehicle.model_id.name or '-'
+        return vehicle.display_name or '-'
+
+    def _get_followup_portal_url(self, action):
+        self.ensure_one()
+        base_url = (
+            self.get_base_url()
+            or self.env['ir.config_parameter'].sudo().get_str('web.base.url')
+            or ''
+        ).rstrip('/')
+        return f'{base_url}/automobile/test_drive/{self.id}/{action}/{self.followup_access_token or ""}'
+
+    def _send_followup_email(self):
+        template = self.env.ref('automobile_sales.mail_template_test_drive_followup_customer', raise_if_not_found=False)
+        for rec in self:
+            if rec.followup_email_sent:
+                continue
+            if not rec.followup_access_token:
+                rec.with_context(skip_state_lock=True).sudo().write({
+                    'followup_access_token': uuid.uuid4().hex,
+                })
+            target_email = (
+                (rec.partner_id.email or '').strip()
+                or (rec.lead_id.email_from.strip() if rec.lead_id and rec.lead_id.email_from else '')
+            )
+            if template and target_email:
+                sender = rec.employee_id.user_id if rec.employee_id and rec.employee_id.user_id else self.env.user
+                if rec.partner_id.email:
+                    rec.company_id._send_automobile_mail(
+                        template,
+                        rec.id,
+                        recipient_partner=rec.partner_id,
+                        sender_user=sender,
+                        force_send=False,
+                    )
+                else:
+                    rec.company_id._send_automobile_mail(
+                        template,
+                        rec.id,
+                        email_to=target_email,
+                        sender_user=sender,
+                        force_send=False,
+                    )
+                rec.with_context(skip_state_lock=True).sudo().write({'followup_email_sent': True})
+                rec.message_post(
+                    body=_('Customer follow-up feedback email sent to %s.', target_email)
+                )
+
+    def _prepare_crm_lead_vals(self, rating=False, feedback=''):
+        self.ensure_one()
+        vehicle = self.fleet_vehicle_id
+        parent_model = vehicle.parent_model_id or (vehicle.model_id.parent_model if vehicle.model_id else False)
+        rating_labels = dict(self._fields['customer_experience_rating']._description_selection(self.env))
+        rating_label = rating_labels.get(rating, rating) if rating else '-'
+        desc_parts = [
+            f'<p><strong>Lead created from Test Drive Follow-Up</strong></p>',
+            f'<p><strong>Vehicle Tested:</strong> {html_escape(self._get_followup_vehicle_name())}</p>',
+            f'<p><strong>Test Drive Experience:</strong> {html_escape(rating_label)}</p>',
+        ]
+        if feedback:
+            desc_parts.append(f'<p><strong>Customer Feedback:</strong> {html_escape(feedback)}</p>')
+        sales_user = (self.employee_id.user_id if self.employee_id and self.employee_id.user_id else self.env.user)
+        return {
+            'name': _('%s - %s', self.partner_id.display_name or _('Customer'), self._get_followup_vehicle_name()),
+            'type': 'opportunity',
+            'company_id': (self.company_id or self.env.company).id,
+            'partner_id': self.partner_id.id,
+            'email_from': self.partner_id.email or False,
+            'phone': self.partner_id.phone or False,
+            'user_id': sales_user.id,
+            'parent_fleet_model_id': parent_model.id if parent_model else False,
+            'fleet_model_id': vehicle.model_id.id if vehicle.model_id else False,
+            'vehicle_product_id': vehicle.product_id.id if vehicle.product_id else False,
+            'description': ''.join(desc_parts),
+        }
+
+    def action_customer_interested(self, rating=False, feedback=''):
+        clean_feedback = (feedback or '').strip()
+        for rec in self:
+            if rec.state != 'done':
+                raise UserError(_('Customer response can only be recorded after the test drive is completed.'))
+            if rec.conversion_status != 'pending':
+                raise UserError(_('A customer follow-up decision has already been recorded for this test drive.'))
+            updates = {
+                'customer_experience_rating': rating or rec.customer_experience_rating or False,
+                'customer_feedback': clean_feedback or rec.customer_feedback or False,
+                'customer_response_date': fields.Datetime.now(),
+                'conversion_status': 'converted',
+            }
+            if not rec.lead_id:
+                lead = self.env['crm.lead'].sudo().with_company(rec.company_id).create(
+                    rec._prepare_crm_lead_vals(rating=rating, feedback=clean_feedback)
+                )
+                updates['lead_id'] = lead.id
+                rec.with_context(skip_state_lock=True).sudo().write(updates)
+                rec.message_post(
+                    body=_('Customer expressed interest after test drive. CRM Opportunity %s created.', lead.name)
+                )
+            else:
+                rec.with_context(skip_state_lock=True).sudo().write(updates)
+                rec.lead_id.sudo().message_post(
+                    body=_(
+                        'Customer expressed interest in %s after completing the test drive. Feedback: %s',
+                        rec._get_followup_vehicle_name(),
+                        clean_feedback or '-',
+                    )
+                )
+                rec.message_post(
+                    body=_('Customer expressed interest after test drive. Linked to CRM Opportunity %s.', rec.lead_id.name)
+                )
+        return True
+
+    def action_customer_not_interested(self, rating=False, feedback=''):
+        clean_feedback = (feedback or '').strip()
+        for rec in self:
+            if rec.state != 'done':
+                raise UserError(_('Customer response can only be recorded after the test drive is completed.'))
+            if rec.conversion_status != 'pending':
+                raise UserError(_('A customer follow-up decision has already been recorded for this test drive.'))
+            updates = {
+                'customer_experience_rating': rating or rec.customer_experience_rating or False,
+                'customer_feedback': clean_feedback or rec.customer_feedback or False,
+                'customer_response_date': fields.Datetime.now(),
+                'conversion_status': 'failed',
+            }
+            rec.with_context(skip_state_lock=True).sudo().write(updates)
+            msg = _(
+                'Test drive follow-up marked as Failed to Convert as Lead. Feedback: %s',
+                clean_feedback or '-',
+            )
+            rec.message_post(body=msg)
+            if rec.lead_id:
+                rec.lead_id.sudo().message_post(body=msg)
+        return True
+
+    def action_mark_interested_create_lead(self):
+        return self.action_customer_interested(
+            rating=self.customer_experience_rating,
+            feedback=self.customer_feedback,
+        )
+
+    def action_mark_conversion_failed(self):
+        return self.action_customer_not_interested(
+            rating=self.customer_experience_rating,
+            feedback=self.customer_feedback,
+        )
 
     def action_cancel(self):
         for rec in self:

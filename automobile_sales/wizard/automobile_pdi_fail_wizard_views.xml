@@ -25,6 +25,17 @@
                         No other unit is currently in stock — a <strong>Replacement Purchase Order</strong> will be created for the vendor. Delivery will wait until the replacement is physically received.
                     </div>
                 </group>
+                <group string="Re-PDI Assignment" invisible="disposition != 're_pdi'">
+                    <field name="re_pdi_employee_mode" widget="radio"/>
+                    <field name="re_pdi_user_id"
+                           readonly="re_pdi_employee_mode == 'same'"
+                           force_save="1"
+                           required="disposition == 're_pdi'"/>
+                    <field name="re_pdi_deadline" required="disposition == 're_pdi'"/>
+                    <div colspan="2" class="alert alert-info mb-0" role="alert">
+                        A fresh Re-PDI attempt will be created, automatically assigned to the selected employee with the deadline, and an email notification will be sent immediately.
+                    </div>
+                </group>
                 <footer>
                     <button name="action_confirm_fail"
                             string="Confirm Fail &amp; Execute"

@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 
 from odoo import Command, api, fields, models, _
-from odoo.exceptions import AccessError, UserError
+from odoo.exceptions import AccessError, UserError, ValidationError
 
 
 class AutomobilePdiTemplate(models.Model):
@@ -67,18 +67,35 @@ class AutomobilePdi(models.Model):
     )
     quality_user_id = fields.Many2one(
         'res.users',
-        string='Quality Team Member',
-        default=lambda self: self.env.user,
+        string='Assigned Inspection Employee',
+        domain=lambda self: self._get_quality_team_domain(),
         tracking=True,
     )
     inspector_id = fields.Many2one(
         'res.users',
         string='Quality Inspector',
+        default=lambda self: self._resolve_default_inspector(),
+        domain=lambda self: self._get_quality_inspector_domain(),
         tracking=True,
+    )
+    inspector_role = fields.Char(
+        string='Inspector Role',
+        compute='_compute_inspector_role',
     )
     inspection_date = fields.Datetime(
         string='Inspection Date',
         default=fields.Datetime.now,
+        tracking=True,
+    )
+    inspection_deadline = fields.Datetime(
+        string='Inspection Deadline',
+        copy=False,
+        tracking=True,
+    )
+    employee_notified = fields.Boolean(
+        string='Inspection Employee Notified',
+        copy=False,
+        readonly=True,
         tracking=True,
     )
     state = fields.Selection(
@@ -126,17 +143,32 @@ class AutomobilePdi(models.Model):
         copy=False,
         tracking=True,
     )
-    previous_pdi_id = fields.Many2one(
+    previous_pdi_ids = fields.Many2many(
         'automobile.pdi',
-        string='Previous Failed PDI',
+        'automobile_pdi_previous_rel',
+        'pdi_id',
+        'previous_pdi_id',
+        string='Previous Failed PDIs',
         readonly=True,
         copy=False,
         tracking=True,
+        groups='automobile_sales.group_quality_inspector,automobile_sales.group_automobile_admin,base.group_system',
+    )
+    followup_pdi_ids = fields.Many2many(
+        'automobile.pdi',
+        'automobile_pdi_previous_rel',
+        'previous_pdi_id',
+        'pdi_id',
+        string='Re-PDI Attempts',
+        readonly=True,
+        copy=False,
+        groups='automobile_sales.group_quality_inspector,automobile_sales.group_automobile_admin,base.group_system',
     )
     failure_disposition = fields.Selection(
         selection=[
             ('repair', 'Repair Vehicle'),
             ('vendor_return', 'Return Vehicle to Purchase Vendor'),
+            ('re_pdi', 'Re-PDI Inspection'),
         ],
         string='Failure Disposition',
         readonly=True,
@@ -176,64 +208,309 @@ class AutomobilePdi(models.Model):
         tracking=True,
     )
     is_editable = fields.Boolean(compute='_compute_is_editable')
+    is_inspector_user = fields.Boolean(compute='_compute_is_editable')
+    is_delivery_vehicle_in_stock = fields.Boolean(
+        related='sale_order_id.is_delivery_vehicle_in_stock',
+        string='Delivery Vehicles On Hand',
+    )
+
+    @api.model
+    def _get_quality_inspector_domain(self):
+        group = self.env.ref('automobile_sales.group_quality_inspector', raise_if_not_found=False)
+        if group:
+            return [('share', '=', False), ('all_group_ids', 'in', [group.id])]
+        return [('share', '=', False)]
+
+    @api.model
+    def _get_quality_team_domain(self):
+        group = self.env.ref('automobile_sales.group_quality_team', raise_if_not_found=False)
+        if group:
+            return [('share', '=', False), ('all_group_ids', 'in', [group.id])]
+        return [('share', '=', False)]
+
+    @api.model
+    def _resolve_default_inspector(self):
+        group = self.env.ref('automobile_sales.group_quality_inspector', raise_if_not_found=False)
+        if group:
+            direct_users = group.sudo().user_ids.filtered(lambda u: not u.share and u.active)
+            if direct_users:
+                return direct_users[:1]
+            implied_users = self.env['res.users'].sudo().search([
+                ('share', '=', False),
+                ('active', '=', True),
+                ('all_group_ids', 'in', [group.id]),
+            ], limit=1)
+            if implied_users:
+                return implied_users
+        raise UserError(_(
+            'Please configure at least one active user with the Quality Inspector (PDI Manager) role before creating a PDI Checklist.'
+        ))
+
+    def init(self):
+        group = self.env.ref('automobile_sales.group_quality_inspector', raise_if_not_found=False)
+        if group:
+            fallback = (
+                group.sudo().user_ids.filtered(lambda u: not u.share and u.active)[:1]
+                or self.env['res.users'].sudo().search([
+                    ('share', '=', False),
+                    ('active', '=', True),
+                    ('all_group_ids', 'in', [group.id]),
+                ], limit=1)
+            )
+            if fallback:
+                missing = self.sudo().search([('inspector_id', '=', False)])
+                if missing:
+                    missing.with_context(skip_state_lock=True).write({'inspector_id': fallback.id})
+
+    @api.depends('inspector_id', 'inspector_id.all_group_ids')
+    def _compute_inspector_role(self):
+        group = self.env.ref('automobile_sales.group_quality_inspector', raise_if_not_found=False)
+        role_label = group.name if group else _('Quality Inspector (PDI Manager)')
+        for rec in self:
+            if rec.inspector_id and (not group or group in rec.inspector_id.sudo().all_group_ids):
+                rec.inspector_role = role_label
+            else:
+                rec.inspector_role = False
+
+    @api.constrains('inspector_id')
+    def _check_inspector_role(self):
+        group = self.env.ref('automobile_sales.group_quality_inspector', raise_if_not_found=False)
+        for rec in self:
+            if not rec.inspector_id:
+                raise ValidationError(_('A Quality Inspector must be assigned on PDI %s.', rec.name))
+            if group and not rec.inspector_id.sudo().has_group('automobile_sales.group_quality_inspector'):
+                raise ValidationError(_(
+                    'User %s must have the Quality Inspector (PDI Manager) role to be assigned as PDI Inspector.',
+                    rec.inspector_id.display_name,
+                ))
 
     def _compute_is_editable(self):
         is_inspector = self.env.user.has_group('automobile_sales.group_quality_inspector')
         for rec in self:
+            rec.is_inspector_user = is_inspector
             if rec.state in ('passed', 'failed'):
                 rec.is_editable = False
             else:
                 rec.is_editable = is_inspector or rec.state in ('draft', 'in_progress')
 
+    def _notify_inspector_new_pdi(self):
+        """Notify Quality Inspector via email + To-Do activity to assign an inspection employee."""
+        template = self.env.ref('automobile_sales.mail_template_pdi_inspector_new', raise_if_not_found=False)
+        for rec in self:
+            inspector = rec.inspector_id
+            if not inspector:
+                continue
+            target_email = inspector.email or inspector.partner_id.email
+            if template and target_email:
+                rec.company_id._send_automobile_mail(
+                    template,
+                    rec.id,
+                    recipient_partner=inspector.partner_id if inspector.partner_id.email else None,
+                    email_to=None if inspector.partner_id.email else target_email,
+                    sender_user=self.env.user,
+                    force_send=False,
+                )
+            prev_names = ', '.join(rec.sudo().previous_pdi_ids.mapped('name'))
+            recreated_txt = (
+                _('Recreated PDI Checklist %s (Attempt #%s following failed %s)', rec.name, rec.attempt_number, prev_names)
+                if prev_names
+                else _('New PDI Checklist %s', rec.name)
+            )
+            rec.sudo().activity_schedule(
+                act_type_xmlid='mail.mail_activity_data_todo',
+                date_deadline=fields.Date.context_today(rec),
+                summary=_('Assign Inspection Employee for PDI %s', rec.name),
+                note=_(
+                    '%s (%s) created for Sales Order %s. Please assign an inspection employee and deadline, then click Assign & Notify Employee.',
+                    recreated_txt,
+                    rec.vehicle_product_id.display_name or '-',
+                    rec.sale_order_id.name or '-',
+                ),
+                user_id=inspector.id,
+            )
+            rec.sudo().message_post(body=_(
+                '%s created. Quality Inspector %s (%s) notified to assign an inspection employee.',
+                recreated_txt,
+                inspector.name,
+                rec.inspector_role or _('Quality Inspector (PDI Manager)'),
+            ))
+
+    def _notify_assigned_quality_employee(self):
+        """Notify assigned Quality Employee via email and To-Do activity with deadline."""
+        template = self.env.ref('automobile_sales.mail_template_pdi_employee_assigned', raise_if_not_found=False)
+        for rec in self:
+            employee = rec.quality_user_id
+            if not employee:
+                continue
+            target_email = employee.email or employee.partner_id.email
+            if template and target_email:
+                rec.company_id._send_automobile_mail(
+                    template,
+                    rec.id,
+                    recipient_partner=employee.partner_id if employee.partner_id.email else None,
+                    email_to=None if employee.partner_id.email else target_email,
+                    sender_user=rec.inspector_id or self.env.user,
+                    force_send=False,
+                )
+            deadline_date = rec.inspection_deadline.date() if rec.inspection_deadline else fields.Date.context_today(rec)
+            rec.sudo().activity_schedule(
+                act_type_xmlid='mail.mail_activity_data_todo',
+                date_deadline=deadline_date,
+                summary=_('Perform PDI Inspection for %s before %s', rec.name, deadline_date),
+                note=_(
+                    'Quality Inspector %s assigned you PDI Checklist %s (%s) for Sales Order %s. Please inspect and submit before %s.',
+                    rec.inspector_id.name or '-',
+                    rec.name,
+                    rec.vehicle_product_id.display_name or '-',
+                    rec.sale_order_id.name or '-',
+                    rec.inspection_deadline or deadline_date,
+                ),
+                user_id=employee.id,
+            )
+            rec.sudo().message_post(body=_(
+                'Quality Inspector %s assigned PDI %s to %s (Deadline: %s) and sent email notification.',
+                rec.inspector_id.name or self.env.user.name,
+                rec.name,
+                employee.name,
+                rec.inspection_deadline or '-',
+            ))
+
     @api.model_create_multi
     def create(self, vals_list):
         Templates = self.env['automobile.pdi.template'].sudo().search([('active', '=', True)])
+        default_inspector_id = False
         for vals in vals_list:
             if not vals.get('name') or vals.get('name') == _('New'):
                 vals['name'] = self.env['ir.sequence'].next_by_code('automobile.pdi') or _('New')
+            if not vals.get('inspector_id'):
+                if not default_inspector_id:
+                    default_inspector_id = self._resolve_default_inspector().id
+                vals['inspector_id'] = default_inspector_id
             if not vals.get('line_ids') and Templates:
                 vals['line_ids'] = [
                     Command.create({'sequence': t.sequence, 'name': t.name, 'status': 'pending'})
                     for t in Templates
                 ]
-        return super().create(vals_list)
+        records = super().create(vals_list)
+        if not self.env.context.get('skip_inspector_new_notify'):
+            records.filtered(lambda r: r.state == 'draft')._notify_inspector_new_pdi()
+        return records
 
     def write(self, vals):
-        if not self.env.context.get('skip_state_lock'):
+        if not self.env.context.get('skip_state_lock') and not self.env.su:
             if self.filtered(lambda p: p.state in ('passed', 'failed')):
                 raise AccessError(_(
                     'Completed or Failed PDI inspection records are preserved for audit and cannot be modified.'
                 ))
             if not self.env.user.has_group('automobile_sales.group_quality_inspector'):
+                if 'quality_user_id' in vals or 'inspection_deadline' in vals:
+                    raise AccessError(_(
+                        'Only a Quality Inspector can assign the Inspection Employee or deadline on PDI %s.',
+                        ', '.join(self.mapped('name')),
+                    ))
                 locked = self.filtered(lambda p: p.state == 'submitted')
                 if locked:
                     raise AccessError(_(
                         'PDI %s is locked after submission. Only a Quality Inspector can edit it (all edits are tracked).',
                         ', '.join(locked.mapped('name')),
                     ))
-        return super().write(vals)
+            if 'quality_user_id' in vals or 'inspection_deadline' in vals:
+                notified_locked = self.filtered('employee_notified')
+                if notified_locked:
+                    raise UserError(_(
+                        'Inspection Employee and Deadline are locked on %s once assigned and notified. '
+                        'Create a Re-PDI attempt if reassignment is required.',
+                        ', '.join(notified_locked.mapped('name')),
+                    ))
+        old_employees = {rec.id: rec.quality_user_id for rec in self} if 'quality_user_id' in vals else {}
+        res = super().write(vals)
+        if 'quality_user_id' in vals and not self.env.context.get('skip_state_lock'):
+            changed = self.filtered(lambda r: r.quality_user_id != old_employees.get(r.id))
+            if changed:
+                changed.with_context(skip_state_lock=True).write({'employee_notified': False})
+        return res
 
     @api.ondelete(at_uninstall=False)
     def _unlink_draft_only(self):
         if any(rec.state != 'draft' for rec in self):
             raise UserError(_('PDI records cannot be deleted when not in Draft state.'))
 
+    def _check_delivery_vehicles_in_stock(self):
+        for rec in self:
+            if not rec.is_delivery_vehicle_in_stock:
+                raise UserError(_(
+                    'All vehicles in the Delivery Order for %s must have on-hand stock before starting or submitting PDI %s.',
+                    rec.sale_order_id.name,
+                    rec.name,
+                ))
+
+    def action_assign_quality_employee(self):
+        if not self.env.user.has_group('automobile_sales.group_quality_inspector'):
+            raise AccessError(_('Only a Quality Inspector can assign and notify an Inspection Employee.'))
+        for rec in self:
+            if rec.state not in ('draft', 'in_progress'):
+                raise UserError(_('Inspection Employee can only be assigned when PDI %s is Draft or In Progress.', rec.name))
+            if not rec.quality_user_id:
+                raise UserError(_('Please select an Assigned Inspection Employee on PDI %s before notifying.', rec.name))
+            if not rec.inspection_deadline:
+                raise UserError(_('Please set an Inspection Deadline before assigning & notifying the employee on PDI %s.', rec.name))
+            rec.sudo().activity_feedback(['mail.mail_activity_data_todo'])
+            rec.with_context(skip_state_lock=True).write({'employee_notified': True})
+            rec._notify_assigned_quality_employee()
+        return True
+
     def action_start_inspection(self):
         if not self.env.user.has_group('automobile_sales.group_quality_team'):
             raise AccessError(_('Only Quality Team members can start PDI inspection.'))
+        self._check_delivery_vehicles_in_stock()
         for rec in self:
-            rec.with_context(skip_state_lock=True).write({
-                'state': 'in_progress',
-                'quality_user_id': self.env.user.id,
-            })
+            if not rec.quality_user_id:
+                raise UserError(_(
+                    'Quality Inspector (%s) must assign an Inspection Employee before starting PDI %s.',
+                    rec.inspector_id.name or '-',
+                    rec.name,
+                ))
+            if not rec.employee_notified:
+                raise UserError(_(
+                    'Quality Inspector (%s) must click "Assign & Notify Employee" before starting PDI %s.',
+                    rec.inspector_id.name or '-',
+                    rec.name,
+                ))
+            if rec.quality_user_id != self.env.user and not self.env.user.has_group('automobile_sales.group_quality_inspector'):
+                raise AccessError(_(
+                    'Only the assigned Inspection Employee (%s) or a Quality Inspector can start PDI %s.',
+                    rec.quality_user_id.display_name,
+                    rec.name,
+                ))
+            rec.with_context(skip_state_lock=True).write({'state': 'in_progress'})
+            rec.sudo().activity_feedback(['mail.mail_activity_data_todo'])
         return True
 
     def action_submit_pdi(self):
         if not self.env.user.has_group('automobile_sales.group_quality_team'):
             raise AccessError(_('Only Quality Team members can submit PDI checklists.'))
+        self._check_delivery_vehicles_in_stock()
         for rec in self:
             if rec.state not in ('draft', 'in_progress'):
                 raise UserError(_('Only Draft or In Progress PDI checks can be submitted.'))
+            if not rec.quality_user_id:
+                raise UserError(_(
+                    'Quality Inspector (%s) must assign an Inspection Employee before submitting PDI %s.',
+                    rec.inspector_id.name or '-',
+                    rec.name,
+                ))
+            if not rec.employee_notified:
+                raise UserError(_(
+                    'Quality Inspector (%s) must click "Assign & Notify Employee" before submitting PDI %s.',
+                    rec.inspector_id.name or '-',
+                    rec.name,
+                ))
+            if rec.quality_user_id != self.env.user and not self.env.user.has_group('automobile_sales.group_quality_inspector'):
+                raise AccessError(_(
+                    'Only the assigned Inspection Employee (%s) or a Quality Inspector can submit PDI %s.',
+                    rec.quality_user_id.display_name,
+                    rec.name,
+                ))
             if not rec.line_ids:
                 raise UserError(_('Cannot submit PDI %s without checklist items.', rec.name))
             incomplete_lines = rec.line_ids.filtered(lambda l: l.status not in ('passed', 'failed'))
@@ -253,7 +530,6 @@ class AutomobilePdi(models.Model):
                 ))
             rec.with_context(skip_state_lock=True).write({
                 'state': 'submitted',
-                'quality_user_id': self.env.user.id,
             })
             rec.message_post(body=_('PDI submitted by Quality Team (%s) for Quality Inspector review.', self.env.user.name))
         return True
@@ -280,22 +556,22 @@ class AutomobilePdi(models.Model):
         Rto = self.env['automobile.rto.registration'].sudo()
         for rec in self:
             order = rec.sale_order_id
-            if not order or order.rto_id:
+            if not order:
                 continue
-            vehicle = order._assign_or_create_fleet_unit()
-            rto = Rto.create({
-                'sale_order_id': order.id,
-                'company_id': order.company_id.id,
-                'fleet_vehicle_id': vehicle.id if vehicle else False,
-            })
+            if order.rto_id:
+                if not order.rto_id.rto_ready_email_sent and rec.is_delivery_vehicle_in_stock:
+                    order.rto_id.sudo()._send_customer_rto_ready_email()
+                continue
+            vehicle = order.sudo()._assign_or_create_fleet_unit()
+            rto = Rto.create(order.sudo()._prepare_rto_vals(vehicle=vehicle))
             order.sudo().write({'rto_id': rto.id})
-            order.message_post(body=_(
+            order.sudo().message_post(body=_(
                 'PDI Checklist (%s) passed.  RTO Registration (%s) created.',
                 rec.name,
                 rto.name,
             ))
             if rec.picking_id:
-                rec.picking_id.message_post(body=_(
+                rec.picking_id.sudo().message_post(body=_(
                     'PDI Checklist (%s) passed. RTO Registration (%s) created.',
                     rec.name,
                     rto.name,
@@ -373,18 +649,34 @@ class AutomobilePdi(models.Model):
             'context': {'default_pdi_id': self.id},
         }
 
-    def _create_followup_pdi(self, reason='repair_completed', source_label=''):
+    def _create_followup_pdi(
+        self,
+        reason='repair_completed',
+        source_label='',
+        re_pdi_user=False,
+        re_pdi_deadline=False,
+        auto_assign=False,
+    ):
         self.ensure_one()
         order = self.sale_order_id
-        vehicle = order._assign_or_create_fleet_unit()
-        new_pdi = self.env['automobile.pdi'].sudo().create({
+        vehicle = order.sudo()._assign_or_create_fleet_unit()
+        prev_chain_ids = (self.sudo().previous_pdi_ids | self).ids
+        create_ctx = {'skip_inspector_new_notify': True} if auto_assign else {}
+        new_pdi = self.env['automobile.pdi'].sudo().with_context(**create_ctx).create({
             'sale_order_id': order.id,
             'picking_id': self.picking_id.id if self.picking_id else False,
             'company_id': order.company_id.id,
             'fleet_vehicle_id': vehicle.id if vehicle else False,
-            'previous_pdi_id': self.id,
+            'previous_pdi_ids': [Command.set(prev_chain_ids)],
             'attempt_number': (self.attempt_number or 1) + 1,
-            'quality_user_id': self.quality_user_id.id if self.quality_user_id else self.env.user.id,
+            'inspector_id': (
+                self.inspector_id.id
+                if self.inspector_id and self.inspector_id.sudo().has_group('automobile_sales.group_quality_inspector')
+                else self._resolve_default_inspector().id
+            ),
+            'quality_user_id': re_pdi_user.id if re_pdi_user else False,
+            'inspection_deadline': re_pdi_deadline or False,
+            'employee_notified': False,
         })
         order.sudo().write({'pdi_id': new_pdi.id})
         msg = _(
@@ -395,9 +687,11 @@ class AutomobilePdi(models.Model):
             self.name,
         )
         new_pdi.message_post(body=msg)
-        order.message_post(body=msg)
+        order.sudo().message_post(body=msg)
         if self.picking_id:
-            self.picking_id.message_post(body=msg)
+            self.picking_id.sudo().message_post(body=msg)
+        if auto_assign and new_pdi.quality_user_id and new_pdi.inspection_deadline:
+            new_pdi.with_user(self.env.user).action_assign_quality_employee()
         return new_pdi
 
     def _find_vendor_source_for_product(self):
@@ -493,7 +787,17 @@ class AutomobilePdi(models.Model):
         free_qty = self.env['stock.quant'].sudo()._get_available_quantity(product, stock_loc)
         return free_qty >= 1.0
 
-    def _apply_failure_disposition(self, disposition, reason, repair_user=False, repair_notes='', source_picking=False, vendor=False):
+    def _apply_failure_disposition(
+        self,
+        disposition,
+        reason,
+        repair_user=False,
+        repair_notes='',
+        source_picking=False,
+        vendor=False,
+        re_pdi_user=False,
+        re_pdi_deadline=False,
+    ):
         self.ensure_one()
         if self.state not in ('in_progress', 'submitted'):
             raise UserError(_('Only In Progress or Submitted PDI inspections can be marked Failed.'))
@@ -572,6 +876,22 @@ class AutomobilePdi(models.Model):
                     return_picking.name if return_picking else '-',
                     po.name,
                 ))
+        elif disposition == 're_pdi':
+            self.with_context(skip_state_lock=True).write(vals)
+            new_pdi = self._create_followup_pdi(
+                reason='re_pdi',
+                source_label=_('Re-PDI Requested (%s)', reason),
+                re_pdi_user=re_pdi_user,
+                re_pdi_deadline=re_pdi_deadline,
+                auto_assign=bool(re_pdi_user and re_pdi_deadline),
+            )
+            self.message_post(body=_(
+                'PDI marked FAILED by %s. Disposition: Re-PDI Inspection (%s created%s). Reason: %s',
+                self.env.user.name,
+                new_pdi.name,
+                _(', assigned & notified employee: %s', re_pdi_user.name) if re_pdi_user else '',
+                reason,
+            ))
         return True
 
     def action_view_sale_order(self):
@@ -631,6 +951,17 @@ class AutomobilePdi(models.Model):
             'type': 'ir.actions.act_window',
             'res_model': 'purchase.order',
             'res_id': self.replacement_po_id.id,
+            'view_mode': 'form',
+        }
+
+    def action_open_latest_followup_pdi(self):
+        self.ensure_one()
+        target = self.followup_pdi_ids.sorted('id', reverse=True)[:1]
+        return {
+            'name': _('Re-PDI Attempt'),
+            'type': 'ir.actions.act_window',
+            'res_model': 'automobile.pdi',
+            'res_id': target.id,
             'view_mode': 'form',
         }
 

@@ -1,69 +1,68 @@
 <?xml version="1.0" encoding="utf-8"?>
 <odoo>
+    <!-- Vehicle Types -->
     <data noupdate="1">
-        <!-- Dynamic Product Attributes for Fleet -> Variant Sync -->
-        <record id="attr_vehicle_trim" model="product.attribute">
-            <field name="name">Trim / Grade</field>
-            <field name="create_variant">dynamic</field>
-            <field name="display_type">radio</field>
-            <field name="sequence">10</field>
+        <record id="vehicle_type_car" model="fleet.vehicle.type">
+            <field name="name">Car</field>
+            <field name="vehicle_type">car</field>
+            <field name="has_airbags" eval="True"/>
         </record>
-
-        <record id="attr_vehicle_fuel" model="product.attribute">
-            <field name="name">Fuel Type</field>
-            <field name="create_variant">dynamic</field>
-            <field name="display_type">radio</field>
-            <field name="sequence">20</field>
+        <record id="vehicle_type_bike" model="fleet.vehicle.type">
+            <field name="name">Bike</field>
+            <field name="vehicle_type">bike</field>
+            <field name="has_airbags" eval="False"/>
         </record>
-
-        <record id="attr_vehicle_transmission" model="product.attribute">
-            <field name="name">Transmission</field>
-            <field name="create_variant">dynamic</field>
-            <field name="display_type">radio</field>
-            <field name="sequence">30</field>
+        <record id="vehicle_type_other" model="fleet.vehicle.type">
+            <field name="name">Other</field>
+            <field name="vehicle_type">other</field>
+            <field name="has_airbags" eval="False"/>
         </record>
-
-        <record id="attr_vehicle_color" model="product.attribute">
-            <field name="name">Color</field>
-            <field name="create_variant">dynamic</field>
-            <field name="display_type">pills</field>
-            <field name="sequence">40</field>
-        </record>
-
+    </data>
+    <data noupdate="1">
         <!-- Default Vehicle Safety Features -->
         <record id="safety_feature_airbags" model="automobile.safety.feature">
             <field name="name">Airbags</field>
             <field name="color">1</field>
+            <field name="vehicle_type_ids" eval="[(6, 0, [ref('automobile_sales.vehicle_type_car')])]"/>
         </record>
         <record id="safety_feature_abs_ebd" model="automobile.safety.feature">
             <field name="name">ABS with EBD</field>
             <field name="color">2</field>
+            <field name="vehicle_type_ids" eval="[(6, 0, [ref('automobile_sales.vehicle_type_car'), ref('automobile_sales.vehicle_type_bike')])]"/>
         </record>
         <record id="safety_feature_esc" model="automobile.safety.feature">
             <field name="name">Electronic Stability Control (ESC)</field>
             <field name="color">3</field>
+            <field name="vehicle_type_ids" eval="[(6, 0, [ref('automobile_sales.vehicle_type_car')])]"/>
         </record>
         <record id="safety_feature_adas" model="automobile.safety.feature">
             <field name="name">ADAS</field>
             <field name="color">4</field>
+            <field name="vehicle_type_ids" eval="[(6, 0, [ref('automobile_sales.vehicle_type_car')])]"/>
         </record>
         <record id="safety_feature_hill_hold" model="automobile.safety.feature">
             <field name="name">Hill Hold Assist</field>
             <field name="color">5</field>
+            <field name="vehicle_type_ids" eval="[(6, 0, [ref('automobile_sales.vehicle_type_car')])]"/>
         </record>
         <record id="safety_feature_360_camera" model="automobile.safety.feature">
             <field name="name">360° Camera</field>
             <field name="color">6</field>
+            <field name="vehicle_type_ids" eval="[(6, 0, [ref('automobile_sales.vehicle_type_car')])]"/>
         </record>
         <record id="safety_feature_tpms" model="automobile.safety.feature">
             <field name="name">TPMS (Tyre Pressure Monitoring)</field>
             <field name="color">7</field>
+            <field name="vehicle_type_ids" eval="[(6, 0, [ref('automobile_sales.vehicle_type_car'), ref('automobile_sales.vehicle_type_bike')])]"/>
         </record>
         <record id="safety_feature_isofix" model="automobile.safety.feature">
             <field name="name">ISOFIX Child Seat Mounts</field>
             <field name="color">8</field>
+            <field name="vehicle_type_ids" eval="[(6, 0, [ref('automobile_sales.vehicle_type_car')])]"/>
         </record>
+    </data>
 
+    <data noupdate="1">
         <!-- Dealership Fleet States -->
         <record id="fleet_vehicle_state_showroom_stock" model="fleet.vehicle.state">
             <field name="name">In Showroom Stock</field>

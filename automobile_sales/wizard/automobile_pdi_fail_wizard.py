@@ -1,5 +1,7 @@
 # -*- coding: utf-8 -*-
 
+from datetime import timedelta
+
 from odoo import api, fields, models, _
 from odoo.exceptions import AccessError, UserError
 
@@ -19,6 +21,7 @@ class AutomobilePdiFailWizard(models.TransientModel):
         selection=[
             ('repair', 'Repair Vehicle'),
             ('vendor_return', 'Return Vehicle to Purchase Vendor'),
+            ('re_pdi', 'Re-PDI Inspection'),
         ],
         string='Disposition Action',
         required=True,
@@ -36,6 +39,23 @@ class AutomobilePdiFailWizard(models.TransientModel):
         default=lambda self: self.env.user,
     )
     repair_notes = fields.Text(string='Repair Instructions')
+    re_pdi_employee_mode = fields.Selection(
+        selection=[
+            ('same', 'Same Inspection Employee'),
+            ('new', 'New Inspection Employee'),
+        ],
+        string='Re-PDI Employee Option',
+        default='same',
+    )
+    re_pdi_user_id = fields.Many2one(
+        'res.users',
+        string='Inspection Employee',
+        domain=lambda self: self.env['automobile.pdi']._get_quality_team_domain(),
+    )
+    re_pdi_deadline = fields.Datetime(
+        string='New Inspection Deadline',
+        default=lambda self: fields.Datetime.now() + timedelta(days=1),
+    )
 
     source_picking_id = fields.Many2one(
         'stock.picking',
@@ -65,7 +85,18 @@ class AutomobilePdiFailWizard(models.TransientModel):
                     vals['vendor_id'] = vendor.id
                 if 'repair_user_id' in fields_list and pdi.quality_user_id:
                     vals['repair_user_id'] = pdi.quality_user_id.id
+                if 're_pdi_user_id' in fields_list and pdi.quality_user_id:
+                    vals['re_pdi_user_id'] = pdi.quality_user_id.id
         return vals
+
+    @api.onchange('disposition', 're_pdi_employee_mode')
+    def _onchange_re_pdi_employee_mode(self):
+        for wiz in self:
+            if wiz.disposition == 're_pdi':
+                if wiz.re_pdi_employee_mode == 'same':
+                    wiz.re_pdi_user_id = wiz.pdi_id.quality_user_id
+                elif wiz.re_pdi_user_id == wiz.pdi_id.quality_user_id:
+                    wiz.re_pdi_user_id = False
 
     @api.onchange('source_picking_id')
     def _onchange_source_picking_id(self):
@@ -96,6 +127,17 @@ class AutomobilePdiFailWizard(models.TransientModel):
             raise UserError(_('Please provide the failure reason.'))
         if self.disposition == 'repair' and not self.repair_user_id:
             raise UserError(_('Please assign a Repair Responsible user.'))
+        re_pdi_user = False
+        if self.disposition == 're_pdi':
+            re_pdi_user = (
+                self.pdi_id.quality_user_id
+                if self.re_pdi_employee_mode == 'same'
+                else self.re_pdi_user_id
+            )
+            if not re_pdi_user:
+                raise UserError(_('Please select an Inspection Employee for the Re-PDI attempt.'))
+            if not self.re_pdi_deadline:
+                raise UserError(_('Please set a New Inspection Deadline for the Re-PDI attempt.'))
         self.pdi_id._apply_failure_disposition(
             disposition=self.disposition,
             reason=reason,
@@ -103,5 +145,7 @@ class AutomobilePdiFailWizard(models.TransientModel):
             repair_notes=self.repair_notes or '',
             source_picking=self.source_picking_id,
             vendor=self.vendor_id,
+            re_pdi_user=re_pdi_user,
+            re_pdi_deadline=self.re_pdi_deadline,
         )
         return {'type': 'ir.actions.act_window_close'}

@@ -40,5 +40,37 @@
             <field name="padding">5</field>
             <field name="company_id" eval="False"/>
         </record>
+
+        <record id="seq_automobile_insurance_policy" model="ir.sequence">
+            <field name="name">Automobile Vehicle Insurance Policy</field>
+            <field name="code">automobile.insurance.policy</field>
+            <field name="prefix">INS/%(year)s/</field>
+            <field name="padding">5</field>
+            <field name="company_id" eval="False"/>
+        </record>
+
+        <record id="seq_automobile_license_plate" model="ir.sequence">
+            <field name="name">Automobile License Plate (HSRP)</field>
+            <field name="code">automobile.license.plate</field>
+            <field name="prefix">HSRP/%(year)s/</field>
+            <field name="padding">5</field>
+            <field name="company_id" eval="False"/>
+        </record>
+
+        <record id="seq_automobile_rc_book" model="ir.sequence">
+            <field name="name">Automobile RC Book</field>
+            <field name="code">automobile.rc.book</field>
+            <field name="prefix">RC/%(year)s/</field>
+            <field name="padding">5</field>
+            <field name="company_id" eval="False"/>
+        </record>
+
+        <record id="seq_automobile_fancy_number" model="ir.sequence">
+            <field name="name">Automobile Fancy Number Request</field>
+            <field name="code">automobile.fancy.number</field>
+            <field name="prefix">FNC/%(year)s/</field>
+            <field name="padding">5</field>
+            <field name="company_id" eval="False"/>
+        </record>
     </data>
 </odoo>

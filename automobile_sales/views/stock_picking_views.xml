@@ -11,13 +11,7 @@
                         type="object"
                         class="btn-primary"
                         groups="automobile_sales.group_quality_team,automobile_sales.group_automobile_salesperson,automobile_sales.group_automobile_sales_manager,automobile_sales.group_automobile_admin,base.group_system"
-                        invisible="not is_automobile_delivery or automobile_pdi_id or not is_vehicle_available or state in ('done', 'cancel')"/>
-                <button name="action_validate_automobile_delivery"
-                        string="Validate Vehicle Delivery"
-                        type="object"
-                        class="oe_highlight"
-                        groups="automobile_sales.group_automobile_salesperson,automobile_sales.group_automobile_sales_manager,automobile_sales.group_automobile_admin,base.group_system"
-                        invisible="not is_automobile_delivery or not can_process_delivery or state in ('draft', 'done', 'cancel')"/>
+                        invisible="not is_automobile_delivery or automobile_pdi_id or state in ('done', 'cancel')"/>
             </xpath>
             <xpath expr="//div[@name='button_box']" position="inside">
                 <button name="action_open_pdi"
@@ -47,9 +41,14 @@
                 <field name="can_process_delivery" invisible="1"/>
                 <field name="automobile_pdi_id" invisible="1"/>
                 <field name="automobile_rto_id" invisible="1"/>
+            </xpath>
+            <xpath expr="//field[@name='origin']" position="after">
+                <field name="pdi_inspector_id" readonly="1" invisible="not is_automobile_delivery or not automobile_pdi_id"/>
+            </xpath>
+            <xpath expr="//header" position="after">
                 <div class="alert alert-info mb-2" role="alert"
-                     invisible="not is_automobile_delivery or state in ('done', 'cancel') or automobile_pdi_id or is_vehicle_available">
-                    Waiting for vehicle stock/forecast availability before creating the <strong>PDI Checklist</strong>.
+                     invisible="not is_automobile_delivery or state in ('done', 'cancel') or is_vehicle_available">
+                    Waiting for on-hand vehicle stock on this Delivery Order before <strong>PDI Inspection</strong> and <strong>RTO Registration</strong> actions can proceed.
                 </div>
                 <div class="alert alert-danger mb-2" role="alert"
                      invisible="not is_automobile_delivery or can_process_delivery or state in ('done', 'cancel')">

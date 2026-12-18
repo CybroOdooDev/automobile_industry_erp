@@ -288,6 +288,16 @@ class AutomobileTradeIn(models.Model):
             if not vals.get('name') or vals.get('name') == _('New'):
                 vals['name'] = self.env['ir.sequence'].next_by_code('automobile.trade.in') or _('New')
         records = super().create(vals_list)
+        for rec in records.filtered('job_card_id'):
+            if rec not in rec.job_card_id.trade_in_ids:
+                rec.job_card_id.sudo().with_context(
+                    skip_trade_in_intake_lock=True,
+                    skip_state_lock=True,
+                    skip_so_sync=True,
+                ).write({
+                    'has_trade_in': True,
+                    'trade_in_ids': [Command.link(rec.id)],
+                })
         records.filtered(lambda r: r.state == 'draft')._notify_inspector_new_trade_in()
         return records
 
@@ -302,7 +312,19 @@ class AutomobileTradeIn(models.Model):
                     'Trade-In %s cannot be modified once submitted. Only a Trade-In Inspector can edit it (all edits are tracked).',
                     ', '.join(locked.mapped('name')),
                 ))
-        return super().write(vals)
+        res = super().write(vals)
+        if vals.get('job_card_id'):
+            for rec in self.filtered('job_card_id'):
+                if rec not in rec.job_card_id.trade_in_ids:
+                    rec.job_card_id.sudo().with_context(
+                        skip_trade_in_intake_lock=True,
+                        skip_state_lock=True,
+                        skip_so_sync=True,
+                    ).write({
+                        'has_trade_in': True,
+                        'trade_in_ids': [Command.link(rec.id)],
+                    })
+        return res
 
     @api.ondelete(at_uninstall=False)
     def _unlink_draft_only(self):
@@ -533,10 +555,15 @@ class AutomobileTradeIn(models.Model):
             'state': 'pending_inspection' if self.trade_employee_id else 'draft',
         }
         new_trade_in = self.env['automobile.trade.in'].sudo().with_context(skip_state_lock=True).create(new_vals)
-        if self.job_card_id and self.job_card_id.trade_in_id == self:
-            self.job_card_id.sudo().with_context(skip_trade_in_intake_lock=True).write({
-                'trade_in_id': new_trade_in.id,
-            })
+        if self.job_card_id:
+            jc_vals = {'trade_in_ids': [Command.link(new_trade_in.id)]}
+            if self.job_card_id.trade_in_id == self:
+                jc_vals['trade_in_id'] = new_trade_in.id
+            self.job_card_id.sudo().with_context(
+                skip_trade_in_intake_lock=True,
+                skip_state_lock=True,
+                skip_so_sync=True,
+            ).write(jc_vals)
         if new_trade_in.state == 'pending_inspection':
             new_trade_in._send_employee_inspection_email()
         new_trade_in.message_post(body=_(
@@ -578,30 +605,6 @@ class AutomobileTradeIn(models.Model):
                 reason,
             ),
         })
-        activity_summary = _('Call Customer (%s) & Inspector: Extra Trade-In Request (%s)', self.partner_id.display_name or '-', self.name)
-        activity_note = _(
-            '<p><strong>Extra Trade-In Consultation Requested</strong></p>'
-            '<ul>'
-            '<li><strong>Customer:</strong> %s (%s)</li>'
-            '<li><strong>Trade-In Inspector:</strong> %s</li>'
-            '<li><strong>Rejected Trade-In:</strong> %s (%s)</li>'
-            '<li><strong>Rejection Reason:</strong> %s</li>'
-            '</ul>',
-            html_escape(self.partner_id.display_name or '-'),
-            html_escape(self.partner_id.phone or self.partner_id.email or '-'),
-            html_escape(inspector.name if inspector else '-'),
-            html_escape(self.name),
-            html_escape(self.vehicle_display or '-'),
-            html_escape(reason),
-        )
-        self.sudo().activity_schedule(
-            act_type_xmlid='mail.mail_activity_data_call',
-            date_deadline=call_start.date(),
-            summary=activity_summary,
-            note=activity_note,
-            user_id=inspector.id if inspector else self.env.user.id,
-            calendar_event_id=event.id,
-        )
         self.with_context(skip_state_lock=True).write({'extra_trade_in_call_event_id': event.id})
         self.message_post(body=_(
             'Scheduled Extra Trade-In Call Activity for Inspector %s with customer %s on %s (Event: %s).',
@@ -665,6 +668,18 @@ class AutomobileTradeIn(models.Model):
             rec.with_context(skip_state_lock=True).write({'state': 'cancelled'})
         return True
 
+    def _is_available_for_quotation(self, order=None):
+        """Return True if this Trade-In is customer-accepted and not applied to another active quotation."""
+        self.ensure_one()
+        if self.state == 'customer_accepted':
+            return True
+        if self.state == 'applied':
+            if not self.sale_order_id or self.sale_order_id.state == 'cancel':
+                return True
+            if order and self.sale_order_id == order:
+                return True
+        return False
+
     def action_apply_to_sale_order(self):
         for rec in self:
             if rec.state != 'customer_accepted':
@@ -674,22 +689,38 @@ class AutomobileTradeIn(models.Model):
             product = rec.company_id._get_automobile_service_product('trade_in')
             if not product:
                 raise UserError(_('Configure a Trade-In Deduction Product in Dealership Settings first.'))
-            existing_line = rec.sale_order_id.order_line.filtered(lambda l: l.automobile_line_type == 'trade_in')[:1]
+            order = rec.sale_order_id
+            existing_line = order.order_line.filtered(
+                lambda l: l.automobile_line_type == 'trade_in' and l.trade_in_id == rec
+            )[:1]
+            if not existing_line:
+                unlinked_lines = order.order_line.filtered(
+                    lambda l: l.automobile_line_type == 'trade_in' and not l.trade_in_id
+                )
+                if len(unlinked_lines) == 1 and len(order.trade_in_ids | order.trade_in_id) <= 1:
+                    existing_line = unlinked_lines
             vals = {
                 'product_id': product.id,
                 'name': _('Trade-In Credit: %s (%s)', rec.vehicle_display, rec.registration_number or rec.vin_number or rec.name),
                 'product_uom_qty': 1.0,
                 'price_unit': -abs(rec.assessed_value),
                 'automobile_line_type': 'trade_in',
+                'trade_in_id': rec.id,
             }
             if existing_line:
                 existing_line.write(vals)
             else:
-                vals.update({'order_id': rec.sale_order_id.id, 'sequence': 900})
+                vals.update({'order_id': order.id, 'sequence': 900})
                 self.env['sale.order.line'].create(vals)
-            rec.sale_order_id._sync_automobile_line_sections()
+            if rec not in order.trade_in_ids:
+                order.sudo().write({
+                    'has_trade_in': True,
+                    'trade_in_ids': [Command.link(rec.id)],
+                    'trade_in_id': order.trade_in_id.id or rec.id,
+                })
+            order._sync_automobile_line_sections()
             rec.sudo().with_context(skip_state_lock=True).write({
-                'sale_order_id': rec.sale_order_id.id,
+                'sale_order_id': order.id,
                 'state': 'applied',
             })
         return True
@@ -716,7 +747,11 @@ class AutomobileTradeIn(models.Model):
 
     def get_customer_decision_urls(self):
         self.ensure_one()
-        base_url = self.get_base_url()
+        base_url = (
+            self.get_base_url()
+            or self.env['ir.config_parameter'].sudo().get_str('web.base.url')
+            or ''
+        ).rstrip('/')
         token = self.access_token or ''
         return {
             'accept_url': f'{base_url}/automobile/trade_in/{self.id}/accept/{token}',

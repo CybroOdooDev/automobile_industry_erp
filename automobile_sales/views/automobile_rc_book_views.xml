@@ -1,0 +1,119 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="view_automobile_rc_book_form" model="ir.ui.view">
+        <field name="name">automobile.rc.book.form</field>
+        <field name="model">automobile.rc.book</field>
+        <field name="arch" type="xml">
+            <form string="RC Book" duplicate="0">
+                <header>
+                    <button name="action_rc_digital_issued"
+                            string="Mark Digital RC Issued"
+                            type="object"
+                            class="btn-success"
+                            groups="automobile_sales.group_rto_registration"
+                            invisible="state != 'pending' or rto_state not in ('submitted', 'registered')"/>
+                    <field name="state" widget="statusbar" statusbar_visible="pending,digital_issued"/>
+                </header>
+                <sheet>
+                    <field name="is_editable" invisible="1"/>
+                    <field name="rto_state" invisible="1"/>
+                    <div class="oe_button_box" name="button_box">
+                        <button name="action_view_rto" type="object" class="oe_stat_button" icon="assignment">
+                            <div class="o_stat_info">
+                                <span class="o_stat_text">RTO Registration</span>
+                                <span class="o_stat_value"><field name="rto_id" readonly="1" options="{'no_open': True}"/></span>
+                            </div>
+                        </button>
+                        <button name="action_view_sale_order" type="object" class="oe_stat_button" icon="show_chart" invisible="not sale_order_id">
+                            <div class="o_stat_info">
+                                <span class="o_stat_text">Sales Order</span>
+                                <span class="o_stat_value"><field name="sale_order_id" readonly="1" options="{'no_open': True}"/></span>
+                            </div>
+                        </button>
+                        <button name="action_view_fleet_vehicle" type="object" class="oe_stat_button" icon="directions_car" invisible="not fleet_vehicle_id">
+                            <div class="o_stat_info">
+                                <span class="o_stat_text">Fleet Unit</span>
+                                <span class="o_stat_value"><field name="fleet_vehicle_id" readonly="1" options="{'no_open': True}"/></span>
+                            </div>
+                        </button>
+                    </div>
+                    <div class="oe_title">
+                        <h1><field name="name" readonly="1"/></h1>
+                    </div>
+                    <group>
+                        <group string="Vehicle &amp; Customer">
+                            <field name="company_id" groups="base.group_multi_company" readonly="1"/>
+                            <field name="rto_id" readonly="1"/>
+                            <field name="sale_order_id" readonly="1"/>
+                            <field name="partner_id" readonly="1"/>
+                            <field name="vehicle_product_id" readonly="1"/>
+                            <field name="fleet_vehicle_id" readonly="1"/>
+                            <field name="plate_number" readonly="1"/>
+                        </group>
+                        <group string="RC Certificate Details">
+                            <field name="rc_number" readonly="not is_editable" placeholder="Auto-filled from plate number or enter RC No."/>
+                            <field name="rc_issue_date" readonly="not is_editable"/>
+                            <field name="rc_valid_upto" readonly="not is_editable"/>
+                            <field name="rc_digital_copy"
+                                   filename="rc_digital_filename"
+                                   readonly="not is_editable"
+                                   required="state == 'digital_issued'"/>
+                            <field name="rc_digital_filename" invisible="1"/>
+                        </group>
+                    </group>
+                    <group string="Notes">
+                        <field name="notes" readonly="not is_editable"/>
+                    </group>
+                </sheet>
+                <chatter/>
+            </form>
+        </field>
+    </record>
+
+    <record id="view_automobile_rc_book_list" model="ir.ui.view">
+        <field name="name">automobile.rc.book.list</field>
+        <field name="model">automobile.rc.book</field>
+        <field name="arch" type="xml">
+            <list string="RC Books">
+                <field name="name"/>
+                <field name="rto_id"/>
+                <field name="sale_order_id"/>
+                <field name="partner_id"/>
+                <field name="plate_number"/>
+                <field name="rc_number"/>
+                <field name="rc_issue_date" optional="show"/>
+                <field name="rc_valid_upto" optional="show"/>
+                <field name="state" widget="badge"
+                       decoration-success="state == 'digital_issued'"
+                       decoration-warning="state == 'pending'"/>
+            </list>
+        </field>
+    </record>
+
+    <record id="view_automobile_rc_book_search" model="ir.ui.view">
+        <field name="name">automobile.rc.book.search</field>
+        <field name="model">automobile.rc.book</field>
+        <field name="arch" type="xml">
+            <search string="Search RC Books">
+                <field name="name"/>
+                <field name="rto_id"/>
+                <field name="sale_order_id"/>
+                <field name="partner_id"/>
+                <field name="plate_number"/>
+                <field name="rc_number"/>
+                <filter string="Pending" name="pending" domain="[('state', '=', 'pending')]"/>
+                <filter string="Digital RC Issued" name="digital_issued" domain="[('state', '=', 'digital_issued')]"/>
+                <group>
+                    <filter string="Status" name="group_state" context="{'group_by': 'state'}"/>
+                </group>
+            </search>
+        </field>
+    </record>
+
+    <record id="action_automobile_rc_book" model="ir.actions.act_window">
+        <field name="name">RC Books</field>
+        <field name="res_model">automobile.rc.book</field>
+        <field name="view_mode">list,form</field>
+        <field name="search_view_id" ref="view_automobile_rc_book_search"/>
+    </record>
+</odoo>

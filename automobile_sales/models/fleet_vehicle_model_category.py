@@ -1,6 +1,7 @@
 
-from odoo import api, fields, models
+from odoo import api, fields, models, _
 from odoo.exceptions import ValidationError
+
 
 class FleetVehicleModelCategory(models.Model):
     _inherit = 'fleet.vehicle.model.category'
@@ -12,6 +13,14 @@ class FleetVehicleModelCategory(models.Model):
     doors = fields.Integer(
         string='Number of Doors',
         help='Default number of doors for vehicles in this category.',
+    )
+    vehicle_type_ids = fields.Many2many(
+        'fleet.vehicle.type',
+        'fleet_category_vehicle_type_rel',
+        'category_id',
+        'vehicle_type_id',
+        string='Vehicle Types',
+        help='Vehicle types for which this category is available.',
     )
 
     @api.constrains('seats', 'doors')
