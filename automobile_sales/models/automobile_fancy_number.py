@@ -15,6 +15,15 @@ _FANCY_SYSTEM_WRITE_FIELDS = frozenset({
 })
 
 
+_FANCY_EDITABLE_RTO_STATES = (
+    'draft',
+    'submitted',
+    'payment_requested',
+    'payment_initiated',
+    'registration',
+)
+
+
 class AutomobileFancyNumber(models.Model):
     _name = 'automobile.fancy.number'
     _description = 'Vehicle Fancy / Choice Number Request'
@@ -147,7 +156,7 @@ class AutomobileFancyNumber(models.Model):
         for rec in self:
             rec.is_editable = (
                 is_rto
-                and rec.rto_state == 'draft'
+                and rec.rto_state in _FANCY_EDITABLE_RTO_STATES
                 and rec.state in ('requested', 'auction_pending')
             )
 
@@ -266,7 +275,7 @@ class AutomobileFancyNumber(models.Model):
             if written:
                 self._check_rto_group()
                 for rec in self:
-                    if rec.rto_state != 'draft' or rec.state in ('allotted', 'fallback_regular'):
+                    if rec.rto_state not in _FANCY_EDITABLE_RTO_STATES or rec.state in ('allotted', 'fallback_regular'):
                         if not (written <= {'notes'}):
                             raise AccessError(_(
                                 'Fancy Number Request %s is locked in its current stage. Only Notes can be updated.',
@@ -282,7 +291,7 @@ class AutomobileFancyNumber(models.Model):
     @api.ondelete(at_uninstall=False)
     def _unlink_draft_only(self):
         for rec in self:
-            if rec.rto_state != 'draft' or rec.state == 'allotted':
+            if rec.rto_state not in _FANCY_EDITABLE_RTO_STATES or rec.state == 'allotted':
                 raise UserError(_(
                     'Fancy Number Request %s cannot be deleted once allotted or after RTO Registration is submitted.',
                     rec.name,
@@ -292,8 +301,8 @@ class AutomobileFancyNumber(models.Model):
     def action_start_auction(self):
         self._check_rto_group()
         for rec in self:
-            if rec.rto_state != 'draft':
-                raise UserError(_('Fancy number booking can only be updated while RTO Registration is in Draft.'))
+            if rec.rto_state not in _FANCY_EDITABLE_RTO_STATES:
+                raise UserError(_('Fancy number booking can only be updated before RTO Registration is Registered.'))
             if rec.state != 'requested':
                 raise UserError(_('Only Requested fancy number requests can start booking/auction.'))
             if not (rec.fancy_requested_no and rec.fancy_requested_no.strip()):
@@ -308,8 +317,8 @@ class AutomobileFancyNumber(models.Model):
         self._check_rto_group()
         today = fields.Date.context_today(self)
         for rec in self:
-            if rec.rto_state != 'draft':
-                raise UserError(_('Fancy number allotment can only be confirmed while RTO Registration is in Draft.'))
+            if rec.rto_state not in _FANCY_EDITABLE_RTO_STATES:
+                raise UserError(_('Fancy number allotment can only be confirmed before RTO Registration is Registered.'))
             if rec.state not in ('requested', 'auction_pending'):
                 raise UserError(_('Fancy number request %s must be Requested or Auction Pending to confirm allotment.', rec.name))
             allotted_no = (rec.allotted_number or rec.fancy_requested_no or '').strip().upper()
@@ -353,8 +362,8 @@ class AutomobileFancyNumber(models.Model):
     def action_fallback_regular(self):
         self._check_rto_group()
         for rec in self:
-            if rec.rto_state != 'draft':
-                raise UserError(_('Fancy number fallback can only be set while RTO Registration is in Draft.'))
+            if rec.rto_state not in _FANCY_EDITABLE_RTO_STATES:
+                raise UserError(_('Fancy number fallback can only be set before RTO Registration is Registered.'))
             if rec.state not in ('requested', 'auction_pending'):
                 raise UserError(_('Fancy number request %s must be Requested or Auction Pending to fallback to regular.', rec.name))
             prev_numbers = {
@@ -386,8 +395,8 @@ class AutomobileFancyNumber(models.Model):
     def action_retry(self):
         self._check_rto_group()
         for rec in self:
-            if rec.rto_state != 'draft':
-                raise UserError(_('Fancy number request can only be retried while RTO Registration is in Draft.'))
+            if rec.rto_state not in _FANCY_EDITABLE_RTO_STATES:
+                raise UserError(_('Fancy number request can only be retried before RTO Registration is Registered.'))
             if rec.state != 'fallback_regular':
                 raise UserError(_('Only Fallback to Regular fancy requests can be retried.'))
             rec.with_context(skip_state_lock=True).write({'state': 'requested'})

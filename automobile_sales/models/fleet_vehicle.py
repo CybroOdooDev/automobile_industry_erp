@@ -352,11 +352,10 @@ class FleetVehicle(models.Model):
 
     def _get_variant_attribute_pairs(self):
         self.ensure_one()
-        company = self.company_id or self.env.company
         pairs = []
 
-        def _get_attr(field_name, xmlid, default_name):
-            attr = company[field_name] or self.env.ref(f'automobile_sales.{xmlid}', raise_if_not_found=False)
+        def _get_attr(xmlid, default_name):
+            attr = self.env.ref(f'automobile_sales.{xmlid}', raise_if_not_found=False)
             if not attr:
                 attr = self.env['product.attribute'].sudo().search([('name', '=', default_name)], limit=1)
             if not attr:
@@ -368,86 +367,28 @@ class FleetVehicle(models.Model):
 
         if self.fuel_type:
             fuel_labels = dict(self._fields['fuel_type']._description_selection(self.env))
-            pairs.append((_get_attr('automobile_fuel_attribute_id', 'attr_vehicle_fuel', 'Fuel Type'), fuel_labels.get(self.fuel_type, self.fuel_type)))
+            pairs.append((_get_attr('attr_vehicle_fuel', 'Fuel Type'), fuel_labels.get(self.fuel_type, self.fuel_type)))
         if self.transmission:
             trans_labels = dict(self._fields['transmission']._description_selection(self.env))
-            pairs.append((_get_attr('automobile_transmission_attribute_id', 'attr_vehicle_transmission', 'Transmission'), trans_labels.get(self.transmission, self.transmission)))
+            pairs.append((_get_attr('attr_vehicle_transmission', 'Transmission'), trans_labels.get(self.transmission, self.transmission)))
         if self.color and self.color.strip():
-            pairs.append((_get_attr('automobile_color_attribute_id', 'attr_vehicle_color', 'Color'), self.color.strip()))
+            pairs.append((_get_attr('attr_vehicle_color', 'Color'), self.color.strip()))
         return pairs
 
     def _sync_product_variant(self, preserve_explicit_product=False):
-        """Resolve product.product for the vehicle model and sync price/stock."""
-        AttrVal = self.env['product.attribute.value'].sudo()
-        PTAL = self.env['product.template.attribute.line'].sudo()
-        PTAV = self.env['product.template.attribute.value'].sudo()
-
+        """Resolve the single linked product.product for the child vehicle model and sync price/stock."""
         for vehicle in self:
             if not vehicle.model_id or vehicle.vehicle_role == 'internal_fleet':
                 continue
             base_product = vehicle.model_id._ensure_vehicle_product()
             if not base_product:
                 continue
-            tmpl = base_product.product_tmpl_id
             parent_id = vehicle.model_id.parent_model.id if vehicle.model_id.parent_model else False
 
             if preserve_explicit_product and vehicle.product_id and vehicle.product_id.fleet_model_id == vehicle.model_id:
                 variant = vehicle.product_id
             else:
-                pairs = vehicle._get_variant_attribute_pairs()
-                if not pairs and vehicle.product_id and vehicle.product_id.fleet_model_id == vehicle.model_id:
-                    variant = vehicle.product_id
-                elif not pairs and not tmpl.attribute_line_ids:
-                    variant = base_product
-                else:
-                    attr_to_val = {}
-                    for attr, val_name in pairs:
-                        val = AttrVal.search([
-                            ('attribute_id', '=', attr.id),
-                            ('name', '=ilike', val_name),
-                        ], limit=1)
-                        if not val:
-                            val = AttrVal.create({'attribute_id': attr.id, 'name': val_name})
-                        attr_to_val[attr] = val
-
-                    for line in tmpl.attribute_line_ids:
-                        if line.attribute_id not in attr_to_val:
-                            std_val = AttrVal.search([
-                                ('attribute_id', '=', line.attribute_id.id),
-                                ('name', '=', _('Standard')),
-                            ], limit=1)
-                            if not std_val:
-                                std_val = AttrVal.create({'attribute_id': line.attribute_id.id, 'name': _('Standard')})
-                            attr_to_val[line.attribute_id] = std_val
-
-                    for attr, val in attr_to_val.items():
-                        line = PTAL.search([
-                            ('product_tmpl_id', '=', tmpl.id),
-                            ('attribute_id', '=', attr.id),
-                        ], limit=1)
-                        if line:
-                            if val not in line.value_ids:
-                                line.write({'value_ids': [Command.link(val.id)]})
-                        else:
-                            PTAL.create({
-                                'product_tmpl_id': tmpl.id,
-                                'attribute_id': attr.id,
-                                'value_ids': [Command.link(val.id)],
-                            })
-
-                    ptav_ids = []
-                    for attr, val in attr_to_val.items():
-                        ptav = PTAV.search([
-                            ('product_tmpl_id', '=', tmpl.id),
-                            ('attribute_id', '=', attr.id),
-                            ('product_attribute_value_id', '=', val.id),
-                        ], limit=1)
-                        if ptav:
-                            ptav_ids.append(ptav.id)
-                    combination = PTAV.browse(ptav_ids)
-                    variant = tmpl._get_variant_for_combination(combination)
-                    if not variant:
-                        variant = tmpl._create_product_variant(combination)
+                variant = base_product
 
             if variant:
                 variant_vals = {}
@@ -455,6 +396,12 @@ class FleetVehicle(models.Model):
                     variant_vals['is_vehicle'] = True
                 if variant.is_vehicle_accessory:
                     variant_vals['is_vehicle_accessory'] = False
+                if not variant.is_storable:
+                    variant_vals['is_storable'] = True
+                if variant.tracking != 'serial':
+                    variant_vals['tracking'] = 'serial'
+                if variant.store_by != 'serial':
+                    variant_vals['store_by'] = 'serial'
                 if variant.fleet_model_id != vehicle.model_id:
                     variant_vals['fleet_model_id'] = vehicle.model_id.id
                 if variant.parent_fleet_model_id.id != parent_id:
@@ -465,12 +412,12 @@ class FleetVehicle(models.Model):
                     if variant.fleet_catalog_price != vehicle.car_value:
                         variant_vals['fleet_catalog_price'] = vehicle.car_value
                 if variant_vals:
-                    variant.sudo().with_context(skip_fleet_flag_lock=True).write(variant_vals)
+                    variant.sudo().with_context(
+                        skip_fleet_flag_lock=True,
+                        allow_vehicle_product_create=True,
+                    ).write(variant_vals)
                 if vehicle.product_id != variant:
                     vehicle.with_context(skip_fleet_product_sync=True).write({'product_id': variant.id})
-                company = vehicle.company_id or self.env.company
-                if company.automobile_auto_create_fleet_stock and vehicle.vehicle_role == 'showroom_stock':
-                    vehicle._receive_into_showroom_stock(company)
 
     def _receive_into_showroom_stock(self, company):
         self.ensure_one()
@@ -479,6 +426,33 @@ class FleetVehicle(models.Model):
         Quant = self.env['stock.quant'].sudo()
         warehouse = self.env['stock.warehouse'].sudo().search([('company_id', '=', company.id)], limit=1)
         if not warehouse:
+            return
+        if self.product_id.tracking == 'serial':
+            Lot = self.env['stock.lot'].sudo().with_company(company)
+            serial_name = (
+                (self.vin_sn or '').strip()
+                or self.env['ir.sequence'].sudo().next_by_code('stock.lot.serial')
+                or f'VEH-{self.id}'
+            )
+            lot = Lot.search([
+                ('name', '=', serial_name),
+                ('product_id', '=', self.product_id.id),
+                ('company_id', '=', company.id),
+            ], limit=1)
+            if not lot:
+                lot = Lot.create({
+                    'name': serial_name,
+                    'product_id': self.product_id.id,
+                    'company_id': company.id,
+                })
+            existing_qty = sum(Quant._gather(self.product_id, warehouse.lot_stock_id, lot_id=lot).mapped('quantity'))
+            if existing_qty < 1.0:
+                Quant.with_context(inventory_mode=True).create({
+                    'product_id': self.product_id.id,
+                    'location_id': warehouse.lot_stock_id.id,
+                    'lot_id': lot.id,
+                    'inventory_quantity': 1.0,
+                }).action_apply_inventory()
             return
         current_qty = sum(Quant._gather(self.product_id, warehouse.lot_stock_id).mapped('quantity'))
         Quant.with_context(inventory_mode=True).create({

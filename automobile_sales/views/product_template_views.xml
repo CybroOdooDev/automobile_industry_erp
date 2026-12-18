@@ -14,11 +14,60 @@
                     <field name="fleet_vehicle_count" widget="statinfo" string="Fleet Units"/>
                 </button>
             </xpath>
+            <xpath expr="//page[@name='general_information']//field[@name='store_by']" position="attributes">
+                <attribute name="readonly">is_vehicle</attribute>
+                <attribute name="force_save">1</attribute>
+            </xpath>
+            <xpath expr="//page[@name='general_information']//field[@name='is_storable']" position="attributes">
+                <attribute name="readonly">is_vehicle</attribute>
+                <attribute name="force_save">1</attribute>
+            </xpath>
             <xpath expr="//page[@name='general_information']//group[@name='group_general']" position="inside">
-                <field name="is_vehicle" invisible="type != 'consu'" readonly="fleet_model_id"/>
-                <field name="is_vehicle_accessory" invisible="type != 'consu'" readonly="fleet_model_id"/>
-                <field name="parent_fleet_model_id" invisible="not is_vehicle"/>
-                <field name="fleet_model_id" invisible="not is_vehicle"/>
+                <field name="is_vehicle" invisible="not is_vehicle" readonly="1"/>
+                <field name="is_vehicle_accessory" invisible="type != 'consu' or is_vehicle" readonly="fleet_model_id"/>
+                <field name="parent_fleet_model_id" invisible="not is_vehicle" readonly="1"/>
+                <field name="fleet_model_id" invisible="not is_vehicle" readonly="1"/>
+            </xpath>
+        </field>
+    </record>
+
+    <record id="product_automobile_vehicle_kanban_view" model="ir.ui.view">
+        <field name="name">product.product.kanban.automobile.vehicle</field>
+        <field name="model">product.product</field>
+        <field name="inherit_id" ref="product.product_kanban_view"/>
+        <field name="mode">primary</field>
+        <field name="priority">99</field>
+        <field name="arch" type="xml">
+            <xpath expr="//kanban" position="attributes">
+                <attribute name="create">0</attribute>
+            </xpath>
+        </field>
+    </record>
+
+    <record id="product_automobile_vehicle_tree_view" model="ir.ui.view">
+        <field name="name">product.product.list.automobile.vehicle</field>
+        <field name="model">product.product</field>
+        <field name="inherit_id" ref="product.product_product_tree_view"/>
+        <field name="mode">primary</field>
+        <field name="priority">99</field>
+        <field name="arch" type="xml">
+            <xpath expr="//list" position="attributes">
+                <attribute name="create">0</attribute>
+                <attribute name="duplicate">0</attribute>
+            </xpath>
+        </field>
+    </record>
+
+    <record id="product_automobile_vehicle_form_view" model="ir.ui.view">
+        <field name="name">product.product.form.automobile.vehicle</field>
+        <field name="model">product.product</field>
+        <field name="inherit_id" ref="product.product_normal_form_view"/>
+        <field name="mode">primary</field>
+        <field name="priority">99</field>
+        <field name="arch" type="xml">
+            <xpath expr="//form" position="attributes">
+                <attribute name="create">0</attribute>
+                <attribute name="duplicate">0</attribute>
             </xpath>
         </field>
     </record>
@@ -28,7 +77,10 @@
         <field name="res_model">product.product</field>
         <field name="view_mode">kanban,list,form</field>
         <field name="domain">[('is_vehicle', '=', True)]</field>
-        <field name="context">{'default_is_vehicle': True, 'default_type': 'consu', 'default_is_storable': True}</field>
+        <field name="view_ids" eval="[(5, 0, 0),
+            (0, 0, {'view_mode': 'kanban', 'view_id': ref('product_automobile_vehicle_kanban_view')}),
+            (0, 0, {'view_mode': 'list', 'view_id': ref('product_automobile_vehicle_tree_view')}),
+            (0, 0, {'view_mode': 'form', 'view_id': ref('product_automobile_vehicle_form_view')})]"/>
     </record>
 
     <record id="action_automobile_accessories" model="ir.actions.act_window">

@@ -121,6 +121,7 @@ class AutomobileTestDrive(models.Model):
             ('draft', 'Draft'),
             ('scheduled', 'Scheduled'),
             ('done', 'Completed'),
+            ('not_interested', 'Not Interested'),
             ('cancelled', 'Cancelled'),
         ],
         string='Status',
@@ -148,11 +149,18 @@ class AutomobileTestDrive(models.Model):
     conversion_status = fields.Selection(
         selection=[
             ('pending', 'Awaiting Customer Response'),
-            ('converted', 'Lead Created / Interested'),
-            ('failed', 'Failed to Convert as Lead'),
+            ('converted', 'Interested / Converted'),
+            ('not_interested', 'Not Interested'),
         ],
         string='Lead Conversion Status',
         default='pending',
+        copy=False,
+        tracking=True,
+    )
+    job_card_id = fields.Many2one(
+        'automobile.job.card',
+        string='Job Card',
+        readonly=True,
         copy=False,
         tracking=True,
     )
@@ -199,14 +207,14 @@ class AutomobileTestDrive(models.Model):
             if non_system_fields:
                 followup_fields = {'customer_experience_rating', 'customer_feedback'}
                 for rec in self:
-                    if rec.state in ('done', 'cancelled'):
+                    if rec.state in ('done', 'not_interested', 'cancelled'):
                         if (
                             rec.state == 'done'
                             and rec.conversion_status == 'pending'
                             and non_system_fields <= followup_fields
                         ):
                             continue
-                        raise UserError(_('Completed or Cancelled test drives are read-only and cannot be modified.'))
+                        raise UserError(_('Completed, Not Interested, or Cancelled test drives are read-only and cannot be modified.'))
                 if (non_system_fields - {'end_odometer'}) and any(rec.state == 'scheduled' for rec in self):
                     raise UserError(_('When a Test Drive is Scheduled, only the Ending Odometer can be edited.'))
                 if 'end_odometer' in vals and vals['end_odometer']:
@@ -468,24 +476,52 @@ class AutomobileTestDrive(models.Model):
                 updates['lead_id'] = lead.id
                 rec.with_context(skip_state_lock=True).sudo().write(updates)
                 rec.message_post(
-                    body=_('Customer expressed interest after test drive. CRM Opportunity %s created.', lead.name)
+                    body=_('Customer expressed interest after walk-in test drive. CRM Lead %s created.', lead.name)
                 )
             else:
+                lead = rec.lead_id.sudo()
+                vehicle = rec.fleet_vehicle_id
+                parent_model = vehicle.parent_model_id or (vehicle.model_id.parent_model if vehicle.model_id else False)
+                lead_sync = {}
+                if parent_model and not lead.parent_fleet_model_id:
+                    lead_sync['parent_fleet_model_id'] = parent_model.id
+                if vehicle.model_id and not lead.fleet_model_id:
+                    lead_sync['fleet_model_id'] = vehicle.model_id.id
+                if vehicle.product_id and not lead.vehicle_product_id:
+                    lead_sync['vehicle_product_id'] = vehicle.product_id.id
+                if not lead.partner_id and rec.partner_id:
+                    lead_sync['partner_id'] = rec.partner_id.id
+                if lead_sync:
+                    lead.with_context(skip_won_lock=True).write(lead_sync)
+                if lead.won_status != 'won':
+                    lead.with_context(skip_won_lock=True).action_set_won()
+                job_card = lead.job_card_id or lead._create_job_card_if_needed()
+                updates['job_card_id'] = job_card.id
                 rec.with_context(skip_state_lock=True).sudo().write(updates)
-                rec.lead_id.sudo().message_post(
+                lead.message_post(
                     body=_(
-                        'Customer expressed interest in %s after completing the test drive. Feedback: %s',
+                        'Customer expressed interest in %s after test drive %s. Lead marked Won and Job Card %s created. Feedback: %s',
                         rec._get_followup_vehicle_name(),
+                        rec.name,
+                        job_card.name,
                         clean_feedback or '-',
                     )
                 )
                 rec.message_post(
-                    body=_('Customer expressed interest after test drive. Linked to CRM Opportunity %s.', rec.lead_id.name)
+                    body=_(
+                        'Customer expressed interest after test drive. CRM Lead %s marked Won and Job Card %s created.',
+                        lead.name,
+                        job_card.name,
+                    )
                 )
         return True
 
     def action_customer_not_interested(self, rating=False, feedback=''):
         clean_feedback = (feedback or '').strip()
+        LostReason = self.env['crm.lost.reason'].sudo()
+        reason = LostReason.search([('name', '=ilike', 'Not Interested')], limit=1)
+        if not reason:
+            reason = LostReason.create({'name': 'Not Interested'})
         for rec in self:
             if rec.state != 'done':
                 raise UserError(_('Customer response can only be recorded after the test drive is completed.'))
@@ -495,17 +531,48 @@ class AutomobileTestDrive(models.Model):
                 'customer_experience_rating': rating or rec.customer_experience_rating or False,
                 'customer_feedback': clean_feedback or rec.customer_feedback or False,
                 'customer_response_date': fields.Datetime.now(),
-                'conversion_status': 'failed',
+                'state': 'not_interested',
+                'conversion_status': 'not_interested',
             }
             rec.with_context(skip_state_lock=True).sudo().write(updates)
-            msg = _(
-                'Test drive follow-up marked as Failed to Convert as Lead. Feedback: %s',
-                clean_feedback or '-',
-            )
-            rec.message_post(body=msg)
             if rec.lead_id:
-                rec.lead_id.sudo().message_post(body=msg)
+                lead = rec.lead_id.sudo()
+                if lead.active:
+                    lead.with_context(skip_won_lock=True).action_set_lost(lost_reason_id=reason.id)
+                lead.message_post(
+                    body=_(
+                        'Test drive %s marked Not Interested. Lead marked Not Interested. Feedback: %s',
+                        rec.name,
+                        clean_feedback or '-',
+                    )
+                )
+                rec.message_post(
+                    body=_(
+                        'Test drive and linked CRM Lead %s marked Not Interested. Feedback: %s',
+                        lead.name,
+                        clean_feedback or '-',
+                    )
+                )
+            else:
+                rec.message_post(
+                    body=_(
+                        'Walk-in test drive marked Not Interested (no CRM Lead created). Feedback: %s',
+                        clean_feedback or '-',
+                    )
+                )
         return True
+
+    def action_view_job_card(self):
+        self.ensure_one()
+        if not self.job_card_id:
+            raise UserError(_('No Job Card is linked to test drive %s.', self.name))
+        return {
+            'name': _('Vehicle Job Card'),
+            'type': 'ir.actions.act_window',
+            'res_model': 'automobile.job.card',
+            'res_id': self.job_card_id.id,
+            'view_mode': 'form',
+        }
 
     def action_mark_interested_create_lead(self):
         return self.action_customer_interested(

@@ -1,5 +1,107 @@
 <?xml version="1.0" encoding="utf-8"?>
 <odoo>
+    <template id="insurance_portal_accept_form" name="Automobile Insurance Agent Accept &amp; Issue Form">
+        <t t-call="portal.portal_layout">
+            <div class="container py-5">
+                <div class="row justify-content-center">
+                    <div class="col-md-8 col-lg-7">
+                        <div class="card shadow-sm">
+                            <div class="card-body p-4">
+                                <h2 class="mb-2">Accept &amp; Issue Vehicle Insurance Policy</h2>
+                                <p class="text-muted mb-4">
+                                    Enter the policy number, validity dates, and upload the policy PDF for customer handover.
+                                </p>
+
+                                <div class="border rounded p-3 bg-light mb-4">
+                                    <div><strong>Policy Request:</strong> <span t-out="policy.name"/></div>
+                                    <div><strong>Customer:</strong> <span t-out="policy.partner_id.display_name or '-'"/> (<span t-out="policy._get_customer_contact_label()"/>)</div>
+                                    <div><strong>Vehicle:</strong> <span t-out="policy._get_vehicle_summary_label()"/></div>
+                                    <t t-if="policy.vin_sn">
+                                        <div><strong>VIN / Chassis No.:</strong> <span t-out="policy.vin_sn"/></div>
+                                    </t>
+                                    <div><strong>Plan:</strong> <span t-out="policy.insurance_line_id.name"/></div>
+                                    <div><strong>Duration:</strong> <span t-out="policy.duration_years"/> Year(s)</div>
+                                    <div><strong>Quoted Premium:</strong> <span t-out="policy.customer_amount"/> <span t-out="policy.currency_id.name"/></div>
+                                </div>
+
+                                <t t-if="error_message">
+                                    <div class="alert alert-danger" role="alert" t-out="error_message"/>
+                                </t>
+
+                                <form t-attf-action="/automobile/insurance/{{ policy.id }}/accept/submit"
+                                      method="post"
+                                      enctype="multipart/form-data">
+                                    <input type="hidden" name="csrf_token" t-att-value="request.csrf_token()"/>
+                                    <input type="hidden" name="token" t-att-value="token"/>
+
+                                    <div class="mb-3">
+                                        <label for="policy_number" class="form-label fw-bold">
+                                            Insurance Policy Number <span class="text-danger">*</span>
+                                        </label>
+                                        <input type="text"
+                                               id="policy_number"
+                                               name="policy_number"
+                                               class="form-control"
+                                               required="required"
+                                               t-att-value="policy_number"
+                                               placeholder="e.g., POL-2026-000123"/>
+                                    </div>
+
+                                    <div class="row mb-3">
+                                        <div class="col-md-6">
+                                            <label for="start_date" class="form-label fw-bold">
+                                                Policy Start Date <span class="text-danger">*</span>
+                                            </label>
+                                            <input type="date"
+                                                   id="start_date"
+                                                   name="start_date"
+                                                   class="form-control"
+                                                   required="required"
+                                                   t-att-value="start_date"/>
+                                        </div>
+                                        <div class="col-md-6">
+                                            <label for="expiry_date" class="form-label fw-bold">
+                                                Policy Expiry Date <span class="text-danger">*</span>
+                                            </label>
+                                            <input type="date"
+                                                   id="expiry_date"
+                                                   name="expiry_date"
+                                                   class="form-control"
+                                                   required="required"
+                                                   t-att-value="expiry_date"/>
+                                        </div>
+                                    </div>
+
+                                    <div class="mb-4">
+                                        <label for="policy_file" class="form-label fw-bold">
+                                            Policy Document (PDF) <span class="text-danger">*</span>
+                                        </label>
+                                        <input type="file"
+                                               id="policy_file"
+                                               name="policy_file"
+                                               class="form-control"
+                                               accept=".pdf,application/pdf"
+                                               required="required"/>
+                                        <div class="form-text">Upload the issued insurance policy certificate in PDF format (max 10 MB).</div>
+                                    </div>
+
+                                    <div class="d-flex justify-content-between align-items-center">
+                                        <a t-attf-href="/automobile/insurance/{{ policy.id }}/reject/{{ token }}" class="btn btn-outline-danger">
+                                            Reject with Reason Instead
+                                        </a>
+                                        <button type="submit" class="btn btn-success">
+                                            Submit &amp; Issue Policy
+                                        </button>
+                                    </div>
+                                </form>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </t>
+    </template>
+
     <template id="insurance_portal_reject_form" name="Automobile Insurance Agent Rejection Form">
         <t t-call="portal.portal_layout">
             <div class="container py-5">
@@ -46,7 +148,7 @@
 
                                     <div class="d-flex justify-content-between align-items-center">
                                         <a t-attf-href="/automobile/insurance/{{ policy.id }}/accept/{{ token }}" class="btn btn-outline-success">
-                                            Accept Inquiry Instead
+                                            Accept &amp; Issue Policy Instead
                                         </a>
                                         <button type="submit" class="btn btn-danger">
                                             Submit Rejection
@@ -73,10 +175,15 @@
                                 <t t-if="valid and policy">
                                     <div class="border rounded p-3 bg-light text-start d-inline-block">
                                         <div><strong>Reference:</strong> <span t-out="policy.name"/></div>
-                                        <div><strong>Sales Order:</strong> <span t-out="policy.sale_order_id.name"/></div>
                                         <div><strong>Customer:</strong> <span t-out="policy.partner_id.display_name or '-'"/></div>
                                         <div><strong>Vehicle:</strong> <span t-out="policy._get_vehicle_summary_label()"/></div>
                                         <div><strong>Plan:</strong> <span t-out="policy.insurance_line_id.name"/></div>
+                                        <t t-if="policy.policy_number">
+                                            <div><strong>Policy Number:</strong> <span t-out="policy.policy_number"/></div>
+                                        </t>
+                                        <t t-if="policy.start_date and policy.expiry_date">
+                                            <div><strong>Validity:</strong> <span t-out="policy.start_date"/> to <span t-out="policy.expiry_date"/></div>
+                                        </t>
                                         <t t-if="policy.rejection_reason">
                                             <div><strong>Rejection Reason:</strong> <span t-out="policy.rejection_reason"/></div>
                                         </t>

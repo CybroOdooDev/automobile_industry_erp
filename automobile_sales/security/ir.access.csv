@@ -109,6 +109,7 @@ access_sale_cancel_wizard_user,automobile.sale.cancel.wizard user,automobile.sal
 access_repair_order_quality,repair.order auto quality,repair.order,automobile_sales.group_quality_team,r,
 access_repair_order_insp,repair.order auto inspector,repair.order,automobile_sales.group_quality_inspector,ru,
 access_repair_order_sales_mgr,repair.order auto sales manager,repair.order,automobile_sales.group_automobile_sales_manager,r,
+access_repair_order_rto,repair.order auto rto,repair.order,automobile_sales.group_rto_registration,r,
 access_purchase_order_quality_insp,purchase.order auto quality insp,purchase.order,automobile_sales.group_quality_inspector,r,
 access_purchase_order_sales_mgr,purchase.order auto sales manager,purchase.order,automobile_sales.group_automobile_sales_manager,r,
 access_purchase_order_rto,purchase.order auto rto,purchase.order,automobile_sales.group_rto_registration,r,
@@ -151,3 +152,4 @@ access_insurance_reapply_wizard_salesperson,automobile.insurance.reapply.wizard 
 access_insurance_reapply_wizard_sales_mgr,automobile.insurance.reapply.wizard sales manager,automobile.insurance.reapply.wizard,automobile_sales.group_automobile_sales_manager,crud,
 access_insurance_reapply_wizard_admin,automobile.insurance.reapply.wizard admin,automobile.insurance.reapply.wizard,automobile_sales.group_automobile_admin,crud,
 access_insurance_reapply_wizard_sys,automobile.insurance.reapply.wizard system,automobile.insurance.reapply.wizard,base.group_system,crud,
+access_account_payment_rto,account.payment auto rto,account.payment,automobile_sales.group_rto_registration,r,
