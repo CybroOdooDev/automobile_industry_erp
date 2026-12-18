@@ -587,6 +587,8 @@ class TestAutomobileDealershipWorkflow(TransactionCase):
         pdi.with_user(self.user_quality_insp).write({'notes': 'Inspector checked & verified'})
         pdi.with_user(self.user_quality_insp).action_pass_pdi()
         self.assertEqual(pdi.state, 'passed')
+        self.assertNotIn('repair', dict(pdi._fields['failure_disposition'].selection))
+        self.assertNotIn('repair', dict(self.env['automobile.pdi.fail.wizard']._fields['disposition'].selection))
         self.assertFalse(order.rto_id)
 
         # Customer Invoice creation + Payment -> creates Insurance Policy; Policy Issue -> creates RTO & notifies assigned RTO
@@ -853,7 +855,7 @@ class TestAutomobileDealershipWorkflow(TransactionCase):
         self.assertEqual(picking.state, 'done')
 
     def test_06_pdi_photo_gate_repair_loop_and_vendor_return_replacement(self):
-        """Enforce mandatory per-line photo, Repair repeat loop, Vendor Return without/with replacement PO & fresh PDI."""
+        """Enforce mandatory per-line photo, Re-PDI loop (no Repair option), Vendor Return without/with replacement PO & fresh PDI."""
         zx_spec = self.env['fleet.vehicle'].create({
             'model_id': self.model_city.id,
             'vehicle_role': 'catalog_spec',
@@ -904,21 +906,21 @@ class TestAutomobileDealershipWorkflow(TransactionCase):
             line.with_user(self.user_quality).write({'photo': sample_photo, 'photo_filename': f'{line.id}.jpg'})
         pdi1.with_user(self.user_quality).action_submit_pdi()
 
-        # 4.4 + 4.5: Fail with Repair -> creates Repair Order -> completion creates Attempt #2 PDI
+        # 4.4: Fail with Re-PDI (no Repair option) -> creates Attempt #2 PDI
         fail_act = pdi1.with_user(self.user_quality_insp).action_fail_pdi()
         self.assertEqual(fail_act.get('res_model'), 'automobile.pdi.fail.wizard')
-        fail_wiz1 = self.env['automobile.pdi.fail.wizard'].with_user(self.user_quality_insp).create({
+        FailWiz = self.env['automobile.pdi.fail.wizard']
+        self.assertNotIn('repair', dict(FailWiz._fields['disposition'].selection))
+        fail_wiz1 = FailWiz.with_user(self.user_quality_insp).create({
             'pdi_id': pdi1.id,
-            'disposition': 'repair',
+            'disposition': 're_pdi',
             'failure_reason': 'Scratch on front bumper',
-            'repair_user_id': self.user_quality.id,
+            're_pdi_employee_mode': 'same',
+            're_pdi_user_id': self.user_quality.id,
         })
         fail_wiz1.action_confirm_fail()
         self.assertEqual(pdi1.state, 'failed')
-        self.assertEqual(pdi1.failure_disposition, 'repair')
-        self.assertTrue(pdi1.repair_order_id)
-
-        pdi1.repair_order_id.sudo().action_repair_done()
+        self.assertEqual(pdi1.failure_disposition, 're_pdi')
         pdi2 = order.pdi_id
         self.assertNotEqual(pdi2, pdi1)
         self.assertEqual(pdi2.previous_pdi_id, pdi1)
@@ -1925,7 +1927,7 @@ class TestAutomobileDealershipWorkflow(TransactionCase):
         self.assertEqual(lead_ni.lost_reason_id.name, 'Not Interested')
 
     def test_12_license_plate_receive_repair_auto_affix(self):
-        """Receiving HSRP plates creates & confirms a Repair Order; completing the repair auto-runs action_affix_plate(), and removed settings are gone."""
+        """Receiving HSRP plates and clicking Affixed on Vehicle updates plate state directly without repair module, and removed settings are gone."""
         # 1. Verify Fleet & Variant Synchronization fields removed from Configuration Settings
         SettingsModel = self.env['res.config.settings']
         for removed_field in (
@@ -2042,22 +2044,13 @@ class TestAutomobileDealershipWorkflow(TransactionCase):
         plate.with_user(self.user_rto).write({'hsrp_vendor_id': hsrp_vendor.id, 'hsrp_unit_cost': 1100.0})
         plate.with_user(self.user_rto).action_order_plate()
         self.assertEqual(plate.state, 'ordered')
-        self.assertFalse(plate.repair_order_id)
 
-        # 3. Receive plate -> auto-creates & confirms Repair Order
+        # 3. Receive plate -> ready for direct Affixed on Vehicle action
         plate.with_user(self.user_rto).action_receive_plate()
         self.assertEqual(plate.state, 'received')
-        repair = plate.repair_order_id
-        self.assertTrue(repair)
-        self.assertEqual(repair.state, 'confirmed')
-        self.assertEqual(repair.automobile_license_plate_id, plate)
-        repair_act = plate.with_user(self.user_rto).action_view_repair_order()
-        self.assertEqual(repair_act['res_model'], 'repair.order')
-        self.assertEqual(repair_act['res_id'], repair.id)
 
-        # 4. Completing Repair Order automatically triggers action_affix_plate()
-        repair.sudo().action_repair_end()
-        self.assertEqual(repair.state, 'done')
+        # 4. Clicking Affixed on Vehicle directly transitions plate state to affixed
+        plate.with_user(self.user_rto).action_affix_plate()
         self.assertEqual(plate.state, 'affixed')
         self.assertEqual(rto.plate_state, 'affixed')
         self.assertTrue(plate.plate_affixed_date)
@@ -2386,12 +2379,6 @@ class TestAutomobileDealershipWorkflow(TransactionCase):
         plate_rec.with_user(self.user_rto).action_receive_plate()
         self.assertEqual(plate_rec.state, 'received')
         self.assertEqual(po_receipt.state, 'done')
-        self.assertTrue(plate_rec.repair_order_id)
-        self.assertEqual(plate_rec.repair_order_id.state, 'confirmed')
-        self.assertEqual(plate_rec.repair_order_id.automobile_license_plate_id, plate_rec)
-        repair_act = plate_rec.with_user(self.user_rto).action_view_repair_order()
-        self.assertEqual(repair_act['res_model'], 'repair.order')
-        self.assertEqual(repair_act['res_id'], plate_rec.repair_order_id.id)
         po_line = plate_rec.hsrp_po_id.sudo().order_line.filtered(lambda l: not l.display_type)[:1]
         self.assertEqual(po_line.qty_received, 1.0)
         self.assertEqual(plate_rec.hsrp_po_id.sudo().receipt_status, 'full')
@@ -2407,9 +2394,8 @@ class TestAutomobileDealershipWorkflow(TransactionCase):
             'hsrp_rear_laser_code': 'IN-R-0007B',
             'plate_fitment_photo': 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=',
         })
-        # Completing the Plate Fitment Repair Order automatically runs action_affix_plate()
-        plate_rec.repair_order_id.sudo().action_repair_end()
-        self.assertEqual(plate_rec.repair_order_id.state, 'done')
+        # Direct Affixed on Vehicle action runs action_affix_plate()
+        plate_rec.with_user(self.user_rto).action_affix_plate()
         self.assertEqual(plate_rec.state, 'affixed')
         self.assertEqual(rto.plate_state, 'affixed')
         self.assertFalse(order.picking_ids)
@@ -2527,6 +2513,8 @@ class TestAutomobileDealershipWorkflow(TransactionCase):
         pdi.with_user(self.user_quality).action_submit_pdi()
         pdi.with_user(self.user_quality_insp).action_pass_pdi()
         self.assertEqual(pdi.state, 'passed')
+        self.assertNotIn('repair', dict(pdi._fields['failure_disposition'].selection))
+        self.assertNotIn('repair', dict(self.env['automobile.pdi.fail.wizard']._fields['disposition'].selection))
         self.assertFalse(order.insurance_policy_id)
         self.assertFalse(order.rto_id)
 
@@ -2622,7 +2610,7 @@ class TestAutomobileDealershipWorkflow(TransactionCase):
         plate.with_user(self.user_rto).write({'hsrp_vendor_id': hsrp_vendor.id, 'hsrp_unit_cost': 1000.0})
         plate.with_user(self.user_rto).action_order_plate()
         plate.with_user(self.user_rto).action_receive_plate()
-        plate.repair_order_id.sudo().action_repair_end()
+        plate.with_user(self.user_rto).action_affix_plate()
         self.assertEqual(plate.state, 'affixed')
 
         rto.rc_book_id.with_user(self.user_rto).write({

@@ -24,7 +24,6 @@
         'sale_management',
         'sale_stock',
         'purchase_stock',
-        'repair',
         'fleet',
         'hr',
         'calendar',

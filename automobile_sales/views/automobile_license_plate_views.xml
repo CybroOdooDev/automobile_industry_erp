@@ -19,11 +19,11 @@
                             groups="automobile_sales.group_rto_registration"
                             invisible="state != 'ordered'"/>
                     <button name="action_affix_plate"
-                            string="Confirm Plate Affixed"
+                            string="Affixed on Vehicle"
                             type="object"
                             class="btn-success"
-                            groups="automobile_sales.group_rto_registration"
-                            invisible="state not in ('ordered', 'received')"/>
+                            groups="automobile_sales.group_rto_registration,automobile_sales.group_automobile_sales_manager"
+                            invisible="state not in ('ordered', 'received') or rto_state not in ('registered', 'completed')"/>
                     <field name="state" widget="statusbar" statusbar_visible="not_ordered,ordered,received,affixed"/>
                 </header>
                 <sheet>
@@ -59,12 +59,6 @@
                                 <span class="o_stat_value"><field name="fleet_vehicle_id" readonly="1" options="{'no_open': True}"/></span>
                             </div>
                         </button>
-                        <button name="action_view_repair_order" type="object" class="oe_stat_button" icon="wrench" invisible="not repair_order_id">
-                            <div class="o_stat_info">
-                                <span class="o_stat_text">Repair Order</span>
-                                <span class="o_stat_value"><field name="repair_order_state" readonly="1"/></span>
-                            </div>
-                        </button>
                     </div>
                     <div class="oe_title">
                         <h1><field name="name" readonly="1"/></h1>
@@ -87,8 +81,6 @@
                             <field name="hsrp_po_state" readonly="1" invisible="not hsrp_po_id"/>
                             <field name="hsrp_order_no" readonly="not is_editable" placeholder="Auto-filled from PO"/>
                             <field name="hsrp_order_date" readonly="not is_editable"/>
-                            <field name="repair_order_id" readonly="1" invisible="not repair_order_id"/>
-
                         </group>
                     </group>
                     <group string="Laser Codes &amp; Fitment Proof">
