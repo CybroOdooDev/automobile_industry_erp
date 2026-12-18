@@ -1297,10 +1297,11 @@ class TestAutomobileDealershipWorkflow(TransactionCase):
         self.assertIn('Accept Rejection Result', rej_mail.body_html)
         self.assertIn('Reject & Request Follow-Up', rej_mail.body_html)
 
-        # 2. Vehicle Types on fleet.vehicle.model & Features filtering + Airbags
+        # 2. Vehicle Types on fleet.vehicle.type & Features filtering + Airbags
         vtype_car = self.env.ref('automobile_sales.vehicle_type_car')
         vtype_bike = self.env.ref('automobile_sales.vehicle_type_bike')
-        self.assertTrue(vtype_car.is_vehicle_type)
+        self.assertEqual(vtype_car._name, 'fleet.vehicle.type')
+        self.assertEqual(vtype_bike._name, 'fleet.vehicle.type')
         self.assertTrue(vtype_car.has_airbags)
         self.assertFalse(vtype_bike.has_airbags)
 

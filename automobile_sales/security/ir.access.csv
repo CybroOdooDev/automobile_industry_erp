@@ -1,4 +1,9 @@
 id,name,model_id,group_id/id,operation,domain
+access_fleet_vehicle_type_user,fleet.vehicle.type internal user,fleet.vehicle.type,base.group_user,r,
+access_fleet_vehicle_type_sales_manager,fleet.vehicle.type sales manager,fleet.vehicle.type,automobile_sales.group_automobile_sales_manager,cru,
+access_fleet_vehicle_type_fleet,fleet.vehicle.type fleet,fleet.vehicle.type,automobile_sales.group_automobile_fleet_mrp,crud,
+access_fleet_vehicle_type_fleet_mgr,fleet.vehicle.type fleet manager,fleet.vehicle.type,fleet.fleet_group_manager,crud,
+access_fleet_vehicle_type_admin,fleet.vehicle.type admin,fleet.vehicle.type,automobile_sales.group_automobile_admin,crud,
 access_safety_feature_user,automobile.safety.feature internal user,automobile.safety.feature,base.group_user,r,
 access_safety_feature_sales_manager,automobile.safety.feature sales manager,automobile.safety.feature,automobile_sales.group_automobile_sales_manager,cru,
 access_safety_feature_fleet,automobile.safety.feature fleet,automobile.safety.feature,automobile_sales.group_automobile_fleet_mrp,crud,

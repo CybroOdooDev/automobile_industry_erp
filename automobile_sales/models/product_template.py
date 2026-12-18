@@ -19,7 +19,7 @@ class ProductProduct(models.Model):
     parent_fleet_model_id = fields.Many2one(
         'fleet.vehicle.model',
         string='Parent Vehicle Model',
-        domain="[('parent_model', '=', False), ('is_vehicle_type', '=', False)]",
+        domain="[('parent_model', '=', False)]",
         copy=False,
         ondelete='set null',
         tracking=True,
@@ -27,7 +27,7 @@ class ProductProduct(models.Model):
     fleet_model_id = fields.Many2one(
         'fleet.vehicle.model',
         string='Child Vehicle Model',
-        domain="[('parent_model', '=', parent_fleet_model_id), ('is_vehicle_type', '=', False)]",
+        domain="[('parent_model', '=', parent_fleet_model_id)]",
         copy=False,
         ondelete='set null',
         tracking=True,

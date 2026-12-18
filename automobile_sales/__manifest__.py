@@ -2,7 +2,7 @@
 
 {
     'name': 'Automobile  Sales & Delivery',
-    'version': '20.0.1.0.0',
+    'version': '20.0.1.0.1',
     'author': 'Cybrosys',
     'category': 'Sales/Sales',
     'summary': 'End-to-End Automobile Dealership ERP: Fleet Variants, Job Cards, Test Drive Odometer, Two-Step Trade-In, MO, Standalone PDI & RTO, Delivery',

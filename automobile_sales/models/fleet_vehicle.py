@@ -12,12 +12,11 @@ class AutomobileSafetyFeature(models.Model):
     name = fields.Char(string='Feature', required=True, translate=True)
     color = fields.Integer(string='Color')
     vehicle_type_ids = fields.Many2many(
-        'fleet.vehicle.model',
+        'fleet.vehicle.type',
         'automobile_feature_vehicle_type_rel',
         'feature_id',
         'vehicle_type_id',
         string='Supported Vehicle Types',
-        domain="[('is_vehicle_type', '=', True)]",
     )
 
     _name_unique = models.Constraint(
@@ -68,11 +67,11 @@ class FleetVehicle(models.Model):
     parent_model_id = fields.Many2one(
         'fleet.vehicle.model',
         string='Parent Model',
-        domain="[('parent_model', '=', False), ('is_vehicle_type', '=', False)]",
+        domain="[('parent_model', '=', False)]",
         tracking=True,
     )
     model_id = fields.Many2one(
-        domain="[('parent_model', '!=', False), ('parent_model', '=', parent_model_id), ('is_vehicle_type', '=', False)]",
+        domain="[('parent_model', '!=', False), ('parent_model', '=', parent_model_id)]",
     )
     customer_id = fields.Many2one(
         'res.partner',
@@ -138,7 +137,7 @@ class FleetVehicle(models.Model):
         readonly=True,
     )
     vehicle_type_model_id = fields.Many2one(
-        'fleet.vehicle.model',
+        'fleet.vehicle.type',
         related='model_id.vehicle_type_model_id',
         string='Vehicle Type',
         store=True,
