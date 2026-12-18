@@ -147,7 +147,6 @@ class StockPicking(models.Model):
             and pk.purchase_id.automobile_license_plate_id
         ):
             plate = receipt.purchase_id.automobile_license_plate_id
-            plate.sudo()._sync_plate_charge_to_sale_order()
             if plate.state == 'ordered':
                 plate.sudo().with_context(skip_state_lock=True).write({'state': 'received'})
                 msg = _(

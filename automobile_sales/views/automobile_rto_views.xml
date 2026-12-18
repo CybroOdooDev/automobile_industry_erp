@@ -11,13 +11,13 @@
                             type="object"
                             class="btn-primary"
                             groups="automobile_sales.group_rto_registration,automobile_sales.group_automobile_sales_manager"
-                            invisible="state != 'draft' or not is_delivery_vehicle_in_stock"/>
+                            invisible="state != 'draft' or not is_delivery_vehicle_in_stock or not is_customer_invoice_paid"/>
                     <button name="action_mark_registered"
                             string="Mark Registered"
                             type="object"
                             class="btn-success"
                             groups="automobile_sales.group_rto_registration,automobile_sales.group_automobile_sales_manager"
-                            invisible="state != 'registration' or not is_delivery_vehicle_in_stock or (is_fancy_number and fancy_status not in ('allotted', 'fallback_regular'))"/>
+                            invisible="state != 'registration' or not is_delivery_vehicle_in_stock or not is_customer_invoice_paid or (is_fancy_number and fancy_status not in ('allotted', 'fallback_regular'))"/>
                     <button name="action_request_road_tax_payment"
                             string="Request Road Tax Payment"
                             type="object"
@@ -60,6 +60,8 @@
                     <field name="is_reg_no_editable" invisible="1"/>
                     <field name="has_active_rto" invisible="1"/>
                     <field name="is_delivery_vehicle_in_stock" invisible="1"/>
+                    <field name="is_customer_invoice_paid" invisible="1"/>
+                    <field name="insurance_policy_state" invisible="1"/>
                     <field name="license_plate_id" invisible="1"/>
                     <field name="plate_state" invisible="1"/>
                     <field name="rc_book_id" invisible="1"/>
@@ -67,6 +69,12 @@
                     <field name="fancy_number_id" invisible="1"/>
                     <field name="fancy_status" invisible="1"/>
                     <field name="road_tax_payment_state" invisible="1"/>
+                    <div class="alert alert-warning mb-3"
+                         role="alert"
+                         invisible="is_customer_invoice_paid or state in ('registered', 'completed', 'cancelled')">
+                        <strong>Waiting for Full Customer Payment:</strong>
+                        The customer invoice for this Sales Order must be fully paid before submitting or registering RTO.
+                    </div>
                     <div class="alert alert-warning mb-3"
                          role="alert"
                          invisible="is_delivery_vehicle_in_stock or state in ('registered', 'completed', 'cancelled')">

@@ -548,6 +548,53 @@ class AutomobileInsurancePolicy(models.Model):
             'view_mode': 'form',
         }
 
+    def _sync_issued_policy_to_sale_order(self):
+        """Sync the issued insurance plan, duration, and premium onto the Sales Order and its Insurance line."""
+        for rec in self:
+            order = rec.sale_order_id.sudo()
+            if not order or order.state == 'cancel':
+                continue
+            years = int(rec.duration_years or 1)
+            amount = rec.customer_amount or 0.0
+            so_vals = {
+                'insurance_policy_id': rec.id,
+                'customer_insurance_years': rec.duration_years,
+                'insurance_amount': amount,
+            }
+            if rec.insurance_line_id:
+                so_vals['insurance_line_id'] = rec.insurance_line_id.id
+            order.write(so_vals)
+
+            ins_label = (
+                f'{rec.insurance_line_id.name} ({years} Yr)'
+                if rec.insurance_line_id
+                else _('Vehicle Insurance (%s Yr)', years)
+            )
+            if amount > 0:
+                order._upsert_automobile_charge_line(
+                    'insurance',
+                    'insurance',
+                    ins_label,
+                    amount,
+                    sequence=30,
+                )
+            else:
+                ins_line = order.order_line.filtered(
+                    lambda l: not l.display_type and l.automobile_line_type == 'insurance'
+                )[:1]
+                if ins_line and ins_line.qty_invoiced == 0:
+                    was_locked = bool(order.locked)
+                    if was_locked:
+                        order.write({'locked': False})
+                    try:
+                        ins_line.sudo().with_context(skip_discount_lock=True).write({
+                            'name': ins_label,
+                            'price_unit': amount,
+                        })
+                    finally:
+                        if was_locked:
+                            order.write({'locked': True})
+
     def _validate_and_finalize_issue(self):
         for rec in self:
             if not (rec.policy_number and rec.policy_number.strip()):
@@ -564,9 +611,17 @@ class AutomobileInsurancePolicy(models.Model):
                 rec.fleet_vehicle_id.sudo().with_context(skip_fleet_product_sync=True).write({
                     'insurance_policy_id': rec.id,
                 })
+            rec._sync_issued_policy_to_sale_order()
             rec.sudo().message_post(body=_('Insurance Policy %s marked as Issued (Policy No.: %s).', rec.name, rec.policy_number))
-            rec.sale_order_id.sudo().message_post(body=_('Insurance Policy %s issued (Policy No.: %s).', rec.name, rec.policy_number))
-            rec.sale_order_id.sudo()._ensure_rto_record_after_insurance()
+            rec.sale_order_id.sudo().message_post(body=_(
+                'Insurance Policy %s issued (Policy No.: %s, Plan: %s, Amount: %s %s). '
+                'Sales Order insurance line updated and customer invoice creation is now enabled.',
+                rec.name,
+                rec.policy_number,
+                rec.insurance_line_id.name or '-',
+                rec.customer_amount,
+                rec.currency_id.name or '',
+            ))
         return True
 
     def action_mark_issued(self):

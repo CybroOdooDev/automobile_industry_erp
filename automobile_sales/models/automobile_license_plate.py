@@ -325,10 +325,7 @@ class AutomobileLicensePlate(models.Model):
                         'License Plate %s is locked. Only a Sales Manager can modify affixed or unregistered plate records.',
                         ', '.join(locked.mapped('name')),
                     ))
-        res = super().write(vals)
-        if 'hsrp_unit_cost' in vals:
-            self.filtered(lambda r: r.state in ('ordered', 'received', 'affixed'))._sync_plate_charge_to_sale_order()
-        return res
+        return super().write(vals)
 
     @api.ondelete(at_uninstall=False)
     def _unlink_not_ordered_only(self):
@@ -423,7 +420,6 @@ class AutomobileLicensePlate(models.Model):
                 'hsrp_order_no': rec.hsrp_order_no or po.name,
                 'hsrp_order_date': rec.hsrp_order_date or today,
             })
-            rec._sync_plate_charge_to_sale_order()
             msg = _(
                 'HSRP Purchase Order %s created & confirmed for vendor %s (Plate: %s).',
                 po.name,
@@ -433,29 +429,6 @@ class AutomobileLicensePlate(models.Model):
             rec.message_post(body=msg)
             rec.rto_id.sudo().message_post(body=msg)
         return True
-
-    def _sync_plate_charge_to_sale_order(self):
-        """Add or update the HSRP License Plate purchase cost line on the linked Sales Order."""
-        for rec in self:
-            order = rec.sale_order_id
-            if not order or order.state == 'cancel':
-                continue
-            po_amount = sum(rec.hsrp_po_id.sudo().order_line.mapped('price_subtotal')) if rec.hsrp_po_id else 0.0
-            amount = po_amount or rec.hsrp_unit_cost or 0.0
-            if amount > 0:
-                ref_label = rec.hsrp_po_id.name if rec.hsrp_po_id else rec.name
-                label = _(
-                    'HSRP License Plate Charges (%s — %s)',
-                    rec.plate_number or rec.name,
-                    ref_label,
-                )
-                order.sudo()._upsert_automobile_charge_line(
-                    'hsrp_plate',
-                    'hsrp_plate',
-                    label,
-                    amount,
-                    sequence=44,
-                )
 
     def _receive_hsrp_purchase_order(self):
         """Automatically receive the linked HSRP Purchase Order (validate incoming receipts / receive service lines)."""
@@ -486,7 +459,6 @@ class AutomobileLicensePlate(models.Model):
                 lambda l: not l.display_type and l.product_id.type == 'service' and l.qty_received < l.product_qty
             ):
                 line.qty_received = line.product_qty
-            rec._sync_plate_charge_to_sale_order()
 
     def action_receive_plate(self):
         self._check_rto_group()

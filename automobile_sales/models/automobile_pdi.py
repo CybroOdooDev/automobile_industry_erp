@@ -599,8 +599,9 @@ class AutomobilePdi(models.Model):
                 rec.message_post(body=_('PDI marked PASSED by Quality Inspector %s.', self.env.user.name))
             rec._send_customer_pdi_result_email()
             if rec.sale_order_id:
+                rec.sale_order_id.sudo()._ensure_insurance_policy_request()
                 rec.sale_order_id.sudo().message_post(body=_(
-                    'PDI Checklist (%s) marked PASSED. Customer invoice creation is now enabled.',
+                    'PDI Checklist (%s) marked PASSED. Insurance policy request has been initiated; customer invoice creation will be enabled once Insurance is Issued.',
                     rec.name,
                 ))
 
