@@ -11,25 +11,25 @@
                             type="object"
                             class="btn-primary"
                             groups="automobile_sales.group_rto_registration"
-                            invisible="state != 'requested' or rto_state != 'draft'"/>
+                            invisible="state != 'requested' or rto_state not in ('draft', 'submitted', 'payment_requested', 'payment_initiated', 'registration')"/>
                     <button name="action_mark_allotted"
                             string="Confirm Fancy Allotted"
                             type="object"
                             class="btn-success"
                             groups="automobile_sales.group_rto_registration"
-                            invisible="state not in ('requested', 'auction_pending') or rto_state != 'draft'"/>
+                            invisible="state not in ('requested', 'auction_pending') or rto_state not in ('draft', 'submitted', 'payment_requested', 'payment_initiated', 'registration')"/>
                     <button name="action_fallback_regular"
                             string="Fallback to Regular No."
                             type="object"
                             class="btn-warning"
                             groups="automobile_sales.group_rto_registration"
-                            invisible="state not in ('requested', 'auction_pending') or rto_state != 'draft'"/>
+                            invisible="state not in ('requested', 'auction_pending') or rto_state not in ('draft', 'submitted', 'payment_requested', 'payment_initiated', 'registration')"/>
                     <button name="action_retry"
                             string="Retry Another Fancy No."
                             type="object"
                             class="btn-secondary"
                             groups="automobile_sales.group_rto_registration"
-                            invisible="state != 'fallback_regular' or rto_state != 'draft'"/>
+                            invisible="state != 'fallback_regular' or rto_state not in ('draft', 'submitted', 'payment_requested', 'payment_initiated', 'registration')"/>
                     <field name="state" widget="statusbar" statusbar_visible="requested,auction_pending,allotted"/>
                 </header>
                 <sheet>

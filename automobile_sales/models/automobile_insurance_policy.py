@@ -566,6 +566,7 @@ class AutomobileInsurancePolicy(models.Model):
                 })
             rec.sudo().message_post(body=_('Insurance Policy %s marked as Issued (Policy No.: %s).', rec.name, rec.policy_number))
             rec.sale_order_id.sudo().message_post(body=_('Insurance Policy %s issued (Policy No.: %s).', rec.name, rec.policy_number))
+            rec.sale_order_id.sudo()._ensure_rto_record_after_insurance()
         return True
 
     def action_mark_issued(self):

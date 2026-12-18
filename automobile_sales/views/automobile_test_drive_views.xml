@@ -25,7 +25,7 @@
                             groups="automobile_sales.group_automobile_salesperson"
                             invisible="state != 'done' or conversion_status != 'pending'"/>
                     <button name="action_mark_conversion_failed"
-                            string="Mark Failed to Convert"
+                            string="Not Interested"
                             type="object"
                             class="btn-danger"
                             groups="automobile_sales.group_automobile_salesperson"
@@ -34,8 +34,8 @@
                             string="Cancel"
                             type="object"
                             groups="automobile_sales.group_automobile_salesperson"
-                            invisible="state in ('done', 'cancelled')"/>
-                    <field name="state" widget="statusbar" statusbar_visible="draft,scheduled,done"/>
+                            invisible="state in ('done', 'not_interested', 'cancelled')"/>
+                    <field name="state" widget="statusbar" statusbar_visible="draft,scheduled,done,not_interested"/>
                 </header>
                 <sheet>
                     <field name="calendar_event_id" invisible="1"/>
@@ -50,6 +50,15 @@
                                 <span class="o_stat_text">Opportunity</span>
                             </div>
                         </button>
+                        <button name="action_view_job_card"
+                                type="object"
+                                class="oe_stat_button"
+                                icon="fa-car"
+                                invisible="not job_card_id">
+                            <div class="o_stat_info">
+                                <span class="o_stat_text">Job Card</span>
+                            </div>
+                        </button>
                         <button name="action_view_calendar_event"
                                 type="object"
                                 class="oe_stat_button"
@@ -62,7 +71,7 @@
                         </button>
                     </div>
                     <widget name="web_ribbon" title="Limit Exceeded!" bg_color="text-bg-danger" invisible="not km_limit_exceeded"/>
-                    <widget name="web_ribbon" title="Failed to Convert" bg_color="text-bg-warning" invisible="conversion_status != 'failed' or km_limit_exceeded"/>
+                    <widget name="web_ribbon" title="Not Interested" bg_color="text-bg-warning" invisible="(state != 'not_interested' and conversion_status != 'not_interested') or km_limit_exceeded"/>
                     <div class="oe_title">
                         <h1><field name="name" readonly="1"/></h1>
                     </div>
@@ -98,9 +107,10 @@
                                    widget="badge"
                                    decoration-info="conversion_status == 'pending'"
                                    decoration-success="conversion_status == 'converted'"
-                                   decoration-danger="conversion_status == 'failed'"
+                                   decoration-danger="conversion_status == 'not_interested'"
                                    readonly="1"/>
                             <field name="customer_response_date" readonly="1" invisible="not customer_response_date"/>
+                            <field name="job_card_id" readonly="1" invisible="not job_card_id"/>
                         </group>
                         <group>
                             <field name="customer_experience_rating" readonly="conversion_status != 'pending'"/>
@@ -133,7 +143,7 @@
                        widget="badge"
                        decoration-info="conversion_status == 'pending'"
                        decoration-success="conversion_status == 'converted'"
-                       decoration-danger="conversion_status == 'failed'"
+                       decoration-danger="conversion_status == 'not_interested'"
                        optional="show"/>
                 <field name="state" widget="badge"/>
             </list>
@@ -151,7 +161,7 @@
                 <field name="employee_id"/>
                 <filter string="Awaiting Response" name="pending_conversion" domain="[('state', '=', 'done'), ('conversion_status', '=', 'pending')]"/>
                 <filter string="Converted to Lead" name="converted" domain="[('conversion_status', '=', 'converted')]"/>
-                <filter string="Failed to Convert as Lead" name="failed_to_convert" domain="[('conversion_status', '=', 'failed')]"/>
+                <filter string="Not Interested" name="failed_to_convert" domain="['|', ('state', '=', 'not_interested'), ('conversion_status', '=', 'not_interested')]"/>
                 <separator/>
                 <filter string="Conversion Status" name="group_conversion_status" context="{'group_by': 'conversion_status'}"/>
                 <filter string="Status" name="group_state" context="{'group_by': 'state'}"/>

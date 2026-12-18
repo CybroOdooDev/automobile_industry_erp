@@ -147,3 +147,4 @@ access_insurance_reapply_wizard_salesperson,automobile.insurance.reapply.wizard 
 access_insurance_reapply_wizard_sales_mgr,automobile.insurance.reapply.wizard sales manager,automobile.insurance.reapply.wizard,automobile_sales.group_automobile_sales_manager,crud,
 access_insurance_reapply_wizard_admin,automobile.insurance.reapply.wizard admin,automobile.insurance.reapply.wizard,automobile_sales.group_automobile_admin,crud,
 access_insurance_reapply_wizard_sys,automobile.insurance.reapply.wizard system,automobile.insurance.reapply.wizard,base.group_system,crud,
+access_account_payment_rto,account.payment auto rto,account.payment,automobile_sales.group_rto_registration,r,

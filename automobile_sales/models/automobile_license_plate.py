@@ -330,7 +330,7 @@ class AutomobileLicensePlate(models.Model):
             written = set(vals.keys()) - _PLATE_SYSTEM_WRITE_FIELDS
             if written:
                 locked = self.filtered(
-                    lambda r: r.state == 'affixed' or r.rto_state != 'registered'
+                    lambda r: r.state == 'affixed' or r.rto_state not in ('registered', 'completed')
                 )
                 if locked:
                     raise AccessError(_(
@@ -348,10 +348,17 @@ class AutomobileLicensePlate(models.Model):
             raise UserError(_('License Plate records cannot be deleted once HSRP has been ordered.'))
 
     def _check_rto_group(self):
-        if self.env.su:
+        if self.env.su or self.env.user.has_group('automobile_sales.group_automobile_sales_manager'):
             return
         if not self.env.user.has_group('automobile_sales.group_rto_registration'):
             raise AccessError(_('Only Registration Group members can manage License Plate (HSRP) records.'))
+        for rec in self:
+            if rec.rto_id.rto_user_id and rec.rto_id.rto_user_id != self.env.user:
+                raise AccessError(_(
+                    'Only the assigned RTO Member (%s) or a Sales Manager can manage License Plate %s.',
+                    rec.rto_id.rto_user_id.display_name,
+                    rec.name,
+                ))
 
     def _send_customer_plate_email(self, force_resend=False):
         """Automatically send license plate allotted notification email to the customer when RTO is registered."""
@@ -359,7 +366,7 @@ class AutomobileLicensePlate(models.Model):
         for rec in self:
             if not force_resend and rec.plate_allotted_email_sent:
                 continue
-            if rec.rto_state != 'registered' or not rec.plate_number:
+            if rec.rto_state not in ('registered', 'completed') or not rec.plate_number:
                 continue
             if template and rec.partner_id.email:
                 rec.company_id._send_automobile_mail(
@@ -384,7 +391,7 @@ class AutomobileLicensePlate(models.Model):
         today = fields.Date.context_today(self)
         PurchaseOrder = self.env['purchase.order'].sudo()
         for rec in self:
-            if rec.rto_state != 'registered' or not rec.plate_number:
+            if rec.rto_state not in ('registered', 'completed') or not rec.plate_number:
                 raise UserError(_('RTO Registration must be Registered with a Permanent Number before ordering HSRP.'))
             if rec.state != 'not_ordered':
                 raise UserError(_('HSRP has already been ordered for %s.', rec.name))
@@ -562,7 +569,7 @@ class AutomobileLicensePlate(models.Model):
         self._check_rto_group()
         today = fields.Date.context_today(self)
         for rec in self:
-            if rec.rto_state != 'registered':
+            if rec.rto_state not in ('registered', 'completed'):
                 raise UserError(_('RTO Registration must be marked Registered before confirming HSRP fitment.'))
             if rec.state not in ('ordered', 'received'):
                 raise UserError(_('HSRP must be Ordered or Received before confirming fitment.'))

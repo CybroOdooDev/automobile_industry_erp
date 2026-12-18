@@ -11,7 +11,7 @@
                             type="object"
                             class="btn-primary"
                             groups="automobile_sales.group_rto_registration"
-                            invisible="state != 'not_ordered' or rto_state != 'registered'"/>
+                            invisible="state != 'not_ordered' or rto_state not in ('registered', 'completed')"/>
                     <button name="action_receive_plate"
                             string="Mark Plates Received"
                             type="object"

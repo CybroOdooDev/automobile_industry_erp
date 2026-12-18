@@ -44,6 +44,12 @@
             <xpath expr="//button[@name='action_confirm' and not(@id)]" position="attributes">
                 <attribute name="invisible">state != 'draft' or (is_automobile_order and (manager_approval_state != 'approved' or customer_approval_state != 'accepted'))</attribute>
             </xpath>
+            <xpath expr="//button[@id='create_invoice']" position="attributes">
+                <attribute name="invisible">(invoice_status != 'to invoice' and not (has_overages and invoice_status == 'upselling')) or (is_automobile_order and pdi_state != 'passed')</attribute>
+            </xpath>
+            <xpath expr="//button[@id='create_invoice_percentage']" position="attributes">
+                <attribute name="invisible">invoice_status != 'no' or state != 'sale' or (is_automobile_order and pdi_state != 'passed')</attribute>
+            </xpath>
 
 <!--            <xpath expr="//header/field[@name='state']" position="before">-->
 <!--                <button name="action_build_automobile_lines"-->
@@ -168,6 +174,13 @@
             <xpath expr="//field[@name='order_line']/list/field[@name='discount']" position="after">
                 <field name="automobile_section_key" column_invisible="True"/>
                 <field name="automobile_line_type" optional="hide" invisible="display_type"/>
+            </xpath>
+
+            <xpath expr="//page[@name='other_information']//group[@name='sales_person']/field[@name='user_id']" position="after">
+                <field name="rto_user_id"
+                       widget="many2one_avatar_user"
+                       invisible="not is_automobile_order"
+                       readonly="state == 'cancel' or (rto_id and rto_state != 'draft')"/>
             </xpath>
 
             <xpath expr="//notebook" position="inside">

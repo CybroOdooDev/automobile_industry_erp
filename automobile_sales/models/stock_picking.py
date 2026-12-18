@@ -180,8 +180,8 @@ class StockPicking(models.Model):
             order._check_delivery_permission()
             if not order.pdi_id or order.pdi_id.state != 'passed':
                 raise UserError(_('PDI Checklist must be marked PASSED before delivering %s.', order.name))
-            if not order.rto_id or order.rto_id.state != 'registered':
-                raise UserError(_('RTO Registration must be marked REGISTERED before delivering %s.', order.name))
+            if not order.rto_id or order.rto_id.state != 'completed':
+                raise UserError(_('RTO Registration must be marked COMPLETED before delivering %s.', order.name))
             if order.rto_id.plate_state != 'affixed':
                 raise UserError(_('HSRP License Plate must be AFFIXED on the vehicle before delivering %s.', order.name))
 

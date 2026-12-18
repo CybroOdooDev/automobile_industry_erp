@@ -1,9 +1,12 @@
 # -*- coding: utf-8 -*-
 
+import base64
+import binascii
 import re
 
 from odoo import api, fields, models, _
 from odoo.exceptions import AccessError, UserError, ValidationError
+from odoo.tools import html_escape
 
 
 _RTO_SYSTEM_WRITE_FIELDS = frozenset({
@@ -67,13 +70,27 @@ class AutomobileRtoRegistration(models.Model):
     )
     rto_user_id = fields.Many2one(
         'res.users',
-        string='Registration Officer',
+        string='Assigned RTO Member',
+        domain=lambda self: self._get_rto_user_domain(),
         copy=False,
-        default=lambda self: self.env.user,
+        tracking=True,
+    )
+    rto_assigned_notified = fields.Boolean(
+        string='Assigned RTO Member Notified',
+        copy=False,
         tracking=True,
     )
     rto_office = fields.Char(string='RTO Office', copy=False, tracking=True)
     application_no = fields.Char(string='RTO Application Number', copy=False, tracking=True)
+    rto_application_pdf = fields.Binary(
+        string='RTO Application (PDF)',
+        attachment=True,
+        copy=False,
+    )
+    rto_application_filename = fields.Char(
+        string='RTO Application PDF Filename',
+        copy=False,
+    )
     perm_reg_no = fields.Char(string='Permanent Registration No.', copy=False, tracking=True)
     rto_fee_paid = fields.Monetary(string='RTO Fee Paid', currency_field='currency_id', copy=False, tracking=True)
     registration_date = fields.Date(string='Registration Date', copy=False, tracking=True)
@@ -82,16 +99,124 @@ class AutomobileRtoRegistration(models.Model):
         'automobile_rto_attachment_rel',
         'rto_id',
         'attachment_id',
-        string='RTO Documents',
+        string='RTO Supporting Documents',
         copy=False,
         tracking=True,
     )
     notes = fields.Text(string='RTO Notes', copy=False, tracking=True)
+
+    # --- Auto-Fetched Insurance Details (from Issued Policy) ---
+    insurance_policy_id = fields.Many2one(
+        'automobile.insurance.policy',
+        related='sale_order_id.insurance_policy_id',
+        string='Insurance Policy',
+        store=True,
+        readonly=True,
+    )
+    insurance_company_id = fields.Many2one(
+        'res.partner',
+        related='insurance_policy_id.insurance_company_id',
+        string='Insurance Company',
+        store=True,
+        readonly=True,
+    )
+    insurance_policy_number = fields.Char(
+        related='insurance_policy_id.policy_number',
+        string='Insurance Number',
+        readonly=True,
+    )
+    insurance_policy_pdf = fields.Binary(
+        string='Insurance Policy (PDF)',
+        compute='_compute_insurance_policy_pdf',
+    )
+    insurance_policy_filename = fields.Char(
+        string='Insurance Policy Filename',
+        compute='_compute_insurance_policy_pdf',
+    )
+
+    # --- Road Tax Receipt & Sales Manager Payment Approval ---
+    road_tax_amount = fields.Monetary(
+        string='Road Tax Amount',
+        currency_field='currency_id',
+        copy=False,
+        tracking=True,
+    )
+    road_tax_request_receipt_pdf = fields.Binary(
+        string='Road Tax Request Receipt (PDF)',
+        attachment=True,
+        copy=False,
+    )
+    road_tax_request_receipt_filename = fields.Char(
+        string='Road Tax Request Receipt Filename',
+        copy=False,
+    )
+    road_tax_payment_state = fields.Selection(
+        selection=[
+            ('draft', 'Not Requested'),
+            ('requested', 'Pending Sales Manager Approval'),
+            ('payment_initiated', 'Payment Initiated'),
+            ('completed', 'Paid & Completed'),
+        ],
+        string='Road Tax Payment Status',
+        default='draft',
+        copy=False,
+        tracking=True,
+    )
+    road_tax_requested_by_id = fields.Many2one(
+        'res.users',
+        string='Road Tax Requested By',
+        readonly=True,
+        copy=False,
+    )
+    road_tax_requested_date = fields.Datetime(
+        string='Road Tax Requested On',
+        readonly=True,
+        copy=False,
+    )
+    road_tax_approved_by_id = fields.Many2one(
+        'res.users',
+        string='Payment Approved & Initiated By',
+        readonly=True,
+        copy=False,
+        tracking=True,
+    )
+    road_tax_approved_date = fields.Datetime(
+        string='Payment Initiated On',
+        readonly=True,
+        copy=False,
+        tracking=True,
+    )
+    road_tax_payment_id = fields.Many2one(
+        'account.payment',
+        string='Road Tax Payment',
+        readonly=True,
+        copy=False,
+        tracking=True,
+    )
+    road_tax_payment_ref = fields.Char(
+        string='Road Tax Payment Reference',
+        copy=False,
+        tracking=True,
+    )
+    road_tax_paid_receipt_pdf = fields.Binary(
+        string='Paid Road Tax Receipt (PDF)',
+        attachment=True,
+        copy=False,
+    )
+    road_tax_paid_receipt_filename = fields.Char(
+        string='Paid Road Tax Receipt Filename',
+        copy=False,
+    )
+
     state = fields.Selection(
         selection=[
             ('draft', 'Draft'),
-            ('submitted', 'Submitted'),
+            ('submitted', 'Submitted to RTO'),
+            ('payment_requested', 'Payment Requested'),
+            ('payment_initiated', 'Payment Initiated'),
+            ('registration', 'Registration'),
             ('registered', 'Registered'),
+            ('completed', 'Completed'),
             ('cancelled', 'Cancelled'),
         ],
         string='Registration Status',
@@ -226,6 +351,20 @@ class AutomobileRtoRegistration(models.Model):
         string='Delivery Vehicles On Hand',
     )
 
+    def _get_rto_user_domain(self):
+        group = self.env.ref('automobile_sales.group_rto_registration', raise_if_not_found=False)
+        if group:
+            return [('share', '=', False), ('all_group_ids', 'in', [group.id])]
+        return [('share', '=', False)]
+
+    @api.depends('insurance_policy_id', 'insurance_policy_id.policy_attachment_ids')
+    def _compute_insurance_policy_pdf(self):
+        for rec in self:
+            att = rec.insurance_policy_id.sudo().policy_attachment_ids[:1] if rec.insurance_policy_id else False
+            raw = att.raw if att else False
+            rec.insurance_policy_pdf = base64.b64encode(bytes(raw)).decode() if raw else False
+            rec.insurance_policy_filename = att.name if att else False
+
     @api.depends('sale_order_id', 'sale_order_id.rto_id', 'sale_order_id.rto_id.state', 'state')
     def _compute_has_active_rto(self):
         for rec in self:
@@ -251,7 +390,7 @@ class AutomobileRtoRegistration(models.Model):
     def _compute_is_editable(self):
         for rec in self:
             rec.is_editable = rec.state == 'draft'
-            rec.is_reg_no_editable = rec.state in ('draft', 'submitted')
+            rec.is_reg_no_editable = rec.state in ('draft', 'submitted', 'registration')
 
     @staticmethod
     def _normalize_vals(vals):
@@ -303,25 +442,74 @@ class AutomobileRtoRegistration(models.Model):
                         dup.name,
                     ))
 
-    @api.constrains('rto_fee_paid', 'state')
+    @api.constrains('rto_fee_paid', 'road_tax_amount')
     def _check_fees_non_negative(self):
         for rec in self:
             if rec.rto_fee_paid < 0:
                 raise ValidationError(_('RTO Fee Paid cannot be negative.'))
-            if rec.state in ('submitted', 'registered') and rec.rto_fee_paid <= 0:
-                raise ValidationError(_(
-                    'RTO Fee Paid must be greater than zero for RTO Registration %s once Submitted or Registered.',
-                    rec.name,
-                ))
+            if rec.road_tax_amount < 0:
+                raise ValidationError(_('Road Tax Amount cannot be negative.'))
 
-    @api.constrains('attachment_ids', 'state')
+    @staticmethod
+    def _validate_pdf_binary(binary_val, filename, label):
+        if not binary_val:
+            return
+        fname = (filename or '').strip()
+        if fname and not fname.lower().endswith('.pdf'):
+            raise ValidationError(_('%s "%s" must be a PDF file (.pdf).', label, fname))
+        if hasattr(binary_val, 'content'):
+            raw_bytes = binary_val.content or b''
+        elif isinstance(binary_val, (bytes, bytearray)) and bytes(binary_val).startswith(b'%PDF'):
+            raw_bytes = bytes(binary_val)
+        else:
+            try:
+                raw_bytes = base64.b64decode(binary_val)
+            except (binascii.Error, TypeError, ValueError) as err:
+                raise ValidationError(_('%s must be a valid PDF file.', label)) from err
+        if not raw_bytes.startswith(b'%PDF'):
+            raise ValidationError(_('Invalid %s. Only valid PDF files are allowed.', label))
+
+    @api.constrains(
+        'application_no',
+        'rto_application_pdf',
+        'rto_application_filename',
+        'road_tax_request_receipt_pdf',
+        'road_tax_request_receipt_filename',
+        'road_tax_paid_receipt_pdf',
+        'road_tax_paid_receipt_filename',
+        'state',
+    )
     def _check_required_rto_documents(self):
         for rec in self:
-            if rec.state in ('submitted', 'registered') and not rec.attachment_ids:
-                raise ValidationError(_(
-                    'At least one RTO Document is required for RTO Registration %s once Submitted or Registered.',
-                    rec.name,
-                ))
+            if rec.rto_application_pdf:
+                rec._validate_pdf_binary(
+                    rec.rto_application_pdf,
+                    rec.rto_application_filename,
+                    _('RTO Application PDF'),
+                )
+            if rec.road_tax_request_receipt_pdf:
+                rec._validate_pdf_binary(
+                    rec.road_tax_request_receipt_pdf,
+                    rec.road_tax_request_receipt_filename,
+                    _('Road Tax Request Receipt PDF'),
+                )
+            if rec.road_tax_paid_receipt_pdf:
+                rec._validate_pdf_binary(
+                    rec.road_tax_paid_receipt_pdf,
+                    rec.road_tax_paid_receipt_filename,
+                    _('Paid Road Tax Receipt PDF'),
+                )
+            if rec.state == 'completed':
+                if not (rec.application_no and rec.application_no.strip()):
+                    raise ValidationError(_(
+                        'RTO Application Number is required before completing RTO Registration %s.',
+                        rec.name,
+                    ))
+                if not rec.rto_application_pdf:
+                    raise ValidationError(_(
+                        'RTO Application PDF is required before completing RTO Registration %s.',
+                        rec.name,
+                    ))
 
     @api.constrains('registration_date')
     def _check_registration_date(self):
@@ -330,9 +518,61 @@ class AutomobileRtoRegistration(models.Model):
             if rec.registration_date > today:
                 raise ValidationError(_('Registration Date cannot be in the future.'))
 
-    def _check_rto_group(self):
+    def _check_rto_group(self, check_assigned=True):
+        if self.env.su:
+            return
+        if self.env.user.has_group('automobile_sales.group_automobile_sales_manager'):
+            return
         if not self.env.user.has_group('automobile_sales.group_rto_registration'):
             raise AccessError(_('Only Registration Group members can manage RTO registrations.'))
+        if check_assigned:
+            for rec in self:
+                if rec.rto_user_id and rec.rto_user_id != self.env.user:
+                    raise AccessError(_(
+                        'Only the assigned RTO Member (%s) or a Sales Manager can process RTO Registration %s.',
+                        rec.rto_user_id.display_name,
+                        rec.name,
+                    ))
+
+    def _notify_assigned_rto_member(self):
+        template = self.env.ref('automobile_sales.mail_template_rto_assigned_member', raise_if_not_found=False)
+        rto_group = self.env.ref('automobile_sales.group_rto_registration', raise_if_not_found=False)
+        today = fields.Date.context_today(self)
+        for rec in self:
+            if rec.rto_assigned_notified:
+                continue
+            target_user = rec.rto_user_id
+            recipients = target_user.partner_id if target_user else (
+                rto_group.user_ids.filtered(lambda u: not u.share and u.email).mapped('partner_id')
+                if rto_group else self.env['res.partner']
+            )
+            if template:
+                for partner in recipients.filtered('email'):
+                    rec.company_id._send_automobile_mail(
+                        template,
+                        rec.id,
+                        recipient_partner=partner,
+                        sender_user=rec.sale_order_id.user_id or self.env.user,
+                        force_send=False,
+                    )
+            activity_user = target_user or (
+                rto_group.user_ids.filtered(lambda u: not u.share)[:1] if rto_group else self.env.user
+            )
+            if activity_user:
+                rec.sudo().activity_schedule(
+                    act_type_xmlid='mail.mail_activity_data_todo',
+                    date_deadline=today,
+                    summary=_('Vehicle RTO Registration Assigned: %s (%s)', rec.name, rec.sale_order_id.name or '-'),
+                    note=_(
+                        '<p>Insurance policy <strong>%s</strong> has been issued for <strong>%s</strong>.</p>'
+                        '<p>Please review the fetched insurance details, upload the RTO Application Number &amp; PDF, and submit registration <strong>%s</strong>.</p>',
+                        html_escape(rec.insurance_policy_number or '-'),
+                        html_escape(rec.vehicle_product_id.display_name or rec.sale_order_id.name or '-'),
+                        html_escape(rec.name or '-'),
+                    ),
+                    user_id=activity_user.id,
+                )
+            rec.with_context(skip_state_lock=True).write({'rto_assigned_notified': True})
 
     def _send_customer_rto_ready_email(self):
         template = self.env.ref('automobile_sales.mail_template_rto_ready_customer', raise_if_not_found=False)
@@ -422,11 +662,17 @@ class AutomobileRtoRegistration(models.Model):
                             existing_rto.name,
                         ))
                     seen_active_orders.add(order.id)
-                if order.is_automobile_order and (not order.pdi_id or order.pdi_id.state != 'passed'):
-                    raise UserError(_(
-                        'RTO Registration can only be created after PDI Checklist is marked PASSED for Sales Order %s.',
-                        order.name,
-                    ))
+                if order.is_automobile_order:
+                    if not order.pdi_id or order.pdi_id.state != 'passed':
+                        raise UserError(_(
+                            'RTO Registration can only be created after PDI Checklist is marked PASSED for Sales Order %s.',
+                            order.name,
+                        ))
+                    if not order.insurance_policy_id or order.insurance_policy_id.state != 'issued':
+                        raise UserError(_(
+                            'RTO Registration can only be created after Vehicle Insurance Policy is Issued for Sales Order %s.',
+                            order.name,
+                        ))
             if not vals.get('name') or vals.get('name') == _('New'):
                 vals['name'] = self.env['ir.sequence'].next_by_code('automobile.rto.registration') or _('New')
             cleaned.append(vals)
@@ -441,19 +687,97 @@ class AutomobileRtoRegistration(models.Model):
     def write(self, vals):
         vals = self._normalize_vals(dict(vals))
         if not self.env.context.get('skip_state_lock') and not self.env.su:
+            self._check_rto_group()
             written = set(vals.keys()) - _RTO_SYSTEM_WRITE_FIELDS
+            is_mgr = self.env.user.has_group('automobile_sales.group_automobile_sales_manager')
             if written:
                 for rec in self:
                     if rec.state == 'submitted':
-                        if not (written <= {'perm_reg_no', 'notes'}):
+                        allowed = {
+                            'perm_reg_no',
+                            'notes',
+                            'registration_date',
+                            'road_tax_amount',
+                            'road_tax_request_receipt_pdf',
+                            'road_tax_request_receipt_filename',
+                            'rto_office',
+                            'application_no',
+                            'rto_application_pdf',
+                            'rto_application_filename',
+                        }
+                        if is_mgr:
+                            allowed.add('rto_user_id')
+                        if not (written <= allowed):
                             raise AccessError(_(
-                                'RTO Registration %s is in Submitted stage. Only Permanent Registration No. and Notes can be edited.',
+                                'RTO Registration %s is in Submitted to RTO stage. Only RTO details, Road Tax amount/challan, and Notes can be edited.',
+                                rec.name,
+                            ))
+                    elif rec.state == 'payment_requested':
+                        allowed = {
+                            'notes',
+                            'road_tax_request_receipt_pdf',
+                            'road_tax_request_receipt_filename',
+                        }
+                        if is_mgr:
+                            allowed |= {'road_tax_amount', 'road_tax_payment_ref', 'rto_user_id'}
+                        if not (written <= allowed):
+                            raise AccessError(_(
+                                'RTO Registration %s is awaiting Sales Manager payment approval.',
+                                rec.name,
+                            ))
+                    elif rec.state == 'payment_initiated':
+                        allowed = {
+                            'notes',
+                            'road_tax_paid_receipt_pdf',
+                            'road_tax_paid_receipt_filename',
+                        }
+                        if is_mgr:
+                            allowed |= {'road_tax_payment_ref', 'rto_user_id'}
+                        if not (written <= allowed):
+                            raise AccessError(_(
+                                'RTO Registration %s is in Payment Initiated stage. Upload the Paid Road Tax Receipt PDF to proceed to Registration.',
+                                rec.name,
+                            ))
+                    elif rec.state == 'registration':
+                        allowed = {
+                            'notes',
+                            'perm_reg_no',
+                            'registration_date',
+                            'rto_office',
+                            'application_no',
+                            'rto_application_pdf',
+                            'rto_application_filename',
+                            'road_tax_paid_receipt_pdf',
+                            'road_tax_paid_receipt_filename',
+                        }
+                        if is_mgr:
+                            allowed.add('rto_user_id')
+                        if not (written <= allowed):
+                            raise AccessError(_(
+                                'RTO Registration %s is in Registration stage. Enter Permanent Registration No. and RTO details.',
+                                rec.name,
+                            ))
+                    elif rec.state == 'registered':
+                        allowed = {
+                            'notes',
+                            'rto_office',
+                            'application_no',
+                            'rto_application_pdf',
+                            'rto_application_filename',
+                            'road_tax_paid_receipt_pdf',
+                            'road_tax_paid_receipt_filename',
+                        }
+                        if is_mgr:
+                            allowed |= {'road_tax_payment_ref', 'rto_user_id'}
+                        if not (written <= allowed):
+                            raise AccessError(_(
+                                'RTO Registration %s is in Registered stage. Submit RTO details, RTO Application PDF, and Paid Road Tax Receipt to complete.',
                                 rec.name,
                             ))
                     elif rec.state != 'draft':
                         if not (written <= {'notes'}):
                             raise AccessError(_(
-                                'RTO Registration %s is locked once Registered or Cancelled. Only the Notes field can be updated.',
+                                'RTO Registration %s is locked once Completed or Cancelled. Only the Notes field can be updated.',
                                 rec.name,
                             ))
         if 'is_fancy_number' in vals and not vals['is_fancy_number']:
@@ -472,10 +796,19 @@ class AutomobileRtoRegistration(models.Model):
                 self.with_context(skip_state_lock=True).write({'fancy_number_id': False})
                 to_unlink.sudo().unlink()
             self._remove_unbilled_fancy_so_line()
-        if 'attachment_ids' in vals or 'state' in vals:
+        if {
+            'rto_application_pdf',
+            'rto_application_filename',
+            'road_tax_request_receipt_pdf',
+            'road_tax_request_receipt_filename',
+            'road_tax_paid_receipt_pdf',
+            'road_tax_paid_receipt_filename',
+            'application_no',
+            'state',
+        } & set(vals):
             self._check_required_rto_documents()
         if 'rto_fee_paid' in vals:
-            self.filtered(lambda r: r.state in ('submitted', 'registered'))._sync_charges_to_sale_order()
+            self.filtered(lambda r: r.state not in ('draft', 'cancelled'))._sync_charges_to_sale_order()
         return res
 
     def _remove_unbilled_fancy_so_line(self):
@@ -549,24 +882,223 @@ class AutomobileRtoRegistration(models.Model):
 
     # --- Core RTO Actions ---
     def action_submit_rto(self):
-        """Submit RTO application (draft -> submitted) and create RC Book record so Digital RC can be issued."""
+        """Submit RTO record (draft -> submitted) so assigned RTO member can request Road Tax payment."""
         self._check_rto_group()
         self._check_delivery_vehicles_in_stock()
         for rec in self:
             if rec.state != 'draft':
-                raise UserError(_('Only Draft RTO registrations can be submitted.'))
-            if not (rec.rto_office and rec.rto_office.strip()):
-                raise UserError(_('Please enter the RTO Office before submitting %s.', rec.name))
-            if not rec.attachment_ids:
-                raise UserError(_('Please upload at least one RTO Document before submitting %s.', rec.name))
-            if not rec.rto_fee_paid or rec.rto_fee_paid <= 0:
-                raise UserError(_('Please enter the RTO Fee Paid (greater than 0) before submitting %s.', rec.name))
+                raise UserError(_('Only Draft RTO registrations can be submitted to RTO.'))
+            if rec.rto_application_pdf:
+                rec._validate_pdf_binary(
+                    rec.rto_application_pdf,
+                    rec.rto_application_filename,
+                    _('RTO Application PDF'),
+                )
+            if rec.perm_reg_no:
+                rec._check_perm_reg_no()
+            updates = {'state': 'submitted'}
+            if not rec.rto_user_id:
+                updates['rto_user_id'] = self.env.user.id
+            rec.with_context(skip_state_lock=True).write(updates)
+            rec.sudo().activity_feedback(['mail.mail_activity_data_todo'])
+            rec._sync_charges_to_sale_order()
+            rec.message_post(body=_(
+                'RTO Registration %s moved to Submitted to RTO by %s. Request Road Tax payment to proceed.',
+                rec.name,
+                self.env.user.name,
+            ))
+        return True
+
+    def action_request_road_tax_payment(self):
+        """Assigned RTO member requests Road Tax payment approval from Sales Manager (submitted -> payment_requested)."""
+        self._check_rto_group()
+        mgr_group = self.env.ref('automobile_sales.group_automobile_sales_manager', raise_if_not_found=False)
+        today = fields.Date.context_today(self)
+        now = fields.Datetime.now()
+        for rec in self:
+            if rec.state != 'submitted':
+                raise UserError(_(
+                    'Road Tax payment can only be requested while RTO Registration %s is Submitted to RTO.',
+                    rec.name,
+                ))
+            if rec.road_tax_payment_state in ('requested', 'payment_initiated', 'completed'):
+                raise UserError(_(
+                    'Road Tax payment for %s is already "%s".',
+                    rec.name,
+                    dict(rec._fields['road_tax_payment_state'].selection).get(rec.road_tax_payment_state),
+                ))
+            if not rec.road_tax_amount or rec.road_tax_amount <= 0:
+                raise UserError(_('Please enter the Road Tax Amount (> 0) before requesting payment for %s.', rec.name))
+            if rec.road_tax_request_receipt_pdf:
+                rec._validate_pdf_binary(
+                    rec.road_tax_request_receipt_pdf,
+                    rec.road_tax_request_receipt_filename,
+                    _('Road Tax Request Receipt PDF'),
+                )
+            rec.with_context(skip_state_lock=True).write({
+                'state': 'payment_requested',
+                'road_tax_payment_state': 'requested',
+                'road_tax_requested_by_id': self.env.user.id,
+                'road_tax_requested_date': now,
+            })
+            mgr_user = (
+                rec.sale_order_id.manager_approved_by_id
+                or (mgr_group.user_ids.filtered(lambda u: not u.share)[:1] if mgr_group else False)
+                or self.env.user
+            )
+            rec.sudo().activity_schedule(
+                act_type_xmlid='mail.mail_activity_data_todo',
+                date_deadline=today,
+                summary=_('Approve & Pay Road Tax: %s (%s)', rec.name, rec.sale_order_id.name or '-'),
+                note=_(
+                    '<p>Assigned RTO member <strong>%s</strong> requested Road Tax payment for <strong>%s</strong> (%s %s).</p>',
+                    html_escape(self.env.user.display_name),
+                    html_escape(rec.name),
+                    rec.road_tax_amount,
+                    html_escape(rec.currency_id.name or ''),
+                ),
+                user_id=mgr_user.id,
+            )
+            rec.message_post(body=_(
+                'Road Tax payment request (%s %s) submitted by %s for Sales Manager approval.',
+                rec.road_tax_amount,
+                rec.currency_id.name or '',
+                self.env.user.name,
+            ))
+        return True
+
+    def _create_road_tax_account_payment(self):
+        """Create and post an outbound account.payment to the assigned RTO member for the approved Road Tax."""
+        self.ensure_one()
+        if self.road_tax_payment_id and self.road_tax_payment_id.state != 'cancel':
+            return self.road_tax_payment_id
+        company = self.company_id or self.env.company
+        Journal = self.env['account.journal'].sudo().with_company(company)
+        journal = Journal.search([
+            ('company_id', '=', company.id),
+            ('type', 'in', ('bank', 'cash')),
+        ], limit=1)
+        if not journal:
+            raise UserError(_(
+                'No Bank or Cash journal is configured for company %s to create the Road Tax payment.',
+                company.name,
+            ))
+        method_line = (
+            journal.outbound_payment_method_line_ids.filtered(lambda l: l.code == 'manual')[:1]
+            or journal.outbound_payment_method_line_ids[:1]
+        )
+        partner = (
+            self.rto_user_id.partner_id
+            or self.env.user.partner_id
+        )
+        memo = f'{self.name} ({self.sale_order_id.name}) - Road Tax' if self.sale_order_id else f'{self.name} - Road Tax'
+        pay_vals = {
+            'company_id': company.id,
+            'payment_type': 'outbound',
+            'partner_type': 'supplier',
+            'partner_id': partner.id,
+            'amount': self.road_tax_amount,
+            'currency_id': self.currency_id.id or company.currency_id.id,
+            'date': fields.Date.context_today(self),
+            'journal_id': journal.id,
+            'memo': memo,
+        }
+        if method_line:
+            pay_vals['payment_method_line_id'] = method_line.id
+        payment = self.env['account.payment'].sudo().with_company(company).create(pay_vals)
+        payment.action_post()
+        return payment
+
+    def action_approve_and_initiate_road_tax_payment(self):
+        """Sales Manager approves Road Tax request, creates & pays account.payment, and moves RTO to Payment Initiated."""
+        if not self.env.user.has_group('automobile_sales.group_automobile_sales_manager'):
+            raise AccessError(_('Only a Sales Manager can approve and initiate Road Tax payment.'))
+        today = fields.Date.context_today(self)
+        now = fields.Datetime.now()
+        for rec in self:
+            if rec.state != 'payment_requested':
+                raise UserError(_('RTO Registration %s must be in Payment Requested stage before approval.', rec.name))
+            payment = rec._create_road_tax_account_payment()
+            rec.with_context(skip_state_lock=True).write({
+                'state': 'payment_initiated',
+                'road_tax_payment_state': 'payment_initiated',
+                'road_tax_payment_id': payment.id,
+                'road_tax_payment_ref': rec.road_tax_payment_ref or payment.name,
+                'road_tax_approved_by_id': self.env.user.id,
+                'road_tax_approved_date': now,
+            })
+            rec.sudo().activity_feedback(['mail.mail_activity_data_todo'])
+            if rec.rto_user_id:
+                rec.sudo().activity_schedule(
+                    act_type_xmlid='mail.mail_activity_data_todo',
+                    date_deadline=today,
+                    summary=_('Upload Road Tax Receipt & Start Registration: %s', rec.name),
+                    note=_(
+                        '<p>Sales Manager <strong>%s</strong> approved the Road Tax request and posted payment <strong>%s</strong> (%s %s).</p>'
+                        '<p>Please upload the Road Tax Receipt (PDF) and move Registration <strong>%s</strong> to Registration.</p>',
+                        html_escape(self.env.user.display_name),
+                        html_escape(payment.name or '-'),
+                        rec.road_tax_amount,
+                        html_escape(rec.currency_id.name or ''),
+                        html_escape(rec.name),
+                    ),
+                    user_id=rec.rto_user_id.id,
+                )
+            rec.message_post(body=_(
+                'Approved: Road Tax payment (%s %s) created and paid (%s) by Sales Manager %s for RTO member %s.',
+                rec.road_tax_amount,
+                rec.currency_id.name or '',
+                payment.name,
+                self.env.user.name,
+                (rec.rto_user_id.name or self.env.user.name),
+            ))
+        return True
+
+    def action_move_to_registration(self):
+        """Assigned RTO member uploads Paid Road Tax Receipt PDF and moves to Registration stage (payment_initiated -> registration)."""
+        self._check_rto_group()
+        for rec in self:
+            if rec.state != 'payment_initiated':
+                raise UserError(_(
+                    'RTO Registration %s must be in Payment Initiated stage before moving to Registration.',
+                    rec.name,
+                ))
+            if not rec.road_tax_paid_receipt_pdf:
+                raise UserError(_(
+                    'Please upload the Paid Road Tax Receipt (PDF) before moving %s to Registration.',
+                    rec.name,
+                ))
+            rec._validate_pdf_binary(
+                rec.road_tax_paid_receipt_pdf,
+                rec.road_tax_paid_receipt_filename,
+                _('Paid Road Tax Receipt PDF'),
+            )
+            rec.with_context(skip_state_lock=True).write({
+                'state': 'registration',
+                'road_tax_payment_state': 'completed',
+            })
+            rec.sudo().activity_feedback(['mail.mail_activity_data_todo'])
+            rec.message_post(body=_(
+                'Paid Road Tax Receipt uploaded and RTO Registration %s moved to Registration by %s.',
+                rec.name,
+                self.env.user.name,
+            ))
+        return True
+
+    def action_mark_registered(self):
+        """Assign Permanent Reg No. (registration -> registered), update fleet unit, create HSRP Plate and RC Book."""
+        self._check_rto_group()
+        self._check_delivery_vehicles_in_stock()
+        reg_state = self.env.ref('fleet.fleet_vehicle_state_registered', raise_if_not_found=False)
+        for rec in self:
+            if rec.state != 'registration':
+                raise UserError(_('RTO Registration %s must be in Registration stage before marking Registered.', rec.name))
             today = fields.Date.context_today(rec)
             if rec.is_fancy_number:
                 if rec.fancy_status not in ('allotted', 'fallback_regular'):
                     status_label = dict(rec._fields['fancy_status'].selection).get(rec.fancy_status, rec.fancy_status)
                     raise UserError(_(
-                        'Fancy number request for %s is still "%s". Confirm Fancy Allotted or Fallback to Regular before submitting.',
+                        'Fancy number request for %s is still "%s". Confirm Fancy Allotted or Fallback to Regular before marking Registered.',
                         rec.name,
                         status_label,
                     ))
@@ -581,48 +1113,18 @@ class AutomobileRtoRegistration(models.Model):
                         'Please enter the Fancy Number Fee paid by the dealership for %s so it can be billed on the Sales Order.',
                         rec.name,
                     ))
-            if rec.perm_reg_no:
-                rec._check_perm_reg_no()
-            rec.with_context(skip_state_lock=True).write({
-                'state': 'submitted',
-                'rto_user_id': self.env.user.id,
-            })
-            rec._sync_charges_to_sale_order()
-            rec._ensure_rc_book_record()
-            rec.message_post(body=_(
-                'RTO application submitted by %s. RC Book (%s) created — enter Permanent Registration No. and issue Digital RC PDF to enable Registration.',
-                self.env.user.name,
-                rec.rc_book_id.name,
-            ))
-        return True
-
-    def action_mark_registered(self):
-        """Complete RTO Registration (submitted -> registered) after Digital RC is issued and Permanent Reg No. is entered."""
-        if not self.env.user.has_group('automobile_sales.group_rto_registration'):
-            raise AccessError(_('Only Registration Group or Sales Manager can mark a vehicle as Registered.'))
-        self._check_delivery_vehicles_in_stock()
-        reg_state = self.env.ref('fleet.fleet_vehicle_state_registered', raise_if_not_found=False)
-        for rec in self:
-            if rec.state != 'submitted':
-                raise UserError(_('RTO Registration %s must be in Submitted state before marking Registered.', rec.name))
-            if not rec.rc_book_id or rec.rc_book_id.state != 'digital_issued' or not rec.rc_book_id.rc_digital_copy:
-                raise UserError(_(
-                    'Digital RC PDF must be issued in RC Book before marking RTO Registration %s as Registered.',
-                    rec.name,
-                ))
             if not (rec.perm_reg_no and rec.perm_reg_no.strip()):
                 raise UserError(_('Please enter the Permanent Registration No. before marking %s as Registered.', rec.name))
             rec._check_perm_reg_no()
             plate = rec.perm_reg_no.strip().upper()
-            today = fields.Date.context_today(rec)
-            rec.with_context(skip_state_lock=True).write({
+            updates = {
                 'state': 'registered',
                 'perm_reg_no': plate,
                 'registration_date': rec.registration_date or today,
-                'rto_user_id': self.env.user.id,
-            })
-            if not rec.rc_book_id.rc_number:
-                rec.rc_book_id.sudo().with_context(skip_state_lock=True).write({'rc_number': plate})
+            }
+            if not rec.rto_user_id:
+                updates['rto_user_id'] = self.env.user.id
+            rec.with_context(skip_state_lock=True).write(updates)
             if rec.fleet_vehicle_id:
                 fleet_vals = {'license_plate': plate, 'acquisition_date': today}
                 if reg_state:
@@ -630,16 +1132,61 @@ class AutomobileRtoRegistration(models.Model):
                 rec.fleet_vehicle_id.sudo().with_context(skip_fleet_product_sync=True).write(fleet_vals)
             rec._sync_charges_to_sale_order()
             rec._ensure_license_plate_record()
+            rec._ensure_rc_book_record()
+            if rec.rc_book_id and not rec.rc_book_id.rc_number:
+                rec.rc_book_id.sudo().with_context(skip_state_lock=True).write({'rc_number': plate})
             if rec.company_id.automobile_hsrp_vendor_id and rec.license_plate_id.state == 'not_ordered':
                 rec.license_plate_id.action_order_plate()
             rec.message_post(body=_(
-                'RTO Registered with plate %s by %s. License Plate (%s) created.',
+                'RTO Registered with plate %s by %s. License Plate (%s) and RC Book (%s) created.',
                 plate,
                 self.env.user.name,
                 rec.license_plate_id.name,
+                rec.rc_book_id.name,
             ))
             rec.license_plate_id.sudo()._send_customer_plate_email()
-            rec.sale_order_id.sudo()._check_and_send_delivery_ready_email()
+        return True
+
+    def action_complete_rto(self):
+        """Assigned RTO member submits RTO details & PDF and completes Registration after HSRP affixed & Digital RC issued."""
+        self._check_rto_group()
+        for rec in self:
+            if rec.state != 'registered':
+                raise UserError(_('RTO Registration %s must be Registered (with Plate & RC Book) before marking Completed.', rec.name))
+            if rec.plate_state != 'affixed':
+                raise UserError(_('HSRP License Plate must be affixed before completing RTO Registration %s.', rec.name))
+            if not rec.rc_book_id or rec.rc_book_id.state != 'digital_issued' or not rec.rc_book_id.rc_digital_copy:
+                raise UserError(_('Digital RC must be issued in RC Book before completing RTO Registration %s.', rec.name))
+            if not (rec.rto_office and rec.rto_office.strip()):
+                raise UserError(_('Please enter the RTO Office before completing RTO Registration %s.', rec.name))
+            if not (rec.application_no and rec.application_no.strip()):
+                raise UserError(_('Please enter the RTO Application Number before completing RTO Registration %s.', rec.name))
+            if not rec.rto_application_pdf:
+                raise UserError(_('Please upload the RTO Application (PDF) before completing RTO Registration %s.', rec.name))
+            rec._validate_pdf_binary(
+                rec.rto_application_pdf,
+                rec.rto_application_filename,
+                _('RTO Application PDF'),
+            )
+            if not rec.road_tax_paid_receipt_pdf:
+                raise UserError(_('Paid Road Tax Receipt (PDF) is required before completing %s.', rec.name))
+            rec._validate_pdf_binary(
+                rec.road_tax_paid_receipt_pdf,
+                rec.road_tax_paid_receipt_filename,
+                _('Paid Road Tax Receipt PDF'),
+            )
+            rec.with_context(skip_state_lock=True).write({
+                'state': 'completed',
+                'road_tax_payment_state': 'completed',
+            })
+            rec.sudo().activity_feedback(['mail.mail_activity_data_todo'])
+            rec.message_post(body=_(
+                'RTO details, Application PDF (%s), HSRP, and Digital RC verified; RTO Registration %s marked Completed by %s. Creating Delivery Order.',
+                rec.application_no,
+                rec.name,
+                self.env.user.name,
+            ))
+            rec.sale_order_id.sudo()._create_automobile_delivery_order()
         return True
 
     def copy(self, default=None):
@@ -719,7 +1266,7 @@ class AutomobileRtoRegistration(models.Model):
     def action_open_license_plate(self):
         self.ensure_one()
         if not self.license_plate_id:
-            if self.state != 'registered':
+            if self.state not in ('registered', 'completed'):
                 raise UserError(_('License Plate (HSRP) is available only after RTO Registration is marked Registered.'))
             self.sudo()._ensure_license_plate_record()
         return {
@@ -733,14 +1280,26 @@ class AutomobileRtoRegistration(models.Model):
     def action_open_rc_book(self):
         self.ensure_one()
         if not self.rc_book_id:
-            if self.state not in ('submitted', 'registered'):
-                raise UserError(_('RC Book is available once RTO Application is Submitted.'))
+            if self.state not in ('registered', 'completed'):
+                raise UserError(_('RC Book is available once RTO Registration is marked Registered.'))
             self.sudo()._ensure_rc_book_record()
         return {
             'name': _('RC Book'),
             'type': 'ir.actions.act_window',
             'res_model': 'automobile.rc.book',
             'res_id': self.rc_book_id.id,
+            'view_mode': 'form',
+        }
+
+    def action_view_road_tax_payment(self):
+        self.ensure_one()
+        if not self.road_tax_payment_id:
+            raise UserError(_('No Road Tax payment record has been initiated for %s yet.', self.name))
+        return {
+            'name': _('Road Tax Payment'),
+            'type': 'ir.actions.act_window',
+            'res_model': 'account.payment',
+            'res_id': self.road_tax_payment_id.id,
             'view_mode': 'form',
         }
 

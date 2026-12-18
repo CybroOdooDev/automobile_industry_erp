@@ -58,6 +58,6 @@ class RepairOrder(models.Model):
             )
         for repair in plate_repairs.filtered(lambda r: r.state == 'done'):
             plate = repair.automobile_license_plate_id
-            if plate.state in ('ordered', 'received') and plate.rto_state == 'registered':
+            if plate.state in ('ordered', 'received') and plate.rto_state in ('registered', 'completed'):
                 plate.sudo().action_affix_plate()
         return res

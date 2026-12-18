@@ -112,7 +112,7 @@ class AutomobileRcBook(models.Model):
         for rec in self:
             rec.is_editable = is_mgr or (
                 is_rto
-                and rec.rto_state in ('submitted', 'registered')
+                and rec.rto_state in ('registered', 'completed')
                 and rec.state != 'digital_issued'
             )
 
@@ -176,6 +176,11 @@ class AutomobileRcBook(models.Model):
     def _check_rc_number(self):
         for rec in self.filtered('rc_number'):
             code = rec.rc_number.strip().upper()
+            if not _RC_NUMBER_RE.fullmatch(code):
+                raise ValidationError(_(
+                    'RC Number "%s" must be 5-30 alphanumeric characters (letters, digits, hyphens, or slashes).',
+                    code,
+                ))
             if rec.rto_state != 'cancelled':
                 dup = self.sudo().search([
                     ('id', '!=', rec.id),
@@ -262,7 +267,7 @@ class AutomobileRcBook(models.Model):
                 self._check_rto_group()
                 if not self.env.user.has_group('automobile_sales.group_automobile_sales_manager'):
                     locked = self.filtered(
-                        lambda r: r.state == 'digital_issued' or r.rto_state not in ('submitted', 'registered')
+                        lambda r: r.state == 'digital_issued' or r.rto_state not in ('registered', 'completed')
                     )
                     if locked:
                         raise AccessError(_(
@@ -280,14 +285,23 @@ class AutomobileRcBook(models.Model):
             raise UserError(_('RC Book records cannot be deleted once Digital RC has been issued.'))
 
     def _check_rto_group(self):
+        if self.env.su or self.env.user.has_group('automobile_sales.group_automobile_sales_manager'):
+            return
         if not self.env.user.has_group('automobile_sales.group_rto_registration'):
             raise AccessError(_('Only Registration Group members can manage RC Book records.'))
+        for rec in self:
+            if rec.rto_id.rto_user_id and rec.rto_id.rto_user_id != self.env.user:
+                raise AccessError(_(
+                    'Only the assigned RTO Member (%s) or a Sales Manager can manage RC Book %s.',
+                    rec.rto_id.rto_user_id.display_name,
+                    rec.name,
+                ))
 
     def action_rc_digital_issued(self):
         self._check_rto_group()
         today = fields.Date.context_today(self)
         for rec in self:
-            if rec.rto_state not in ('submitted', 'registered'):
+            if rec.rto_state not in ('registered', 'completed'):
                 raise UserError(_('RTO Registration must be in Submitted or Registered state before issuing the RC Book.'))
             if rec.state != 'pending':
                 raise UserError(_('RC Book %s is already marked Digital RC Issued.', rec.name))
