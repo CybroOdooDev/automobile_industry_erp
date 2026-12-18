@@ -1,7 +1,5 @@
 # -*- coding: utf-8 -*-
 
-import itertools
-
 from odoo import Command, api, fields, models, _
 from odoo.exceptions import ValidationError
 
@@ -164,6 +162,12 @@ class FleetVehicleModel(models.Model):
         string='Products',
         compute='_compute_product_variant_count',
     )
+    qty_available = fields.Float(
+        string='Quantity On Hand',
+        compute='_compute_qty_available',
+        digits='Product Unit',
+        help='On-hand stock quantity of the linked vehicle product for this child model.',
+    )
     color = fields.Char(
         string='Color',
         tracking=True,
@@ -317,6 +321,20 @@ class FleetVehicleModel(models.Model):
         for model in self:
             count = len(model.product_variant_ids)
             model.product_variant_count = count or (1 if model.product_id else 0)
+
+    @api.depends('parent_model', 'product_id', 'product_id.qty_available', 'product_variant_ids.qty_available')
+    def _compute_qty_available(self):
+        for model in self:
+            if not model.parent_model:
+                model.qty_available = 0.0
+                continue
+            product = model.product_id or model.product_variant_ids[:1]
+            if not product:
+                model.qty_available = 0.0
+                continue
+            if model.company_id:
+                product = product.with_company(model.company_id)
+            model.qty_available = product.qty_available
 
     def _get_variant_fuel_color_name(self):
         """Return Brand / Parent Model + Variant Name + Year + (Fuel Type, Color) for CRM and product.product naming."""
@@ -527,7 +545,10 @@ class FleetVehicleModel(models.Model):
         self.ensure_one()
         if not self.parent_model:
             return self.env['product.product']
-        ProductProduct = self.env['product.product'].sudo().with_context(skip_fleet_flag_lock=True)
+        ProductProduct = self.env['product.product'].sudo().with_context(
+            skip_fleet_flag_lock=True,
+            allow_vehicle_product_create=True,
+        )
         product = (
             (self.product_id if self.product_id.active else False)
             or ProductProduct.search([('fleet_model_id', '=', self.id)], limit=1)
@@ -540,6 +561,8 @@ class FleetVehicleModel(models.Model):
                 'name': target_name,
                 'type': 'consu',
                 'is_storable': True,
+                'tracking': 'serial',
+                'store_by': 'serial',
                 'is_vehicle': True,
                 'is_vehicle_accessory': False,
                 'sale_ok': True,
@@ -561,6 +584,10 @@ class FleetVehicleModel(models.Model):
                 updates['type'] = 'consu'
             if not product.is_storable:
                 updates['is_storable'] = True
+            if product.tracking != 'serial':
+                updates['tracking'] = 'serial'
+            if product.store_by != 'serial':
+                updates['store_by'] = 'serial'
             if product.fleet_model_id != self:
                 updates['fleet_model_id'] = self.id
             if product.parent_fleet_model_id.id != parent_id:
@@ -568,70 +595,19 @@ class FleetVehicleModel(models.Model):
             if self.base_list_price > 0 and product.list_price != self.base_list_price:
                 updates['list_price'] = self.base_list_price
             if updates:
-                product.with_context(skip_fleet_flag_lock=True).write(updates)
+                product.with_context(
+                    skip_fleet_flag_lock=True,
+                    allow_vehicle_product_create=True,
+                ).write(updates)
 
         if self.product_id != product:
             self.sudo().with_context(skip_model_variant_sync=True).write({'product_id': product.id})
         return product
 
     def _sync_model_variants(self, sync_removals=False):
-        """Sync fleet.vehicle.model.attribute.line into product.product variants."""
-        PTAL = self.env['product.template.attribute.line'].sudo()
-        PTAV = self.env['product.template.attribute.value'].sudo()
+        """Ensure each child vehicle model has a single synced product.product (never creating duplicates)."""
         for model in self.filtered('parent_model'):
-            base_product = model._ensure_vehicle_product()
-            if not base_product:
-                continue
-            tmpl = base_product.product_tmpl_id
-            parent_id = model.parent_model.id if model.parent_model else False
-            desired = {}
-            for line in model.attribute_line_ids.sorted('sequence'):
-                if line.attribute_id and line.value_ids:
-                    desired[line.attribute_id.id] = line.value_ids.ids
-
-            for attr_id, val_ids in desired.items():
-                ptal = PTAL.search([
-                    ('product_tmpl_id', '=', tmpl.id),
-                    ('attribute_id', '=', attr_id),
-                ], limit=1)
-                if ptal:
-                    if set(ptal.value_ids.ids) != set(val_ids):
-                        ptal.write({'value_ids': [Command.set(val_ids)]})
-                else:
-                    PTAL.create({
-                        'product_tmpl_id': tmpl.id,
-                        'attribute_id': attr_id,
-                        'value_ids': [Command.set(val_ids)],
-                    })
-
-            if sync_removals:
-                stale = tmpl.attribute_line_ids.filtered(lambda l: l.attribute_id.id not in desired)
-                if stale:
-                    stale.unlink()
-
-            active_lines = tmpl.attribute_line_ids.filtered(
-                lambda l: l.product_template_value_ids.filtered('ptav_active')
-            )
-            if active_lines:
-                value_lists = [l.product_template_value_ids.filtered('ptav_active') for l in active_lines]
-                for combo_tuple in itertools.product(*value_lists):
-                    combination = PTAV.browse([ptav.id for ptav in combo_tuple])
-                    variant = tmpl._get_variant_for_combination(combination)
-                    if not variant or not variant.active:
-                        tmpl._create_product_variant(combination)
-
-            tmpl.invalidate_recordset(['product_variant_ids', 'product_variant_id'])
-            if tmpl.product_variant_ids:
-                tmpl.product_variant_ids.sudo().with_context(skip_fleet_flag_lock=True).write({
-                    'is_vehicle': True,
-                    'is_vehicle_accessory': False,
-                    'fleet_model_id': model.id,
-                    'parent_fleet_model_id': parent_id,
-                })
-            if tmpl.product_variant_id and model.product_id != tmpl.product_variant_id:
-                model.sudo().with_context(skip_model_variant_sync=True).write({
-                    'product_id': tmpl.product_variant_id.id,
-                })
+            model._ensure_vehicle_product()
         return True
 
     def _sync_specs_to_vehicles(self, changed_model_fields):
@@ -793,6 +769,15 @@ class FleetVehicleModel(models.Model):
     def action_sync_product_variants(self):
         self._sync_model_variants(sync_removals=True)
         return True
+
+    def action_view_product_quants(self):
+        self.ensure_one()
+        product = self._ensure_vehicle_product()
+        if not product:
+            return False
+        if self.env.user.has_group('stock.group_stock_user'):
+            return product.action_open_quants()
+        return self.action_view_product()
 
     def action_view_product(self):
         self.ensure_one()

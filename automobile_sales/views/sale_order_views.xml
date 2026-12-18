@@ -194,7 +194,7 @@
 <!--                            <field name="job_card_id" readonly="1" invisible="job_card_id"/>-->
                             <field name="parent_fleet_model_id" readonly="state in ('sale', 'cancel')"/>
                             <field name="fleet_model_id" readonly="state in ('sale', 'cancel')"/>
-                            <field name="vehicle_product_id" readonly="state in ('sale', 'cancel')"/>
+                            <field name="vehicle_product_id" readonly="state in ('sale', 'cancel')" options="{'no_create': True, 'no_create_edit': True}"/>
                             <field name="fleet_vehicle_id" readonly="state in ('sale', 'cancel')"/>
                             <field name="fleet_vin_sn" readonly="1" invisible="not fleet_vehicle_id"/>
                             <field name="fleet_license_plate" readonly="1" invisible="not fleet_license_plate"/>
