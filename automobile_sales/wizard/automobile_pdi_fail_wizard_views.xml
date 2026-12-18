@@ -10,10 +10,6 @@
                     <field name="disposition" widget="radio"/>
                     <field name="failure_reason" placeholder="Explain why this PDI failed / return reason..."/>
                 </group>
-                <group string="Repair Work Assignment" invisible="disposition != 'repair'">
-                    <field name="repair_user_id" required="disposition == 'repair'"/>
-                    <field name="repair_notes" placeholder="Instructions for repair team..."/>
-                </group>
                 <group string="Vendor Return &amp; Replacement" invisible="disposition != 'vendor_return'">
                     <field name="replacement_in_stock" invisible="1"/>
                     <field name="source_picking_id"/>
