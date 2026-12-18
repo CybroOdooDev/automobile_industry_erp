@@ -180,8 +180,24 @@ class SaleOrder(models.Model):
     pdi_ids = fields.One2many('automobile.pdi', 'sale_order_id', string='All PDI Inspections')
     pdi_count = fields.Integer(string='PDI Inspections', compute='_compute_pdi_count')
     pdi_state = fields.Selection(related='pdi_id.state', string='PDI Status', store=True)
+    rto_user_id = fields.Many2one(
+        'res.users',
+        string='Assigned RTO Member',
+        domain=lambda self: self._get_rto_user_domain(),
+        copy=False,
+        tracking=True,
+        help='RTO team member assigned by Sales to handle vehicle registration on this order.',
+    )
     rto_id = fields.Many2one('automobile.rto.registration', string='RTO Registration', copy=False, tracking=True)
     rto_state = fields.Selection(related='rto_id.state', string='RTO Status', store=True)
+    is_customer_invoice_paid = fields.Boolean(
+        string='Customer Invoice Paid',
+        compute='_compute_is_customer_invoice_paid',
+    )
+    delivery_call_activity_scheduled = fields.Boolean(
+        string='Delivery Call Activity Scheduled',
+        copy=False,
+    )
     insurance_policy_id = fields.Many2one('automobile.insurance.policy', string='Active Insurance Policy', copy=False, tracking=True)
     insurance_policy_ids = fields.One2many('automobile.insurance.policy', 'sale_order_id', string='All Insurance Requests')
     insurance_policy_count = fields.Integer(string='Insurance Policies', compute='_compute_insurance_policy_count')
@@ -201,6 +217,12 @@ class SaleOrder(models.Model):
         compute='_compute_is_delivery_vehicle_in_stock',
     )
 
+    def _get_rto_user_domain(self):
+        group = self.env.ref('automobile_sales.group_rto_registration', raise_if_not_found=False)
+        if group:
+            return [('share', '=', False), ('all_group_ids', 'in', [group.id])]
+        return [('share', '=', False)]
+
     def _compute_pdi_count(self):
         for order in self:
             order.pdi_count = len(order.pdi_ids)
@@ -214,11 +236,33 @@ class SaleOrder(models.Model):
         pickings = self.picking_ids.filtered(
             lambda p: p.picking_type_code == 'outgoing' and p.state != 'cancel'
         )
+        StockQuant = self.env['stock.quant'].sudo()
         if not pickings:
-            return False
+            if (
+                self.pdi_id
+                and self.pdi_id.state == 'failed'
+                and self.pdi_id.failure_disposition == 'vendor_return'
+                and self.pdi_id.replacement_po_id
+                and not self.pdi_id.replacement_po_id.picking_ids.filtered(
+                    lambda pk: pk.picking_type_code == 'incoming' and pk.state == 'done'
+                )
+            ):
+                return False
+            vehicle_line = self.order_line.filtered(
+                lambda l: not l.display_type and (l.automobile_line_type == 'vehicle' or l.product_id.is_vehicle)
+            )[:1]
+            product = vehicle_line.product_id or self.vehicle_product_id
+            if not product:
+                return False
+            warehouse = self.warehouse_id or self.env['stock.warehouse'].sudo().search(
+                [('company_id', '=', self.company_id.id)], limit=1
+            )
+            if not warehouse or not warehouse.lot_stock_id:
+                return False
+            needed = vehicle_line.product_uom_qty if vehicle_line and vehicle_line.product_uom_qty > 0 else 1.0
+            return StockQuant._get_available_quantity(product, warehouse.lot_stock_id) >= needed
         if all(p.state == 'done' for p in pickings):
             return True
-        StockQuant = self.env['stock.quant'].sudo()
         vehicle_moves = pickings.mapped('move_ids').filtered(
             lambda m: m.state != 'cancel' and (m.product_id.is_vehicle or m.product_id == self.vehicle_product_id)
         )
@@ -253,6 +297,35 @@ class SaleOrder(models.Model):
     def _compute_is_delivery_vehicle_in_stock(self):
         for order in self:
             order.is_delivery_vehicle_in_stock = order._is_delivery_vehicle_in_stock()
+
+    @api.depends(
+        'invoice_ids.state',
+        'invoice_ids.move_type',
+        'invoice_ids.payment_state',
+        'invoice_ids.amount_total',
+        'invoice_status',
+        'amount_total',
+    )
+    def _compute_is_customer_invoice_paid(self):
+        for order in self:
+            posted_invoices = order.invoice_ids.filtered(
+                lambda m: m.move_type == 'out_invoice' and m.state == 'posted'
+            )
+            paid_invoices = posted_invoices.filtered(
+                lambda m: m.payment_state in ('in_payment', 'paid')
+            )
+            unpaid_invoices = posted_invoices.filtered(
+                lambda m: m.payment_state not in ('in_payment', 'paid')
+            )
+            paid_total = sum(paid_invoices.mapped('amount_total'))
+            order.is_customer_invoice_paid = bool(
+                paid_invoices
+                and not unpaid_invoices
+                and (
+                    order.invoice_status == 'invoiced'
+                    or paid_total >= max(order.amount_total or 0.0, 0.0) - 0.01
+                )
+            )
 
     @api.depends('state', 'manager_approval_state', 'customer_approval_state')
     def _compute_automobile_stage(self):
@@ -667,6 +740,28 @@ class SaleOrder(models.Model):
             ) and not order.order_line:
                 order.action_build_automobile_lines()
         return orders
+
+    def write(self, vals):
+        res = super().write(vals)
+        if 'rto_user_id' in vals and vals['rto_user_id']:
+            for order in self:
+                if order.rto_id and order.rto_id.state == 'draft' and order.rto_id.rto_user_id != order.rto_user_id:
+                    order.rto_id.sudo().with_context(skip_state_lock=True).write({
+                        'rto_user_id': order.rto_user_id.id,
+                    })
+        return res
+
+    def _check_automobile_pdi_before_invoice(self):
+        for order in self.filtered('is_automobile_order'):
+            if not order.pdi_id or order.pdi_id.state != 'passed':
+                raise UserError(_(
+                    'Customer invoice cannot be created for %s until the Vehicle PDI Checklist is marked Passed.',
+                    order.name,
+                ))
+
+    def _create_invoices(self, *args, **kwargs):
+        self._check_automobile_pdi_before_invoice()
+        return super()._create_invoices(*args, **kwargs)
 
     def action_quotation_send(self):
         for order in self:
@@ -1241,10 +1336,15 @@ class SaleOrder(models.Model):
 
     def _prepare_rto_vals(self, vehicle=False):
         self.ensure_one()
+        road_tax_line = self.sudo().order_line.filtered(
+            lambda l: not l.display_type and l.automobile_line_type == 'road_tax'
+        )[:1]
         vals = {
             'sale_order_id': self.id,
             'company_id': self.company_id.id,
             'fleet_vehicle_id': vehicle.id if vehicle else False,
+            'rto_user_id': self.rto_user_id.id if self.rto_user_id else False,
+            'road_tax_amount': road_tax_line.price_subtotal if road_tax_line else 0.0,
         }
         is_fancy = self.is_fancy_number or (self.job_card_id.is_fancy_number if self.job_card_id else False)
         if is_fancy:
@@ -1261,7 +1361,6 @@ class SaleOrder(models.Model):
 
     def _ensure_pdi_and_rto_records(self, picking=None):
         Pdi = self.env['automobile.pdi'].sudo()
-        Rto = self.env['automobile.rto.registration'].sudo()
         for order in self:
             if not order.is_automobile_order or order.state != 'sale':
                 continue
@@ -1292,16 +1391,39 @@ class SaleOrder(models.Model):
                 out_picking.sudo().write({'automobile_pdi_id': pdi.id})
 
             rto = order.rto_id
-            if not rto and pdi and pdi.state == 'passed':
-                rto = Rto.create(order._prepare_rto_vals(vehicle=vehicle))
-                order.sudo().write({'rto_id': rto.id})
-            elif rto:
+            if rto:
                 if vehicle and not rto.fleet_vehicle_id:
                     rto.with_context(skip_state_lock=True).write({'fleet_vehicle_id': vehicle.id})
-                if not rto.rto_ready_email_sent and order._is_delivery_vehicle_in_stock():
-                    rto._send_customer_rto_ready_email()
-            if out_picking and rto and not out_picking.automobile_rto_id:
+                if out_picking and not out_picking.automobile_rto_id:
+                    out_picking.sudo().write({'automobile_rto_id': rto.id})
+        return True
+
+    def _ensure_rto_record_after_insurance(self):
+        Rto = self.env['automobile.rto.registration'].sudo()
+        for order in self:
+            if not order.is_automobile_order or order.state != 'sale':
+                continue
+            if not order.pdi_id or order.pdi_id.state != 'passed':
+                continue
+            if not order.insurance_policy_id or order.insurance_policy_id.state != 'issued':
+                continue
+            if order.rto_id and order.rto_id.state != 'cancelled':
+                continue
+            vehicle = order.fleet_vehicle_id or order.sudo()._assign_or_create_fleet_unit()
+            rto = Rto.create(order._prepare_rto_vals(vehicle=vehicle))
+            order.sudo().write({'rto_id': rto.id})
+            out_picking = order.picking_ids.filtered(
+                lambda p: p.picking_type_code == 'outgoing' and p.state != 'cancel'
+            )[:1]
+            if out_picking and not out_picking.automobile_rto_id:
                 out_picking.sudo().write({'automobile_rto_id': rto.id})
+            rto.sudo()._notify_assigned_rto_member()
+            order.sudo().message_post(body=_(
+                'Insurance Policy (%s) issued. RTO Registration (%s) created and assigned to %s.',
+                order.insurance_policy_id.policy_number or order.insurance_policy_id.name,
+                rto.name,
+                rto.rto_user_id.display_name if rto.rto_user_id else _('RTO Registration Team'),
+            ))
         return True
 
     def _ensure_insurance_policy_request(self):
@@ -1346,7 +1468,6 @@ class SaleOrder(models.Model):
                     body=_('Job Card confirmed and marked as Done upon confirmation of Sales Order %s.', order.name)
                 )
         self.sudo()._ensure_pdi_and_rto_records()
-        self.sudo()._ensure_insurance_policy_request()
         return res
 
     def _assign_or_create_fleet_unit(self):
@@ -1384,6 +1505,64 @@ class SaleOrder(models.Model):
             self.fleet_vehicle_id = vehicle.id
         return vehicle
 
+    def _create_automobile_delivery_order(self):
+        for order in self:
+            if not order.is_automobile_order or order.state != 'sale':
+                continue
+            if not order.pdi_id or order.pdi_id.state != 'passed':
+                continue
+            if not order.rto_id or order.rto_id.state != 'completed' or order.rto_id.plate_state != 'affixed':
+                continue
+            out_pickings = order.picking_ids.filtered(
+                lambda p: p.picking_type_code == 'outgoing' and p.state != 'cancel'
+            )
+            if not out_pickings:
+                order.order_line.with_context(allow_automobile_delivery_procurement=True).sudo()._action_launch_stock_rule()
+                out_pickings = order.picking_ids.filtered(
+                    lambda p: p.picking_type_code == 'outgoing' and p.state != 'cancel'
+                )
+            for picking in out_pickings:
+                updates = {}
+                if order.pdi_id and not picking.automobile_pdi_id:
+                    updates['automobile_pdi_id'] = order.pdi_id.id
+                if order.rto_id and not picking.automobile_rto_id:
+                    updates['automobile_rto_id'] = order.rto_id.id
+                if updates:
+                    picking.sudo().write(updates)
+                if picking.state in ('draft', 'confirmed', 'waiting', 'partially_available'):
+                    if picking.state == 'draft':
+                        picking.sudo().action_confirm()
+                    picking.sudo().action_assign()
+            if out_pickings and order.pdi_id and not order.pdi_id.picking_id:
+                order.pdi_id.sudo().with_context(skip_state_lock=True).write({'picking_id': out_pickings[:1].id})
+            order.sudo()._check_and_send_delivery_ready_email()
+            primary_picking = out_pickings[:1]
+            if primary_picking and not order.delivery_call_activity_scheduled:
+                salesperson = (
+                    order.user_id
+                    or (order.job_card_id.user_id if order.job_card_id else False)
+                    or self.env.user
+                )
+                primary_picking.sudo().activity_schedule(
+                    act_type_xmlid='mail.mail_activity_data_call',
+                    date_deadline=fields.Date.context_today(order),
+                    summary=_(
+                        'Call %s: Vehicle Ready for Delivery (%s)',
+                        order.partner_id.display_name or '-',
+                        order.name,
+                    ),
+                    note=_(
+                        '<p>Vehicle PDI, Insurance, RTO Registration, Road Tax, and Number Plate fitment are complete.</p>'
+                        '<p>Contact customer <strong>%s</strong> (%s / %s) to coordinate handover and share remaining delivery details.</p>',
+                        html_escape(order.partner_id.display_name or '-'),
+                        html_escape(order.partner_id.phone or '-'),
+                        html_escape(order.partner_id.email or '-'),
+                    ),
+                    user_id=salesperson.id,
+                )
+                order.sudo().write({'delivery_call_activity_scheduled': True})
+        return True
+
     def _check_and_send_delivery_ready_email(self):
         template = self.env.ref('automobile_sales.mail_template_delivery_ready', raise_if_not_found=False)
         for order in self:
@@ -1391,19 +1570,30 @@ class SaleOrder(models.Model):
                 continue
             if (
                 order.pdi_id and order.pdi_id.state == 'passed'
-                and order.rto_id and order.rto_id.state == 'registered'
+                and order.rto_id and order.rto_id.state == 'completed'
                 and order.rto_id.plate_state == 'affixed'
+                and order.picking_ids.filtered(lambda p: p.picking_type_code == 'outgoing' and p.state != 'cancel')
             ):
                 if template and order.partner_id.email:
+                    extra = {}
+                    if (
+                        order.insurance_policy_id
+                        and order.insurance_policy_id.state == 'issued'
+                        and order.insurance_policy_id.policy_attachment_ids
+                    ):
+                        extra['attachment_ids'] = [
+                            Command.link(att_id) for att_id in order.insurance_policy_id.policy_attachment_ids.ids
+                        ]
                     order.company_id._send_automobile_mail(
                         template,
                         order.id,
                         recipient_partner=order.partner_id,
                         sender_user=order.user_id or self.env.user,
                         force_send=False,
+                        extra_email_values=extra or None,
                     )
                 order.delivery_ready_email_sent = True
-                order.message_post(body=_('PDI, RTO Registration, and HSRP License Plate fitment are complete. Customer delivery readiness email sent.'))
+                order.message_post(body=_('PDI, Insurance, RTO Registration, HSRP License Plate, and Road Tax are complete. Delivery Order created and customer delivery readiness email sent.'))
 
     def action_view_job_card(self):
         self.ensure_one()

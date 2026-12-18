@@ -150,6 +150,7 @@ class StockPicking(models.Model):
             plate.sudo()._sync_plate_charge_to_sale_order()
             if plate.state == 'ordered':
                 plate.sudo().with_context(skip_state_lock=True).write({'state': 'received'})
+                plate.sudo()._ensure_plate_fitment_repair_order()
                 msg = _(
                     'HSRP plates received via incoming receipt %s (PO: %s).',
                     receipt.name,
@@ -179,8 +180,8 @@ class StockPicking(models.Model):
             order._check_delivery_permission()
             if not order.pdi_id or order.pdi_id.state != 'passed':
                 raise UserError(_('PDI Checklist must be marked PASSED before delivering %s.', order.name))
-            if not order.rto_id or order.rto_id.state != 'registered':
-                raise UserError(_('RTO Registration must be marked REGISTERED before delivering %s.', order.name))
+            if not order.rto_id or order.rto_id.state != 'completed':
+                raise UserError(_('RTO Registration must be marked COMPLETED before delivering %s.', order.name))
             if order.rto_id.plate_state != 'affixed':
                 raise UserError(_('HSRP License Plate must be AFFIXED on the vehicle before delivering %s.', order.name))
 

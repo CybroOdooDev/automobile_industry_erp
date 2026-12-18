@@ -11,7 +11,7 @@
                             type="object"
                             class="btn-success"
                             groups="automobile_sales.group_rto_registration"
-                            invisible="state != 'pending' or rto_state not in ('submitted', 'registered')"/>
+                            invisible="state != 'pending' or rto_state not in ('registered', 'completed')"/>
                     <field name="state" widget="statusbar" statusbar_visible="pending,digital_issued"/>
                 </header>
                 <sheet>

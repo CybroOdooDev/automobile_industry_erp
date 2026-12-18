@@ -19,36 +19,6 @@
                         </setting>
                     </block>
 
-                    <block title="Fleet &amp; Variant Synchronization" name="automobile_fleet_variant">
-                        <setting id="automobile_fleet_attributes"
-                                 string="Dynamic Variant Attributes"
-                                 help="Attributes used to resolve product.product variants from fleet.vehicle specs.">
-                            <div class="content-group mt-2">
-                                <div class="row align-items-baseline">
-                                    <label for="automobile_trim_attribute_id" string="Trim / Grade" class="col-lg-5 o_light_label"/>
-                                    <field name="automobile_trim_attribute_id" class="col-lg-7"/>
-                                </div>
-                                <div class="row align-items-baseline mt-2">
-                                    <label for="automobile_fuel_attribute_id" string="Fuel Type" class="col-lg-5 o_light_label"/>
-                                    <field name="automobile_fuel_attribute_id" class="col-lg-7"/>
-                                </div>
-                                <div class="row align-items-baseline mt-2">
-                                    <label for="automobile_transmission_attribute_id" string="Transmission" class="col-lg-5 o_light_label"/>
-                                    <field name="automobile_transmission_attribute_id" class="col-lg-7"/>
-                                </div>
-                                <div class="row align-items-baseline mt-2">
-                                    <label for="automobile_color_attribute_id" string="Color" class="col-lg-5 o_light_label"/>
-                                    <field name="automobile_color_attribute_id" class="col-lg-7"/>
-                                </div>
-                            </div>
-                        </setting>
-                        <setting id="automobile_fleet_stock"
-                                 string="Auto-Receive Showroom VIN Stock"
-                                 help="Automatically create serial lot and receive 1 unit when entering a Showroom Stock VIN.">
-                            <field name="automobile_auto_create_fleet_stock"/>
-                        </setting>
-                    </block>
-
                     <block title="RTO &amp; HSRP License Plate Procurement" name="automobile_hsrp_procurement">
                         <setting id="automobile_hsrp_defaults"
                                  string="Default HSRP Vendor &amp; Product"

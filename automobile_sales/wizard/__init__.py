@@ -3,6 +3,7 @@
 from . import automobile_pdi_override_wizard
 from . import automobile_pdi_fail_wizard
 from . import sale_order_discount
+from . import sale_make_invoice_advance
 from . import automobile_quotation_reject_wizard
 from . import automobile_insurance_reapply_wizard
 from . import automobile_sale_cancel_wizard
