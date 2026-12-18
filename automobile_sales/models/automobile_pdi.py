@@ -166,7 +166,6 @@ class AutomobilePdi(models.Model):
     )
     failure_disposition = fields.Selection(
         selection=[
-            ('repair', 'Repair Vehicle'),
             ('vendor_return', 'Return Vehicle to Purchase Vendor'),
             ('re_pdi', 'Re-PDI Inspection'),
         ],
@@ -177,13 +176,6 @@ class AutomobilePdi(models.Model):
     )
     failure_reason = fields.Text(
         string='Failure / Return Reason',
-        readonly=True,
-        copy=False,
-        tracking=True,
-    )
-    repair_order_id = fields.Many2one(
-        'repair.order',
-        string='Repair Order',
         readonly=True,
         copy=False,
         tracking=True,
@@ -607,8 +599,9 @@ class AutomobilePdi(models.Model):
                 rec.message_post(body=_('PDI marked PASSED by Quality Inspector %s.', self.env.user.name))
             rec._send_customer_pdi_result_email()
             if rec.sale_order_id:
+                rec.sale_order_id.sudo()._ensure_insurance_policy_request()
                 rec.sale_order_id.sudo().message_post(body=_(
-                    'PDI Checklist (%s) marked PASSED. Customer invoice creation is now enabled.',
+                    'PDI Checklist (%s) marked PASSED. Insurance policy request has been initiated; customer invoice creation will be enabled once Insurance is Issued.',
                     rec.name,
                 ))
 
@@ -654,7 +647,7 @@ class AutomobilePdi(models.Model):
 
     def _create_followup_pdi(
         self,
-        reason='repair_completed',
+        reason='re_pdi',
         source_label='',
         re_pdi_user=False,
         re_pdi_deadline=False,
@@ -794,8 +787,6 @@ class AutomobilePdi(models.Model):
         self,
         disposition,
         reason,
-        repair_user=False,
-        repair_notes='',
         source_picking=False,
         vendor=False,
         re_pdi_user=False,
@@ -812,27 +803,7 @@ class AutomobilePdi(models.Model):
             'failure_disposition': disposition,
             'failure_reason': reason,
         }
-        if disposition == 'repair':
-            repair = self.env['repair.order'].sudo().with_company(self.company_id).create({
-                'product_id': self.vehicle_product_id.id,
-                'picking_id': self.picking_id.id if self.picking_id else False,
-                'partner_id': self.partner_id.id if self.partner_id else False,
-                'user_id': repair_user.id if repair_user else self.env.user.id,
-                'internal_notes': f'{reason}\n{repair_notes}'.strip(),
-                'automobile_pdi_id': self.id,
-                'automobile_sale_order_id': self.sale_order_id.id,
-            })
-            repair.action_validate()
-            vals['repair_order_id'] = repair.id
-            self.with_context(skip_state_lock=True).write(vals)
-            self.message_post(body=_(
-                'PDI marked FAILED by %s. Disposition: Repair Vehicle (%s assigned to %s). Reason: %s',
-                self.env.user.name,
-                repair.name,
-                (repair_user or self.env.user).name,
-                reason,
-            ))
-        elif disposition == 'vendor_return':
+        if disposition == 'vendor_return':
             if not source_picking or not vendor:
                 auto_picking, auto_vendor = self._find_vendor_source_for_product()
                 source_picking = source_picking or auto_picking
@@ -895,6 +866,8 @@ class AutomobilePdi(models.Model):
                 _(', assigned & notified employee: %s', re_pdi_user.name) if re_pdi_user else '',
                 reason,
             ))
+        else:
+            raise UserError(_('Invalid PDI failure disposition "%s".', disposition))
         return True
 
     def action_view_sale_order(self):
@@ -924,16 +897,6 @@ class AutomobilePdi(models.Model):
             'type': 'ir.actions.act_window',
             'res_model': 'fleet.vehicle',
             'res_id': self.fleet_vehicle_id.id,
-            'view_mode': 'form',
-        }
-
-    def action_view_repair_order(self):
-        self.ensure_one()
-        return {
-            'name': _('Repair Order'),
-            'type': 'ir.actions.act_window',
-            'res_model': 'repair.order',
-            'res_id': self.repair_order_id.id,
             'view_mode': 'form',
         }
 

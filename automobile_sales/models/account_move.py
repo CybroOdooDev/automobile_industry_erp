@@ -8,7 +8,7 @@ class AccountMove(models.Model):
 
     def _compute_payment_state(self):
         res = super()._compute_payment_state()
-        if self.env.context.get('skip_automobile_insurance_hook'):
+        if self.env.context.get('skip_automobile_rto_hook'):
             return res
         paid_customer_moves = self.filtered(
             lambda m: m.id
@@ -18,19 +18,22 @@ class AccountMove(models.Model):
         )
         if paid_customer_moves:
             paid_customer_moves.sudo().with_context(
-                skip_automobile_insurance_hook=True,
-            )._trigger_automobile_insurance_after_payment()
+                skip_automobile_rto_hook=True,
+            )._trigger_automobile_rto_after_payment()
         return res
 
-    def _trigger_automobile_insurance_after_payment(self):
-        orders = self.mapped('invoice_line_ids.sale_line_ids.order_id').filtered(
+    def _trigger_automobile_rto_after_payment(self):
+        candidate_orders = self.mapped('invoice_line_ids.sale_line_ids.order_id')
+        candidate_orders.invalidate_recordset(['is_customer_invoice_paid'])
+        orders = candidate_orders.filtered(
             lambda o: o.is_automobile_order
             and o.state == 'sale'
             and o.pdi_id
             and o.pdi_id.state == 'passed'
+            and o.insurance_policy_id
+            and o.insurance_policy_id.state == 'issued'
             and o.is_customer_invoice_paid
-            and o.insurance_line_id
-            and not o.insurance_policy_ids.filtered(lambda p: p.state != 'cancelled')
+            and (not o.rto_id or o.rto_id.state == 'cancelled')
         )
         if orders:
-            orders.sudo()._ensure_insurance_policy_request()
+            orders.sudo()._ensure_rto_record_after_payment()

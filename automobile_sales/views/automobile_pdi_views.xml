@@ -76,12 +76,6 @@
                                 <span class="o_stat_value"><field name="fleet_vehicle_id" readonly="1" options="{'no_open': True}"/></span>
                             </div>
                         </button>
-                        <button name="action_view_repair_order" type="object" class="oe_stat_button" icon="wrench" invisible="not repair_order_id">
-                            <div class="o_stat_info">
-                                <span class="o_stat_text">Repair Order</span>
-                                <span class="o_stat_value"><field name="repair_order_id" readonly="1" options="{'no_open': True}"/></span>
-                            </div>
-                        </button>
                         <button name="action_view_return_picking" type="object" class="oe_stat_button" icon="undo" invisible="not return_picking_id">
                             <div class="o_stat_info">
                                 <span class="o_stat_text">Vendor Return</span>
@@ -136,7 +130,6 @@
                     <group string="Failed PDI Disposition Audit" invisible="not failure_disposition">
                         <group>
                             <field name="failure_disposition" readonly="1"/>
-                            <field name="repair_order_id" readonly="1" invisible="not repair_order_id"/>
                             <field name="return_picking_id" readonly="1" invisible="not return_picking_id"/>
                             <field name="replacement_po_id" readonly="1" invisible="not replacement_po_id"/>
                         </group>

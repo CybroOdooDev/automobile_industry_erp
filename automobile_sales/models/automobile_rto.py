@@ -113,6 +113,16 @@ class AutomobileRtoRegistration(models.Model):
         store=True,
         readonly=True,
     )
+    insurance_policy_state = fields.Selection(
+        related='insurance_policy_id.state',
+        string='Insurance Status',
+        readonly=True,
+    )
+    is_customer_invoice_paid = fields.Boolean(
+        related='sale_order_id.is_customer_invoice_paid',
+        string='Customer Payment Completed',
+        readonly=True,
+    )
     insurance_company_id = fields.Many2one(
         'res.partner',
         related='insurance_policy_id.insurance_company_id',
@@ -673,6 +683,11 @@ class AutomobileRtoRegistration(models.Model):
                             'RTO Registration can only be created after Vehicle Insurance Policy is Issued for Sales Order %s.',
                             order.name,
                         ))
+                    if not order.is_customer_invoice_paid:
+                        raise UserError(_(
+                            'RTO Registration can only be created after full customer payment is completed for Sales Order %s.',
+                            order.name,
+                        ))
             if not vals.get('name') or vals.get('name') == _('New'):
                 vals['name'] = self.env['ir.sequence'].next_by_code('automobile.rto.registration') or _('New')
             cleaned.append(vals)
@@ -880,10 +895,29 @@ class AutomobileRtoRegistration(models.Model):
                     rec.name,
                 ))
 
+    def _check_insurance_and_payment_ready(self):
+        for rec in self:
+            order = rec.sale_order_id.sudo()
+            if not order or not order.is_automobile_order:
+                continue
+            if not order.insurance_policy_id or order.insurance_policy_id.state != 'issued':
+                raise UserError(_(
+                    'Vehicle Insurance Policy must be marked Issued before processing RTO Registration %s for %s.',
+                    rec.name,
+                    order.name,
+                ))
+            if not order.is_customer_invoice_paid:
+                raise UserError(_(
+                    'Full customer payment must be completed on Sales Order %s before processing RTO Registration %s.',
+                    order.name,
+                    rec.name,
+                ))
+
     # --- Core RTO Actions ---
     def action_submit_rto(self):
         """Submit RTO record (draft -> submitted) so assigned RTO member can request Road Tax payment."""
         self._check_rto_group()
+        self._check_insurance_and_payment_ready()
         self._check_delivery_vehicles_in_stock()
         for rec in self:
             if rec.state != 'draft':
@@ -1088,6 +1122,7 @@ class AutomobileRtoRegistration(models.Model):
     def action_mark_registered(self):
         """Assign Permanent Reg No. (registration -> registered), update fleet unit, create HSRP Plate and RC Book."""
         self._check_rto_group()
+        self._check_insurance_and_payment_ready()
         self._check_delivery_vehicles_in_stock()
         reg_state = self.env.ref('fleet.fleet_vehicle_state_registered', raise_if_not_found=False)
         for rec in self:
