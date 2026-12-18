@@ -208,7 +208,7 @@
                     </t>
                     .
                 </p>
-                <p>Your vehicle is now ready for final delivery at our showroom.</p>
+                <p>Your vehicle is now ready for final delivery at our showroom. Our sales agent will contact you shortly to share the remaining delivery details and coordinate your handover.</p>
                 <p>Best regards,
                     <br/>
                     <t t-out="object.company_id.name or 'Dealership'"/>
@@ -444,6 +444,31 @@
                     <br/>
                     <t t-out="object.company_id.name or 'Dealership'"/>
                 </p>
+            </div>
+        </field>
+    </record>
+
+    <!-- 6c. Auto Email to Assigned RTO Member When RTO Registration Record Is Created -->
+    <record id="mail_template_rto_assigned_member" model="mail.template">
+        <field name="name">Automobile: RTO Vehicle Registration Assigned</field>
+        <field name="model_id" ref="automobile_sales.model_automobile_rto_registration"/>
+        <field name="subject">{{ object.company_id.name }}: New Vehicle RTO Registration Assigned ({{ object.name }} — {{ object.sale_order_id.name }})</field>
+        <field name="email_from">{{ object.sale_order_id.user_id.email_formatted or object.company_id.email_formatted or user.email_formatted or object.company_id.alias_domain_id.default_from_email or 'noreply@localhost.localdomain' }}</field>
+        <field name="partner_to">{{ object.rto_user_id.partner_id.id if object.rto_user_id else '' }}</field>
+        <field name="body_html" type="html">
+            <div style="margin: 0px; padding: 0px; font-size: 13px;">
+                <p>Hello <strong t-out="object.rto_user_id.name or 'RTO Registration Team'">RTO Member</strong>,</p>
+                <p>A new Vehicle RTO Registration (<strong t-out="object.name">RTO/00001</strong>) has been created and assigned to you following Insurance Policy issuance:</p>
+                <ul>
+                    <li><strong>Sales Order:</strong> <t t-out="object.sale_order_id.name or '-'"/></li>
+                    <li><strong>Customer:</strong> <t t-out="object.partner_id.display_name or '-'"/></li>
+                    <li><strong>Vehicle:</strong> <t t-out="object.vehicle_product_id.display_name or '-'"/></li>
+                    <li><strong>VIN / Chassis No.:</strong> <t t-out="object.fleet_vehicle_id.vin_sn or '-'"/></li>
+                    <li><strong>Insurance Company:</strong> <t t-out="object.insurance_company_id.display_name or '-'"/></li>
+                    <li><strong>Insurance Policy No.:</strong> <t t-out="object.insurance_policy_number or '-'"/></li>
+                </ul>
+                <p>Please review the fetched Insurance Details &amp; Policy PDF, upload the RTO Application Number and RTO Application PDF, and move the registration to <strong>Submitted</strong>.</p>
+                <p>Best regards,<br/><t t-out="object.company_id.name or 'Dealership'"/></p>
             </div>
         </field>
     </record>
@@ -880,7 +905,7 @@
                 <p style="margin: 18px 0;">
                     <a t-att-href="object._get_portal_action_url('accept')"
                        style="background-color: #198754; color: #ffffff; padding: 10px 18px; text-decoration: none; border-radius: 4px; margin-right: 10px; display: inline-block;">
-                        Accept Insurance Inquiry
+                        Accept &amp; Issue Policy
                     </a>
                     <a t-att-href="object._get_portal_action_url('reject')"
                        style="background-color: #dc3545; color: #ffffff; padding: 10px 18px; text-decoration: none; border-radius: 4px; display: inline-block;">

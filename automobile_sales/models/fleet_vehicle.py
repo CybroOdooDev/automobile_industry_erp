@@ -352,11 +352,10 @@ class FleetVehicle(models.Model):
 
     def _get_variant_attribute_pairs(self):
         self.ensure_one()
-        company = self.company_id or self.env.company
         pairs = []
 
-        def _get_attr(field_name, xmlid, default_name):
-            attr = company[field_name] or self.env.ref(f'automobile_sales.{xmlid}', raise_if_not_found=False)
+        def _get_attr(xmlid, default_name):
+            attr = self.env.ref(f'automobile_sales.{xmlid}', raise_if_not_found=False)
             if not attr:
                 attr = self.env['product.attribute'].sudo().search([('name', '=', default_name)], limit=1)
             if not attr:
@@ -368,12 +367,12 @@ class FleetVehicle(models.Model):
 
         if self.fuel_type:
             fuel_labels = dict(self._fields['fuel_type']._description_selection(self.env))
-            pairs.append((_get_attr('automobile_fuel_attribute_id', 'attr_vehicle_fuel', 'Fuel Type'), fuel_labels.get(self.fuel_type, self.fuel_type)))
+            pairs.append((_get_attr('attr_vehicle_fuel', 'Fuel Type'), fuel_labels.get(self.fuel_type, self.fuel_type)))
         if self.transmission:
             trans_labels = dict(self._fields['transmission']._description_selection(self.env))
-            pairs.append((_get_attr('automobile_transmission_attribute_id', 'attr_vehicle_transmission', 'Transmission'), trans_labels.get(self.transmission, self.transmission)))
+            pairs.append((_get_attr('attr_vehicle_transmission', 'Transmission'), trans_labels.get(self.transmission, self.transmission)))
         if self.color and self.color.strip():
-            pairs.append((_get_attr('automobile_color_attribute_id', 'attr_vehicle_color', 'Color'), self.color.strip()))
+            pairs.append((_get_attr('attr_vehicle_color', 'Color'), self.color.strip()))
         return pairs
 
     def _sync_product_variant(self, preserve_explicit_product=False):
@@ -419,9 +418,6 @@ class FleetVehicle(models.Model):
                     ).write(variant_vals)
                 if vehicle.product_id != variant:
                     vehicle.with_context(skip_fleet_product_sync=True).write({'product_id': variant.id})
-                company = vehicle.company_id or self.env.company
-                if company.automobile_auto_create_fleet_stock and vehicle.vehicle_role == 'showroom_stock':
-                    vehicle._receive_into_showroom_stock(company)
 
     def _receive_into_showroom_stock(self, company):
         self.ensure_one()

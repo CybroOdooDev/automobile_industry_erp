@@ -605,9 +605,12 @@ class AutomobilePdi(models.Model):
                 ))
             else:
                 rec.message_post(body=_('PDI marked PASSED by Quality Inspector %s.', self.env.user.name))
-            rec._ensure_rto_record()
             rec._send_customer_pdi_result_email()
-            rec.sale_order_id.sudo()._check_and_send_delivery_ready_email()
+            if rec.sale_order_id:
+                rec.sale_order_id.sudo().message_post(body=_(
+                    'PDI Checklist (%s) marked PASSED. Customer invoice creation is now enabled.',
+                    rec.name,
+                ))
 
     def action_pass_pdi(self):
         if not self.env.user.has_group('automobile_sales.group_quality_inspector'):

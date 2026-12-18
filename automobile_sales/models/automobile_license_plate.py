@@ -152,6 +152,18 @@ class AutomobileLicensePlate(models.Model):
     plate_affixed_date = fields.Date(string='Plate Affixed Date', copy=False, tracking=True)
     plate_fitment_photo = fields.Image(string='Plate Fitment Photo', max_width=1024, max_height=1024, copy=False)
     plate_allotted_email_sent = fields.Boolean(string='Plate Allotted Email Sent', copy=False, tracking=True)
+    repair_order_id = fields.Many2one(
+        'repair.order',
+        string='Plate Fitment Repair Order',
+        readonly=True,
+        copy=False,
+        tracking=True,
+    )
+    repair_order_state = fields.Selection(
+        related='repair_order_id.state',
+        string='Repair Status',
+        readonly=True,
+    )
     notes = fields.Text(string='HSRP Notes', copy=False, tracking=True)
     is_editable = fields.Boolean(compute='_compute_is_editable')
 
@@ -318,7 +330,7 @@ class AutomobileLicensePlate(models.Model):
             written = set(vals.keys()) - _PLATE_SYSTEM_WRITE_FIELDS
             if written:
                 locked = self.filtered(
-                    lambda r: r.state == 'affixed' or r.rto_state != 'registered'
+                    lambda r: r.state == 'affixed' or r.rto_state not in ('registered', 'completed')
                 )
                 if locked:
                     raise AccessError(_(
@@ -336,8 +348,17 @@ class AutomobileLicensePlate(models.Model):
             raise UserError(_('License Plate records cannot be deleted once HSRP has been ordered.'))
 
     def _check_rto_group(self):
+        if self.env.su or self.env.user.has_group('automobile_sales.group_automobile_sales_manager'):
+            return
         if not self.env.user.has_group('automobile_sales.group_rto_registration'):
             raise AccessError(_('Only Registration Group members can manage License Plate (HSRP) records.'))
+        for rec in self:
+            if rec.rto_id.rto_user_id and rec.rto_id.rto_user_id != self.env.user:
+                raise AccessError(_(
+                    'Only the assigned RTO Member (%s) or a Sales Manager can manage License Plate %s.',
+                    rec.rto_id.rto_user_id.display_name,
+                    rec.name,
+                ))
 
     def _send_customer_plate_email(self, force_resend=False):
         """Automatically send license plate allotted notification email to the customer when RTO is registered."""
@@ -345,7 +366,7 @@ class AutomobileLicensePlate(models.Model):
         for rec in self:
             if not force_resend and rec.plate_allotted_email_sent:
                 continue
-            if rec.rto_state != 'registered' or not rec.plate_number:
+            if rec.rto_state not in ('registered', 'completed') or not rec.plate_number:
                 continue
             if template and rec.partner_id.email:
                 rec.company_id._send_automobile_mail(
@@ -370,7 +391,7 @@ class AutomobileLicensePlate(models.Model):
         today = fields.Date.context_today(self)
         PurchaseOrder = self.env['purchase.order'].sudo()
         for rec in self:
-            if rec.rto_state != 'registered' or not rec.plate_number:
+            if rec.rto_state not in ('registered', 'completed') or not rec.plate_number:
                 raise UserError(_('RTO Registration must be Registered with a Permanent Number before ordering HSRP.'))
             if rec.state != 'not_ordered':
                 raise UserError(_('HSRP has already been ordered for %s.', rec.name))
@@ -479,6 +500,51 @@ class AutomobileLicensePlate(models.Model):
                 line.qty_received = line.product_qty
             rec._sync_plate_charge_to_sale_order()
 
+    def _ensure_plate_fitment_repair_order(self):
+        """Create and confirm a Repair Order to fix the received license plate onto the vehicle."""
+        RepairOrder = self.env['repair.order'].sudo()
+        for rec in self:
+            if rec.repair_order_id and rec.repair_order_id.state != 'cancel':
+                continue
+            product = rec.vehicle_product_id or rec.fleet_vehicle_id.product_id
+            if not product:
+                continue
+            out_picking = rec.sale_order_id.picking_ids.filtered(
+                lambda p: p.picking_type_code == 'outgoing' and p.state != 'cancel'
+            )[:1] if rec.sale_order_id else self.env['stock.picking']
+            responsible = (
+                (rec.sale_order_id.user_id if rec.sale_order_id else False)
+                or (rec.rto_id.rto_user_id if rec.rto_id else False)
+                or self.env.user
+            )
+            repair = RepairOrder.with_company(rec.company_id).create({
+                'product_id': product.id,
+                'company_id': rec.company_id.id,
+                'picking_id': out_picking.id if out_picking else False,
+                'partner_id': rec.partner_id.id if rec.partner_id else False,
+                'user_id': responsible.id,
+                'internal_notes': _(
+                    'Fix HSRP License Plate %s onto vehicle %s (VIN: %s, Front Laser: %s, Rear Laser: %s).',
+                    rec.plate_number or rec.name,
+                    product.display_name,
+                    rec.fleet_vehicle_id.vin_sn or '-',
+                    rec.hsrp_front_laser_code or '-',
+                    rec.hsrp_rear_laser_code or '-',
+                ),
+                'automobile_license_plate_id': rec.id,
+                'automobile_sale_order_id': rec.sale_order_id.id if rec.sale_order_id else False,
+            })
+            repair.action_validate()
+            rec.with_context(skip_state_lock=True).sudo().write({'repair_order_id': repair.id})
+            msg = _(
+                'Plate Fitment Repair Order %s created and confirmed for HSRP %s.',
+                repair.name,
+                rec.plate_number or rec.name,
+            )
+            rec.message_post(body=msg)
+            rec.rto_id.sudo().message_post(body=msg)
+        return True
+
     def action_receive_plate(self):
         self._check_rto_group()
         for rec in self:
@@ -486,6 +552,7 @@ class AutomobileLicensePlate(models.Model):
                 raise UserError(_('HSRP must be in Ordered state to mark as Received.'))
             rec.with_context(skip_state_lock=True).write({'state': 'received'})
             rec._receive_hsrp_purchase_order()
+            rec._ensure_plate_fitment_repair_order()
             if rec.hsrp_po_id:
                 msg = _(
                     'HSRP plates received at dealership for %s (Purchase Order %s received automatically).',
@@ -502,7 +569,7 @@ class AutomobileLicensePlate(models.Model):
         self._check_rto_group()
         today = fields.Date.context_today(self)
         for rec in self:
-            if rec.rto_state != 'registered':
+            if rec.rto_state not in ('registered', 'completed'):
                 raise UserError(_('RTO Registration must be marked Registered before confirming HSRP fitment.'))
             if rec.state not in ('ordered', 'received'):
                 raise UserError(_('HSRP must be Ordered or Received before confirming fitment.'))
@@ -558,5 +625,17 @@ class AutomobileLicensePlate(models.Model):
             'type': 'ir.actions.act_window',
             'res_model': 'fleet.vehicle',
             'res_id': self.fleet_vehicle_id.id,
+            'view_mode': 'form',
+        }
+
+    def action_view_repair_order(self):
+        self.ensure_one()
+        if not self.repair_order_id:
+            return False
+        return {
+            'name': _('Plate Fitment Repair Order'),
+            'type': 'ir.actions.act_window',
+            'res_model': 'repair.order',
+            'res_id': self.repair_order_id.id,
             'view_mode': 'form',
         }
