@@ -59,30 +59,6 @@ class ResCompany(models.Model):
         domain="[('type', '=', 'service')]",
         default=lambda self: self.env.ref('automobile_sales.prod_service_trade_in', raise_if_not_found=False),
     )
-    automobile_trim_attribute_id = fields.Many2one(
-        'product.attribute',
-        string='Trim / Grade Attribute',
-        default=lambda self: self.env.ref('automobile_sales.attr_vehicle_trim', raise_if_not_found=False),
-    )
-    automobile_fuel_attribute_id = fields.Many2one(
-        'product.attribute',
-        string='Fuel Type Attribute',
-        default=lambda self: self.env.ref('automobile_sales.attr_vehicle_fuel', raise_if_not_found=False),
-    )
-    automobile_transmission_attribute_id = fields.Many2one(
-        'product.attribute',
-        string='Transmission Attribute',
-        default=lambda self: self.env.ref('automobile_sales.attr_vehicle_transmission', raise_if_not_found=False),
-    )
-    automobile_color_attribute_id = fields.Many2one(
-        'product.attribute',
-        string='Color Attribute',
-        default=lambda self: self.env.ref('automobile_sales.attr_vehicle_color', raise_if_not_found=False),
-    )
-    automobile_auto_create_fleet_stock = fields.Boolean(
-        string='Auto-Receive Showroom Fleet VIN Into Stock',
-        default=False,
-    )
     automobile_hsrp_vendor_id = fields.Many2one(
         'res.partner',
         string='Default HSRP Vendor',

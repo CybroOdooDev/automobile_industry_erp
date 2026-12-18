@@ -1760,13 +1760,159 @@ class TestAutomobileDealershipWorkflow(TransactionCase):
         self.assertEqual(td_2.customer_experience_rating, 'average')
         self.assertEqual(td_2.customer_feedback, 'Prefer a larger SUV cabin')
 
+    def test_12_license_plate_receive_repair_auto_affix(self):
+        """Receiving HSRP plates creates & confirms a Repair Order; completing the repair auto-runs action_affix_plate(), and removed settings are gone."""
+        # 1. Verify Fleet & Variant Synchronization fields removed from Configuration Settings
+        SettingsModel = self.env['res.config.settings']
+        for removed_field in (
+            'automobile_trim_attribute_id',
+            'automobile_fuel_attribute_id',
+            'automobile_transmission_attribute_id',
+            'automobile_color_attribute_id',
+            'automobile_auto_create_fleet_stock',
+        ):
+            self.assertNotIn(removed_field, SettingsModel._fields)
+            self.assertNotIn(removed_field, self.env['res.company']._fields)
+        view_arch = self.env['res.config.settings'].get_view(
+            view_id=self.env.ref('automobile_sales.res_config_settings_view_form_automobile').id,
+            view_type='form',
+        )['arch']
+        self.assertNotIn('automobile_fleet_variant', view_arch)
+
+        # 2. Setup vehicle, confirmed SO, passed PDI, and Registered RTO
+        vtype_car = self.env.ref('automobile_sales.vehicle_type_car')
+        parent_car = self.env['fleet.vehicle.model'].with_user(self.user_fleet).create({
+            'name': 'Polo',
+            'brand_id': self.brand.id,
+            'vehicle_type_model_id': vtype_car.id,
+        })
+        child_car = self.env['fleet.vehicle.model'].with_user(self.user_fleet).create({
+            'name': 'GT TSI',
+            'parent_model': parent_car.id,
+            'model_year': str(fields.Date.today().year),
+            'default_fuel_type': 'gasoline',
+            'color': 'Red',
+            'base_list_price': 1100000.0,
+        })
+        self.env['fleet.vehicle'].with_user(self.user_fleet).create({
+            'model_id': child_car.id,
+            'vehicle_role': 'showroom_stock',
+            'vin_sn': 'VIN-LP-1212',
+        })
+        warehouse = self.env['stock.warehouse'].search([('company_id', '=', self.company.id)], limit=1)
+        self.env['stock.quant'].sudo().with_context(inventory_mode=True).create({
+            'product_id': child_car.product_id.id,
+            'location_id': warehouse.lot_stock_id.id,
+            'inventory_quantity': 1.0,
+        }).action_apply_inventory()
+
+        hsrp_vendor = self.env['res.partner'].create({'name': 'Plate Vendor Test12'})
+        ins_co = self.env['res.partner'].create({'name': 'Test12 Insurer'})
+        ins_partner = self.env['automobile.vehicle.insurance'].sudo().create({
+            'insurance_company_id': ins_co.id,
+            'line_ids': [Command.create({
+                'vehicle_type_id': vtype_car.id,
+                'insurance_type': 'comprehensive',
+                'min_years': '1',
+                'rate_pct': 2.0,
+            })],
+        })
+        jc = self.env['automobile.job.card'].with_user(self.user_sales).create({
+            'partner_id': self.customer.id,
+            'parent_fleet_model_id': parent_car.id,
+            'fleet_model_id': child_car.id,
+            'customer_insurance_years': '1',
+            'insurance_line_id': ins_partner.line_ids[:1].id,
+        })
+        jc.with_user(self.user_sales).action_start_negotiation()
+        action = jc.with_user(self.user_sales).action_create_quotation()
+        order = self.env['sale.order'].browse(action['res_id'])
+        order.with_user(self.user_sales).action_request_manager_approval()
+        order.with_user(self.user_sales_mgr).action_manager_approve()
+        order.sudo().write({'customer_approval_state': 'accepted'})
+        order.with_user(self.user_sales).action_confirm()
+
+        # Pass PDI -> creates RTO
+        pdi = order.pdi_id
+        pdi.sudo().write({'inspector_id': self.user_quality_insp.id})
+        pdi.with_user(self.user_quality_insp).write({
+            'quality_user_id': self.user_quality.id,
+            'inspection_deadline': fields.Datetime.now(),
+        })
+        pdi.with_user(self.user_quality_insp).action_assign_quality_employee()
+        pdi.with_user(self.user_quality).action_start_inspection()
+        sample_photo = base64.b64encode(b'lp-pdi-photo').decode()
+        for line in pdi.line_ids:
+            line.with_user(self.user_quality).write({
+                'status': 'passed',
+                'photo': sample_photo,
+                'photo_filename': f'lp_{line.id}.jpg',
+            })
+        pdi.with_user(self.user_quality).action_submit_pdi()
+        pdi.with_user(self.user_quality_insp).action_pass_pdi()
+
+        # Complete RTO & RC so License Plate record is created
+        rto = order.rto_id
+        proof = self.env['ir.attachment'].sudo().create({
+            'name': 'id.pdf',
+            'raw': b'%PDF-1.4 id',
+            'mimetype': 'application/pdf',
+            'res_model': 'automobile.rto.registration',
+            'res_id': rto.id,
+        })
+        rto.with_user(self.user_rto).write({
+            'rto_office': 'Ernakulam',
+            'rto_fee_paid': 12000.0,
+            'application_no': 'APP-LP-12',
+            'perm_reg_no': 'KL-07-LP-1212',
+            'attachment_ids': [Command.set([proof.id])],
+        })
+        rto.with_user(self.user_rto).action_submit_rto()
+        rc = rto.rc_book_id
+        rc.with_user(self.user_rto).write({
+            'rc_digital_copy': base64.b64encode(b'%PDF-1.4\n%RC Book').decode(),
+            'rc_digital_filename': 'RC-1212.pdf',
+        })
+        rc.with_user(self.user_rto).action_rc_digital_issued()
+        rto.with_user(self.user_rto).action_mark_registered()
+
+        plate = rto.license_plate_id
+        self.assertTrue(plate)
+        plate.with_user(self.user_rto).write({'hsrp_vendor_id': hsrp_vendor.id, 'hsrp_unit_cost': 1100.0})
+        plate.with_user(self.user_rto).action_order_plate()
+        self.assertEqual(plate.state, 'ordered')
+        self.assertFalse(plate.repair_order_id)
+
+        # 3. Receive plate -> auto-creates & confirms Repair Order
+        plate.with_user(self.user_rto).action_receive_plate()
+        self.assertEqual(plate.state, 'received')
+        repair = plate.repair_order_id
+        self.assertTrue(repair)
+        self.assertEqual(repair.state, 'confirmed')
+        self.assertEqual(repair.automobile_license_plate_id, plate)
+        repair_act = plate.with_user(self.user_rto).action_view_repair_order()
+        self.assertEqual(repair_act['res_model'], 'repair.order')
+        self.assertEqual(repair_act['res_id'], repair.id)
+
+        # 4. Completing Repair Order automatically triggers action_affix_plate()
+        repair.sudo().action_repair_end()
+        self.assertEqual(repair.state, 'done')
+        self.assertEqual(plate.state, 'affixed')
+        self.assertEqual(rto.plate_state, 'affixed')
+        self.assertTrue(plate.plate_affixed_date)
+
+        # 5. Delivery Order validates cleanly with reservation preserved
+        picking = order.picking_ids.filtered(lambda p: p.picking_type_code == 'outgoing')[:1]
+        picking.with_user(self.user_sales).button_validate()
+        self.assertEqual(picking.state, 'done')
+
     def test_09_fancy_number_hsrp_plate_emails_and_rc_workflow(self):
         """End-to-end Fancy Number (Job Card -> SO -> RTO), HSRP Plate emails & gate, and post-delivery RC tracking."""
         self.company.automobile_hsrp_vendor_id = False
         child_city = self.env['fleet.vehicle.model'].create({
             'name': 'City VX Fancy',
             'brand_id': self.brand.id,
-            'parent_model': self.model_city.id,
+            'parent_model': self.model_city_parent.id,
             'vehicle_type': 'car',
             'default_fuel_type': 'gasoline',
             'transmission': 'automatic',
@@ -1794,11 +1940,23 @@ class TestAutomobileDealershipWorkflow(TransactionCase):
         }).action_apply_inventory()
 
         # 1. Capture fancy number request on Job Card -> flows to Quotation & SO
+        vtype_car = self.env.ref('automobile_sales.vehicle_type_car')
+        ins_fancy = self.env['automobile.vehicle.insurance'].sudo().create({
+            'insurance_company_id': self.env['res.partner'].create({'name': 'Fancy Insurer'}).id,
+            'line_ids': [Command.create({
+                'vehicle_type_id': vtype_car.id,
+                'insurance_type': 'comprehensive',
+                'min_years': '1',
+                'rate_pct': 2.0,
+            })],
+        })
         jc = self.env['automobile.job.card'].with_user(self.user_sales).create({
             'partner_id': self.customer.id,
-            'parent_fleet_model_id': self.model_city.id,
+            'parent_fleet_model_id': self.model_city_parent.id,
             'fleet_model_id': child_city.id,
             'vehicle_product_id': spec.product_id.id,
+            'customer_insurance_years': '1',
+            'insurance_line_id': ins_fancy.line_ids[:1].id,
             'is_fancy_number': True,
             'fancy_requested_no': 'KL-07-CD-0007',
             'fancy_number_fee': 25000.0,
@@ -2077,6 +2235,12 @@ class TestAutomobileDealershipWorkflow(TransactionCase):
         plate_rec.with_user(self.user_rto).action_receive_plate()
         self.assertEqual(plate_rec.state, 'received')
         self.assertEqual(po_receipt.state, 'done')
+        self.assertTrue(plate_rec.repair_order_id)
+        self.assertEqual(plate_rec.repair_order_id.state, 'confirmed')
+        self.assertEqual(plate_rec.repair_order_id.automobile_license_plate_id, plate_rec)
+        repair_act = plate_rec.with_user(self.user_rto).action_view_repair_order()
+        self.assertEqual(repair_act['res_model'], 'repair.order')
+        self.assertEqual(repair_act['res_id'], plate_rec.repair_order_id.id)
         po_line = plate_rec.hsrp_po_id.sudo().order_line.filtered(lambda l: not l.display_type)[:1]
         self.assertEqual(po_line.qty_received, 1.0)
         self.assertEqual(plate_rec.hsrp_po_id.sudo().receipt_status, 'full')
@@ -2092,7 +2256,9 @@ class TestAutomobileDealershipWorkflow(TransactionCase):
             'hsrp_rear_laser_code': 'IN-R-0007B',
             'plate_fitment_photo': 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=',
         })
-        plate_rec.with_user(self.user_rto).action_affix_plate()
+        # Completing the Plate Fitment Repair Order automatically runs action_affix_plate()
+        plate_rec.repair_order_id.sudo().action_repair_end()
+        self.assertEqual(plate_rec.repair_order_id.state, 'done')
         self.assertEqual(plate_rec.state, 'affixed')
         self.assertEqual(rto.plate_state, 'affixed')
         self.assertTrue(order.delivery_ready_email_sent)
@@ -2221,7 +2387,7 @@ class TestAutomobileTradeInPortal(HttpCase):
         self.assertIn(self.inspector.partner_id, ti_extra.extra_trade_in_call_event_id.partner_ids)
 
     def test_02_insurance_agent_portal_accept_and_reject(self):
-        """Insurance agent can accept or reject with reason via signed portal links."""
+        """Insurance agent accepts via single-step policy number + PDF upload (moving straight to issued) or rejects with reason."""
         vtype_car = self.env.ref('automobile_sales.vehicle_type_car')
         ins_co = self.env['res.partner'].create({'name': 'Portal Insurer', 'email': 'portal@ins.example.com'})
         agent = self.env['res.partner'].create({'name': 'Portal Agent', 'email': 'agent@ins.example.com', 'parent_id': ins_co.id})
@@ -2236,24 +2402,72 @@ class TestAutomobileTradeInPortal(HttpCase):
             })],
         })
         plan = ins.line_ids[:1]
+        brand = self.env['fleet.vehicle.model.brand'].sudo().create({'name': 'PortalInsBrand'})
+        parent_m = self.env['fleet.vehicle.model'].sudo().create({'name': 'PortalCar', 'brand_id': brand.id, 'vehicle_type': 'car'})
+        child_m = self.env['fleet.vehicle.model'].sudo().create({'name': 'LX', 'brand_id': brand.id, 'parent_model': parent_m.id, 'vehicle_type': 'car'})
+        fleet_v = self.env['fleet.vehicle'].sudo().create({'model_id': child_m.id, 'vehicle_role': 'showroom_stock'})
         so = self.env['sale.order'].sudo().create({
             'partner_id': self.customer.id,
+            'fleet_vehicle_id': fleet_v.id,
             'insurance_line_id': plan.id,
             'customer_insurance_years': '1',
             'insurance_amount': 20000.0,
         })
         p_accept = self.env['automobile.insurance.policy'].sudo().create({
             'sale_order_id': so.id,
+            'fleet_vehicle_id': fleet_v.id,
             'insurance_line_id': plan.id,
             'duration_years': '1',
             'customer_amount': 20000.0,
             'state': 'requested',
             'access_token': 'ins-accept-token-1',
         })
-        res_acc = self.url_open(f'/automobile/insurance/{p_accept.id}/accept/{p_accept.access_token}')
-        self.assertEqual(res_acc.status_code, 200)
+        res_acc_form = self.url_open(f'/automobile/insurance/{p_accept.id}/accept/{p_accept.access_token}')
+        self.assertEqual(res_acc_form.status_code, 200)
+        self.assertIn('name="policy_number"', res_acc_form.text)
+        self.assertIn('name="policy_file"', res_acc_form.text)
         p_accept.invalidate_recordset()
-        self.assertEqual(p_accept.state, 'accepted')
+        self.assertEqual(p_accept.state, 'requested')
+
+        # Invalid non-PDF file stays in requested and shows error
+        csrf_bad = self._extract_csrf_token(res_acc_form.text)
+        res_bad = self.url_open(
+            f'/automobile/insurance/{p_accept.id}/accept/submit',
+            data={
+                'csrf_token': csrf_bad,
+                'token': p_accept.access_token,
+                'policy_number': 'POL-PORTAL-777',
+                'start_date': '2026-12-17',
+                'expiry_date': '2027-12-17',
+            },
+            files={'policy_file': ('not_a_pdf.txt', b'plain text', 'text/plain')},
+        )
+        self.assertEqual(res_bad.status_code, 200)
+        self.assertIn('valid PDF policy document', res_bad.text)
+        p_accept.invalidate_recordset()
+        self.assertEqual(p_accept.state, 'requested')
+
+        # Valid Policy No. + Dates + PDF transitions straight to issued & syncs fleet vehicle
+        csrf_ok = self._extract_csrf_token(res_bad.text)
+        res_ok = self.url_open(
+            f'/automobile/insurance/{p_accept.id}/accept/submit',
+            data={
+                'csrf_token': csrf_ok,
+                'token': p_accept.access_token,
+                'policy_number': 'POL-PORTAL-777',
+                'start_date': '2026-12-17',
+                'expiry_date': '2027-12-17',
+            },
+            files={'policy_file': ('issued_policy.pdf', b'%PDF-1.4\n%Issued Policy\n%%EOF', 'application/pdf')},
+        )
+        self.assertEqual(res_ok.status_code, 200)
+        p_accept.invalidate_recordset()
+        fleet_v.invalidate_recordset()
+        self.assertEqual(p_accept.state, 'issued')
+        self.assertEqual(p_accept.policy_number, 'POL-PORTAL-777')
+        self.assertTrue(p_accept.policy_attachment_ids)
+        self.assertEqual(fleet_v.insurance_policy_id, p_accept)
+        self.assertEqual(fleet_v.insurance_policy_number, 'POL-PORTAL-777')
 
         p_reject = self.env['automobile.insurance.policy'].sudo().create({
             'sale_order_id': so.id,

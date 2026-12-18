@@ -1395,12 +1395,22 @@ class SaleOrder(models.Model):
                 and order.rto_id.plate_state == 'affixed'
             ):
                 if template and order.partner_id.email:
+                    extra = {}
+                    if (
+                        order.insurance_policy_id
+                        and order.insurance_policy_id.state == 'issued'
+                        and order.insurance_policy_id.policy_attachment_ids
+                    ):
+                        extra['attachment_ids'] = [
+                            Command.link(att_id) for att_id in order.insurance_policy_id.policy_attachment_ids.ids
+                        ]
                     order.company_id._send_automobile_mail(
                         template,
                         order.id,
                         recipient_partner=order.partner_id,
                         sender_user=order.user_id or self.env.user,
                         force_send=False,
+                        extra_email_values=extra or None,
                     )
                 order.delivery_ready_email_sent = True
                 order.message_post(body=_('PDI, RTO Registration, and HSRP License Plate fitment are complete. Customer delivery readiness email sent.'))

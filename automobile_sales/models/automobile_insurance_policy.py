@@ -373,6 +373,28 @@ class AutomobileInsurancePolicy(models.Model):
             )
         return True
 
+    def action_agent_accept_and_issue(self, policy_number, start_date=None, expiry_date=None, attachment_ids=None):
+        clean_number = (policy_number or '').strip()
+        if not clean_number:
+            raise ValidationError(_('Insurance Policy Number is required.'))
+        for rec in self:
+            if rec.state != 'requested':
+                raise UserError(_('Insurance inquiry %s is not awaiting agent response.', rec.name))
+            s_date = fields.Date.to_date(start_date) if start_date else fields.Date.context_today(rec)
+            years = int(rec.duration_years or 1)
+            e_date = fields.Date.to_date(expiry_date) if expiry_date else fields.Date.add(s_date, years=years)
+            vals = {
+                'agent_response_date': fields.Datetime.now(),
+                'policy_number': clean_number,
+                'start_date': s_date,
+                'expiry_date': e_date,
+            }
+            if attachment_ids:
+                vals['policy_attachment_ids'] = [Command.link(att_id) for att_id in attachment_ids]
+            rec.sudo().write(vals)
+            rec._validate_and_finalize_issue()
+        return True
+
     def _schedule_rejection_call_activity(self, reason):
         self.ensure_one()
         salesperson = self.user_id or self.sale_order_id.user_id or self.env.user
@@ -526,25 +548,31 @@ class AutomobileInsurancePolicy(models.Model):
             'view_mode': 'form',
         }
 
-    def action_mark_issued(self):
+    def _validate_and_finalize_issue(self):
         for rec in self:
-            if rec.state != 'accepted':
-                raise UserError(_('Only an Accepted insurance request can be marked as Issued.'))
             if not (rec.policy_number and rec.policy_number.strip()):
                 raise ValidationError(_('Please enter the Policy Number before marking as Issued.'))
             if not rec.start_date or not rec.expiry_date:
                 raise ValidationError(_('Please enter Policy Start Date and Expiry Date before marking as Issued.'))
+            if rec.expiry_date < rec.start_date:
+                raise ValidationError(_('Policy Expiry Date cannot be earlier than Policy Start Date.'))
             if not rec.policy_attachment_ids:
                 raise ValidationError(_('Please attach at least one Policy Document before marking as Issued.'))
-            rec.write({'state': 'issued'})
+            rec.sudo().write({'state': 'issued'})
             rec.sudo().activity_feedback(['mail.mail_activity_data_call'])
             if rec.fleet_vehicle_id:
                 rec.fleet_vehicle_id.sudo().with_context(skip_fleet_product_sync=True).write({
                     'insurance_policy_id': rec.id,
                 })
-            rec.message_post(body=_('Insurance Policy %s marked as Issued (Policy No.: %s).', rec.name, rec.policy_number))
+            rec.sudo().message_post(body=_('Insurance Policy %s marked as Issued (Policy No.: %s).', rec.name, rec.policy_number))
             rec.sale_order_id.sudo().message_post(body=_('Insurance Policy %s issued (Policy No.: %s).', rec.name, rec.policy_number))
         return True
+
+    def action_mark_issued(self):
+        for rec in self:
+            if rec.state != 'accepted':
+                raise UserError(_('Only an Accepted insurance request can be marked as Issued.'))
+        return self._validate_and_finalize_issue()
 
     def action_cancel(self):
         for rec in self:

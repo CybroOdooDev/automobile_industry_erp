@@ -880,7 +880,7 @@
                 <p style="margin: 18px 0;">
                     <a t-att-href="object._get_portal_action_url('accept')"
                        style="background-color: #198754; color: #ffffff; padding: 10px 18px; text-decoration: none; border-radius: 4px; margin-right: 10px; display: inline-block;">
-                        Accept Insurance Inquiry
+                        Accept &amp; Issue Policy
                     </a>
                     <a t-att-href="object._get_portal_action_url('reject')"
                        style="background-color: #dc3545; color: #ffffff; padding: 10px 18px; text-decoration: none; border-radius: 4px; display: inline-block;">
