@@ -2105,6 +2105,127 @@ class TestAutomobileDealershipWorkflow(TransactionCase):
         picking.with_user(self.user_sales).button_validate()
         self.assertEqual(picking.state, 'done')
 
+    def test_12_vehicle_product_serial_uniqueness_and_child_qty_available(self):
+        """Vehicle products always store_by serial, child models allow only one product, and child model exposes qty_available."""
+        brand = self.env['fleet.vehicle.model.brand'].create({'name': 'Toyota'})
+        parent_model = self.env['fleet.vehicle.model'].create({
+            'name': 'Fortuner',
+            'brand_id': brand.id,
+            'vehicle_type': 'car',
+        })
+        child_model = self.env['fleet.vehicle.model'].create({
+            'name': 'Legender',
+            'parent_model': parent_model.id,
+            'default_fuel_type': 'diesel',
+            'color': 'Pearl White',
+            'base_list_price': 4500000.0,
+        })
+
+        # 1. Auto-created product for child model is always stored by unique serial number
+        prod = child_model.product_id
+        self.assertTrue(prod)
+        self.assertTrue(prod.is_vehicle)
+        self.assertTrue(prod.is_storable)
+        self.assertEqual(prod.tracking, 'serial')
+        self.assertEqual(prod.store_by, 'serial')
+
+        # Attempting to change store_by / tracking / is_storable on product or template always keeps serial
+        prod.write({'store_by': 'quantity'})
+        self.assertEqual(prod.store_by, 'serial')
+        self.assertEqual(prod.tracking, 'serial')
+        self.assertTrue(prod.is_storable)
+
+        prod.write({'tracking': 'lot'})
+        self.assertEqual(prod.store_by, 'serial')
+        self.assertEqual(prod.tracking, 'serial')
+
+        prod.product_tmpl_id.write({'store_by': 'untracked'})
+        self.assertEqual(prod.store_by, 'serial')
+        self.assertEqual(prod.tracking, 'serial')
+        self.assertTrue(prod.is_storable)
+
+        # 2. Direct creation, conversion, re-linking, or duplication of vehicle products is blocked
+        child_model_unlinked = self.env['fleet.vehicle.model'].with_context(skip_model_variant_sync=True).create({
+            'name': 'GR Sport',
+            'parent_model': parent_model.id,
+            'default_fuel_type': 'diesel',
+            'color': 'Black',
+        })
+        self.assertFalse(child_model_unlinked.product_id)
+
+        with self.assertRaises(UserError):
+            self.env['product.product'].create({
+                'name': 'Direct Vehicle Product',
+                'type': 'consu',
+                'is_vehicle': True,
+                'parent_fleet_model_id': parent_model.id,
+                'fleet_model_id': child_model_unlinked.id,
+            })
+
+        with self.assertRaises(UserError):
+            self.env['product.product'].create({
+                'name': 'Missing Models Vehicle Test',
+                'type': 'consu',
+                'is_vehicle': True,
+            })
+
+        regular_prod = self.env['product.product'].create({
+            'name': 'Regular Non-Vehicle Product',
+            'type': 'consu',
+            'store_by': 'quantity',
+        })
+        self.assertEqual(regular_prod.store_by, 'quantity')
+        with self.assertRaises(UserError):
+            regular_prod.write({'is_vehicle': True})
+        with self.assertRaises(UserError):
+            regular_prod.write({'fleet_model_id': child_model_unlinked.id})
+
+        with self.assertRaises(UserError):
+            prod.copy()
+        with self.assertRaises(UserError):
+            prod.product_tmpl_id.copy()
+
+        # Normal fields on an existing vehicle product can still be updated
+        prod.write({'default_code': 'FORT-LEG-01'})
+        self.assertEqual(prod.default_code, 'FORT-LEG-01')
+
+        # Even via internal context, creating a duplicate product for a child model that already has one is blocked
+        with self.assertRaises(ValidationError):
+            self.env['product.product'].with_context(allow_vehicle_product_create=True).create({
+                'name': 'Duplicate Child Vehicle Product',
+                'type': 'consu',
+                'is_vehicle': True,
+                'parent_fleet_model_id': parent_model.id,
+                'fleet_model_id': child_model.id,
+            })
+
+        # Creating multiple fleet vehicles on the child model reuses its single product
+        veh_1 = self.env['fleet.vehicle'].create({
+            'model_id': child_model.id,
+            'vehicle_role': 'showroom_stock',
+            'vin_sn': 'VIN-FORT-001',
+        })
+        veh_2 = self.env['fleet.vehicle'].create({
+            'model_id': child_model.id,
+            'vehicle_role': 'showroom_stock',
+            'vin_sn': 'VIN-FORT-002',
+        })
+        self.assertEqual(veh_1.product_id, prod)
+        self.assertEqual(veh_2.product_id, prod)
+        self.assertEqual(len(child_model.product_variant_ids), 1)
+
+        # 3. qty_available shown on the child model matches on-hand serial stock (and 0 on parent model)
+        self.assertEqual(parent_model.qty_available, 0.0)
+        self.assertEqual(child_model.qty_available, 0.0)
+
+        veh_1._receive_into_showroom_stock(self.company)
+        veh_2._receive_into_showroom_stock(self.company)
+        child_model.invalidate_recordset(['qty_available'])
+        prod.invalidate_recordset(['qty_available'])
+        self.assertEqual(prod.qty_available, 2.0)
+        self.assertEqual(child_model.qty_available, 2.0)
+        self.assertEqual(parent_model.qty_available, 0.0)
+
 
 @tagged('post_install', '-at_install')
 class TestAutomobileTradeInPortal(HttpCase):
