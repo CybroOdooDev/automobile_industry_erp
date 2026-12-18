@@ -11,7 +11,7 @@
             </xpath>
             <xpath expr="//field[@name='model_id']" position="attributes">
                 <attribute name="string">Child Model</attribute>
-                <attribute name="domain">[('parent_model', '!=', False), ('parent_model', '=', parent_model_id), ('is_vehicle_type', '=', False)]</attribute>
+                <attribute name="domain">[('parent_model', '!=', False), ('parent_model', '=', parent_model_id)]</attribute>
                 <attribute name="placeholder">Select Child Model...</attribute>
             </xpath>
 
@@ -230,8 +230,7 @@
                 <button name="action_model_vehicle"
                         type="object"
                         icon="directions_car"
-                        class="oe_stat_button"
-                        invisible="is_vehicle_type">
+                        class="oe_stat_button">
                     <field name="vehicle_count" widget="statinfo" string="Vehicles"/>
                 </button>
             </xpath>
@@ -240,14 +239,14 @@
                         type="object"
                         icon="directions_car"
                         class="oe_stat_button"
-                        invisible="parent_model or is_vehicle_type">
+                        invisible="parent_model">
                     <field name="child_model_count" widget="statinfo" string="Child Models"/>
                 </button>
                 <button name="action_view_product"
                         type="object"
                         icon="inventory_2"
                         class="oe_stat_button"
-                        invisible="not parent_model or is_vehicle_type">
+                        invisible="not parent_model">
                     <field name="product_variant_count" widget="statinfo" string="Product"/>
                 </button>
             </xpath>
@@ -255,8 +254,6 @@
             <!-- Lock Manufacturer and Vehicle Type when Parent Model is selected -->
             <xpath expr="//field[@name='brand_id']" position="attributes">
                 <attribute name="readonly">parent_model</attribute>
-                <attribute name="required">not is_vehicle_type</attribute>
-                <attribute name="invisible">is_vehicle_type</attribute>
                 <attribute name="force_save">1</attribute>
             </xpath>
             <xpath expr="//field[@name='vehicle_type']" position="attributes">
@@ -264,10 +261,9 @@
                 <attribute name="force_save">1</attribute>
             </xpath>
             <xpath expr="//field[@name='vehicle_type']" position="before">
-                <field name="is_vehicle_type" invisible="1"/>
                 <field name="vehicle_type_model_id"
                        readonly="parent_model"
-                       required="not is_vehicle_type"
+                       required="1"
                        options="{'no_create': True}"
                        force_save="1"/>
                 <field name="supports_airbags" invisible="1"/>
@@ -411,8 +407,8 @@
             </xpath>
             <xpath expr="//filter[@name='contains_vehicle']" position="after">
                 <separator/>
-                <filter string="Parent Models" name="filter_parent_models" domain="[('parent_model', '=', False), ('is_vehicle_type', '=', False)]"/>
-                <filter string="Child Models" name="filter_child_models" domain="[('parent_model', '!=', False), ('is_vehicle_type', '=', False)]"/>
+                <filter string="Parent Models" name="filter_parent_models" domain="[('parent_model', '=', False)]"/>
+                <filter string="Child Models" name="filter_child_models" domain="[('parent_model', '!=', False)]"/>
             </xpath>
             <xpath expr="//group" position="inside">
                 <filter string="Parent Model" name="groupby_parent_model" context="{'group_by': 'parent_model'}"/>
@@ -457,14 +453,12 @@
         <field name="name">Vehicle Models</field>
         <field name="res_model">fleet.vehicle.model</field>
         <field name="view_mode">list,form</field>
-        <field name="domain">[('is_vehicle_type', '=', False)]</field>
-        <field name="context">{'default_is_vehicle_type': False}</field>
     </record>
 
-    <!-- Dedicated Vehicle Types Views & Action (on fleet.vehicle.model with is_vehicle_type=True) -->
+    <!-- Dedicated Vehicle Types Views & Action (on fleet.vehicle.type) -->
     <record id="automobile_vehicle_type_view_tree" model="ir.ui.view">
         <field name="name">fleet.vehicle.model.vehicle.type.list</field>
-        <field name="model">fleet.vehicle.model</field>
+        <field name="model">fleet.vehicle.type</field>
         <field name="priority">50</field>
         <field name="arch" type="xml">
             <list string="Vehicle Types">
@@ -479,7 +473,7 @@
 
     <record id="automobile_vehicle_type_view_form" model="ir.ui.view">
         <field name="name">fleet.vehicle.model.vehicle.type.form</field>
-        <field name="model">fleet.vehicle.model</field>
+        <field name="model">fleet.vehicle.type</field>
         <field name="priority">50</field>
         <field name="arch" type="xml">
             <form string="Vehicle Type">
@@ -487,7 +481,6 @@
                     <widget name="web_ribbon" text="Archived" bg_color="text-bg-danger" invisible="active"/>
                     <group>
                         <group>
-                            <field name="is_vehicle_type" invisible="1"/>
                             <field name="name" string="Vehicle Type"/>
                             <field name="vehicle_type" string="Base Layout"/>
                             <field name="road_tax_rate"/>
@@ -502,10 +495,9 @@
 
     <record id="action_automobile_vehicle_types" model="ir.actions.act_window">
         <field name="name">Vehicle Types</field>
-        <field name="res_model">fleet.vehicle.model</field>
+        <field name="res_model">fleet.vehicle.type</field>
         <field name="view_mode">list,form</field>
-        <field name="domain">[('is_vehicle_type', '=', True)]</field>
-        <field name="context">{'default_is_vehicle_type': True, 'default_vehicle_type': 'car'}</field>
+        <field name="context">{'default_vehicle_type': 'car'}</field>
         <field name="view_ids" eval="[(5, 0, 0),
             (0, 0, {'view_mode': 'list', 'view_id': ref('automobile_vehicle_type_view_tree')}),
             (0, 0, {'view_mode': 'form', 'view_id': ref('automobile_vehicle_type_view_form')})]"/>

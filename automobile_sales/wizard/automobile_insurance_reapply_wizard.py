@@ -33,7 +33,7 @@ class AutomobileInsuranceReapplyWizard(models.TransientModel):
         readonly=True,
     )
     vehicle_type_model_id = fields.Many2one(
-        'fleet.vehicle.model',
+        'fleet.vehicle.type',
         related='policy_id.vehicle_type_model_id',
         readonly=True,
     )

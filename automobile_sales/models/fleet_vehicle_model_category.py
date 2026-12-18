@@ -15,12 +15,11 @@ class FleetVehicleModelCategory(models.Model):
         help='Default number of doors for vehicles in this category.',
     )
     vehicle_type_ids = fields.Many2many(
-        'fleet.vehicle.model',
+        'fleet.vehicle.type',
         'fleet_category_vehicle_type_rel',
         'category_id',
         'vehicle_type_id',
         string='Vehicle Types',
-        domain="[('is_vehicle_type', '=', True)]",
         help='Vehicle types for which this category is available.',
     )
 
