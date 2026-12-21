@@ -204,14 +204,4 @@ class SaleOrderLine(models.Model):
         return res
 
     def _action_launch_stock_rule(self, *, previous_product_uom_qty=False):
-        if self.env.context.get('allow_automobile_delivery_procurement') or self.env.context.get('skip_procurement'):
-            return super()._action_launch_stock_rule(previous_product_uom_qty=previous_product_uom_qty)
-        deferred_lines = self.filtered(
-            lambda l: l.order_id.is_automobile_order and (not l.order_id.rto_id or l.order_id.rto_id.state != 'completed')
-        )
-        normal_lines = self - deferred_lines
-        if not normal_lines:
-            return True
-        return super(SaleOrderLine, normal_lines)._action_launch_stock_rule(
-            previous_product_uom_qty=previous_product_uom_qty,
-        )
+        return super()._action_launch_stock_rule(previous_product_uom_qty=previous_product_uom_qty)

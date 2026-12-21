@@ -110,7 +110,7 @@ class TestAutomobileDealershipWorkflow(TransactionCase):
         reg.action_create_payments()
         return invoices
 
-    def _issue_order_insurance_policy(self, order, policy_number='POL-AUTO-001'):
+    def _issue_order_insurance_policy(self, order, policy_number='POL-AUTO-001', pay_invoice=False):
         self._ensure_order_insurance_line(order)
         if not order.insurance_policy_id:
             order.sudo()._ensure_insurance_policy_request()
@@ -128,7 +128,11 @@ class TestAutomobileDealershipWorkflow(TransactionCase):
                 policy_number=policy_number,
                 attachment_ids=[doc.id],
             )
-        if not order.is_customer_invoice_paid:
+            if order.needs_order_change_approval:
+                order.with_user(self.user_sales).action_request_manager_approval()
+                order.with_user(self.user_sales_mgr).action_manager_approve()
+                order.with_user(self.user_sales).action_customer_accept_quotation()
+        if pay_invoice and not order.is_customer_invoice_paid:
             self._create_and_pay_customer_invoice(order)
         return policy
 
@@ -734,12 +738,7 @@ class TestAutomobileDealershipWorkflow(TransactionCase):
             'product_id': zx_spec.product_id.id,
             'vin_sn': 'VIN-DEL-001',
         })
-        warehouse = self.env['stock.warehouse'].search([('company_id', '=', self.company.id)], limit=1)
-        self.env['stock.quant'].sudo().with_context(inventory_mode=True).create({
-            'product_id': zx_spec.product_id.id,
-            'location_id': warehouse.lot_stock_id.id,
-            'inventory_quantity': 1.0,
-        }).action_apply_inventory()
+        vin_unit._receive_into_showroom_stock(self.company)
 
         order = self.env['sale.order'].with_user(self.user_sales).create({
             'partner_id': self.customer.id,
@@ -752,15 +751,19 @@ class TestAutomobileDealershipWorkflow(TransactionCase):
         order.with_user(self.user_sales_mgr).action_manager_approve()
         order.action_customer_accept_quotation()
         order.action_confirm()
-        self.assertFalse(order.picking_ids)
+        self.assertTrue(order.picking_ids)
         self.assertTrue(order.is_delivery_vehicle_in_stock)
         self.assertTrue(order.pdi_id)
-        self.assertFalse(order.insurance_policy_id)
-        self.assertFalse(order.rto_id)
+        self.assertTrue(order.rto_id)
 
         pdi = order.pdi_id
+        pdi.with_user(self.user_quality_insp).write({
+            'quality_user_id': self.user_quality.id,
+            'inspection_deadline': fields.Datetime.now(),
+        })
+        pdi.with_user(self.user_quality_insp).action_assign_quality_employee()
         pdi.with_user(self.user_quality).action_start_inspection()
-        sample_photo = base64.b64encode(b'pdi-evidence')
+        sample_photo = base64.b64encode(b'pdi-evidence').decode()
         first_line = pdi.line_ids[:1]
         first_line.with_user(self.user_quality).write({
             'status': 'failed',
@@ -778,7 +781,7 @@ class TestAutomobileDealershipWorkflow(TransactionCase):
         self.assertTrue(first_line.checked_date)
         pdi.with_user(self.user_quality).action_submit_pdi()
 
-        # Invoice creation blocked before PDI passes
+        # Final invoice creation blocked before PDI, Insurance, and RTO complete
         with self.assertRaises(UserError):
             order._create_invoices()
 
@@ -797,13 +800,13 @@ class TestAutomobileDealershipWorkflow(TransactionCase):
         self.assertTrue(pdi.override_date)
         self.assertEqual(first_line.status, 'failed')
         self.assertTrue(pdi.pdi_result_email_sent)
-        self.assertFalse(order.rto_id)
+        self.assertTrue(order.rto_id)
 
-        # Create & Pay Invoice -> Insurance Policy -> Issue Policy -> creates RTO
+        # Issue Insurance Policy -> RTO can proceed before full payment
         self._issue_order_insurance_policy(order, policy_number='POL-AA-1234')
         self.assertTrue(order.rto_id)
 
-        # Complete RTO registration; delivery created only after Road Tax & Completed stage
+        # Complete RTO registration
         order.rto_id.with_user(self.user_rto).write({
             'rto_office': 'Ernakulam RTO',
             'application_no': 'APP-AA-1234',
@@ -823,9 +826,8 @@ class TestAutomobileDealershipWorkflow(TransactionCase):
         })
         order.rto_id.rc_book_id.with_user(self.user_rto).action_rc_digital_issued()
         self.assertEqual(order.rto_id.rc_state, 'digital_issued')
-        self.assertFalse(order.picking_ids)
 
-        # Affix HSRP plate via linked License Plate record & PO -> Completed -> Delivery created
+        # Affix HSRP plate via linked License Plate record & PO -> Completed
         hsrp_vendor = self.env['res.partner'].create({'name': 'Rosmerta HSRP AA'})
         plate_rec = order.rto_id.license_plate_id
         plate_rec.with_user(self.user_rto).write({'hsrp_vendor_id': hsrp_vendor.id})
@@ -844,6 +846,13 @@ class TestAutomobileDealershipWorkflow(TransactionCase):
         self.assertEqual(picking.automobile_pdi_id, order.pdi_id)
         self.assertEqual(picking.automobile_rto_id, order.rto_id)
         picking.move_ids.write({'quantity': 1.0})
+
+        # Delivery blocked before full customer payment
+        with self.assertRaises(UserError):
+            picking.with_user(self.user_sales).button_validate()
+
+        # Complete full payment -> unlocks delivery
+        self._create_and_pay_customer_invoice(order)
 
         # Non-authorized users cannot validate delivery
         with self.assertRaises(AccessError):
@@ -1681,8 +1690,10 @@ class TestAutomobileDealershipWorkflow(TransactionCase):
         order.with_user(self.user_sales_mgr).action_manager_approve()
         order.sudo().write({'customer_approval_state': 'accepted'})
         order.with_user(self.user_sales).action_confirm()
-        self.assertFalse(order.insurance_policy_id)
+        self.assertTrue(order.insurance_policy_id)
         self.assertTrue(order.pdi_id)
+        self.assertTrue(order.rto_id)
+        self.assertTrue(order.picking_ids)
         with self.assertRaises(UserError):
             order._create_invoices()
 
@@ -1868,12 +1879,33 @@ class TestAutomobileDealershipWorkflow(TransactionCase):
         self.assertFalse(order.needs_order_change_approval)
         self.assertFalse(policy_3.so_needs_revision_approval)
 
-        # RTO is still NOT created and cannot be created before full customer payment
-        self.assertFalse(order.rto_id)
-        with self.assertRaises(UserError):
-            self.env['automobile.rto.registration'].sudo().create({'sale_order_id': order.id})
+        # RTO is already created in draft; complete RTO before final invoice & full payment
+        self.assertTrue(order.rto_id)
+        rto = order.rto_id
+        rto.sudo().write({
+            'rto_user_id': self.user_rto.id,
+            'rto_office': 'Ernakulam',
+            'application_no': 'APP-INS-10',
+            'rto_application_pdf': base64.b64encode(b'%PDF-1.4\n% RTO App 10').decode(),
+            'rto_application_filename': 'app_10.pdf',
+            'perm_reg_no': 'KL-07-IN-1010',
+        })
+        rto.with_user(self.user_rto).action_submit_rto()
+        self._advance_rto_payment_to_registration(rto, amount=50000.0)
+        rto.with_user(self.user_rto).action_mark_registered()
+        rto.rc_book_id.with_user(self.user_rto).write({
+            'rc_digital_copy': base64.b64encode(b'%PDF-1.4\n% RC 10').decode(),
+            'rc_digital_filename': 'rc_10.pdf',
+        })
+        rto.rc_book_id.with_user(self.user_rto).action_rc_digital_issued()
+        hsrp_v = self.env['res.partner'].create({'name': 'HSRP Vendor 10'})
+        rto.license_plate_id.with_user(self.user_rto).write({'hsrp_vendor_id': hsrp_v.id})
+        rto.license_plate_id.with_user(self.user_rto).action_order_plate()
+        rto.license_plate_id.with_user(self.user_rto).action_receive_plate()
+        rto.license_plate_id.with_user(self.user_rto).action_affix_plate()
+        rto.with_user(self.user_rto).action_complete_rto()
 
-        # Now invoice creation succeeds with the updated insurance line & full payment creates RTO
+        # Now final invoice creation succeeds with the updated insurance line & full payment succeeds
         invoices = self._create_and_pay_customer_invoice(order)
         self.assertIn(invoices.payment_state, ('in_payment', 'paid'))
         self.assertTrue(order.is_customer_invoice_paid)
@@ -2032,17 +2064,12 @@ class TestAutomobileDealershipWorkflow(TransactionCase):
             'color': 'Red',
             'base_list_price': 1100000.0,
         })
-        self.env['fleet.vehicle'].with_user(self.user_fleet).create({
+        stock_unit_12 = self.env['fleet.vehicle'].with_user(self.user_fleet).create({
             'model_id': child_car.id,
             'vehicle_role': 'showroom_stock',
             'vin_sn': 'VIN-LP-1212',
         })
-        warehouse = self.env['stock.warehouse'].search([('company_id', '=', self.company.id)], limit=1)
-        self.env['stock.quant'].sudo().with_context(inventory_mode=True).create({
-            'product_id': child_car.product_id.id,
-            'location_id': warehouse.lot_stock_id.id,
-            'inventory_quantity': 1.0,
-        }).action_apply_inventory()
+        stock_unit_12._receive_into_showroom_stock(self.company)
 
         hsrp_vendor = self.env['res.partner'].create({'name': 'Plate Vendor Test12'})
         ins_co = self.env['res.partner'].create({'name': 'Test12 Insurer'})
@@ -2069,10 +2096,11 @@ class TestAutomobileDealershipWorkflow(TransactionCase):
         order.with_user(self.user_sales_mgr).action_manager_approve()
         order.sudo().write({'customer_approval_state': 'accepted', 'rto_user_id': self.user_rto.id})
         order.with_user(self.user_sales).action_confirm()
-        self.assertFalse(order.picking_ids)
-        self.assertFalse(order.insurance_policy_id)
+        self.assertTrue(order.picking_ids)
+        self.assertTrue(order.insurance_policy_id)
+        self.assertTrue(order.rto_id)
 
-        # Pass PDI -> Create & Pay Invoice -> Issue Insurance -> creates RTO
+        # Pass PDI & Issue Insurance -> complete RTO before full payment
         pdi = order.pdi_id
         pdi.sudo().write({'inspector_id': self.user_quality_insp.id})
         pdi.with_user(self.user_quality_insp).write({
@@ -2127,9 +2155,10 @@ class TestAutomobileDealershipWorkflow(TransactionCase):
         self.assertEqual(rto.plate_state, 'affixed')
         self.assertTrue(plate.plate_affixed_date)
 
-        # 5. Complete RTO -> creates Delivery Order & validates cleanly
+        # 5. Complete RTO -> Complete Full Payment -> Delivery validates cleanly
         rto.with_user(self.user_rto).action_complete_rto()
         self.assertEqual(rto.state, 'completed')
+        self._create_and_pay_customer_invoice(order)
         picking = order.picking_ids.filtered(lambda p: p.picking_type_code == 'outgoing')[:1]
         self.assertTrue(picking)
         picking.with_user(self.user_sales).button_validate()
@@ -2198,13 +2227,16 @@ class TestAutomobileDealershipWorkflow(TransactionCase):
         order.with_user(self.user_sales).write({'rto_user_id': self.user_rto.id})
         order.with_user(self.user_sales).action_confirm()
 
-        # RTO MUST NOT be created before PDI passes and Insurance is issued (neither automatically nor manually)
-        self.assertFalse(order.rto_id)
-        self.assertFalse(order.picking_ids)
+        # All 4 records (PDI, Insurance, RTO, Delivery) are created immediately upon SO confirmation
+        self.assertTrue(order.pdi_id)
+        self.assertTrue(order.insurance_policy_id)
+        self.assertTrue(order.rto_id)
+        self.assertTrue(order.picking_ids)
+        # RTO submission is still blocked until Insurance Policy is Issued
         with self.assertRaises(UserError):
-            self.env['automobile.rto.registration'].sudo().create({'sale_order_id': order.id})
+            order.rto_id.with_user(self.user_rto).action_submit_rto()
 
-        # Pass PDI -> still no RTO until Customer Invoice Paid + Insurance Policy Issued
+        # Pass PDI & Issue Insurance -> RTO can be submitted before full payment
         pdi = order.pdi_id
         self.assertTrue(pdi)
         pdi.sudo().write({'inspector_id': self.user_quality_insp.id})
@@ -2223,11 +2255,6 @@ class TestAutomobileDealershipWorkflow(TransactionCase):
             })
         pdi.with_user(self.user_quality).action_submit_pdi()
         pdi.with_user(self.user_quality_insp).action_pass_pdi()
-        self.assertFalse(order.rto_id)
-        with self.assertRaises(UserError):
-            self.env['automobile.rto.registration'].sudo().create({'sale_order_id': order.id})
-
-        # Create & Pay Invoice -> Issue Insurance -> RTO created automatically
         self._issue_order_insurance_policy(order, policy_number='POL-FANCY-0007')
 
         rto = order.rto_id
@@ -2339,22 +2366,15 @@ class TestAutomobileDealershipWorkflow(TransactionCase):
         rto.with_user(self.user_rto).write({'perm_reg_no': 'KL-07-CD-0007', 'notes': 'Registration with fancy plate'})
         self.assertEqual(rto.notes, 'Registration with fancy plate')
 
-        # Already-invoiced RTO & Fancy Number SO lines keep their invoiced price_unit
+        # RTO & Fancy Number fees sync onto uninvoiced SO lines automatically
         rto_so_line = order.order_line.filtered(lambda l: l.automobile_line_type == 'rto_charge')[:1]
         fancy_so_line = order.order_line.filtered(lambda l: l.automobile_line_type == 'fancy_number')[:1]
         self.assertTrue(rto_so_line)
-        self.assertEqual(rto_so_line.price_unit, 12000.0)
+        self.assertEqual(rto_so_line.price_unit, 15500.0)
         self.assertTrue(fancy_so_line)
         self.assertEqual(fancy_so_line.price_unit, 25000.0)
 
-        # Dealership-paid fancy number fee adds a new SO line that must also be invoiced & paid before registering RTO
-        with self.assertRaises(UserError):
-            rto.with_user(self.user_rto).action_mark_registered()
-        self._create_and_pay_customer_invoice(order)
-        order.invalidate_recordset(['is_customer_invoice_paid'])
-        self.assertTrue(order.is_customer_invoice_paid)
-
-        # 4. Mark Registered -> locks perm_reg_no, creates License Plate + RC Book + sends email
+        # 4. Mark Registered proceeds before full payment -> locks perm_reg_no, creates License Plate + RC Book + sends email
         rto.with_user(self.user_rto).action_mark_registered()
         self.assertEqual(rto.state, 'registered')
         self.assertTrue(rto.license_plate_id)
@@ -2416,8 +2436,8 @@ class TestAutomobileDealershipWorkflow(TransactionCase):
         ], order='id desc', limit=1)
         self.assertTrue(allotted_mail)
 
-        # 6. Delivery stays deferred until HSRP plate is affixed & RTO Completed; PO creation, price sync & auto-receive work cleanly
-        self.assertFalse(order.picking_ids)
+        # 6. Delivery exists already (created on SO confirm) but validation stays blocked until HSRP affixed, RTO Completed, and Full Payment
+        self.assertTrue(order.picking_ids)
 
         with self.assertRaises(UserError):
             plate_rec.with_user(self.user_rto).action_order_plate()
@@ -2471,20 +2491,24 @@ class TestAutomobileDealershipWorkflow(TransactionCase):
         plate_rec.with_user(self.user_rto).action_affix_plate()
         self.assertEqual(plate_rec.state, 'affixed')
         self.assertEqual(rto.plate_state, 'affixed')
-        self.assertFalse(order.picking_ids)
 
         with self.assertRaises(AccessError):
             plate_rec.with_user(self.user_rto).write({'notes': 'Tamper'})
 
-        # HSRP Affixed + Digital RC -> RTO Completed -> creates Delivery Order & Delivery Ready Email
+        # HSRP Affixed + Digital RC -> RTO Completed -> Full Payment -> Delivery Ready Email & Delivery validates cleanly
         rto.with_user(self.user_rto).action_complete_rto()
         self.assertEqual(rto.state, 'completed')
+        self.assertFalse(order.delivery_ready_email_sent)
+
+        self._create_and_pay_customer_invoice(order)
+        order.invalidate_recordset(['is_customer_invoice_paid'])
+        self.assertTrue(order.is_customer_invoice_paid)
         self.assertTrue(order.delivery_ready_email_sent)
 
         picking = order.picking_ids.filtered(lambda p: p.picking_type_code == 'outgoing')[:1]
         self.assertTrue(picking)
         picking.move_ids.write({'quantity': 1.0})
-        # Delivery Order validates cleanly (PDI Passed + RC Issued + RTO Completed + HSRP Affixed)
+        # Delivery Order validates cleanly (PDI Passed + Insurance Issued + RC Issued + RTO Completed + HSRP Affixed + Full Payment)
         picking.with_user(self.user_sales).button_validate()
         self.assertEqual(picking.state, 'done')
 
@@ -2546,13 +2570,13 @@ class TestAutomobileDealershipWorkflow(TransactionCase):
         order.action_customer_accept_quotation()
         order.with_user(self.user_sales).action_confirm()
 
-        # 1. On confirm: ONLY PDI checklist is created (no Delivery, no Insurance, no RTO)
+        # 1. On confirm: ALL 4 records (PDI, Insurance, RTO, Delivery) are created immediately
         self.assertTrue(order.pdi_id)
-        self.assertFalse(order.picking_ids)
-        self.assertFalse(order.insurance_policy_id)
-        self.assertFalse(order.rto_id)
+        self.assertTrue(order.picking_ids)
+        self.assertTrue(order.insurance_policy_id)
+        self.assertTrue(order.rto_id)
 
-        # 2. Invoice creation blocked before PDI passes (both direct and via Create Invoice wizard)
+        # 2. Final/Regular invoice creation is blocked before PDI/Insurance/RTO complete, while partial Down Payment succeeds
         with self.assertRaises(UserError):
             order.sudo()._create_invoices()
         adv_wiz = self.env['sale.advance.payment.inv'].with_context(
@@ -2561,6 +2585,20 @@ class TestAutomobileDealershipWorkflow(TransactionCase):
         ).sudo().create({'advance_payment_method': 'delivered'})
         with self.assertRaises(UserError):
             adv_wiz.create_invoices()
+        dp_wiz = self.env['sale.advance.payment.inv'].with_context(
+            active_model='sale.order',
+            active_ids=[order.id],
+        ).sudo().create({'advance_payment_method': 'percentage', 'amount': 20.0})
+        dp_wiz.create_invoices()
+        dp_inv = order.invoice_ids.filtered(lambda m: m.move_type == 'out_invoice')[:1]
+        self.assertTrue(dp_inv)
+        dp_inv.sudo().action_post()
+        self.env['account.payment.register'].with_context(
+            active_model='account.move',
+            active_ids=dp_inv.ids,
+        ).sudo().create({}).action_create_payments()
+        order.invalidate_recordset(['is_customer_invoice_paid'])
+        self.assertFalse(order.is_customer_invoice_paid)
 
         # Pass PDI
         pdi = order.pdi_id
@@ -2586,13 +2624,12 @@ class TestAutomobileDealershipWorkflow(TransactionCase):
         policy = order.insurance_policy_id
         self.assertTrue(policy)
         self.assertEqual(policy.state, 'requested')
-        self.assertFalse(order.rto_id)
 
-        # 3. Invoice creation remains blocked while Insurance is not yet Issued
+        # 3. Final invoice remains blocked while Insurance and RTO are incomplete
         with self.assertRaises(UserError):
             order.sudo()._create_invoices()
 
-        # 4. Issuing Insurance Policy unlocks invoice creation (RTO still waits for full payment)
+        # 4. Issuing Insurance Policy enables RTO submission (no full payment needed for RTO)
         policy_doc = self.env['ir.attachment'].sudo().create({
             'name': 'shield_policy_1313.pdf',
             'raw': b'%PDF-1.4\n% Shield Policy Certificate',
@@ -2605,30 +2642,6 @@ class TestAutomobileDealershipWorkflow(TransactionCase):
             attachment_ids=[policy_doc.id],
         )
         self.assertEqual(policy.state, 'issued')
-        self.assertFalse(order.rto_id)
-        with self.assertRaises(UserError):
-            self.env['automobile.rto.registration'].sudo().create({'sale_order_id': order.id})
-
-        # 5. Partial payment does not create RTO; full customer payment creates RTO assigned to SO rto_user_id
-        invoices = order.sudo()._create_invoices()
-        invoices.sudo().action_post()
-        partial_reg = self.env['account.payment.register'].with_context(
-            active_model='account.move',
-            active_ids=invoices.ids,
-        ).sudo().create({'amount': 1000.0})
-        partial_reg.action_create_payments()
-        order.invalidate_recordset(['is_customer_invoice_paid'])
-        self.assertFalse(order.is_customer_invoice_paid)
-        self.assertFalse(order.rto_id)
-
-        final_reg = self.env['account.payment.register'].with_context(
-            active_model='account.move',
-            active_ids=invoices.ids,
-        ).sudo().create({})
-        final_reg.action_create_payments()
-        order.invalidate_recordset(['is_customer_invoice_paid'])
-        self.assertIn(invoices.payment_state, ('in_payment', 'paid'))
-        self.assertTrue(order.is_customer_invoice_paid)
 
         rto = order.rto_id
         self.assertTrue(rto)
@@ -2646,11 +2659,19 @@ class TestAutomobileDealershipWorkflow(TransactionCase):
         self.assertTrue(assigned_mail)
         self.assertTrue(rto.activity_ids.filtered(lambda a: a.user_id == self.user_rto))
 
-        # 5. Non-assigned RTO member cannot edit/submit; assigned RTO submits -> Payment Request -> Sales Mgr Approves & Pays -> Receipt -> Registration
+        # 5. Non-assigned RTO member cannot edit/submit; RTO Office & Application No. required to submit
         with self.assertRaises(AccessError):
             rto.with_user(user_rto_other).write({'application_no': 'UNAUTH'})
         with self.assertRaises(AccessError):
             rto.with_user(user_rto_other).action_submit_rto()
+
+        # Submitting without RTO Office / Application Number raises UserError
+        with self.assertRaises(UserError):
+            rto.with_user(self.user_rto).action_submit_rto()
+        rto.with_user(self.user_rto).write({'rto_office': 'Ernakulam'})
+        with self.assertRaises(UserError):
+            rto.with_user(self.user_rto).action_submit_rto()
+        rto.with_user(self.user_rto).write({'application_no': 'APP-1313'})
 
         rto.with_user(self.user_rto).action_submit_rto()
         self.assertEqual(rto.state, 'submitted')
@@ -2707,12 +2728,8 @@ class TestAutomobileDealershipWorkflow(TransactionCase):
             'rc_digital_filename': 'rc_1313.pdf',
         })
         rto.rc_book_id.with_user(self.user_rto).action_rc_digital_issued()
-        self.assertFalse(order.picking_ids)
 
-        # 7. Completing RTO requires RTO details (Office, Application No.) and valid RTO Application PDF
-        with self.assertRaises(UserError):
-            rto.with_user(self.user_rto).action_complete_rto()
-        rto.with_user(self.user_rto).write({'rto_office': 'Ernakulam', 'application_no': 'APP-1313'})
+        # 7. Completing RTO requires valid RTO Application PDF
         with self.assertRaises(UserError):
             rto.with_user(self.user_rto).action_complete_rto()
         with self.assertRaises(ValidationError):
@@ -2728,11 +2745,31 @@ class TestAutomobileDealershipWorkflow(TransactionCase):
         self.assertEqual(rto.state, 'completed')
         self.assertEqual(rto.road_tax_payment_state, 'completed')
 
-        # 8. Delivery Order created + Delivery Ready email sent (with Insurance PDF) + Call Activity scheduled on Delivery
+        # 8. Delivery still blocked until full customer payment is completed
         picking = order.picking_ids.filtered(lambda p: p.picking_type_code == 'outgoing')[:1]
         self.assertTrue(picking)
         self.assertEqual(picking.automobile_pdi_id, pdi)
         self.assertEqual(picking.automobile_rto_id, rto)
+        self.assertEqual(picking.automobile_insurance_policy_id, policy)
+        picking.move_ids.write({'quantity': 1.0})
+        with self.assertRaises(UserError):
+            picking.with_user(self.user_sales).button_validate()
+
+        # 9. Create Final Regular Invoice (deducting 20% down payment) & Complete Full Payment -> Delivery Ready email + Call Activity
+        final_wiz = self.env['sale.advance.payment.inv'].with_context(
+            active_model='sale.order',
+            active_ids=[order.id],
+        ).sudo().create({'advance_payment_method': 'delivered', 'deduct_down_payments': True})
+        final_wiz.create_invoices()
+        final_inv = order.invoice_ids.filtered(lambda m: m.move_type == 'out_invoice' and m.state == 'draft')[:1]
+        self.assertTrue(final_inv)
+        final_inv.sudo().action_post()
+        self.env['account.payment.register'].with_context(
+            active_model='account.move',
+            active_ids=final_inv.ids,
+        ).sudo().create({}).action_create_payments()
+        order.invalidate_recordset(['is_customer_invoice_paid'])
+        self.assertTrue(order.is_customer_invoice_paid)
         self.assertTrue(order.delivery_ready_email_sent)
         ready_mail = self.env['mail.mail'].sudo().search([
             ('model', '=', 'sale.order'),
@@ -2748,7 +2785,6 @@ class TestAutomobileDealershipWorkflow(TransactionCase):
         self.assertTrue(del_call)
         self.assertEqual(del_call.user_id, self.user_sales)
 
-        picking.move_ids.write({'quantity': 1.0})
         picking.with_user(self.user_sales).button_validate()
         self.assertEqual(picking.state, 'done')
 
@@ -3004,16 +3040,292 @@ class TestAutomobileDealershipWorkflow(TransactionCase):
         with self.assertRaises(UserError):
             order._create_invoices()
 
-        # Manager approves + Customer accepts -> invoice succeeds
+        # Manager approves + Customer accepts -> complete RTO -> final invoice succeeds
         order.with_user(self.user_sales).action_request_manager_approval()
         order.with_user(self.user_sales_mgr).action_manager_approve()
-        order.action_customer_accept_quotation()
+        order.with_user(self.user_sales).action_customer_accept_quotation()
         self.assertFalse(order.needs_order_change_approval)
+
+        rto = order.rto_id
+        self.assertTrue(rto)
+        rto.sudo().write({
+            'rto_user_id': self.user_rto.id,
+            'rto_office': 'Ernakulam',
+            'application_no': 'APP-REV-21',
+            'rto_application_pdf': base64.b64encode(b'%PDF-1.4\n% RTO 21').decode(),
+            'rto_application_filename': 'app_21.pdf',
+            'perm_reg_no': 'KL-07-RV-2121',
+        })
+        rto.with_user(self.user_rto).action_submit_rto()
+        self._advance_rto_payment_to_registration(rto, amount=40000.0)
+        rto.with_user(self.user_rto).action_mark_registered()
+        rto.rc_book_id.with_user(self.user_rto).write({
+            'rc_digital_copy': base64.b64encode(b'%PDF-1.4\n% RC 21').decode(),
+            'rc_digital_filename': 'rc_21.pdf',
+        })
+        rto.rc_book_id.with_user(self.user_rto).action_rc_digital_issued()
+        hsrp_v21 = self.env['res.partner'].create({'name': 'HSRP Vendor 21'})
+        rto.license_plate_id.with_user(self.user_rto).write({'hsrp_vendor_id': hsrp_v21.id})
+        rto.license_plate_id.with_user(self.user_rto).action_order_plate()
+        rto.license_plate_id.with_user(self.user_rto).action_receive_plate()
+        rto.license_plate_id.with_user(self.user_rto).action_affix_plate()
+        rto.with_user(self.user_rto).action_complete_rto()
 
         invoices = self._create_and_pay_customer_invoice(order)
         self.assertIn(invoices.payment_state, ('in_payment', 'paid'))
         self.assertTrue(order.is_customer_invoice_paid)
         self.assertTrue(order.rto_id)
+
+    def test_22_customer_buttons_eager_records_down_payment_insurance_change_and_delivery_gate(self):
+        """Salesperson/Manager Customer Accept & Reject buttons -> Eager PDI/Insurance/RTO/Delivery -> Down Payment -> Insurance Change -> Revision Approval -> RTO -> Final Invoice -> Full Payment -> Delivery."""
+        vtype_car = self.env.ref('automobile_sales.vehicle_type_car')
+        parent_car = self.env['fleet.vehicle.model'].with_user(self.user_fleet).create({
+            'name': 'Creta',
+            'brand_id': self.brand.id,
+            'vehicle_type_model_id': vtype_car.id,
+        })
+        child_car = self.env['fleet.vehicle.model'].with_user(self.user_fleet).create({
+            'name': 'SX(O)',
+            'parent_model': parent_car.id,
+            'model_year': str(fields.Date.today().year),
+            'default_fuel_type': 'gasoline',
+            'color': 'White',
+            'base_list_price': 1000000.0,
+        })
+        stock_unit = self.env['fleet.vehicle'].with_user(self.user_fleet).create({
+            'model_id': child_car.id,
+            'vehicle_role': 'showroom_stock',
+            'vin_sn': 'VIN-DP-2222',
+        })
+        stock_unit._receive_into_showroom_stock(self.company)
+
+        ins_co_a = self.env['res.partner'].create({'name': 'Insurer Alpha 22', 'email': 'alpha22@example.com'})
+        ins_co_b = self.env['res.partner'].create({'name': 'Insurer Beta 22', 'email': 'beta22@example.com'})
+        ins_a = self.env['automobile.vehicle.insurance'].sudo().create({
+            'insurance_company_id': ins_co_a.id,
+            'line_ids': [Command.create({
+                'vehicle_type_id': vtype_car.id,
+                'insurance_type': 'comprehensive',
+                'min_years': '1',
+                'rate_pct': 2.0,
+            })],
+        })
+        ins_b = self.env['automobile.vehicle.insurance'].sudo().create({
+            'insurance_company_id': ins_co_b.id,
+            'line_ids': [Command.create({
+                'vehicle_type_id': vtype_car.id,
+                'insurance_type': 'zero_dep',
+                'min_years': '1',
+                'rate_pct': 3.5,
+            })],
+        })
+        plan_a = ins_a.line_ids[:1]
+        plan_b = ins_b.line_ids[:1]
+
+        jc = self.env['automobile.job.card'].with_user(self.user_sales).create({
+            'partner_id': self.customer.id,
+            'user_id': self.user_sales.id,
+            'parent_fleet_model_id': parent_car.id,
+            'fleet_model_id': child_car.id,
+            'customer_insurance_years': '1',
+            'insurance_line_id': plan_a.id,
+        })
+        jc.with_user(self.user_sales).action_start_negotiation()
+        order = self.env['sale.order'].browse(jc.with_user(self.user_sales).action_create_quotation()['res_id'])
+        order.with_user(self.user_sales).write({'rto_user_id': self.user_rto.id})
+
+        # 1. Manager approves -> Non-sales user cannot record customer decision
+        order.with_user(self.user_sales).action_request_manager_approval()
+        order.with_user(self.user_sales_mgr).action_manager_approve()
+        with self.assertRaises(AccessError):
+            order.with_user(self.user_quality).action_customer_accept_quotation()
+        with self.assertRaises(AccessError):
+            order.with_user(self.user_rto).action_record_customer_reject()
+
+        # 2. Salesperson clicks Customer Reject button -> opens wizard -> records rejection + schedules follow-up call
+        rej_act = order.with_user(self.user_sales).action_record_customer_reject()
+        self.assertEqual(rej_act['res_model'], 'automobile.quotation.reject.wizard')
+        self.assertEqual(rej_act['context'].get('default_rejection_type'), 'customer')
+        rej_wiz = self.env['automobile.quotation.reject.wizard'].with_user(self.user_sales).create({
+            'sale_order_id': order.id,
+            'rejection_type': 'customer',
+            'rejection_reason': 'Customer wants to review color and payment schedule.',
+        })
+        rej_wiz.action_confirm_reject()
+        self.assertEqual(order.customer_approval_state, 'rejected')
+        self.assertEqual(order.manager_approval_state, 'draft')
+
+        # 3. Re-approve -> Sales Manager records Customer Accept -> Confirm SO -> ALL 4 records created immediately
+        order.with_user(self.user_sales).action_request_manager_approval()
+        order.with_user(self.user_sales_mgr).action_manager_approve()
+        order.with_user(self.user_sales_mgr).action_customer_accept_quotation()
+        self.assertEqual(order.customer_approval_state, 'accepted')
+
+        order.with_user(self.user_sales).action_confirm()
+        self.assertTrue(order.pdi_id)
+        self.assertTrue(order.insurance_policy_id)
+        self.assertTrue(order.rto_id)
+        picking = order.picking_ids.filtered(lambda p: p.picking_type_code == 'outgoing')[:1]
+        self.assertTrue(picking)
+        self.assertEqual(picking.automobile_pdi_id, order.pdi_id)
+        self.assertEqual(picking.automobile_rto_id, order.rto_id)
+        self.assertEqual(picking.automobile_insurance_policy_id, order.insurance_policy_id)
+
+        # 4. Down payment (20%) allowed BEFORE PDI/Insurance/RTO pass; Regular invoice and 100% down payment BLOCKED
+        with self.assertRaises(UserError):
+            self.env['sale.advance.payment.inv'].with_context(
+                active_model='sale.order',
+                active_ids=[order.id],
+            ).sudo().create({'advance_payment_method': 'delivered'}).create_invoices()
+
+        with self.assertRaises(UserError):
+            self.env['sale.advance.payment.inv'].with_context(
+                active_model='sale.order',
+                active_ids=[order.id],
+            ).sudo().create({'advance_payment_method': 'percentage', 'amount': 100.0}).create_invoices()
+
+        dp_wiz = self.env['sale.advance.payment.inv'].with_context(
+            active_model='sale.order',
+            active_ids=[order.id],
+        ).sudo().create({'advance_payment_method': 'percentage', 'amount': 20.0})
+        self.assertTrue(dp_wiz.automobile_clearance_pending)
+        dp_wiz.create_invoices()
+        dp_inv = order.invoice_ids.filtered(lambda m: m.move_type == 'out_invoice')[:1]
+        dp_inv.sudo().action_post()
+        self.env['account.payment.register'].with_context(
+            active_model='account.move',
+            active_ids=dp_inv.ids,
+        ).sudo().create({}).action_create_payments()
+        order.invalidate_recordset(['is_customer_invoice_paid'])
+        self.assertIn(dp_inv.payment_state, ('in_payment', 'paid'))
+        self.assertFalse(order.is_customer_invoice_paid)
+        dp_paid_amount = dp_inv.amount_total
+
+        # Second down payment trying to reach >= 100% before clearance is also blocked
+        with self.assertRaises(UserError):
+            self.env['sale.advance.payment.inv'].with_context(
+                active_model='sale.order',
+                active_ids=[order.id],
+            ).sudo().create({'advance_payment_method': 'percentage', 'amount': 80.0}).create_invoices()
+
+        # 5. Customer changes Insurance Plan AFTER Down Payment paid (Plan A 20k -> Plan B 35k)
+        policy_1 = order.insurance_policy_id
+        self.assertEqual(policy_1.customer_amount, 20000.0)
+        change_wiz = self.env['automobile.insurance.reapply.wizard'].with_user(self.user_sales).create({
+            'policy_id': policy_1.id,
+            'reapply_mode': 'new_company',
+            'customer_insurance_years': '1',
+            'insurance_line_id': plan_b.id,
+            'changes_taken': 'Customer upgraded to Zero Dep after down payment.',
+        })
+        self.assertTrue(change_wiz.can_update_so_line)
+        change_wiz.action_confirm_reapply()
+        self.assertEqual(policy_1.state, 'cancelled')
+        policy_2 = order.insurance_policy_id
+        self.assertEqual(policy_2.customer_amount, 35000.0)
+
+        policy_doc = self.env['ir.attachment'].sudo().create({
+            'name': 'beta22_policy.pdf',
+            'raw': b'%PDF-1.4\n% Beta Policy 22',
+            'mimetype': 'application/pdf',
+            'res_model': 'automobile.insurance.policy',
+            'res_id': policy_2.id,
+        })
+        policy_2.sudo().action_agent_accept_and_issue(
+            policy_number='BETA-22-999',
+            attachment_ids=[policy_doc.id],
+        )
+        # SO insurance line updated automatically (was uninvoiced) & revision approval triggered
+        ins_line = order.order_line.filtered(lambda l: l.automobile_line_type == 'insurance')[:1]
+        self.assertEqual(ins_line.price_unit, 35000.0)
+        self.assertTrue(order.needs_order_change_approval)
+
+        # RTO submission is blocked while revised SO awaits Manager + Customer approval
+        with self.assertRaises(UserError):
+            order.rto_id.with_user(self.user_rto).action_submit_rto()
+
+        # Approve revised SO via Salesperson Customer Accept button
+        order.with_user(self.user_sales).action_request_manager_approval()
+        order.with_user(self.user_sales_mgr).action_manager_approve()
+        order.with_user(self.user_sales).action_customer_accept_quotation()
+        self.assertFalse(order.needs_order_change_approval)
+
+        # 6. Complete PDI and RTO BEFORE full customer payment
+        pdi = order.pdi_id
+        pdi.sudo().write({'inspector_id': self.user_quality_insp.id})
+        pdi.with_user(self.user_quality_insp).write({
+            'quality_user_id': self.user_quality.id,
+            'inspection_deadline': fields.Datetime.now(),
+        })
+        pdi.with_user(self.user_quality_insp).action_assign_quality_employee()
+        pdi.with_user(self.user_quality).action_start_inspection()
+        photo = base64.b64encode(b'pdi22-photo').decode()
+        for line in pdi.line_ids:
+            line.with_user(self.user_quality).write({
+                'status': 'passed',
+                'photo': photo,
+                'photo_filename': f'pdi22_{line.id}.jpg',
+            })
+        pdi.with_user(self.user_quality).action_submit_pdi()
+        pdi.with_user(self.user_quality_insp).action_pass_pdi()
+        self.assertEqual(pdi.state, 'passed')
+
+        rto = order.rto_id
+        self.assertEqual(rto.insurance_policy_id, policy_2)
+        self.assertEqual(rto.insurance_policy_number, 'BETA-22-999')
+        rto.with_user(self.user_rto).write({
+            'rto_office': 'Ernakulam',
+            'application_no': 'APP-DP-22',
+            'rto_application_pdf': base64.b64encode(b'%PDF-1.4\n% RTO App 22').decode(),
+            'rto_application_filename': 'app_22.pdf',
+            'perm_reg_no': 'KL-07-DP-2222',
+        })
+        rto.with_user(self.user_rto).action_submit_rto()
+        self._advance_rto_payment_to_registration(rto, amount=80000.0)
+        rto.with_user(self.user_rto).action_mark_registered()
+        rto.rc_book_id.with_user(self.user_rto).write({
+            'rc_digital_copy': base64.b64encode(b'%PDF-1.4\n% RC 22').decode(),
+            'rc_digital_filename': 'rc_22.pdf',
+        })
+        rto.rc_book_id.with_user(self.user_rto).action_rc_digital_issued()
+        hsrp_v = self.env['res.partner'].create({'name': 'HSRP Vendor 22'})
+        rto.license_plate_id.with_user(self.user_rto).write({'hsrp_vendor_id': hsrp_v.id})
+        rto.license_plate_id.with_user(self.user_rto).action_order_plate()
+        rto.license_plate_id.with_user(self.user_rto).action_receive_plate()
+        rto.license_plate_id.with_user(self.user_rto).action_affix_plate()
+        rto.with_user(self.user_rto).action_complete_rto()
+        self.assertEqual(rto.state, 'completed')
+        self.assertTrue(order.is_operational_clearance_done)
+
+        # 7. Delivery STILL blocked before full customer payment!
+        picking.move_ids.write({'quantity': 1.0})
+        with self.assertRaises(UserError):
+            picking.with_user(self.user_sales).button_validate()
+
+        # 8. Create Regular Final Invoice (deducting down payment) -> pay remaining balance -> Delivery succeeds!
+        final_wiz = self.env['sale.advance.payment.inv'].with_context(
+            active_model='sale.order',
+            active_ids=[order.id],
+        ).sudo().create({'advance_payment_method': 'delivered', 'deduct_down_payments': True})
+        self.assertFalse(final_wiz.automobile_clearance_pending)
+        final_wiz.create_invoices()
+        final_inv = order.invoice_ids.filtered(lambda m: m.move_type == 'out_invoice' and m.state == 'draft')[:1]
+        self.assertTrue(final_inv)
+        self.assertAlmostEqual(dp_paid_amount + final_inv.amount_total, order.amount_total, places=2)
+        final_inv.sudo().action_post()
+        self.env['account.payment.register'].with_context(
+            active_model='account.move',
+            active_ids=final_inv.ids,
+        ).sudo().create({}).action_create_payments()
+
+        order.invalidate_recordset(['is_customer_invoice_paid'])
+        self.assertTrue(order.is_customer_invoice_paid)
+        self.assertTrue(order.delivery_ready_email_sent)
+
+        picking.with_user(self.user_sales).button_validate()
+        self.assertEqual(picking.state, 'done')
+        self.assertEqual(order.fleet_vehicle_id.vehicle_role, 'customer_sold')
+        self.assertEqual(order.fleet_vehicle_id.license_plate, 'KL-07-DP-2222')
 
 
 @tagged('post_install', '-at_install')
@@ -3037,6 +3349,12 @@ class TestAutomobileTradeInPortal(HttpCase):
             'login': 'portal_trade_insp',
             'email': 'portal_trade_insp@example.com',
             'group_ids': [Command.set([cls.env.ref('automobile_sales.group_trade_in_inspector').id])],
+        })
+        cls.quality_insp = cls.env['res.users'].with_context(no_reset_password=True).create({
+            'name': 'Portal Quality Inspector',
+            'login': 'portal_quality_insp',
+            'email': 'portal_quality_insp@example.com',
+            'group_ids': [Command.set([cls.env.ref('automobile_sales.group_quality_inspector').id])],
         })
 
     def _make_passed_trade_in(self, token):

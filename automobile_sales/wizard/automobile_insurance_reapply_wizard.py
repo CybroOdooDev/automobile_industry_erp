@@ -146,11 +146,13 @@ class AutomobileInsuranceReapplyWizard(models.TransientModel):
             raw = wiz.ex_showroom_price * ((wiz.insurance_line_id.rate_pct or 0.0) / 100.0) * years
             wiz.calculated_amount = wiz.currency_id.round(raw) if wiz.currency_id else raw
 
-    @api.depends('sale_order_id.invoice_ids.state')
+    @api.depends('sale_order_id.order_line.qty_invoiced', 'sale_order_id.order_line.automobile_line_type')
     def _compute_can_update_so_line(self):
         for wiz in self:
-            active_invs = wiz.sale_order_id.invoice_ids.filtered(lambda m: m.state != 'cancel')
-            wiz.can_update_so_line = not bool(active_invs)
+            ins_lines = wiz.sale_order_id.order_line.filtered(
+                lambda l: not l.display_type and l.automobile_line_type == 'insurance'
+            )
+            wiz.can_update_so_line = not any(l.qty_invoiced > 0 for l in ins_lines)
 
     @api.onchange('reapply_mode', 'customer_insurance_years')
     def _onchange_reapply_filters(self):
@@ -161,8 +163,8 @@ class AutomobileInsuranceReapplyWizard(models.TransientModel):
     def action_confirm_reapply(self):
         self.ensure_one()
         old_policy = self.policy_id
-        if old_policy.state != 'rejected':
-            raise UserError(_('Replacement request can only be submitted for a Rejected insurance policy.'))
+        if old_policy.state not in ('draft', 'requested', 'accepted', 'rejected'):
+            raise UserError(_('Replacement request can only be submitted before the insurance policy is Issued or Cancelled.'))
         if self.insurance_line_id not in self.available_insurance_line_ids:
             raise ValidationError(_('The selected Insurance Plan does not match the chosen option, vehicle type, or duration.'))
 
@@ -171,7 +173,10 @@ class AutomobileInsuranceReapplyWizard(models.TransientModel):
             raise ValidationError(_('Please enter the customer call notes / changes taken before re-requesting.'))
 
         old_policy.sudo().activity_feedback(['mail.mail_activity_data_call'])
-        old_policy.sudo().write({'changes_taken': clean_notes})
+        old_updates = {'changes_taken': clean_notes}
+        if old_policy.state != 'rejected':
+            old_updates['state'] = 'cancelled'
+        old_policy.sudo().write(old_updates)
 
         amount = self.calculated_amount if self.calculated_amount > 0 else old_policy.customer_amount
         new_policy = self.env['automobile.insurance.policy'].sudo().create({

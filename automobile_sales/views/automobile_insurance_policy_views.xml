@@ -89,7 +89,7 @@
                             type="object"
                             class="btn-primary"
                             groups="automobile_sales.group_automobile_salesperson,automobile_sales.group_automobile_sales_manager"
-                            invisible="state != 'rejected'"/>
+                            invisible="state not in ('draft', 'requested')"/>
                     <button name="action_create_vendor_bill"
                             string="Create Vendor Bill"
                             type="object"
@@ -160,52 +160,68 @@
                         </h1>
                     </div>
                     <group>
-                        <group string="Customer &amp; Vehicle">
+                        <group string="Order &amp; Policy Selection">
                             <field name="currency_id" invisible="1"/>
                             <field name="so_needs_revision_approval" invisible="1"/>
-                            <field name="company_id" groups="base.group_multi_company" readonly="state != 'draft'"/>
                             <field name="sale_order_id" readonly="1"/>
-                            <field name="job_card_id" readonly="1"/>
                             <field name="partner_id" readonly="1"/>
-                            <field name="customer_phone" readonly="1"/>
-                            <field name="customer_email" readonly="1"/>
-                            <field name="user_id" readonly="state in ('issued', 'cancelled')"/>
-                            <field name="fleet_vehicle_id" readonly="state in ('issued', 'cancelled')"/>
-                            <field name="vin_sn" readonly="1"/>
-                            <field name="license_plate" readonly="1"/>
-                            <field name="vehicle_product_id" readonly="1"/>
-                            <field name="vehicle_type_model_id" readonly="1"/>
-                            <field name="ex_showroom_price" readonly="1" widget="monetary" options="{'currency_field': 'currency_id'}"/>
-                        </group>
-                        <group string="Insurance Plan &amp; Payment">
-                            <field name="attempt_number" readonly="1"/>
                             <field name="insurance_line_id" readonly="state != 'draft'"/>
-                            <field name="insurance_company_id" readonly="1"/>
-                            <field name="agent_id" readonly="1"/>
-                            <field name="insurance_type" readonly="1"/>
                             <field name="duration_years" readonly="state != 'draft'"/>
-                            <field name="rate_pct" readonly="1"/>
-                            <field name="partnership_rate" readonly="1"/>
+                            <field name="user_id" readonly="state in ('issued', 'cancelled')"/>
+                            <field name="company_id" groups="base.group_multi_company" readonly="state != 'draft'"/>
+                        </group>
+                        <group string="Policy Issuance">
+                            <field name="policy_number" readonly="state in ('issued', 'cancelled')" placeholder="Enter Policy Number..."/>
+                            <field name="start_date" readonly="state in ('issued', 'cancelled')"/>
+                            <field name="expiry_date" readonly="state in ('issued', 'cancelled')"/>
+                            <field name="policy_attachment_ids" widget="many2many_binary" readonly="state in ('issued', 'cancelled')"/>
                             <field name="customer_amount" readonly="state != 'draft'" widget="monetary" options="{'currency_field': 'currency_id'}"/>
-                            <field name="commission_amount" readonly="1" widget="monetary" options="{'currency_field': 'currency_id'}"/>
-                            <field name="payable_amount" readonly="1" widget="monetary" options="{'currency_field': 'currency_id'}"/>
-                            <field name="vendor_bill_id" readonly="1" invisible="not vendor_bill_id"/>
-                            <field name="payment_state" widget="badge" readonly="1" invisible="not vendor_bill_id"/>
                         </group>
                     </group>
                     <notebook>
-                        <page string="Policy Details &amp; Documents" name="page_policy_details">
+                        <page string="Insurance &amp; Payment Details" name="page_insurance_details">
                             <group>
-                                <group string="Policy Issuance">
-                                    <field name="policy_number" readonly="state in ('issued', 'cancelled')"/>
-                                    <field name="start_date" readonly="state in ('issued', 'cancelled')"/>
-                                    <field name="expiry_date" readonly="state in ('issued', 'cancelled')"/>
-                                    <field name="policy_attachment_ids" widget="many2many_binary" readonly="state in ('issued', 'cancelled')"/>
+                                <group string="Insurance Partner &amp; Coverage">
+                                    <field name="insurance_company_id" readonly="1"/>
+                                    <field name="agent_id" readonly="1"/>
+                                    <field name="insurance_type" readonly="1"/>
+                                    <field name="rate_pct" readonly="1"/>
+                                    <field name="partnership_rate" readonly="1"/>
+                                    <field name="attempt_number" readonly="1"/>
                                 </group>
-                                <group string="Agent Response &amp; Changes">
+                                <group string="Pricing &amp; Insurer Payment">
+                                    <field name="ex_showroom_price" readonly="1" widget="monetary" options="{'currency_field': 'currency_id'}"/>
+                                    <field name="commission_amount" readonly="1" widget="monetary" options="{'currency_field': 'currency_id'}"/>
+                                    <field name="payable_amount" readonly="1" widget="monetary" options="{'currency_field': 'currency_id'}"/>
+                                    <field name="vendor_bill_id" readonly="1" invisible="not vendor_bill_id"/>
+                                    <field name="payment_state" widget="badge" readonly="1" invisible="not vendor_bill_id"/>
+                                </group>
+                            </group>
+                        </page>
+                        <page string="Customer &amp; Vehicle Details" name="page_vehicle_details">
+                            <group>
+                                <group string="Customer Information">
+                                    <field name="job_card_id" readonly="1" invisible="not job_card_id"/>
+                                    <field name="customer_phone" readonly="1"/>
+                                    <field name="customer_email" readonly="1"/>
+                                </group>
+                                <group string="Vehicle Information">
+                                    <field name="vehicle_product_id" readonly="1"/>
+                                    <field name="vehicle_type_model_id" readonly="1"/>
+                                    <field name="fleet_vehicle_id" readonly="state in ('issued', 'cancelled')"/>
+                                    <field name="vin_sn" readonly="1"/>
+                                    <field name="license_plate" readonly="1"/>
+                                </group>
+                            </group>
+                        </page>
+                        <page string="Agent Response &amp; Notes" name="page_agent_response">
+                            <group>
+                                <group string="Agent Timeline">
                                     <field name="request_sent_date" readonly="1"/>
                                     <field name="agent_response_date" readonly="1"/>
                                     <field name="rejection_reason" readonly="1" invisible="not rejection_reason"/>
+                                </group>
+                                <group string="Changes &amp; Notes">
                                     <field name="changes_taken" readonly="state in ('issued', 'cancelled')"/>
                                     <field name="notes" readonly="state in ('issued', 'cancelled')"/>
                                 </group>

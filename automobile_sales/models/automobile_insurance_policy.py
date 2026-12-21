@@ -469,8 +469,8 @@ class AutomobileInsurancePolicy(models.Model):
 
     def action_open_reapply_wizard(self):
         self.ensure_one()
-        if self.state != 'rejected':
-            raise UserError(_('You can only choose another plan or re-request after an insurance request is Rejected.'))
+        if self.state not in ('draft', 'requested', 'accepted', 'rejected'):
+            raise UserError(_('You can only change plan or re-request insurance before the policy is Issued or Cancelled.'))
         return {
             'name': _('Choose Another Plan / Re-Request Insurance'),
             'type': 'ir.actions.act_window',
@@ -684,7 +684,7 @@ class AutomobileInsurancePolicy(models.Model):
             if insurance_changed:
                 rec.sale_order_id.sudo().message_post(body=_(
                     'Insurance Policy %s issued (Policy No.: %s, Plan: %s, Amount: %s %s). '
-                    'Insurance terms changed on the Sales Order; Sales Manager approval and Customer acceptance are required before customer invoice creation.',
+                    'Insurance terms changed on the Sales Order; Sales Manager approval and Customer acceptance are required before RTO submission, final invoicing, or delivery.',
                     rec.name,
                     rec.policy_number,
                     rec.insurance_line_id.name or '-',
@@ -694,7 +694,7 @@ class AutomobileInsurancePolicy(models.Model):
             else:
                 rec.sale_order_id.sudo().message_post(body=_(
                     'Insurance Policy %s issued (Policy No.: %s, Plan: %s, Amount: %s %s). '
-                    'Insurance terms match the approved order; customer invoice creation is now enabled.',
+                    'Insurance terms match the approved order; RTO Registration can now proceed.',
                     rec.name,
                     rec.policy_number,
                     rec.insurance_line_id.name or '-',

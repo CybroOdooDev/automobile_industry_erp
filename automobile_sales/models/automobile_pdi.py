@@ -601,7 +601,7 @@ class AutomobilePdi(models.Model):
             if rec.sale_order_id:
                 rec.sale_order_id.sudo()._ensure_insurance_policy_request()
                 rec.sale_order_id.sudo().message_post(body=_(
-                    'PDI Checklist (%s) marked PASSED. Insurance policy request has been initiated; customer invoice creation will be enabled once Insurance is Issued.',
+                    'PDI Checklist (%s) marked PASSED.',
                     rec.name,
                 ))
 

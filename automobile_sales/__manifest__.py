@@ -59,6 +59,7 @@
         'wizard/automobile_pdi_override_wizard_views.xml',
         'wizard/automobile_pdi_fail_wizard_views.xml',
         'wizard/automobile_quotation_reject_wizard_views.xml',
+        'wizard/sale_make_invoice_advance_views.xml',
         'wizard/automobile_insurance_reapply_wizard_views.xml',
         'wizard/automobile_sale_cancel_wizard_views.xml',
         'wizard/automobile_enquiry_report_wizard_views.xml',
