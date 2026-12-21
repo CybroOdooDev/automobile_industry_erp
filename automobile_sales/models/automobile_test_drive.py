@@ -16,9 +16,11 @@ _TEST_DRIVE_SYSTEM_WRITE_FIELDS = frozenset({
 
 
 class AutomobileTestDrive(models.Model):
+    """Vehicle Test Drive Appointment model."""
+
     _name = 'automobile.test.drive'
     _description = 'Vehicle Test Drive Appointment'
-    _inherit = ['mail.thread', 'mail.activity.mixin']
+    _inherit = ['mail.thread', 'mail.activity.mixin', 'automobile.kanban.fold.mixin']
     _order = 'id desc'
 
     name = fields.Char(
@@ -27,6 +29,7 @@ class AutomobileTestDrive(models.Model):
         copy=False,
         default=lambda self: _('New'),
         tracking=True,
+        help='Reference for this record.',
     )
     company_id = fields.Many2one(
         'res.company',
@@ -35,18 +38,21 @@ class AutomobileTestDrive(models.Model):
         default=lambda self: self.env.company,
         index=True,
         tracking=True,
+        help='Company linked to this record.',
     )
     lead_id = fields.Many2one(
         'crm.lead',
         string='CRM Inquiry',
         ondelete='cascade',
         tracking=True,
+        help='CRM Inquiry linked to this record.',
     )
     partner_id = fields.Many2one(
         'res.partner',
         string='Customer',
         required=True,
         tracking=True,
+        help='Customer linked to this record.',
     )
     fleet_vehicle_id = fields.Many2one(
         'fleet.vehicle',
@@ -54,12 +60,14 @@ class AutomobileTestDrive(models.Model):
         required=True,
         domain="[('vehicle_role', '=', 'demo_test_drive')]",
         tracking=True,
+        help='Demo Fleet Vehicle linked to this record.',
     )
     employee_id = fields.Many2one(
         'hr.employee',
         string='Assigned Employee',
         required=True,
         tracking=True,
+        help='Assigned Employee linked to this record.',
     )
     calendar_event_id = fields.Many2one(
         'calendar.event',
@@ -67,54 +75,64 @@ class AutomobileTestDrive(models.Model):
         readonly=True,
         copy=False,
         tracking=True,
+        help='Calendar Appointment linked to this record.',
     )
     location = fields.Char(
         string='Location',
         tracking=True,
+        help='Location for this record.',
     )
     scheduled_start = fields.Datetime(
         string='Appointment Start',
         required=True,
         default=fields.Datetime.now,
         tracking=True,
+        help='Appointment Start for this record.',
     )
     scheduled_end = fields.Datetime(
         string='Appointment End',
         required=True,
         default=lambda self: fields.Datetime.add(fields.Datetime.now(), hours=1),
         tracking=True,
+        help='Appointment End for this record.',
     )
     start_odometer = fields.Float(
         string='Start Odometer (km)',
         tracking=True,
-        copy=False
+        copy=False,
+        help='Start Odometer (km) value recorded for this record.',
     )
     km_limit = fields.Float(
         string='KM Limit',
         default=lambda self: self.env.company.test_drive_km_limit or 15.0,
         tracking=True,
+        help='KM Limit value recorded for this record.',
     )
     end_odometer = fields.Float(
         string='Ending Odometer (km)',
         tracking=True,
-        copy=False
+        copy=False,
+        help='Ending Odometer (km) value recorded for this record.',
     )
     driven_km = fields.Float(
         string='Distance Driven (km)',
         compute='_compute_driven_km',
         store=True,
         tracking=True,
+        help='Distance Driven (km) value recorded for this record.',
     )
     km_limit_exceeded = fields.Boolean(
         string='KM Limit Exceeded',
         compute='_compute_driven_km',
         store=True,
         tracking=True,
+        help='Indicates whether km limit exceeded is enabled or active.',
     )
     km_limit_email_sent = fields.Boolean(
         string='KM Limit Alert Email Sent',
         copy=False,
         tracking=True,
+        help='Indicates whether km limit alert email sent is enabled or active.',
     )
     state = fields.Selection(
         selection=[
@@ -128,11 +146,13 @@ class AutomobileTestDrive(models.Model):
         default='draft',
         required=True,
         tracking=True,
-        copy=False
+        copy=False,
+        group_expand=True,
+        help='Current selection for status.',
     )
-    notes = fields.Text(string='Test Drive Notes', tracking=True)
-    followup_access_token = fields.Char(string='Follow-Up Portal Token', copy=False, readonly=True)
-    followup_email_sent = fields.Boolean(string='Follow-Up Email Sent', copy=False, readonly=True, tracking=True)
+    notes = fields.Text(string='Test Drive Notes', tracking=True, help='Test Drive Notes for this record.')
+    followup_access_token = fields.Char(string='Follow-Up Portal Token', copy=False, readonly=True, help='Follow-Up Portal Token for this record.')
+    followup_email_sent = fields.Boolean(string='Follow-Up Email Sent', copy=False, readonly=True, tracking=True, help='Indicates whether follow-up email sent is enabled or active.')
     customer_experience_rating = fields.Selection(
         selection=[
             ('excellent', 'Excellent'),
@@ -143,9 +163,10 @@ class AutomobileTestDrive(models.Model):
         string='Test Drive Experience',
         tracking=True,
         copy=False,
+        help='Current selection for test drive experience.',
     )
-    customer_feedback = fields.Text(string='Customer Experience Feedback', tracking=True, copy=False)
-    customer_response_date = fields.Datetime(string='Customer Response On', readonly=True, tracking=True, copy=False)
+    customer_feedback = fields.Text(string='Customer Experience Feedback', tracking=True, copy=False, help='Customer Experience Feedback for this record.')
+    customer_response_date = fields.Datetime(string='Customer Response On', readonly=True, tracking=True, copy=False, help='Customer Response On for this record.')
     conversion_status = fields.Selection(
         selection=[
             ('pending', 'Awaiting Customer Response'),
@@ -156,6 +177,7 @@ class AutomobileTestDrive(models.Model):
         default='pending',
         copy=False,
         tracking=True,
+        help='Current selection for lead conversion status.',
     )
     job_card_id = fields.Many2one(
         'automobile.job.card',
@@ -163,15 +185,18 @@ class AutomobileTestDrive(models.Model):
         readonly=True,
         copy=False,
         tracking=True,
+        help='Job Card linked to this record.',
     )
-    is_editable = fields.Boolean(compute='_compute_is_editable')
+    is_editable = fields.Boolean(compute='_compute_is_editable', help='Indicates whether is editable is enabled or active.')
 
     def _compute_is_editable(self):
+        """Compute is editable."""
         for rec in self:
             rec.is_editable = rec.state == 'draft'
 
     @api.depends('start_odometer', 'end_odometer', 'km_limit')
     def _compute_driven_km(self):
+        """Compute driven km."""
         for rec in self:
             driven = max((rec.end_odometer or 0.0) - (rec.start_odometer or 0.0), 0.0) if rec.end_odometer else 0.0
             rec.driven_km = driven
@@ -179,18 +204,21 @@ class AutomobileTestDrive(models.Model):
 
     @api.constrains('scheduled_start', 'scheduled_end')
     def _check_scheduled_dates(self):
+        """Validate constraints on scheduled dates."""
         for rec in self:
             if rec.scheduled_start and rec.scheduled_end and rec.scheduled_end < rec.scheduled_start:
                 raise ValidationError(_('Appointment End must be after Appointment Start.'))
 
     @api.onchange('fleet_vehicle_id')
     def _onchange_fleet_vehicle_id(self):
+        """Update dependent fields when fleet vehicle changes."""
         for rec in self:
             if rec.fleet_vehicle_id and rec.state == 'draft':
                 rec.start_odometer = rec.fleet_vehicle_id.odometer or 0.0
 
     @api.model_create_multi
     def create(self, vals_list):
+        """Create records with automobile dealership defaults and validations."""
         FleetVehicle = self.env['fleet.vehicle'].sudo()
         for vals in vals_list:
             if vals.get('end_odometer') and vals.get('state', 'draft') == 'draft':
@@ -202,6 +230,7 @@ class AutomobileTestDrive(models.Model):
         return super().create(vals_list)
 
     def write(self, vals):
+        """Update records while enforcing dealership workflow locks and syncs."""
         if not self.env.su and not self.env.context.get('skip_state_lock'):
             non_system_fields = set(vals) - _TEST_DRIVE_SYSTEM_WRITE_FIELDS
             if non_system_fields:
@@ -228,10 +257,12 @@ class AutomobileTestDrive(models.Model):
 
     @api.ondelete(at_uninstall=False)
     def _unlink_draft_only(self):
+        """Enforce deletion rule: draft only."""
         if any(rec.state != 'draft' for rec in self):
             raise UserError(_('You cannot delete a Test Drive appointment that is not in Draft state.'))
 
     def _get_assigned_staff_email(self):
+        """Return assigned staff email."""
         self.ensure_one()
         emp = self.employee_id.sudo()
         if not emp:
@@ -246,6 +277,7 @@ class AutomobileTestDrive(models.Model):
         return ''
 
     def action_schedule(self):
+        """Execute workflow action: schedule."""
         CalendarEvent = self.env['calendar.event'].sudo()
         customer_template = self.env.ref('automobile_sales.mail_template_test_drive_scheduled_customer', raise_if_not_found=False)
         staff_template = self.env.ref('automobile_sales.mail_template_test_drive_scheduled_staff', raise_if_not_found=False)
@@ -311,6 +343,7 @@ class AutomobileTestDrive(models.Model):
         return True
 
     def _get_sales_manager_emails(self):
+        """Return sales manager emails."""
         self.ensure_one()
         mgr_group = self.env.ref('automobile_sales.group_automobile_sales_manager', raise_if_not_found=False)
         emails = []
@@ -331,6 +364,7 @@ class AutomobileTestDrive(models.Model):
         return ','.join(dict.fromkeys(emails))
 
     def action_complete_test_drive(self):
+        """Execute workflow action: complete test drive."""
         Odometer = self.env['fleet.vehicle.odometer'].sudo()
         km_template = self.env.ref('automobile_sales.mail_template_test_drive_km_exceeded', raise_if_not_found=False)
         for rec in self:
@@ -377,6 +411,7 @@ class AutomobileTestDrive(models.Model):
         return True
 
     def _get_followup_vehicle_name(self):
+        """Return followup vehicle name."""
         self.ensure_one()
         vehicle = self.fleet_vehicle_id
         if vehicle.model_id:
@@ -384,6 +419,7 @@ class AutomobileTestDrive(models.Model):
         return vehicle.display_name or '-'
 
     def _get_followup_portal_url(self, action):
+        """Return followup portal url."""
         self.ensure_one()
         base_url = (
             self.get_base_url()
@@ -393,6 +429,7 @@ class AutomobileTestDrive(models.Model):
         return f'{base_url}/automobile/test_drive/{self.id}/{action}/{self.followup_access_token or ""}'
 
     def _send_followup_email(self):
+        """Send notification: send followup email."""
         template = self.env.ref('automobile_sales.mail_template_test_drive_followup_customer', raise_if_not_found=False)
         for rec in self:
             if rec.followup_email_sent:
@@ -429,6 +466,7 @@ class AutomobileTestDrive(models.Model):
                 )
 
     def _prepare_crm_lead_vals(self, rating=False, feedback=''):
+        """Prepare dictionary values for crm lead vals."""
         self.ensure_one()
         vehicle = self.fleet_vehicle_id
         parent_model = vehicle.parent_model_id or (vehicle.model_id.parent_model if vehicle.model_id else False)
@@ -457,6 +495,7 @@ class AutomobileTestDrive(models.Model):
         }
 
     def action_customer_interested(self, rating=False, feedback=''):
+        """Execute workflow action: customer interested."""
         clean_feedback = (feedback or '').strip()
         for rec in self:
             if rec.state != 'done':
@@ -517,6 +556,7 @@ class AutomobileTestDrive(models.Model):
         return True
 
     def action_customer_not_interested(self, rating=False, feedback=''):
+        """Execute workflow action: customer not interested."""
         clean_feedback = (feedback or '').strip()
         LostReason = self.env['crm.lost.reason'].sudo()
         reason = LostReason.search([('name', '=ilike', 'Not Interested')], limit=1)
@@ -563,6 +603,7 @@ class AutomobileTestDrive(models.Model):
         return True
 
     def action_view_job_card(self):
+        """Open window action for job card."""
         self.ensure_one()
         if not self.job_card_id:
             raise UserError(_('No Job Card is linked to test drive %s.', self.name))
@@ -575,23 +616,27 @@ class AutomobileTestDrive(models.Model):
         }
 
     def action_mark_interested_create_lead(self):
+        """Execute workflow action: mark interested create lead."""
         return self.action_customer_interested(
             rating=self.customer_experience_rating,
             feedback=self.customer_feedback,
         )
 
     def action_mark_conversion_failed(self):
+        """Execute workflow action: mark conversion failed."""
         return self.action_customer_not_interested(
             rating=self.customer_experience_rating,
             feedback=self.customer_feedback,
         )
 
     def action_cancel(self):
+        """Execute workflow action: cancel."""
         for rec in self:
             rec.with_context(skip_state_lock=True).write({'state': 'cancelled'})
         return True
 
     def action_view_lead(self):
+        """Open window action for lead."""
         self.ensure_one()
         return {
             'name': _('Opportunity'),
@@ -602,6 +647,7 @@ class AutomobileTestDrive(models.Model):
         }
 
     def action_view_calendar_event(self):
+        """Open window action for calendar event."""
         self.ensure_one()
         return {
             'name': _('Appointment'),

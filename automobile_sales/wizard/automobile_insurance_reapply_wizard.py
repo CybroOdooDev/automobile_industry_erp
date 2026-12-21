@@ -7,6 +7,8 @@ from ..models.automobile_insurance import INSURANCE_DURATION_SELECTION
 
 
 class AutomobileInsuranceReapplyWizard(models.TransientModel):
+    """Re-Request Insurance with Same or New Insurer model."""
+
     _name = 'automobile.insurance.reapply.wizard'
     _description = 'Re-Request Insurance with Same or New Insurer'
 
@@ -16,37 +18,44 @@ class AutomobileInsuranceReapplyWizard(models.TransientModel):
         required=True,
         readonly=True,
         ondelete='cascade',
+        help='Rejected Policy Request linked to this record.',
     )
     sale_order_id = fields.Many2one(
         'sale.order',
         related='policy_id.sale_order_id',
         readonly=True,
+        help='Sale order referenced from policy_id.sale_order_id.',
     )
     company_id = fields.Many2one(
         'res.company',
         related='policy_id.company_id',
         readonly=True,
+        help='Company referenced from policy_id.company_id.',
     )
     currency_id = fields.Many2one(
         'res.currency',
         related='policy_id.currency_id',
         readonly=True,
+        help='Currency referenced from policy_id.currency_id.',
     )
     vehicle_type_model_id = fields.Many2one(
         'fleet.vehicle.type',
         related='policy_id.vehicle_type_model_id',
         readonly=True,
+        help='Vehicle type model referenced from policy_id.vehicle_type_model_id.',
     )
     previous_insurance_company_id = fields.Many2one(
         'res.partner',
         related='policy_id.insurance_company_id',
         string='Previous Insurance Company',
         readonly=True,
+        help='Previous Insurance Company referenced from policy_id.insurance_company_id.',
     )
     previous_rejection_reason = fields.Text(
         related='policy_id.rejection_reason',
         string='Rejection Reason',
         readonly=True,
+        help='Rejection Reason referenced from policy_id.rejection_reason.',
     )
     reapply_mode = fields.Selection(
         selection=[
@@ -56,40 +65,48 @@ class AutomobileInsuranceReapplyWizard(models.TransientModel):
         string='Re-Request Option',
         required=True,
         default='new_company',
+        help='Current selection for re-request option.',
     )
     customer_insurance_years = fields.Selection(
         selection=INSURANCE_DURATION_SELECTION,
         string='Insurance Duration (Years)',
         required=True,
         default='1',
+        help='Current selection for insurance duration (years).',
     )
     available_insurance_line_ids = fields.Many2many(
         'automobile.vehicle.insurance.line',
         compute='_compute_available_insurance_line_ids',
+        help='Related available insurance line associated with this record.',
     )
     insurance_line_id = fields.Many2one(
         'automobile.vehicle.insurance.line',
         string='New Insurance Plan',
         required=True,
         domain="[('id', 'in', available_insurance_line_ids)]",
+        help='New Insurance Plan linked to this record.',
     )
     ex_showroom_price = fields.Monetary(
         related='policy_id.ex_showroom_price',
         currency_field='currency_id',
         readonly=True,
+        help='Ex showroom price referenced from policy_id.ex_showroom_price.',
     )
     rate_pct = fields.Float(
         related='insurance_line_id.rate_pct',
         string='Insurance Rate (%)',
         readonly=True,
+        help='Insurance Rate (%) referenced from insurance_line_id.rate_pct.',
     )
     calculated_amount = fields.Monetary(
         string='Calculated Insurance Amount',
         currency_field='currency_id',
         compute='_compute_calculated_amount',
+        help='Calculated Insurance Amount value recorded for this record.',
     )
     can_update_so_line = fields.Boolean(
         compute='_compute_can_update_so_line',
+        help='Indicates whether can update so line is enabled or active.',
     )
     update_so_line = fields.Boolean(
         string='Update Sales Order Insurance Line',
@@ -104,6 +121,7 @@ class AutomobileInsuranceReapplyWizard(models.TransientModel):
 
     @api.model
     def default_get(self, fields_list):
+        """Populate default field values from context and related records."""
         vals = super().default_get(fields_list)
         policy_id = vals.get('policy_id') or self.env.context.get('default_policy_id')
         if policy_id:
@@ -120,6 +138,7 @@ class AutomobileInsuranceReapplyWizard(models.TransientModel):
         'previous_insurance_company_id',
     )
     def _compute_available_insurance_line_ids(self):
+        """Compute available insurance line."""
         Line = self.env['automobile.vehicle.insurance.line']
         for wiz in self:
             domain = [
@@ -138,6 +157,7 @@ class AutomobileInsuranceReapplyWizard(models.TransientModel):
 
     @api.depends('ex_showroom_price', 'insurance_line_id.rate_pct', 'customer_insurance_years', 'currency_id')
     def _compute_calculated_amount(self):
+        """Compute calculated amount."""
         for wiz in self:
             if not wiz.insurance_line_id or not wiz.ex_showroom_price:
                 wiz.calculated_amount = 0.0
@@ -148,17 +168,20 @@ class AutomobileInsuranceReapplyWizard(models.TransientModel):
 
     @api.depends('sale_order_id.invoice_ids.state')
     def _compute_can_update_so_line(self):
+        """Compute can update so line."""
         for wiz in self:
             active_invs = wiz.sale_order_id.invoice_ids.filtered(lambda m: m.state != 'cancel')
             wiz.can_update_so_line = not bool(active_invs)
 
     @api.onchange('reapply_mode', 'customer_insurance_years')
     def _onchange_reapply_filters(self):
+        """Update dependent fields when reapply filters changes."""
         for wiz in self:
             if wiz.insurance_line_id and wiz.insurance_line_id not in wiz.available_insurance_line_ids:
                 wiz.insurance_line_id = False
 
     def action_confirm_reapply(self):
+        """Execute workflow action: confirm reapply."""
         self.ensure_one()
         old_policy = self.policy_id
         if old_policy.state != 'rejected':
@@ -176,7 +199,8 @@ class AutomobileInsuranceReapplyWizard(models.TransientModel):
         amount = self.calculated_amount if self.calculated_amount > 0 else old_policy.customer_amount
         new_policy = self.env['automobile.insurance.policy'].sudo().create({
             'company_id': old_policy.company_id.id,
-            'sale_order_id': old_policy.sale_order_id.id,
+            'sale_order_id': old_policy.sale_order_id.id if old_policy.sale_order_id else False,
+            'partner_id': old_policy.partner_id.id,
             'user_id': old_policy.user_id.id or self.env.uid,
             'fleet_vehicle_id': old_policy.fleet_vehicle_id.id if old_policy.fleet_vehicle_id else False,
             'ex_showroom_price': old_policy.ex_showroom_price,
@@ -188,19 +212,20 @@ class AutomobileInsuranceReapplyWizard(models.TransientModel):
             'changes_taken': clean_notes,
         })
 
-        order = old_policy.sale_order_id.sudo()
-        order.write({'insurance_policy_id': new_policy.id})
-        order.message_post(
-            body=_(
-                'Salesperson re-requested insurance (%s, Attempt #%s) with %s (%s). '
-                'Sales Order insurance line will be updated automatically once the new policy is Issued. Changes noted: %s',
-                new_policy.name,
-                new_policy.attempt_number,
-                new_policy.insurance_company_id.display_name or '-',
-                new_policy.insurance_line_id.name,
-                clean_notes,
+        if old_policy.sale_order_id:
+            order = old_policy.sale_order_id.sudo()
+            order.write({'insurance_policy_id': new_policy.id})
+            order.message_post(
+                body=_(
+                    'Salesperson re-requested insurance (%s, Attempt #%s) with %s (%s). '
+                    'Sales Order insurance line will be updated automatically once the new policy is Issued. Changes noted: %s',
+                    new_policy.name,
+                    new_policy.attempt_number,
+                    new_policy.insurance_company_id.display_name or '-',
+                    new_policy.insurance_line_id.name,
+                    clean_notes,
+                )
             )
-        )
         new_policy.action_send_to_agent()
 
         return {

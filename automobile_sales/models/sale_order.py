@@ -13,6 +13,8 @@ from .automobile_insurance import INSURANCE_DURATION_SELECTION
 
 
 class SaleOrder(models.Model):
+    """Automobile dealership extensions for sale.order."""
+
     _inherit = 'sale.order'
 
     job_card_id = fields.Many2one(
@@ -20,27 +22,32 @@ class SaleOrder(models.Model):
         string='Job Card',
         copy=False,
         tracking=True,
+        help='Job Card linked to this record.',
     )
     cancel_reason = fields.Text(
-        string='Cancellation Reason'
+        string='Cancellation Reason',
+        help='Cancellation Reason for this record.',
     )
     parent_fleet_model_id = fields.Many2one(
         'fleet.vehicle.model',
         string='Parent Vehicle Model',
         domain="[('parent_model', '=', False)]",
         tracking=True,
+        help='Parent Vehicle Model linked to this record.',
     )
     fleet_model_id = fields.Many2one(
         'fleet.vehicle.model',
         string='Child Vehicle Model',
         domain="[('parent_model', '!=', False), ('parent_model', '=', parent_fleet_model_id)]",
         tracking=True,
+        help='Child Vehicle Model linked to this record.',
     )
     vehicle_product_id = fields.Many2one(
         'product.product',
         string='Vehicle Variant',
         domain="[('is_vehicle', '=', True), ('fleet_model_id', '=?', fleet_model_id)]",
         tracking=True,
+        help='Vehicle Variant linked to this record.',
     )
     fleet_vehicle_id = fields.Many2one(
         'fleet.vehicle',
@@ -49,24 +56,28 @@ class SaleOrder(models.Model):
         copy=False,
         tracking=True,
         check_company=True,
+        help='Allocated Fleet Vehicle (VIN) linked to this record.',
     )
-    fleet_vin_sn = fields.Char(related='fleet_vehicle_id.vin_sn', string='VIN / Chassis No.')
-    fleet_license_plate = fields.Char(related='fleet_vehicle_id.license_plate', string='License Plate')
+    fleet_vin_sn = fields.Char(related='fleet_vehicle_id.vin_sn', string='VIN / Chassis No.', help='VIN / Chassis No. referenced from fleet_vehicle_id.vin_sn.')
+    fleet_license_plate = fields.Char(related='fleet_vehicle_id.license_plate', string='License Plate', help='License Plate referenced from fleet_vehicle_id.license_plate.')
     is_automobile_order = fields.Boolean(
         string='Is Automobile Sales Order',
         compute='_compute_is_automobile_order',
         store=True,
+        help='Indicates whether is automobile sales order is enabled or active.',
     )
     crm_approved_discount_pct = fields.Float(
         string='Approved Job Card Discount (%)',
         copy=False,
         tracking=True,
+        help='Approved Job Card Discount (%) value recorded for this record.',
     )
     insurance_line_id = fields.Many2one(
         'automobile.vehicle.insurance.line',
         string='Insurance Policy',
         copy=False,
         tracking=True,
+        help='Insurance Policy linked to this record.',
     )
     customer_insurance_years = fields.Selection(
         selection=INSURANCE_DURATION_SELECTION,
@@ -74,14 +85,16 @@ class SaleOrder(models.Model):
         default='1',
         copy=False,
         tracking=True,
+        help='Current selection for insurance duration (years).',
     )
     insurance_amount = fields.Monetary(
         string='Calculated Insurance Amount',
         currency_field='currency_id',
         copy=False,
         tracking=True,
+        help='Calculated Insurance Amount value recorded for this record.',
     )
-    has_trade_in = fields.Boolean(string='Has Trade-In', tracking=True)
+    has_trade_in = fields.Boolean(string='Has Trade-In', tracking=True, help='Indicates whether has trade-in is enabled or active.')
     trade_in_ids = fields.Many2many(
         'automobile.trade.in',
         'sale_order_automobile_trade_in_rel',
@@ -90,9 +103,10 @@ class SaleOrder(models.Model):
         string='Trade-In Records',
         copy=False,
         tracking=True,
+        help='Related trade-in records associated with this record.',
     )
-    trade_in_id = fields.Many2one('automobile.trade.in', string='Trade-In Record', copy=False, tracking=True)
-    trade_in_state = fields.Selection(related='trade_in_id.state', string='Trade-In Status')
+    trade_in_id = fields.Many2one('automobile.trade.in', string='Trade-In Record', copy=False, tracking=True, help='Trade-In Record linked to this record.')
+    trade_in_state = fields.Selection(related='trade_in_id.state', string='Trade-In Status', help='Trade-In Status referenced from trade_in_id.state.')
 
     # Sales Manager Approval & Customer Decision Workflow
     manager_approval_state = fields.Selection(
@@ -106,6 +120,7 @@ class SaleOrder(models.Model):
         default='draft',
         copy=False,
         tracking=True,
+        help='Current selection for manager approval status.',
     )
     manager_approved_by_id = fields.Many2one(
         'res.users',
@@ -113,16 +128,19 @@ class SaleOrder(models.Model):
         copy=False,
         readonly=True,
         tracking=True,
+        help='Reviewed By Manager linked to this record.',
     )
     manager_approval_date = fields.Datetime(
         string='Manager Decision Date',
         copy=False,
         readonly=True,
+        help='Manager Decision Date for this record.',
     )
     manager_rejection_reason = fields.Text(
         string='Manager Rejection Reason',
         copy=False,
         tracking=True,
+        help='Manager Rejection Reason for this record.',
     )
     customer_approval_state = fields.Selection(
         [
@@ -134,16 +152,19 @@ class SaleOrder(models.Model):
         default='pending',
         copy=False,
         tracking=True,
+        help='Current selection for customer decision.',
     )
     customer_response_date = fields.Datetime(
         string='Customer Decision Date',
         copy=False,
         readonly=True,
+        help='Customer Decision Date for this record.',
     )
     customer_rejection_reason = fields.Text(
         string='Customer Rejection Reason',
         copy=False,
         tracking=True,
+        help='Customer Rejection Reason for this record.',
     )
     customer_followup_call_event_id = fields.Many2one(
         'calendar.event',
@@ -151,21 +172,25 @@ class SaleOrder(models.Model):
         readonly=True,
         copy=False,
         tracking=True,
+        help='Customer Follow-Up Call Event linked to this record.',
     )
     quotation_decision_token = fields.Char(
         string='Customer Quotation Decision Token',
         copy=False,
         groups='base.group_system',
+        help='Customer Quotation Decision Token for this record.',
     )
     order_change_summary = fields.Text(
         string='Order Line Change Summary',
         copy=False,
         readonly=True,
         tracking=True,
+        help='Order Line Change Summary for this record.',
     )
     needs_order_change_approval = fields.Boolean(
         string='Needs Revision Approval',
         compute='_compute_needs_order_change_approval',
+        help='Indicates whether needs revision approval is enabled or active.',
     )
     automobile_stage = fields.Selection(
         [
@@ -184,12 +209,13 @@ class SaleOrder(models.Model):
         store=True,
         readonly=True,
         tracking=True,
+        help='Current selection for quotation stage.',
     )
 
-    pdi_id = fields.Many2one('automobile.pdi', string='Active PDI Checklist', copy=False, tracking=True)
-    pdi_ids = fields.One2many('automobile.pdi', 'sale_order_id', string='All PDI Inspections')
-    pdi_count = fields.Integer(string='PDI Inspections', compute='_compute_pdi_count')
-    pdi_state = fields.Selection(related='pdi_id.state', string='PDI Status', store=True)
+    pdi_id = fields.Many2one('automobile.pdi', string='Active PDI Checklist', copy=False, tracking=True, help='Active PDI Checklist linked to this record.')
+    pdi_ids = fields.One2many('automobile.pdi', 'sale_order_id', string='All PDI Inspections', help='Related all pdi inspections associated with this record.')
+    pdi_count = fields.Integer(string='PDI Inspections', compute='_compute_pdi_count', help='PDI Inspections value recorded for this record.')
+    pdi_state = fields.Selection(related='pdi_id.state', string='PDI Status', store=True, help='PDI Status referenced from pdi_id.state.')
     rto_user_id = fields.Many2one(
         'res.users',
         string='Assigned RTO Member',
@@ -198,51 +224,59 @@ class SaleOrder(models.Model):
         tracking=True,
         help='RTO team member assigned by Sales to handle vehicle registration on this order.',
     )
-    rto_id = fields.Many2one('automobile.rto.registration', string='RTO Registration', copy=False, tracking=True)
-    rto_state = fields.Selection(related='rto_id.state', string='RTO Status', store=True)
+    rto_id = fields.Many2one('automobile.rto.registration', string='RTO Registration', copy=False, tracking=True, help='RTO Registration linked to this record.')
+    rto_state = fields.Selection(related='rto_id.state', string='RTO Status', store=True, help='RTO Status referenced from rto_id.state.')
     is_customer_invoice_paid = fields.Boolean(
         string='Customer Invoice Paid',
         compute='_compute_is_customer_invoice_paid',
         compute_sudo=True,
+        help='Indicates whether customer invoice paid is enabled or active.',
     )
     delivery_call_activity_scheduled = fields.Boolean(
         string='Delivery Call Activity Scheduled',
         copy=False,
+        help='Indicates whether delivery call activity scheduled is enabled or active.',
     )
-    insurance_policy_id = fields.Many2one('automobile.insurance.policy', string='Active Insurance Policy', copy=False, tracking=True)
-    insurance_policy_ids = fields.One2many('automobile.insurance.policy', 'sale_order_id', string='All Insurance Requests')
-    insurance_policy_count = fields.Integer(string='Insurance Policies', compute='_compute_insurance_policy_count')
-    insurance_policy_state = fields.Selection(related='insurance_policy_id.state', string='Insurance Status', store=True)
-    rto_plate_state = fields.Selection(related='rto_id.plate_state', string='License Plate Status', store=True)
-    rto_rc_state = fields.Selection(related='rto_id.rc_state', string='RC Book Status', store=True)
-    is_fancy_number = fields.Boolean(string='Fancy / Choice Number Requested', copy=False, tracking=True)
-    fancy_requested_no = fields.Char(string='Requested Fancy / Choice No.', copy=False, tracking=True)
-    fancy_number_fee = fields.Monetary(string='Estimated Fancy Number Fee', currency_field='currency_id', copy=False, tracking=True)
-    delivery_ready_email_sent = fields.Boolean(string='Delivery Ready Email Sent', copy=False, tracking=True)
+    insurance_policy_id = fields.Many2one('automobile.insurance.policy', string='Active Insurance Policy', copy=False, tracking=True, help='Active Insurance Policy linked to this record.')
+    insurance_policy_ids = fields.One2many('automobile.insurance.policy', 'sale_order_id', string='All Insurance Requests', help='Related all insurance requests associated with this record.')
+    insurance_policy_count = fields.Integer(string='Insurance Policies', compute='_compute_insurance_policy_count', help='Insurance Policies value recorded for this record.')
+    insurance_policy_state = fields.Selection(related='insurance_policy_id.state', string='Insurance Status', store=True, help='Insurance Status referenced from insurance_policy_id.state.')
+    rto_plate_state = fields.Selection(related='rto_id.plate_state', string='License Plate Status', store=True, help='License Plate Status referenced from rto_id.plate_state.')
+    rto_rc_state = fields.Selection(related='rto_id.rc_state', string='RC Book Status', store=True, help='RC Book Status referenced from rto_id.rc_state.')
+    is_fancy_number = fields.Boolean(string='Fancy / Choice Number Requested', copy=False, tracking=True, help='Indicates whether fancy / choice number requested is enabled or active.')
+    fancy_requested_no = fields.Char(string='Requested Fancy / Choice No.', copy=False, tracking=True, help='Requested Fancy / Choice No. for this record.')
+    fancy_number_fee = fields.Monetary(string='Estimated Fancy Number Fee', currency_field='currency_id', copy=False, tracking=True, help='Estimated Fancy Number Fee value recorded for this record.')
+    delivery_ready_email_sent = fields.Boolean(string='Delivery Ready Email Sent', copy=False, tracking=True, help='Indicates whether delivery ready email sent is enabled or active.')
     can_process_delivery = fields.Boolean(
         string='Can Process Delivery',
         compute='_compute_can_process_delivery',
+        help='Indicates whether can process delivery is enabled or active.',
     )
     is_delivery_vehicle_in_stock = fields.Boolean(
         string='Delivery Vehicles On Hand',
         compute='_compute_is_delivery_vehicle_in_stock',
+        help='Indicates whether delivery vehicles on hand is enabled or active.',
     )
 
     def _get_rto_user_domain(self):
+        """Return rto user domain."""
         group = self.env.ref('automobile_sales.group_rto_registration', raise_if_not_found=False)
         if group:
             return [('share', '=', False), ('all_group_ids', 'in', [group.id])]
         return [('share', '=', False)]
 
     def _compute_pdi_count(self):
+        """Compute pdi count."""
         for order in self:
             order.pdi_count = len(order.pdi_ids)
 
     def _compute_insurance_policy_count(self):
+        """Compute insurance policy count."""
         for order in self:
             order.insurance_policy_count = len(order.insurance_policy_ids)
 
     def _is_delivery_vehicle_in_stock(self):
+        """Internal helper to is delivery vehicle in stock."""
         self.ensure_one()
         pickings = self.picking_ids.filtered(
             lambda p: p.picking_type_code == 'outgoing' and p.state != 'cancel'
@@ -306,6 +340,7 @@ class SaleOrder(models.Model):
         'vehicle_product_id',
     )
     def _compute_is_delivery_vehicle_in_stock(self):
+        """Compute is delivery vehicle in stock."""
         for order in self:
             order.is_delivery_vehicle_in_stock = order._is_delivery_vehicle_in_stock()
 
@@ -319,6 +354,7 @@ class SaleOrder(models.Model):
         'amount_total',
     )
     def _compute_is_customer_invoice_paid(self):
+        """Compute is customer invoice paid."""
         for order in self:
             order_sudo = order.sudo()
             draft_invoices = order_sudo.invoice_ids.filtered(
@@ -346,6 +382,7 @@ class SaleOrder(models.Model):
 
     @api.depends('is_automobile_order', 'state', 'manager_approval_state', 'customer_approval_state')
     def _compute_needs_order_change_approval(self):
+        """Compute needs order change approval."""
         for order in self:
             order.needs_order_change_approval = bool(
                 order.is_automobile_order
@@ -358,6 +395,7 @@ class SaleOrder(models.Model):
 
     @api.depends('state', 'manager_approval_state', 'customer_approval_state')
     def _compute_automobile_stage(self):
+        """Compute automobile stage."""
         for order in self:
             if order.state == 'cancel':
                 order.automobile_stage = 'cancel'
@@ -380,6 +418,7 @@ class SaleOrder(models.Model):
                 order.automobile_stage = 'draft'
 
     def _is_user_delivery_authorized(self):
+        """Internal helper to is user delivery authorized."""
         self.ensure_one()
         if self.env.su:
             return True
@@ -392,10 +431,12 @@ class SaleOrder(models.Model):
         )
 
     def _compute_can_process_delivery(self):
+        """Compute can process delivery."""
         for order in self:
             order.can_process_delivery = order._is_user_delivery_authorized()
 
     def _check_delivery_permission(self):
+        """Validate constraints on delivery permission."""
         for order in self:
             if not order._is_user_delivery_authorized():
                 raise AccessError(_(
@@ -405,6 +446,7 @@ class SaleOrder(models.Model):
                 ))
 
     def _check_sales_manager_permission(self):
+        """Validate constraints on sales manager permission."""
         if not (
             self.env.su
             or self.env.user.has_group('automobile_sales.group_automobile_sales_manager')
@@ -412,6 +454,7 @@ class SaleOrder(models.Model):
             raise AccessError(_('Only a Sales Manager can approve or reject a quotation approval request.'))
 
     def _get_sales_manager_emails(self):
+        """Return sales manager emails."""
         group = self.env.ref('automobile_sales.group_automobile_sales_manager', raise_if_not_found=False)
         if not group:
             return ''
@@ -429,6 +472,7 @@ class SaleOrder(models.Model):
         return ','.join(emails)
 
     def get_quotation_decision_urls(self):
+        """Return quotation decision urls."""
         self.ensure_one()
         token = self.sudo().quotation_decision_token
         if not token:
@@ -501,6 +545,7 @@ class SaleOrder(models.Model):
         return True
 
     def action_request_manager_approval(self):
+        """Execute workflow action: request manager approval."""
         template = self.env.ref('automobile_sales.mail_template_quotation_manager_approval_request', raise_if_not_found=False)
         manager_emails = self._get_sales_manager_emails()
         for order in self:
@@ -533,6 +578,7 @@ class SaleOrder(models.Model):
         return True
 
     def action_manager_approve(self):
+        """Execute workflow action: manager approve."""
         self._check_sales_manager_permission()
         for order in self:
             if not order.is_automobile_order:
@@ -562,6 +608,7 @@ class SaleOrder(models.Model):
         return True
 
     def action_manager_reject(self):
+        """Execute workflow action: manager reject."""
         self.ensure_one()
         self._check_sales_manager_permission()
         if not self.is_automobile_order:
@@ -582,6 +629,7 @@ class SaleOrder(models.Model):
         }
 
     def _finalize_manager_reject(self, reason):
+        """Internal helper to finalize manager reject."""
         self._check_sales_manager_permission()
         reason = (reason or '').strip()
         if not reason:
@@ -612,6 +660,7 @@ class SaleOrder(models.Model):
         return True
 
     def action_customer_accept_quotation(self):
+        """Execute workflow action: customer accept quotation."""
         for order in self:
             if order.state not in ('draft', 'sent', 'sale'):
                 raise UserError(_('Order %s is not open for customer acceptance.', order.name))
@@ -718,6 +767,7 @@ class SaleOrder(models.Model):
         return
 
     def action_customer_reject_quotation(self, reason='', preferred_call_datetime=None):
+        """Execute workflow action: customer reject quotation."""
         reason = (reason or '').strip()
         if not reason:
             raise UserError(_('Please provide a reason for rejecting this order.'))
@@ -755,6 +805,7 @@ class SaleOrder(models.Model):
 
     @api.depends('job_card_id', 'parent_fleet_model_id', 'fleet_model_id', 'vehicle_product_id', 'fleet_vehicle_id', 'order_line.product_id', 'order_line.automobile_line_type')
     def _compute_is_automobile_order(self):
+        """Compute is automobile order."""
         for order in self:
             order.is_automobile_order = bool(
                 order.job_card_id
@@ -767,6 +818,7 @@ class SaleOrder(models.Model):
 
     @api.onchange('parent_fleet_model_id')
     def _onchange_parent_fleet_model_id(self):
+        """Update dependent fields when parent fleet model changes."""
         for order in self:
             if order.fleet_model_id and order.fleet_model_id.parent_model != order.parent_fleet_model_id:
                 order.fleet_model_id = False
@@ -774,6 +826,7 @@ class SaleOrder(models.Model):
 
     @api.onchange('fleet_model_id')
     def _onchange_fleet_model_id(self):
+        """Update dependent fields when fleet model changes."""
         for order in self:
             if order.fleet_model_id:
                 if order.fleet_model_id.parent_model:
@@ -785,6 +838,7 @@ class SaleOrder(models.Model):
 
     @api.onchange('fleet_vehicle_id')
     def _onchange_fleet_vehicle_id(self):
+        """Update dependent fields when fleet vehicle changes."""
         for order in self:
             if order.fleet_vehicle_id:
                 if order.fleet_vehicle_id.model_id:
@@ -796,6 +850,7 @@ class SaleOrder(models.Model):
 
     @api.model_create_multi
     def create(self, vals_list):
+        """Create records with automobile dealership defaults and validations."""
         FleetVehicle = self.env['fleet.vehicle'].sudo()
         JobCard = self.env['automobile.job.card']
         Lead = self.env['crm.lead']
@@ -847,6 +902,7 @@ class SaleOrder(models.Model):
         return orders
 
     def write(self, vals):
+        """Update records while enforcing dealership workflow locks and syncs."""
         res = super().write(vals)
         if 'rto_user_id' in vals and vals['rto_user_id']:
             for order in self:
@@ -857,6 +913,7 @@ class SaleOrder(models.Model):
         return res
 
     def _check_automobile_pdi_before_invoice(self):
+        """Validate constraints on automobile pdi before invoice."""
         for order in self.filtered('is_automobile_order'):
             if not order.pdi_id or order.pdi_id.state != 'passed':
                 raise UserError(_(
@@ -880,10 +937,12 @@ class SaleOrder(models.Model):
                 ))
 
     def _create_invoices(self, *args, **kwargs):
+        """Internal helper to create invoices."""
         self._check_automobile_pdi_before_invoice()
         return super()._create_invoices(*args, **kwargs)
 
     def action_quotation_send(self):
+        """Execute workflow action: quotation send."""
         for order in self:
             if order.is_automobile_order and order.state in ('draft', 'sent', 'sale') and order.manager_approval_state != 'approved':
                 raise UserError(_(
@@ -903,6 +962,7 @@ class SaleOrder(models.Model):
         return super().action_quotation_send()
 
     def action_quotation_sent(self):
+        """Execute workflow action: quotation sent."""
         for order in self:
             if order.is_automobile_order and order.manager_approval_state != 'approved':
                 raise UserError(_(
@@ -912,6 +972,7 @@ class SaleOrder(models.Model):
         return super().action_quotation_sent()
 
     def _find_mail_template(self):
+        """Internal helper to find mail template."""
         self.ensure_one()
         if (
             self.is_automobile_order
@@ -931,6 +992,7 @@ class SaleOrder(models.Model):
         return super()._find_mail_template()
 
     def _action_cancel(self):
+        """Internal helper to action cancel."""
         res = super()._action_cancel()
         for order in self:
             trade_ins = (order.trade_in_ids | order.trade_in_id).filtered(
@@ -951,6 +1013,7 @@ class SaleOrder(models.Model):
         return res
 
     def action_draft(self):
+        """Execute workflow action: draft."""
         res = super().action_draft()
         auto_orders = self.filtered('is_automobile_order')
         if auto_orders:
@@ -1417,6 +1480,7 @@ class SaleOrder(models.Model):
         return True
 
     def _confirmation_error_message(self):
+        """Internal helper to confirmation error message."""
         msg = super()._confirmation_error_message()
         if msg:
             return msg
@@ -1467,6 +1531,7 @@ class SaleOrder(models.Model):
                 self.sudo().write({'locked': True})
 
     def _prepare_rto_vals(self, vehicle=False):
+        """Prepare dictionary values for rto vals."""
         self.ensure_one()
         road_tax_line = self.sudo().order_line.filtered(
             lambda l: not l.display_type and l.automobile_line_type == 'road_tax'
@@ -1492,6 +1557,7 @@ class SaleOrder(models.Model):
         return vals
 
     def _ensure_pdi_and_rto_records(self, picking=None):
+        """Ensure pdi and rto records exists and is synchronized."""
         Pdi = self.env['automobile.pdi'].sudo()
         for order in self:
             if not order.is_automobile_order or order.state != 'sale':
@@ -1531,6 +1597,7 @@ class SaleOrder(models.Model):
         return True
 
     def _ensure_rto_record_after_payment(self):
+        """Ensure rto record after payment exists and is synchronized."""
         Rto = self.env['automobile.rto.registration'].sudo()
         for order in self:
             if not order.is_automobile_order or order.state != 'sale':
@@ -1561,9 +1628,11 @@ class SaleOrder(models.Model):
         return True
 
     def _ensure_rto_record_after_insurance(self):
+        """Ensure rto record after insurance exists and is synchronized."""
         return self._ensure_rto_record_after_payment()
 
     def _ensure_insurance_policy_request(self):
+        """Ensure insurance policy request exists and is synchronized."""
         Policy = self.env['automobile.insurance.policy'].sudo()
         for order in self:
             if not order.is_automobile_order or order.state != 'sale' or not order.insurance_line_id:
@@ -1581,11 +1650,13 @@ class SaleOrder(models.Model):
             )
             ins_line = order.order_line.filtered(lambda l: l.automobile_line_type == 'insurance')[:1]
             customer_amount = order.insurance_amount or (ins_line.price_unit if ins_line else 0.0)
+            vehicle = order.fleet_vehicle_id or order.sudo()._assign_or_create_fleet_unit()
             policy = Policy.create({
                 'company_id': order.company_id.id,
                 'sale_order_id': order.id,
+                'partner_id': order.partner_id.id,
                 'user_id': (order.user_id or (order.job_card_id.user_id if order.job_card_id else False) or self.env.user).id,
-                'fleet_vehicle_id': order.fleet_vehicle_id.id if order.fleet_vehicle_id else False,
+                'fleet_vehicle_id': vehicle.id if vehicle else False,
                 'ex_showroom_price': ex_showroom_price,
                 'insurance_line_id': order.insurance_line_id.id,
                 'duration_years': order.customer_insurance_years or '1',
@@ -1596,6 +1667,7 @@ class SaleOrder(models.Model):
         return True
 
     def _action_confirm(self):
+        """Internal helper to action confirm."""
         res = super()._action_confirm()
         for order in self:
             job_card = order.job_card_id
@@ -1608,6 +1680,7 @@ class SaleOrder(models.Model):
         return res
 
     def _assign_or_create_fleet_unit(self):
+        """Internal helper to assign or create fleet unit."""
         self.ensure_one()
         vehicle_line = self.order_line.filtered(lambda l: l.automobile_line_type == 'vehicle' or l.product_id.is_vehicle)[:1]
         vehicle_product = vehicle_line.product_id or self.vehicle_product_id
@@ -1643,6 +1716,7 @@ class SaleOrder(models.Model):
         return vehicle
 
     def _create_automobile_delivery_order(self):
+        """Internal helper to create automobile delivery order."""
         for order in self:
             if not order.is_automobile_order or order.state != 'sale':
                 continue
@@ -1701,6 +1775,7 @@ class SaleOrder(models.Model):
         return True
 
     def _check_and_send_delivery_ready_email(self):
+        """Validate constraints on and send delivery ready email."""
         template = self.env.ref('automobile_sales.mail_template_delivery_ready', raise_if_not_found=False)
         for order in self:
             if order.delivery_ready_email_sent:
@@ -1733,6 +1808,7 @@ class SaleOrder(models.Model):
                 order.message_post(body=_('PDI, Insurance, RTO Registration, HSRP License Plate, and Road Tax are complete. Delivery Order created and customer delivery readiness email sent.'))
 
     def action_view_job_card(self):
+        """Open window action for job card."""
         self.ensure_one()
         return {
             'name': _('Job Card'),
@@ -1743,6 +1819,7 @@ class SaleOrder(models.Model):
         }
 
     def action_open_pdi(self):
+        """Open window action for pdi."""
         self.ensure_one()
         if len(self.pdi_ids) > 1 and not self.env.context.get('open_active_pdi_form'):
             return {
@@ -1761,6 +1838,7 @@ class SaleOrder(models.Model):
         }
 
     def action_open_rto(self):
+        """Open window action for rto."""
         self.ensure_one()
         return {
             'name': _('RTO Registration'),
@@ -1771,6 +1849,7 @@ class SaleOrder(models.Model):
         }
 
     def action_open_insurance_policy(self):
+        """Open window action for insurance policy."""
         self.ensure_one()
         if len(self.insurance_policy_ids) > 1 and not self.env.context.get('open_active_policy_form'):
             return {
@@ -1789,6 +1868,7 @@ class SaleOrder(models.Model):
         }
 
     def action_view_fleet_vehicle(self):
+        """Open window action for fleet vehicle."""
         self.ensure_one()
         return {
             'name': _('Allocated Fleet Vehicle'),

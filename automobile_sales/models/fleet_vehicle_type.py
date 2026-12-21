@@ -5,6 +5,8 @@ from odoo.exceptions import ValidationError
 
 
 class FleetVehicleType(models.Model):
+    """Vehicle Type model."""
+
     _name = 'fleet.vehicle.type'
     _description = 'Vehicle Type'
     _order = 'name, id'
@@ -12,12 +14,14 @@ class FleetVehicleType(models.Model):
     name = fields.Char(
         string='Vehicle Type',
         required=True,
+        help='Vehicle Type for this record.',
     )
     vehicle_type = fields.Selection(
         selection=[('car', 'Car'), ('bike', 'Bike'), ('other', 'Other')],
         string='Base Layout',
         default='car',
         required=True,
+        help='Current selection for base layout.',
     )
     road_tax_rate = fields.Float(
         string='Road Tax Rate (%)',
@@ -29,10 +33,11 @@ class FleetVehicleType(models.Model):
         default=False,
         help='Enable if vehicles of this type support airbags.',
     )
-    active = fields.Boolean(default=True)
+    active = fields.Boolean(default=True, help='Indicates whether active is enabled or active.')
 
     @api.constrains('road_tax_rate')
     def _check_road_tax_rate(self):
+        """Validate constraints on road tax rate."""
         for rec in self:
             if rec.road_tax_rate < 0.0:
                 raise ValidationError(_('Road Tax Rate (%) cannot be negative.'))

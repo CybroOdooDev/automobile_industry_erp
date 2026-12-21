@@ -15,16 +15,18 @@ class AutomobilePdiReportWizard(models.TransientModel):
     _report_xmlid = 'automobile_sales.action_report_automobile_pdi'
     _report_file_prefix = 'pdi_report'
 
-    partner_id = fields.Many2one('res.partner', string='Customer')
+    partner_id = fields.Many2one('res.partner', string='Customer', help='Customer linked to this record.')
     quality_user_id = fields.Many2one(
         'res.users',
         string='Assigned Inspection Employee',
         domain="[('share', '=', False)]",
+        help='Assigned Inspection Employee linked to this record.',
     )
     inspector_id = fields.Many2one(
         'res.users',
         string='Quality Inspector',
         domain="[('share', '=', False)]",
+        help='Quality Inspector linked to this record.',
     )
     state = fields.Selection(
         selection=[
@@ -35,9 +37,11 @@ class AutomobilePdiReportWizard(models.TransientModel):
             ('failed', 'PDI Failed'),
         ],
         string='PDI Status',
+        help='Current selection for pdi status.',
     )
 
     def _get_specific_filename_parts(self):
+        """Return specific filename parts."""
         parts = []
         if self.partner_id:
             parts.append(self.partner_id.name)
@@ -50,6 +54,7 @@ class AutomobilePdiReportWizard(models.TransientModel):
         return parts
 
     def _get_sql_parts(self):
+        """Return sql parts."""
         lang = self._sql_lang()
         select_sql = """
             SELECT
@@ -110,6 +115,7 @@ class AutomobilePdiReportWizard(models.TransientModel):
         return select_sql, from_sql, where_clauses, params, 'COALESCE(pdi.inspection_date, pdi.create_date) DESC, pdi.id DESC', filters
 
     def _get_columns(self):
+        """Return columns."""
         return [
             {'label': _('PDI Ref'), 'type': 'text', 'align': 'left'},
             {'label': _('Inspection Date'), 'type': 'date', 'align': 'center'},
@@ -124,6 +130,7 @@ class AutomobilePdiReportWizard(models.TransientModel):
         ]
 
     def _build_rows_from_sql(self, sql_rows, currency):
+        """Internal helper to build rows from sql."""
         raw_rows = []
         display_rows = []
         passed_count = 0

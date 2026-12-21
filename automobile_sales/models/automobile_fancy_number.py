@@ -25,6 +25,8 @@ _FANCY_EDITABLE_RTO_STATES = (
 
 
 class AutomobileFancyNumber(models.Model):
+    """Vehicle Fancy / Choice Number Request model."""
+
     _name = 'automobile.fancy.number'
     _description = 'Vehicle Fancy / Choice Number Request'
     _inherit = ['mail.thread', 'mail.activity.mixin']
@@ -41,6 +43,7 @@ class AutomobileFancyNumber(models.Model):
         copy=False,
         default=lambda self: _('New'),
         tracking=True,
+        help='Fancy Request Ref. for this record.',
     )
     rto_id = fields.Many2one(
         'automobile.rto.registration',
@@ -50,6 +53,7 @@ class AutomobileFancyNumber(models.Model):
         ondelete='cascade',
         index=True,
         tracking=True,
+        help='RTO Registration linked to this record.',
     )
     company_id = fields.Many2one(
         'res.company',
@@ -57,40 +61,47 @@ class AutomobileFancyNumber(models.Model):
         string='Company',
         store=True,
         index=True,
+        help='Company referenced from rto_id.company_id.',
     )
     currency_id = fields.Many2one(
         'res.currency',
         related='company_id.currency_id',
         store=True,
+        help='Currency referenced from company_id.currency_id.',
     )
     sale_order_id = fields.Many2one(
         'sale.order',
         related='rto_id.sale_order_id',
         string='Sales Order',
         store=True,
+        help='Sales Order referenced from rto_id.sale_order_id.',
     )
     partner_id = fields.Many2one(
         'res.partner',
         related='rto_id.partner_id',
         string='Customer',
         store=True,
+        help='Customer referenced from rto_id.partner_id.',
     )
     vehicle_product_id = fields.Many2one(
         'product.product',
         related='rto_id.vehicle_product_id',
         string='Vehicle Variant',
         store=True,
+        help='Vehicle Variant referenced from rto_id.vehicle_product_id.',
     )
     fleet_vehicle_id = fields.Many2one(
         'fleet.vehicle',
         related='rto_id.fleet_vehicle_id',
         string='Fleet Vehicle (VIN)',
         store=True,
+        help='Fleet Vehicle (VIN) referenced from rto_id.fleet_vehicle_id.',
     )
     rto_state = fields.Selection(
         related='rto_id.state',
         string='RTO Status',
         store=True,
+        help='RTO Status referenced from rto_id.state.',
     )
     state = fields.Selection(
         selection=[
@@ -104,26 +115,31 @@ class AutomobileFancyNumber(models.Model):
         required=True,
         copy=False,
         tracking=True,
+        help='Current selection for status.',
     )
     fancy_requested_no = fields.Char(
         string='Requested Fancy / Choice No.',
         copy=False,
         tracking=True,
+        help='Requested Fancy / Choice No. for this record.',
     )
     allotted_number = fields.Char(
         string='Allotted Fancy Number',
         copy=False,
         tracking=True,
+        help='Allotted Fancy Number for this record.',
     )
     fancy_booking_ref = fields.Char(
         string='Booking / Allotment Ref.',
         copy=False,
         tracking=True,
+        help='Booking / Allotment Ref. for this record.',
     )
     fancy_allotment_expiry = fields.Date(
         string='Allotment Valid Upto',
         copy=False,
         tracking=True,
+        help='Allotment Valid Upto for this record.',
     )
     fancy_fee_paid_by = fields.Selection(
         selection=[
@@ -135,23 +151,27 @@ class AutomobileFancyNumber(models.Model):
         required=True,
         copy=False,
         tracking=True,
+        help='Current selection for fancy fee paid by.',
     )
     fancy_number_fee = fields.Monetary(
         string='Fancy Number Fee',
         currency_field='currency_id',
         copy=False,
         tracking=True,
+        help='Fancy Number Fee value recorded for this record.',
     )
     fancy_allotment_doc = fields.Binary(
         string='Allotment Letter (PDF)',
         attachment=True,
         copy=False,
+        help='Allotment Letter (PDF) for this record.',
     )
-    fancy_allotment_filename = fields.Char(string='Allotment Letter Filename', copy=False)
-    notes = fields.Text(string='Notes', copy=False, tracking=True)
-    is_editable = fields.Boolean(compute='_compute_is_editable')
+    fancy_allotment_filename = fields.Char(string='Allotment Letter Filename', copy=False, help='Allotment Letter Filename for this record.')
+    notes = fields.Text(string='Notes', copy=False, tracking=True, help='Notes for this record.')
+    is_editable = fields.Boolean(compute='_compute_is_editable', help='Indicates whether is editable is enabled or active.')
 
     def _compute_is_editable(self):
+        """Compute is editable."""
         is_rto = self.env.user.has_group('automobile_sales.group_rto_registration')
         for rec in self:
             rec.is_editable = (
@@ -162,12 +182,14 @@ class AutomobileFancyNumber(models.Model):
 
     @staticmethod
     def _normalize_vals(vals):
+        """Internal helper to normalize vals."""
         for fname in ('fancy_requested_no', 'allotted_number', 'fancy_booking_ref'):
             if fname in vals and isinstance(vals[fname], str):
                 vals[fname] = vals[fname].strip().upper() or False
         return vals
 
     def _validate_allotment_pdf(self):
+        """Internal helper to validate allotment pdf."""
         for rec in self:
             if rec.fancy_allotment_doc:
                 fname = (rec.fancy_allotment_filename or '').strip()
@@ -199,6 +221,7 @@ class AutomobileFancyNumber(models.Model):
 
     @api.constrains('rto_id', 'sale_order_id', 'rto_state')
     def _check_unique_sale_order(self):
+        """Validate constraints on unique sale order."""
         for rec in self:
             if rec.sale_order_id and rec.rto_state != 'cancelled':
                 dup = self.sudo().search([
@@ -215,20 +238,24 @@ class AutomobileFancyNumber(models.Model):
 
     @api.constrains('fancy_number_fee')
     def _check_fancy_number_fee(self):
+        """Validate constraints on fancy number fee."""
         for rec in self:
             if rec.fancy_number_fee < 0:
                 raise ValidationError(_('Fancy Number Fee cannot be negative.'))
 
     @api.constrains('fancy_allotment_doc', 'fancy_allotment_filename', 'state')
     def _check_allotment_pdf(self):
+        """Validate constraints on allotment pdf."""
         self._validate_allotment_pdf()
 
     def _check_rto_group(self):
+        """Validate constraints on rto group."""
         if not self.env.user.has_group('automobile_sales.group_rto_registration'):
             raise AccessError(_('Only RTO Registration Team members can manage Fancy Number Requests.'))
 
     @api.model_create_multi
     def create(self, vals_list):
+        """Create records with automobile dealership defaults and validations."""
         Rto = self.env['automobile.rto.registration'].sudo()
         cleaned = []
         seen_orders = set()
@@ -264,11 +291,13 @@ class AutomobileFancyNumber(models.Model):
         return super().create(cleaned)
 
     def copy(self, default=None):
+        """Handle copy."""
         raise UserError(_(
             'Fancy Number Requests cannot be duplicated. Only one active record is allowed per Sales Order.'
         ))
 
     def write(self, vals):
+        """Update records while enforcing dealership workflow locks and syncs."""
         vals = self._normalize_vals(dict(vals))
         if not self.env.context.get('skip_state_lock') and not self.env.su:
             written = set(vals.keys()) - _FANCY_SYSTEM_WRITE_FIELDS
@@ -290,6 +319,7 @@ class AutomobileFancyNumber(models.Model):
 
     @api.ondelete(at_uninstall=False)
     def _unlink_draft_only(self):
+        """Enforce deletion rule: draft only."""
         for rec in self:
             if rec.rto_state not in _FANCY_EDITABLE_RTO_STATES or rec.state == 'allotted':
                 raise UserError(_(
@@ -299,6 +329,7 @@ class AutomobileFancyNumber(models.Model):
 
     # --- Workflow Actions (RTO Group) ---
     def action_start_auction(self):
+        """Execute workflow action: start auction."""
         self._check_rto_group()
         for rec in self:
             if rec.rto_state not in _FANCY_EDITABLE_RTO_STATES:
@@ -314,6 +345,7 @@ class AutomobileFancyNumber(models.Model):
         return True
 
     def action_mark_allotted(self):
+        """Execute workflow action: mark allotted."""
         self._check_rto_group()
         today = fields.Date.context_today(self)
         for rec in self:
@@ -360,6 +392,7 @@ class AutomobileFancyNumber(models.Model):
         return True
 
     def action_fallback_regular(self):
+        """Execute workflow action: fallback regular."""
         self._check_rto_group()
         for rec in self:
             if rec.rto_state not in _FANCY_EDITABLE_RTO_STATES:
@@ -393,6 +426,7 @@ class AutomobileFancyNumber(models.Model):
         return True
 
     def action_retry(self):
+        """Execute workflow action: retry."""
         self._check_rto_group()
         for rec in self:
             if rec.rto_state not in _FANCY_EDITABLE_RTO_STATES:
@@ -407,6 +441,7 @@ class AutomobileFancyNumber(models.Model):
 
     # --- Navigation Smart Buttons ---
     def action_view_rto(self):
+        """Open window action for rto."""
         self.ensure_one()
         return {
             'name': _('RTO Registration'),
@@ -417,6 +452,7 @@ class AutomobileFancyNumber(models.Model):
         }
 
     def action_view_sale_order(self):
+        """Open window action for sale order."""
         self.ensure_one()
         return {
             'name': _('Sales Order'),
@@ -427,6 +463,7 @@ class AutomobileFancyNumber(models.Model):
         }
 
     def action_view_fleet_vehicle(self):
+        """Open window action for fleet vehicle."""
         self.ensure_one()
         return {
             'name': _('Fleet Vehicle'),

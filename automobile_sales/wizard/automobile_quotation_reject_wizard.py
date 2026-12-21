@@ -5,6 +5,8 @@ from odoo.exceptions import AccessError, UserError
 
 
 class AutomobileQuotationRejectWizard(models.TransientModel):
+    """Sales Manager Quotation Rejection Wizard model."""
+
     _name = 'automobile.quotation.reject.wizard'
     _description = 'Sales Manager Quotation Rejection Wizard'
 
@@ -14,6 +16,7 @@ class AutomobileQuotationRejectWizard(models.TransientModel):
         required=True,
         readonly=True,
         ondelete='cascade',
+        help='Quotation linked to this record.',
     )
     rejection_reason = fields.Text(
         string='Rejection Reason',
@@ -22,6 +25,7 @@ class AutomobileQuotationRejectWizard(models.TransientModel):
     )
 
     def action_confirm_reject(self):
+        """Execute workflow action: confirm reject."""
         self.ensure_one()
         if not (
             self.env.su

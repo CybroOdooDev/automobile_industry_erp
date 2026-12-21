@@ -81,6 +81,14 @@
             (0, 0, {'view_mode': 'kanban', 'view_id': ref('product_automobile_vehicle_kanban_view')}),
             (0, 0, {'view_mode': 'list', 'view_id': ref('product_automobile_vehicle_tree_view')}),
             (0, 0, {'view_mode': 'form', 'view_id': ref('product_automobile_vehicle_form_view')})]"/>
+        <field name="help" type="html">
+            <p class="o_view_nocontent_empty_folder">
+                No Vehicle Products yet
+            </p>
+            <p>
+                Vehicle products are synchronized from Fleet Vehicle Models.
+            </p>
+        </field>
     </record>
 
     <record id="action_automobile_accessories" model="ir.actions.act_window">
@@ -89,5 +97,13 @@
         <field name="view_mode">kanban,list,form</field>
         <field name="domain">[('is_vehicle_accessory', '=', True)]</field>
         <field name="context">{'default_is_vehicle_accessory': True, 'default_type': 'consu', 'default_is_storable': True}</field>
+        <field name="help" type="html">
+            <p class="o_view_nocontent_smiling_face">
+                Create a Vehicle Accessory or Customisation
+            </p>
+            <p>
+                Add accessories and customisation products that can be offered on vehicle models and job cards.
+            </p>
+        </field>
     </record>
 </odoo>

@@ -4,6 +4,8 @@ from odoo import api, fields, models
 
 
 class PurchaseOrder(models.Model):
+    """Automobile dealership extensions for purchase.order."""
+
     _inherit = 'purchase.order'
 
     automobile_source_pdi_id = fields.Many2one(
@@ -11,18 +13,21 @@ class PurchaseOrder(models.Model):
         string='Source Failed PDI',
         copy=False,
         tracking=True,
+        help='Source Failed PDI linked to this record.',
     )
     automobile_sale_order_id = fields.Many2one(
         'sale.order',
         string='Automobile Sales Order',
         copy=False,
         tracking=True,
+        help='Automobile Sales Order linked to this record.',
     )
     automobile_license_plate_id = fields.Many2one(
         'automobile.license.plate',
         string='Automobile License Plate (HSRP)',
         copy=False,
         tracking=True,
+        help='Automobile License Plate (HSRP) linked to this record.',
     )
 
     def _sync_hsrp_plate_cost(self):
@@ -34,11 +39,13 @@ class PurchaseOrder(models.Model):
                 plate.with_context(skip_state_lock=True).write({'hsrp_unit_cost': amount})
 
     def button_confirm(self):
+        """Handle button confirm."""
         res = super().button_confirm()
         self._sync_hsrp_plate_cost()
         return res
 
     def write(self, vals):
+        """Update records while enforcing dealership workflow locks and syncs."""
         res = super().write(vals)
         if {'order_line', 'state'} & set(vals):
             self._sync_hsrp_plate_cost()
@@ -46,15 +53,19 @@ class PurchaseOrder(models.Model):
 
 
 class PurchaseOrderLine(models.Model):
+    """Automobile dealership extensions for purchase.order.line."""
+
     _inherit = 'purchase.order.line'
 
     @api.model_create_multi
     def create(self, vals_list):
+        """Create records with automobile dealership defaults and validations."""
         lines = super().create(vals_list)
         lines.mapped('order_id')._sync_hsrp_plate_cost()
         return lines
 
     def write(self, vals):
+        """Update records while enforcing dealership workflow locks and syncs."""
         res = super().write(vals)
         if {'price_unit', 'product_qty'} & set(vals):
             self.mapped('order_id')._sync_hsrp_plate_cost()

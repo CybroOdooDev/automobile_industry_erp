@@ -23,8 +23,8 @@ class AutomobileReportWizardMixin(models.AbstractModel):
     _name = 'automobile.report.wizard.mixin'
     _description = 'Automobile Report Wizard Mixin'
 
-    date_from = fields.Date(string='Date From')
-    date_to = fields.Date(string='Date To')
+    date_from = fields.Date(string='Date From', help='Date From for this record.')
+    date_to = fields.Date(string='Date To', help='Date To for this record.')
     company_id = fields.Many2one(
         'res.company',
         string='Company',
@@ -45,6 +45,7 @@ class AutomobileReportWizardMixin(models.AbstractModel):
                 raise ValidationError(_('Date From (%s) cannot be later than Date To (%s).', rec.date_from, rec.date_to))
 
     def _validate_filters(self):
+        """Internal helper to validate filters."""
         self.ensure_one()
         if self.date_from and self.date_to and self.date_from > self.date_to:
             raise ValidationError(_('Date From (%s) cannot be later than Date To (%s).', self.date_from, self.date_to))
@@ -67,6 +68,7 @@ class AutomobileReportWizardMixin(models.AbstractModel):
         return dt_from, dt_to
 
     def _add_sql_date_filter(self, where_clauses, params, filters, col_sql, is_datetime=True, label='Date Range'):
+        """Internal helper to add sql date filter."""
         if not self.date_from and not self.date_to:
             return
         if is_datetime:
@@ -92,6 +94,7 @@ class AutomobileReportWizardMixin(models.AbstractModel):
             filters.append([_(label), _('Up to %s', self.date_to)])
 
     def _add_sql_company_filter(self, where_clauses, params, filters, col_sql, allow_false=False):
+        """Internal helper to add sql company filter."""
         if self.company_id:
             where_clauses.append(f'{col_sql} = %s')
             params.append(self.company_id.id)
@@ -125,6 +128,7 @@ class AutomobileReportWizardMixin(models.AbstractModel):
         return sql
 
     def _sql_lang(self):
+        """Internal helper to sql lang."""
         return self.env.lang or 'en_US'
 
     def _extract_text(self, value, default='-'):
@@ -140,6 +144,7 @@ class AutomobileReportWizardMixin(models.AbstractModel):
         return str(value)
 
     def _format_variant_label(self, tmpl_name, attr_vals):
+        """Internal helper to format variant label."""
         base = self._extract_text(tmpl_name, default='')
         if not base:
             return '-'
@@ -148,11 +153,13 @@ class AutomobileReportWizardMixin(models.AbstractModel):
 
     @staticmethod
     def _format_model_label(brand_name, model_name):
+        """Internal helper to format model label."""
         if not model_name:
             return '-'
         return f'{brand_name}/{model_name}' if brand_name else model_name
 
     def _selection_label(self, model_name, field_name, value):
+        """Internal helper to selection label."""
         if not value:
             return '-'
         field = self.env[model_name]._fields.get(field_name)
@@ -162,15 +169,18 @@ class AutomobileReportWizardMixin(models.AbstractModel):
         return mapping.get(value, str(value))
 
     def _format_dt_local(self, value, with_time=False):
+        """Internal helper to format dt local."""
         if not value:
             return None
         local_dt = fields.Datetime.context_timestamp(self, value)
         return local_dt.strftime('%Y-%m-%d %H:%M') if with_time else local_dt.strftime('%Y-%m-%d')
 
     def _format_monetary(self, amount, currency):
+        """Internal helper to format monetary."""
         return formatLang(self.env, amount or 0.0, currency_obj=currency)
 
     def _convert_amount(self, amount, src_currency_id, target_currency, company_id=None):
+        """Internal helper to convert amount."""
         val = amount or 0.0
         if not src_currency_id or not target_currency or src_currency_id == target_currency.id:
             return val
@@ -184,15 +194,18 @@ class AutomobileReportWizardMixin(models.AbstractModel):
 
     @staticmethod
     def _sanitize_filename_part(value):
+        """Internal helper to sanitize filename part."""
         if not value:
             return ''
         cleaned = re.sub(r'[^A-Za-z0-9-]+', '_', str(value).strip())
         return cleaned.strip('_')
 
     def _get_specific_filename_parts(self):
+        """Return specific filename parts."""
         return []
 
     def _get_filename_filter_parts(self):
+        """Return filename filter parts."""
         parts = []
         if self.date_from:
             parts.append(self.date_from.strftime('%d%b%Y'))
@@ -220,12 +233,15 @@ class AutomobileReportWizardMixin(models.AbstractModel):
         raise NotImplementedError
 
     def _get_columns(self):
+        """Return columns."""
         raise NotImplementedError
 
     def _build_rows_from_sql(self, sql_rows, currency):
+        """Internal helper to build rows from sql."""
         raise NotImplementedError
 
     def _has_matching_records(self):
+        """Internal helper to has matching records."""
         self.env[self._target_model_name].check_access('read')
         self.env.flush_all()
         _select_sql, from_sql, where_clauses, params, _order_sql, _filters = self._get_sql_parts()
@@ -235,6 +251,7 @@ class AutomobileReportWizardMixin(models.AbstractModel):
         return bool(self.env.cr.fetchone())
 
     def _execute_sql_query(self):
+        """Internal helper to execute sql query."""
         self.env[self._target_model_name].check_access('read')
         self.env.flush_all()
         select_sql, from_sql, where_clauses, params, order_sql, filters = self._get_sql_parts()
@@ -245,6 +262,7 @@ class AutomobileReportWizardMixin(models.AbstractModel):
         return self.env.cr.dictfetchall(), filters
 
     def _prepare_report_data(self):
+        """Prepare dictionary values for report data."""
         self._validate_filters()
         sql_rows, filters = self._execute_sql_query()
         if not sql_rows:
@@ -300,6 +318,7 @@ class AutomobileReportWizardMixin(models.AbstractModel):
 
     @api.model
     def _currency_excel_format(self, symbol, position):
+        """Internal helper to currency excel format."""
         escaped = (symbol or '$').replace('"', '\\"')
         if position == 'after':
             return f'#,##0.00 "{escaped}"'

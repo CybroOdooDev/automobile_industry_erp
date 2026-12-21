@@ -589,8 +589,8 @@ class TestAutomobileDealershipWorkflow(TransactionCase):
         pdi.with_user(self.user_quality_insp).write({'notes': 'Inspector checked & verified'})
         pdi.with_user(self.user_quality_insp).action_pass_pdi()
         self.assertEqual(pdi.state, 'passed')
-        self.assertNotIn('repair', dict(pdi._fields['failure_disposition'].selection))
-        self.assertNotIn('repair', dict(self.env['automobile.pdi.fail.wizard']._fields['disposition'].selection))
+        self.assertIn('repair', dict(pdi._fields['failure_disposition'].selection))
+        self.assertIn('repair', dict(self.env['automobile.pdi.fail.wizard']._fields['disposition'].selection))
         self.assertFalse(order.rto_id)
 
         # Customer Invoice creation + Payment -> creates Insurance Policy; Policy Issue -> creates RTO & notifies assigned RTO
@@ -857,7 +857,7 @@ class TestAutomobileDealershipWorkflow(TransactionCase):
         self.assertEqual(picking.state, 'done')
 
     def test_06_pdi_photo_gate_repair_loop_and_vendor_return_replacement(self):
-        """Enforce mandatory per-line photo, Re-PDI loop (no Repair option), Vendor Return without/with replacement PO & fresh PDI."""
+        """Enforce mandatory per-line photo, Repair repeat loop, Vendor Return without/with replacement PO & fresh PDI."""
         zx_spec = self.env['fleet.vehicle'].create({
             'model_id': self.model_city.id,
             'vehicle_role': 'catalog_spec',
@@ -908,21 +908,23 @@ class TestAutomobileDealershipWorkflow(TransactionCase):
             line.with_user(self.user_quality).write({'photo': sample_photo, 'photo_filename': f'{line.id}.jpg'})
         pdi1.with_user(self.user_quality).action_submit_pdi()
 
-        # 4.4: Fail with Re-PDI (no Repair option) -> creates Attempt #2 PDI
+        # 4.4 + 4.5: Fail with Repair -> creates Repair Order -> completion creates Attempt #2 PDI
         fail_act = pdi1.with_user(self.user_quality_insp).action_fail_pdi()
         self.assertEqual(fail_act.get('res_model'), 'automobile.pdi.fail.wizard')
         FailWiz = self.env['automobile.pdi.fail.wizard']
-        self.assertNotIn('repair', dict(FailWiz._fields['disposition'].selection))
+        self.assertIn('repair', dict(FailWiz._fields['disposition'].selection))
         fail_wiz1 = FailWiz.with_user(self.user_quality_insp).create({
             'pdi_id': pdi1.id,
-            'disposition': 're_pdi',
+            'disposition': 'repair',
             'failure_reason': 'Scratch on front bumper',
-            're_pdi_employee_mode': 'same',
-            're_pdi_user_id': self.user_quality.id,
+            'repair_user_id': self.user_quality.id,
         })
         fail_wiz1.action_confirm_fail()
         self.assertEqual(pdi1.state, 'failed')
-        self.assertEqual(pdi1.failure_disposition, 're_pdi')
+        self.assertEqual(pdi1.failure_disposition, 'repair')
+        self.assertTrue(pdi1.repair_order_id)
+
+        pdi1.repair_order_id.sudo().action_repair_done()
         pdi2 = order.pdi_id
         self.assertNotEqual(pdi2, pdi1)
         self.assertEqual(pdi2.previous_pdi_id, pdi1)
@@ -1999,7 +2001,7 @@ class TestAutomobileDealershipWorkflow(TransactionCase):
         self.assertEqual(lead_ni.lost_reason_id.name, 'Not Interested')
 
     def test_12_license_plate_receive_repair_auto_affix(self):
-        """Receiving HSRP plates and clicking Affixed on Vehicle updates plate state directly without repair module, and removed settings are gone."""
+        """Receiving HSRP plates creates & confirms a Repair Order; completing the repair auto-runs action_affix_plate(), and removed settings are gone."""
         # 1. Verify Fleet & Variant Synchronization fields removed from Configuration Settings
         SettingsModel = self.env['res.config.settings']
         for removed_field in (
@@ -2116,13 +2118,22 @@ class TestAutomobileDealershipWorkflow(TransactionCase):
         plate.with_user(self.user_rto).write({'hsrp_vendor_id': hsrp_vendor.id, 'hsrp_unit_cost': 1100.0})
         plate.with_user(self.user_rto).action_order_plate()
         self.assertEqual(plate.state, 'ordered')
+        self.assertFalse(plate.repair_order_id)
 
-        # 3. Receive plate -> ready for direct Affixed on Vehicle action
+        # 3. Receive plate -> auto-creates & confirms Repair Order
         plate.with_user(self.user_rto).action_receive_plate()
         self.assertEqual(plate.state, 'received')
+        repair = plate.repair_order_id
+        self.assertTrue(repair)
+        self.assertEqual(repair.state, 'confirmed')
+        self.assertEqual(repair.automobile_license_plate_id, plate)
+        repair_act = plate.with_user(self.user_rto).action_view_repair_order()
+        self.assertEqual(repair_act['res_model'], 'repair.order')
+        self.assertEqual(repair_act['res_id'], repair.id)
 
-        # 4. Clicking Affixed on Vehicle directly transitions plate state to affixed
-        plate.with_user(self.user_rto).action_affix_plate()
+        # 4. Completing Repair Order automatically triggers action_affix_plate()
+        repair.sudo().action_repair_end()
+        self.assertEqual(repair.state, 'done')
         self.assertEqual(plate.state, 'affixed')
         self.assertEqual(rto.plate_state, 'affixed')
         self.assertTrue(plate.plate_affixed_date)
@@ -2452,6 +2463,12 @@ class TestAutomobileDealershipWorkflow(TransactionCase):
         plate_rec.with_user(self.user_rto).action_receive_plate()
         self.assertEqual(plate_rec.state, 'received')
         self.assertEqual(po_receipt.state, 'done')
+        self.assertTrue(plate_rec.repair_order_id)
+        self.assertEqual(plate_rec.repair_order_id.state, 'confirmed')
+        self.assertEqual(plate_rec.repair_order_id.automobile_license_plate_id, plate_rec)
+        repair_act = plate_rec.with_user(self.user_rto).action_view_repair_order()
+        self.assertEqual(repair_act['res_model'], 'repair.order')
+        self.assertEqual(repair_act['res_id'], plate_rec.repair_order_id.id)
         po_line = plate_rec.hsrp_po_id.sudo().order_line.filtered(lambda l: not l.display_type)[:1]
         self.assertEqual(po_line.qty_received, 1.0)
         self.assertEqual(plate_rec.hsrp_po_id.sudo().receipt_status, 'full')
@@ -2467,8 +2484,9 @@ class TestAutomobileDealershipWorkflow(TransactionCase):
             'hsrp_rear_laser_code': 'IN-R-0007B',
             'plate_fitment_photo': 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=',
         })
-        # Direct Affixed on Vehicle action runs action_affix_plate()
-        plate_rec.with_user(self.user_rto).action_affix_plate()
+        # Completing the Plate Fitment Repair Order automatically runs action_affix_plate()
+        plate_rec.repair_order_id.sudo().action_repair_end()
+        self.assertEqual(plate_rec.repair_order_id.state, 'done')
         self.assertEqual(plate_rec.state, 'affixed')
         self.assertEqual(rto.plate_state, 'affixed')
         self.assertFalse(order.picking_ids)
@@ -2581,8 +2599,8 @@ class TestAutomobileDealershipWorkflow(TransactionCase):
         pdi.with_user(self.user_quality).action_submit_pdi()
         pdi.with_user(self.user_quality_insp).action_pass_pdi()
         self.assertEqual(pdi.state, 'passed')
-        self.assertNotIn('repair', dict(pdi._fields['failure_disposition'].selection))
-        self.assertNotIn('repair', dict(self.env['automobile.pdi.fail.wizard']._fields['disposition'].selection))
+        self.assertIn('repair', dict(pdi._fields['failure_disposition'].selection))
+        self.assertIn('repair', dict(self.env['automobile.pdi.fail.wizard']._fields['disposition'].selection))
         policy = order.insurance_policy_id
         self.assertTrue(policy)
         self.assertEqual(policy.state, 'requested')
@@ -3014,6 +3032,221 @@ class TestAutomobileDealershipWorkflow(TransactionCase):
         self.assertIn(invoices.payment_state, ('in_payment', 'paid'))
         self.assertTrue(order.is_customer_invoice_paid)
         self.assertTrue(order.rto_id)
+
+    def test_16_job_card_contact_compute_insurance_company_flag_and_manual_policy(self):
+        """Verify Job Card email/phone compute overwrite, is_insurance_company/agent filtering, manual insurance policy vehicle filtering, and action help/views."""
+        # 1. Job Card email & phone compute always overwrites when customer changes
+        cust_a = self.env['res.partner'].create({
+            'name': 'Cust Alpha',
+            'email': 'alpha@example.com',
+            'phone': '+91-9000011111',
+        })
+        cust_b = self.env['res.partner'].create({
+            'name': 'Cust Beta',
+            'email': 'beta@example.com',
+            'phone': '+91-9000022222',
+        })
+        jc = self.env['automobile.job.card'].with_user(self.user_sales).create({
+            'partner_id': cust_a.id,
+        })
+        self.assertEqual(jc.email_from, 'alpha@example.com')
+        self.assertEqual(jc.phone, '+91-9000011111')
+        jc.with_user(self.user_sales).write({'partner_id': cust_b.id})
+        self.assertEqual(jc.email_from, 'beta@example.com')
+        self.assertEqual(jc.phone, '+91-9000022222')
+
+        # 2. Insurance Company boolean on res.partner + Agent filtering
+        ins_co = self.env['res.partner'].create({
+            'name': 'Star Motor Insurance',
+            'is_company': True,
+            'is_insurance_company': True,
+            'email': 'star@ins.example.com',
+        })
+        agent_star = self.env['res.partner'].create({
+            'name': 'Star Agent',
+            'parent_id': ins_co.id,
+            'email': 'agent@star.example.com',
+        })
+        other_co = self.env['res.partner'].create({
+            'name': 'Other Non-Insurer Partner',
+            'is_company': True,
+            'is_insurance_company': False,
+        })
+        vtype_car = self.env.ref('automobile_sales.vehicle_type_car')
+        ins_partner = self.env['automobile.vehicle.insurance'].sudo().create({
+            'insurance_company_id': ins_co.id,
+            'agent_id': agent_star.id,
+            'line_ids': [Command.create({
+                'vehicle_type_id': vtype_car.id,
+                'insurance_type': 'comprehensive',
+                'min_years': '1',
+                'rate_pct': 3.0,
+            })],
+        })
+        self.assertIn(ins_co, self.env['res.partner'].search([('is_insurance_company', '=', True)]))
+        self.assertNotIn(other_co, self.env['res.partner'].search([('is_insurance_company', '=', True)]))
+
+        # 3. Manual Insurance Policy: sale_order_id optional, partner_id & fleet_vehicle_id required, customer vehicle filter
+        Policy = self.env['automobile.insurance.policy'].sudo()
+        self.assertFalse(Policy._fields['sale_order_id'].required)
+        self.assertTrue(Policy._fields['partner_id'].required)
+        self.assertTrue(Policy._fields['fleet_vehicle_id'].required)
+
+        sold_a = self.env['fleet.vehicle'].sudo().create({
+            'model_id': self.model_city.id,
+            'vehicle_role': 'customer_sold',
+            'customer_id': cust_a.id,
+            'vin_sn': 'VIN-SOLD-A-16',
+        })
+        sold_b = self.env['fleet.vehicle'].sudo().create({
+            'model_id': self.model_city.id,
+            'vehicle_role': 'customer_sold',
+            'customer_id': cust_b.id,
+            'vin_sn': 'VIN-SOLD-B-16',
+        })
+        manual_policy = Policy.create({
+            'partner_id': cust_a.id,
+            'fleet_vehicle_id': sold_a.id,
+            'insurance_line_id': ins_partner.line_ids[:1].id,
+            'duration_years': '1',
+            'ex_showroom_price': 1000000.0,
+            'customer_amount': 30000.0,
+        })
+        self.assertFalse(manual_policy.sale_order_id)
+        self.assertEqual(manual_policy.insurance_company_id, ins_co)
+        self.assertEqual(manual_policy.agent_id, agent_star)
+        self.assertIn(sold_a, manual_policy.available_fleet_vehicle_ids)
+        self.assertNotIn(sold_b, manual_policy.available_fleet_vehicle_ids)
+
+        # 4. Actions have non-empty help messages and extra view modes
+        for xmlid in (
+            'automobile_sales.action_automobile_job_card',
+            'automobile_sales.action_automobile_test_drives',
+            'automobile_sales.action_automobile_trade_in',
+            'automobile_sales.action_automobile_pdi',
+            'automobile_sales.action_automobile_insurance_policies',
+            'automobile_sales.action_automobile_rto',
+            'automobile_sales.action_automobile_fancy_number',
+            'automobile_sales.action_automobile_license_plate',
+            'automobile_sales.action_automobile_rc_book',
+            'automobile_sales.action_automobile_vehicle_insurance',
+        ):
+            act = self.env.ref(xmlid)
+            self.assertTrue(act.help, f'Action {xmlid} should have an empty-state help message')
+            self.assertIn('kanban', act.view_mode, f'Action {xmlid} should include kanban view')
+
+    def test_17_kanban_stages_branch_address_insurance_card_and_policy_filters(self):
+        """Verify expanded Kanban state stages with folded Cancelled, disabled drag-drop, Branch Address contact type, Insurance Kanban fields, and delivered VIN filtering."""
+        # 1. Test Drive & Job Card Kanban stages expand all states and fold Cancelled
+        td_groups = self.env['automobile.test.drive'].with_context(read_group_expand=True).formatted_read_group(
+            [], ['state'], ['__count']
+        )
+        self.assertEqual(
+            [g['state'] for g in td_groups],
+            ['draft', 'scheduled', 'done', 'not_interested', 'cancelled'],
+        )
+        self.assertTrue(next(g for g in td_groups if g['state'] == 'cancelled').get('__fold'))
+        self.assertFalse(next(g for g in td_groups if g['state'] == 'draft').get('__fold'))
+
+        jc_groups = self.env['automobile.job.card'].with_context(read_group_expand=True).formatted_read_group(
+            [], ['state'], ['__count']
+        )
+        self.assertEqual(
+            [g['state'] for g in jc_groups],
+            ['draft', 'negotiation', 'quoted', 'done', 'cancelled'],
+        )
+        self.assertTrue(next(g for g in jc_groups if g['state'] == 'cancelled').get('__fold'))
+        self.assertFalse(next(g for g in jc_groups if g['state'] == 'draft').get('__fold'))
+
+        td_kanban_arch = self.env['automobile.test.drive'].get_view(
+            view_id=self.env.ref('automobile_sales.view_automobile_test_drive_kanban').id,
+            view_type='kanban',
+        )['arch']
+        jc_kanban_arch = self.env['automobile.job.card'].get_view(
+            view_id=self.env.ref('automobile_sales.view_automobile_job_card_kanban').id,
+            view_type='kanban',
+        )['arch']
+        self.assertIn('records_draggable="0"', td_kanban_arch)
+        self.assertIn('records_draggable="0"', jc_kanban_arch)
+
+        # 2. res.partner Branch Address type & Insurance Kanban card fields
+        ins_co = self.env['res.partner'].create({
+            'name': 'Branch Insurer Ltd',
+            'is_company': True,
+            'is_insurance_company': True,
+        })
+        agent = self.env['res.partner'].create({
+            'name': 'Kiran Agent',
+            'parent_id': ins_co.id,
+        })
+        branch = self.env['res.partner'].create({
+            'name': 'Calicut Branch',
+            'parent_id': ins_co.id,
+            'type': 'branch',
+            'street': 'Mavoor Road',
+            'city': 'Kozhikode',
+        })
+        self.assertEqual(branch.type_address_label, 'Branch Address')
+        partner_arch = self.env['res.partner'].get_view(view_type='form')['arch']
+        self.assertIn("'branch': 'store'", partner_arch)
+
+        ins_partner = self.env['automobile.vehicle.insurance'].sudo().create({
+            'insurance_company_id': ins_co.id,
+            'agent_id': agent.id,
+            'branch_id': branch.id,
+            'partnership_rate': 14.5,
+        })
+        self.assertEqual(ins_partner.agent_name, 'Kiran Agent')
+        self.assertIn('Kozhikode', ins_partner.branch_address or '')
+        ins_kanban_arch = self.env['automobile.vehicle.insurance'].get_view(
+            view_id=self.env.ref('automobile_sales.view_automobile_vehicle_insurance_kanban').id,
+            view_type='kanban',
+        )['arch']
+        self.assertIn('agent_name', ins_kanban_arch)
+        self.assertIn('branch_address', ins_kanban_arch)
+        self.assertIn('partnership_rate', ins_kanban_arch)
+
+        # 3. Insurance Policy delivered vehicle model/variant & VIN filtering
+        cust = self.env['res.partner'].create({'name': 'Delivered Owner'})
+        parent_2 = self.env['fleet.vehicle.model'].create({
+            'name': 'Civic',
+            'brand_id': self.brand.id,
+            'vehicle_type': 'car',
+        })
+        variant_2 = self.env['fleet.vehicle.model'].create({
+            'name': 'Civic ZX',
+            'parent_model': parent_2.id,
+            'brand_id': self.brand.id,
+            'vehicle_type': 'car',
+            'base_list_price': 2100000.0,
+        })
+        sold_city = self.env['fleet.vehicle'].sudo().create({
+            'parent_model_id': self.model_city_parent.id,
+            'model_id': self.model_city.id,
+            'vehicle_role': 'customer_sold',
+            'customer_id': cust.id,
+            'vin_sn': 'VIN-DELIV-CITY-1',
+        })
+        sold_civic = self.env['fleet.vehicle'].sudo().create({
+            'parent_model_id': parent_2.id,
+            'model_id': variant_2.id,
+            'vehicle_role': 'customer_sold',
+            'customer_id': cust.id,
+            'vin_sn': 'VIN-DELIV-CIVIC-1',
+        })
+        policy_draft = self.env['automobile.insurance.policy'].new({
+            'partner_id': cust.id,
+        })
+        policy_draft._compute_available_customer_vehicles()
+        self.assertEqual(
+            policy_draft.available_parent_model_ids,
+            self.model_city_parent | parent_2,
+        )
+        policy_draft.parent_fleet_model_id = parent_2
+        policy_draft._onchange_parent_fleet_model_id()
+        self.assertEqual(policy_draft.fleet_model_id, variant_2)
+        self.assertEqual(policy_draft.fleet_vehicle_id, sold_civic)
+        self.assertNotIn(sold_city, policy_draft.available_fleet_vehicle_ids)
 
 
 @tagged('post_install', '-at_install')

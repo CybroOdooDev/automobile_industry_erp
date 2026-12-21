@@ -1,7 +1,9 @@
 # -*- coding: utf-8 -*-
 
+from . import automobile_kanban_mixin
 from . import res_company
 from . import res_config_settings
+from . import res_partner
 from . import product_template
 from . import fleet_vehicle_type
 from . import fleet_vehicle_model
@@ -21,6 +23,7 @@ from . import sale_order_line
 from . import sale_order
 from . import account_move
 from . import stock_picking
+from . import repair_order
 from . import purchase_order
 from . import automobile_pdi_template
 from . import automobile_insurance

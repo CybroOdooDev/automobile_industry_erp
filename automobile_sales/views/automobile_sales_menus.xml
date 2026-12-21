@@ -6,6 +6,14 @@
         <field name="view_mode">list,kanban,form,calendar,pivot,graph,activity</field>
         <field name="search_view_id" ref="sale.sale_order_view_search_inherit_quotation"/>
         <field name="context">{'search_default_automobile_orders': 1, 'search_default_draft': 1}</field>
+        <field name="help" type="html">
+            <p class="o_view_nocontent_smiling_face">
+                Create a Vehicle Quotation
+            </p>
+            <p>
+                Generate vehicle quotations from Job Cards or create one directly with vehicle, statutory, customisation, and trade-in lines.
+            </p>
+        </field>
     </record>
 
     <record id="action_automobile_orders" model="ir.actions.act_window">
@@ -15,6 +23,14 @@
         <field name="search_view_id" ref="sale.view_sales_order_filter"/>
         <field name="domain">[('is_automobile_order', '=', True), ('state', 'not in', ('draft', 'sent', 'cancel'))]
         </field>
+        <field name="help" type="html">
+            <p class="o_view_nocontent_empty_folder">
+                No confirmed Vehicle Sales Orders yet
+            </p>
+            <p>
+                Confirmed vehicle quotations appear here to track PDI, Insurance, RTO Registration, invoicing, and delivery.
+            </p>
+        </field>
     </record>
 
     <record id="action_automobile_deliveries" model="ir.actions.act_window">
@@ -22,6 +38,14 @@
         <field name="res_model">stock.picking</field>
         <field name="view_mode">list,kanban,form,calendar</field>
         <field name="domain">[('is_automobile_delivery', '=', True)]</field>
+        <field name="help" type="html">
+            <p class="o_view_nocontent_empty_folder">
+                No Vehicle Deliveries ready yet
+            </p>
+            <p>
+                Vehicle delivery orders are created once PDI, Insurance, RTO Registration, and HSRP plate fitment are completed.
+            </p>
+        </field>
     </record>
 
     <!-- DEALERSHIP APP ROOT MENU -->

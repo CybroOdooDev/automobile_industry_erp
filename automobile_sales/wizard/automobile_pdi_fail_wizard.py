@@ -7,8 +7,10 @@ from odoo.exceptions import AccessError, UserError
 
 
 class AutomobilePdiFailWizard(models.TransientModel):
+    """PDI Failure Disposition Wizard (Repair, Vendor Return or Re-PDI) model."""
+
     _name = 'automobile.pdi.fail.wizard'
-    _description = 'PDI Failure Disposition Wizard (Vendor Return or Re-PDI)'
+    _description = 'PDI Failure Disposition Wizard (Repair, Vendor Return or Re-PDI)'
 
     pdi_id = fields.Many2one(
         'automobile.pdi',
@@ -16,21 +18,32 @@ class AutomobilePdiFailWizard(models.TransientModel):
         required=True,
         readonly=True,
         ondelete='cascade',
+        help='PDI Record linked to this record.',
     )
     disposition = fields.Selection(
         selection=[
+            ('repair', 'Repair Vehicle'),
             ('vendor_return', 'Return Vehicle to Purchase Vendor'),
             ('re_pdi', 'Re-PDI Inspection'),
         ],
         string='Disposition Action',
         required=True,
-        default='re_pdi',
+        default='repair',
+        help='Current selection for disposition action.',
     )
     failure_reason = fields.Text(
         string='Failure / Return Reason',
         required=True,
         help='Explain why the PDI inspection failed and the chosen disposition.',
     )
+    repair_user_id = fields.Many2one(
+        'res.users',
+        string='Assigned Repair Responsible',
+        domain="[('share', '=', False)]",
+        default=lambda self: self.env.user,
+        help='Assigned Repair Responsible linked to this record.',
+    )
+    repair_notes = fields.Text(string='Repair Instructions', help='Repair Instructions for this record.')
     re_pdi_employee_mode = fields.Selection(
         selection=[
             ('same', 'Same Inspection Employee'),
@@ -38,33 +51,40 @@ class AutomobilePdiFailWizard(models.TransientModel):
         ],
         string='Re-PDI Employee Option',
         default='same',
+        help='Current selection for re-pdi employee option.',
     )
     re_pdi_user_id = fields.Many2one(
         'res.users',
         string='Inspection Employee',
         domain=lambda self: self.env['automobile.pdi']._get_quality_team_domain(),
+        help='Inspection Employee linked to this record.',
     )
     re_pdi_deadline = fields.Datetime(
         string='New Inspection Deadline',
         default=lambda self: fields.Datetime.now() + timedelta(days=1),
+        help='New Inspection Deadline for this record.',
     )
 
     source_picking_id = fields.Many2one(
         'stock.picking',
         string='Original Purchase Receipt',
         domain="[('picking_type_code', '=', 'incoming'), ('state', '=', 'done')]",
+        help='Original Purchase Receipt linked to this record.',
     )
     vendor_id = fields.Many2one(
         'res.partner',
         string='Purchase Vendor',
+        help='Purchase Vendor linked to this record.',
     )
     replacement_in_stock = fields.Boolean(
         string='Replacement Available In Stock',
         compute='_compute_replacement_in_stock',
+        help='Indicates whether replacement available in stock is enabled or active.',
     )
 
     @api.model
     def default_get(self, fields_list):
+        """Populate default field values from context and related records."""
         vals = super().default_get(fields_list)
         pdi_id = vals.get('pdi_id') or self.env.context.get('default_pdi_id')
         if pdi_id:
@@ -75,12 +95,15 @@ class AutomobilePdiFailWizard(models.TransientModel):
                     vals['source_picking_id'] = src_picking.id
                 if vendor and 'vendor_id' in fields_list:
                     vals['vendor_id'] = vendor.id
+                if 'repair_user_id' in fields_list and pdi.quality_user_id:
+                    vals['repair_user_id'] = pdi.quality_user_id.id
                 if 're_pdi_user_id' in fields_list and pdi.quality_user_id:
                     vals['re_pdi_user_id'] = pdi.quality_user_id.id
         return vals
 
     @api.onchange('disposition', 're_pdi_employee_mode')
     def _onchange_re_pdi_employee_mode(self):
+        """Update dependent fields when re pdi employee mode changes."""
         for wiz in self:
             if wiz.disposition == 're_pdi':
                 if wiz.re_pdi_employee_mode == 'same':
@@ -90,6 +113,7 @@ class AutomobilePdiFailWizard(models.TransientModel):
 
     @api.onchange('source_picking_id')
     def _onchange_source_picking_id(self):
+        """Update dependent fields when source picking changes."""
         for wiz in self:
             if wiz.source_picking_id and not wiz.vendor_id:
                 wiz.vendor_id = (
@@ -99,6 +123,7 @@ class AutomobilePdiFailWizard(models.TransientModel):
 
     @api.depends('pdi_id', 'disposition')
     def _compute_replacement_in_stock(self):
+        """Compute replacement in stock."""
         for wiz in self:
             if not wiz.pdi_id or wiz.disposition != 'vendor_return':
                 wiz.replacement_in_stock = False
@@ -109,12 +134,15 @@ class AutomobilePdiFailWizard(models.TransientModel):
             wiz.replacement_in_stock = wiz.pdi_id._has_other_stock_for_replacement(so_picking)
 
     def action_confirm_fail(self):
+        """Execute workflow action: confirm fail."""
         self.ensure_one()
         if not self.env.user.has_group('automobile_sales.group_quality_inspector'):
             raise AccessError(_('Only a Quality Inspector can mark PDI as Failed and assign a disposition.'))
         reason = (self.failure_reason or '').strip()
         if not reason:
             raise UserError(_('Please provide the failure reason.'))
+        if self.disposition == 'repair' and not self.repair_user_id:
+            raise UserError(_('Please assign a Repair Responsible user.'))
         re_pdi_user = False
         if self.disposition == 're_pdi':
             re_pdi_user = (
@@ -129,6 +157,8 @@ class AutomobilePdiFailWizard(models.TransientModel):
         self.pdi_id._apply_failure_disposition(
             disposition=self.disposition,
             reason=reason,
+            repair_user=self.repair_user_id,
+            repair_notes=self.repair_notes or '',
             source_picking=self.source_picking_id,
             vendor=self.vendor_id,
             re_pdi_user=re_pdi_user,

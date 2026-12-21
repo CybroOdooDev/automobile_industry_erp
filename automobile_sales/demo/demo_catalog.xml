@@ -1,0 +1,206 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <data noupdate="1">
+        <!-- Demo Vehicle Brands -->
+        <record id="demo_brand_honda" model="fleet.vehicle.model.brand">
+            <field name="name">Honda</field>
+        </record>
+
+        <record id="demo_brand_hyundai" model="fleet.vehicle.model.brand">
+            <field name="name">Hyundai</field>
+        </record>
+
+        <record id="demo_brand_royal_enfield" model="fleet.vehicle.model.brand">
+            <field name="name">Royal Enfield</field>
+        </record>
+
+        <!-- Demo Parent Vehicle Models -->
+        <record id="demo_model_city_parent" model="fleet.vehicle.model">
+            <field name="name">City</field>
+            <field name="brand_id" ref="demo_brand_honda"/>
+            <field name="vehicle_type">car</field>
+            <field name="vehicle_type_model_id" ref="automobile_sales.vehicle_type_car"/>
+            <field name="has_airbags" eval="True"/>
+        </record>
+
+        <record id="demo_model_creta_parent" model="fleet.vehicle.model">
+            <field name="name">Creta</field>
+            <field name="brand_id" ref="demo_brand_hyundai"/>
+            <field name="vehicle_type">car</field>
+            <field name="vehicle_type_model_id" ref="automobile_sales.vehicle_type_car"/>
+            <field name="has_airbags" eval="True"/>
+        </record>
+
+        <record id="demo_model_classic_parent" model="fleet.vehicle.model">
+            <field name="name">Classic 350</field>
+            <field name="brand_id" ref="demo_brand_royal_enfield"/>
+            <field name="vehicle_type">bike</field>
+            <field name="vehicle_type_model_id" ref="automobile_sales.vehicle_type_bike"/>
+            <field name="has_airbags" eval="False"/>
+        </record>
+
+        <!-- Demo Child Vehicle Variants (Auto-create storable vehicle products) -->
+        <record id="demo_model_city_vx" model="fleet.vehicle.model">
+            <field name="name">VX CVT</field>
+            <field name="parent_model" ref="demo_model_city_parent"/>
+            <field name="brand_id" ref="demo_brand_honda"/>
+            <field name="vehicle_type">car</field>
+            <field name="vehicle_type_model_id" ref="automobile_sales.vehicle_type_car"/>
+            <field name="model_year">2026</field>
+            <field name="default_fuel_type">gasoline</field>
+            <field name="transmission">automatic</field>
+            <field name="color">Radiant Red</field>
+            <field name="seats">5</field>
+            <field name="doors">4</field>
+            <field name="base_list_price">1450000.0</field>
+            <field name="has_airbags" eval="True"/>
+            <field name="airbag_type_ids" eval="[(6, 0, [ref('automobile_sales.demo_airbag_type_front_driver'), ref('automobile_sales.demo_airbag_type_front_passenger'), ref('automobile_sales.demo_airbag_type_curtain')])]"/>
+            <field name="safety_feature_ids" eval="[(6, 0, [ref('automobile_sales.safety_feature_airbags'), ref('automobile_sales.safety_feature_abs_ebd'), ref('automobile_sales.safety_feature_esc')])]"/>
+            <field name="customization_possible" eval="True"/>
+            <field name="possible_customization_ids" eval="[(6, 0, [ref('automobile_sales.demo_accessory_floor_mats'), ref('automobile_sales.demo_accessory_seat_covers'), ref('automobile_sales.demo_accessory_dash_cam')])]"/>
+        </record>
+
+        <record id="demo_model_city_zx" model="fleet.vehicle.model">
+            <field name="name">ZX e:HEV</field>
+            <field name="parent_model" ref="demo_model_city_parent"/>
+            <field name="brand_id" ref="demo_brand_honda"/>
+            <field name="vehicle_type">car</field>
+            <field name="vehicle_type_model_id" ref="automobile_sales.vehicle_type_car"/>
+            <field name="model_year">2026</field>
+            <field name="default_fuel_type">full_hybrid</field>
+            <field name="transmission">automatic</field>
+            <field name="color">Platinum White</field>
+            <field name="seats">5</field>
+            <field name="doors">4</field>
+            <field name="base_list_price">1750000.0</field>
+            <field name="has_airbags" eval="True"/>
+            <field name="airbag_type_ids" eval="[(6, 0, [ref('automobile_sales.demo_airbag_type_front_driver'), ref('automobile_sales.demo_airbag_type_front_passenger'), ref('automobile_sales.demo_airbag_type_front_side'), ref('automobile_sales.demo_airbag_type_curtain')])]"/>
+            <field name="safety_feature_ids" eval="[(6, 0, [ref('automobile_sales.safety_feature_airbags'), ref('automobile_sales.safety_feature_abs_ebd'), ref('automobile_sales.safety_feature_adas')])]"/>
+            <field name="customization_possible" eval="True"/>
+            <field name="possible_customization_ids" eval="[(6, 0, [ref('automobile_sales.demo_accessory_floor_mats'), ref('automobile_sales.demo_accessory_alloy_wheels'), ref('automobile_sales.demo_accessory_ambient_light')])]"/>
+        </record>
+
+        <record id="demo_model_creta_sx" model="fleet.vehicle.model">
+            <field name="name">SX(O) Turbo</field>
+            <field name="parent_model" ref="demo_model_creta_parent"/>
+            <field name="brand_id" ref="demo_brand_hyundai"/>
+            <field name="vehicle_type">car</field>
+            <field name="vehicle_type_model_id" ref="automobile_sales.vehicle_type_car"/>
+            <field name="category_id" ref="automobile_sales.demo_category_xuv"/>
+            <field name="model_year">2026</field>
+            <field name="default_fuel_type">gasoline</field>
+            <field name="transmission">automatic</field>
+            <field name="color">Abyss Black</field>
+            <field name="seats">5</field>
+            <field name="doors">5</field>
+            <field name="base_list_price">1890000.0</field>
+            <field name="has_airbags" eval="True"/>
+            <field name="airbag_type_ids" eval="[(6, 0, [ref('automobile_sales.demo_airbag_type_front_driver'), ref('automobile_sales.demo_airbag_type_front_passenger'), ref('automobile_sales.demo_airbag_type_curtain')])]"/>
+            <field name="safety_feature_ids" eval="[(6, 0, [ref('automobile_sales.safety_feature_airbags'), ref('automobile_sales.safety_feature_abs_ebd'), ref('automobile_sales.safety_feature_360_camera'), ref('automobile_sales.safety_feature_tpms')])]"/>
+            <field name="customization_possible" eval="True"/>
+            <field name="possible_customization_ids" eval="[(6, 0, [ref('automobile_sales.demo_accessory_floor_mats'), ref('automobile_sales.demo_accessory_roof_wrap'), ref('automobile_sales.demo_accessory_dash_cam')])]"/>
+        </record>
+
+        <record id="demo_model_classic_signals" model="fleet.vehicle.model">
+            <field name="name">Signals Marsh Grey</field>
+            <field name="parent_model" ref="demo_model_classic_parent"/>
+            <field name="brand_id" ref="demo_brand_royal_enfield"/>
+            <field name="vehicle_type">bike</field>
+            <field name="vehicle_type_model_id" ref="automobile_sales.vehicle_type_bike"/>
+            <field name="model_year">2026</field>
+            <field name="default_fuel_type">gasoline</field>
+            <field name="transmission">manual</field>
+            <field name="color">Marsh Grey</field>
+            <field name="base_list_price">215000.0</field>
+            <field name="has_airbags" eval="False"/>
+            <field name="safety_feature_ids" eval="[(6, 0, [ref('automobile_sales.safety_feature_abs_ebd'), ref('automobile_sales.safety_feature_tpms')])]"/>
+            <field name="customization_possible" eval="False"/>
+        </record>
+
+        <!-- Demo Test Drive Fleet Units -->
+        <record id="demo_fleet_td_city_vx" model="fleet.vehicle">
+            <field name="parent_model_id" ref="demo_model_city_parent"/>
+            <field name="model_id" ref="demo_model_city_vx"/>
+            <field name="vehicle_role">demo_test_drive</field>
+            <field name="state_id" ref="automobile_sales.fleet_vehicle_state_demo"/>
+            <field name="vin_sn">MHRGM6850DEMO0001</field>
+            <field name="license_plate">KL-07-TD-0001</field>
+            <field name="odometer">1250.0</field>
+            <field name="color">Radiant Red</field>
+        </record>
+
+        <record id="demo_fleet_td_creta_sx" model="fleet.vehicle">
+            <field name="parent_model_id" ref="demo_model_creta_parent"/>
+            <field name="model_id" ref="demo_model_creta_sx"/>
+            <field name="vehicle_role">demo_test_drive</field>
+            <field name="state_id" ref="automobile_sales.fleet_vehicle_state_demo"/>
+            <field name="vin_sn">MALBM51BLDEMO0002</field>
+            <field name="license_plate">KL-07-TD-0002</field>
+            <field name="odometer">890.0</field>
+            <field name="color">Abyss Black</field>
+        </record>
+
+        <record id="demo_fleet_td_classic" model="fleet.vehicle">
+            <field name="parent_model_id" ref="demo_model_classic_parent"/>
+            <field name="model_id" ref="demo_model_classic_signals"/>
+            <field name="vehicle_role">demo_test_drive</field>
+            <field name="state_id" ref="automobile_sales.fleet_vehicle_state_demo"/>
+            <field name="vin_sn">ME3U3S5F0DEMO0003</field>
+            <field name="license_plate">KL-07-TD-0003</field>
+            <field name="odometer">420.0</field>
+            <field name="color">Marsh Grey</field>
+        </record>
+
+        <!-- Showroom Stock Fleet Units -->
+        <record id="demo_fleet_stock_city_vx" model="fleet.vehicle">
+            <field name="parent_model_id" ref="demo_model_city_parent"/>
+            <field name="model_id" ref="demo_model_city_vx"/>
+            <field name="vehicle_role">showroom_stock</field>
+            <field name="state_id" ref="automobile_sales.fleet_vehicle_state_showroom_stock"/>
+            <field name="vin_sn">MHRGM6850STK00001</field>
+            <field name="color">Radiant Red</field>
+        </record>
+
+        <record id="demo_fleet_stock_city_zx" model="fleet.vehicle">
+            <field name="parent_model_id" ref="demo_model_city_parent"/>
+            <field name="model_id" ref="demo_model_city_zx"/>
+            <field name="vehicle_role">showroom_stock</field>
+            <field name="state_id" ref="automobile_sales.fleet_vehicle_state_showroom_stock"/>
+            <field name="vin_sn">MHRGM6850STK00002</field>
+            <field name="color">Platinum White</field>
+        </record>
+
+        <record id="demo_fleet_stock_creta_sx" model="fleet.vehicle">
+            <field name="parent_model_id" ref="demo_model_creta_parent"/>
+            <field name="model_id" ref="demo_model_creta_sx"/>
+            <field name="vehicle_role">showroom_stock</field>
+            <field name="state_id" ref="automobile_sales.fleet_vehicle_state_showroom_stock"/>
+            <field name="vin_sn">MALBM51BLSTK00003</field>
+            <field name="color">Abyss Black</field>
+        </record>
+
+        <record id="demo_fleet_stock_classic" model="fleet.vehicle">
+            <field name="parent_model_id" ref="demo_model_classic_parent"/>
+            <field name="model_id" ref="demo_model_classic_signals"/>
+            <field name="vehicle_role">showroom_stock</field>
+            <field name="state_id" ref="automobile_sales.fleet_vehicle_state_showroom_stock"/>
+            <field name="vin_sn">ME3U3S5F0STK00004</field>
+            <field name="color">Marsh Grey</field>
+        </record>
+
+        <!-- Customer Purchased Vehicle (for testing manual Insurance Policy filtering) -->
+        <record id="demo_fleet_sold_sneha" model="fleet.vehicle">
+            <field name="parent_model_id" ref="demo_model_city_parent"/>
+            <field name="model_id" ref="demo_model_city_vx"/>
+            <field name="vehicle_role">customer_sold</field>
+            <field name="state_id" ref="automobile_sales.fleet_vehicle_state_delivered"/>
+            <field name="customer_id" ref="demo_customer_sneha"/>
+            <field name="vin_sn">MHRGM6850SOLD0001</field>
+            <field name="license_plate">KL-07-CD-4545</field>
+            <field name="color">Radiant Red</field>
+        </record>
+
+        <!-- Seed initial warehouse stock for demo vehicle models so full SO->PDI->Delivery flow works out of the box -->
+        <function model="fleet.vehicle.model" name="_demo_seed_stock_quantities" eval="[[ref('demo_model_city_vx'), ref('demo_model_city_zx'), ref('demo_model_creta_sx'), ref('demo_model_classic_signals')]]"/>
+    </data>
+</odoo>

@@ -460,14 +460,30 @@
     <record id="action_automobile_fleet_vehicles" model="ir.actions.act_window">
         <field name="name">Vehicles (Fleet, Catalog &amp; Stock)</field>
         <field name="res_model">fleet.vehicle</field>
-        <field name="view_mode">kanban,list,form</field>
+        <field name="view_mode">kanban,list,form,pivot,activity</field>
         <field name="context">{'default_vehicle_role': 'showroom_stock'}</field>
+        <field name="help" type="html">
+            <p class="o_view_nocontent_smiling_face">
+                Add a Fleet Vehicle Unit
+            </p>
+            <p>
+                Manage showroom stock VINs, demo test-drive units, trade-in vehicles, and customer-delivered vehicles.
+            </p>
+        </field>
     </record>
 
     <record id="action_automobile_fleet_models" model="ir.actions.act_window">
         <field name="name">Vehicle Models</field>
         <field name="res_model">fleet.vehicle.model</field>
-        <field name="view_mode">list,form</field>
+        <field name="view_mode">list,kanban,form</field>
+        <field name="help" type="html">
+            <p class="o_view_nocontent_smiling_face">
+                Create a Vehicle Model or Variant
+            </p>
+            <p>
+                Define parent vehicle models, trim variants, ex-showroom pricing, safety features, and allowed customisations.
+            </p>
+        </field>
     </record>
 
     <!-- Dedicated Vehicle Types Views & Action (on fleet.vehicle.type) -->
@@ -508,14 +524,39 @@
         </field>
     </record>
 
+    <record id="automobile_vehicle_type_view_kanban" model="ir.ui.view">
+        <field name="name">fleet.vehicle.type.kanban</field>
+        <field name="model">fleet.vehicle.type</field>
+        <field name="arch" type="xml">
+            <kanban sample="1">
+                <templates>
+                    <t t-name="card">
+                        <field name="name" class="fw-bold"/>
+                        <field name="vehicle_type" class="text-muted"/>
+                        <div class="mt-1">Road Tax: <field name="road_tax_rate"/>%</div>
+                    </t>
+                </templates>
+            </kanban>
+        </field>
+    </record>
+
     <record id="action_automobile_vehicle_types" model="ir.actions.act_window">
         <field name="name">Vehicle Types</field>
         <field name="res_model">fleet.vehicle.type</field>
-        <field name="view_mode">list,form</field>
+        <field name="view_mode">list,kanban,form</field>
         <field name="context">{'default_vehicle_type': 'car'}</field>
         <field name="view_ids" eval="[(5, 0, 0),
             (0, 0, {'view_mode': 'list', 'view_id': ref('automobile_vehicle_type_view_tree')}),
+            (0, 0, {'view_mode': 'kanban', 'view_id': ref('automobile_vehicle_type_view_kanban')}),
             (0, 0, {'view_mode': 'form', 'view_id': ref('automobile_vehicle_type_view_form')})]"/>
+        <field name="help" type="html">
+            <p class="o_view_nocontent_smiling_face">
+                Create a Vehicle Type
+            </p>
+            <p>
+                Configure vehicle types, base layouts, road tax percentages, and airbag support.
+            </p>
+        </field>
     </record>
 
     <!-- Features (automobile.safety.feature) Views & Action -->
@@ -549,10 +590,33 @@
         </field>
     </record>
 
+    <record id="automobile_safety_feature_view_kanban" model="ir.ui.view">
+        <field name="name">automobile.safety.feature.kanban</field>
+        <field name="model">automobile.safety.feature</field>
+        <field name="arch" type="xml">
+            <kanban sample="1">
+                <templates>
+                    <t t-name="card">
+                        <field name="name" class="fw-bold"/>
+                        <field name="vehicle_type_ids" widget="many2many_tags"/>
+                    </t>
+                </templates>
+            </kanban>
+        </field>
+    </record>
+
     <record id="action_automobile_features" model="ir.actions.act_window">
         <field name="name">Features</field>
         <field name="res_model">automobile.safety.feature</field>
-        <field name="view_mode">list,form</field>
+        <field name="view_mode">list,kanban,form</field>
+        <field name="help" type="html">
+            <p class="o_view_nocontent_smiling_face">
+                Add a Vehicle Feature
+            </p>
+            <p>
+                Define safety and comfort features available for each vehicle type.
+            </p>
+        </field>
     </record>
 
     <!-- Airbag Types Views & Action -->
@@ -591,9 +655,32 @@
         </field>
     </record>
 
+    <record id="automobile_airbag_type_view_kanban" model="ir.ui.view">
+        <field name="name">automobile.airbag.type.kanban</field>
+        <field name="model">automobile.airbag.type</field>
+        <field name="arch" type="xml">
+            <kanban sample="1">
+                <templates>
+                    <t t-name="card">
+                        <field name="name" class="fw-bold"/>
+                        <field name="code" class="text-muted"/>
+                    </t>
+                </templates>
+            </kanban>
+        </field>
+    </record>
+
     <record id="action_automobile_airbag_types" model="ir.actions.act_window">
         <field name="name">Airbag Types</field>
         <field name="res_model">automobile.airbag.type</field>
-        <field name="view_mode">list,form</field>
+        <field name="view_mode">list,kanban,form</field>
+        <field name="help" type="html">
+            <p class="o_view_nocontent_smiling_face">
+                Add an Airbag Type
+            </p>
+            <p>
+                Define airbag configurations supported by vehicle models and fleet units.
+            </p>
+        </field>
     </record>
 </odoo>

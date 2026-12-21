@@ -12,6 +12,8 @@ from odoo.tools import html_escape
 
 
 class AutomobileTradeIn(models.Model):
+    """Vehicle Trade-In Evaluation model."""
+
     _name = 'automobile.trade.in'
     _description = 'Vehicle Trade-In Evaluation'
     _inherit = ['mail.thread', 'mail.activity.mixin']
@@ -23,6 +25,7 @@ class AutomobileTradeIn(models.Model):
         copy=False,
         default=lambda self: _('New'),
         tracking=True,
+        help='Reference for this record.',
     )
     company_id = fields.Many2one(
         'res.company',
@@ -31,69 +34,81 @@ class AutomobileTradeIn(models.Model):
         default=lambda self: self.env.company,
         index=True,
         tracking=True,
+        help='Company linked to this record.',
     )
     currency_id = fields.Many2one(
         'res.currency',
         related='company_id.currency_id',
         store=True,
+        help='Currency referenced from company_id.currency_id.',
     )
     job_card_id = fields.Many2one(
         'automobile.job.card',
         string='Job Card',
         ondelete='set null',
         tracking=True,
-        copy=False
+        copy=False,
+        help='Job Card linked to this record.',
     )
     sale_order_id = fields.Many2one(
         'sale.order',
         string='Sales Order',
         ondelete='set null',
         tracking=True,
-        copy=False
+        copy=False,
+        help='Sales Order linked to this record.',
     )
     partner_id = fields.Many2one(
         'res.partner',
         string='Customer',
         required=True,
         tracking=True,
+        help='Customer linked to this record.',
     )
     fleet_vehicle_id = fields.Many2one(
         'fleet.vehicle',
         string='Trade-In Fleet Unit',
         copy=False,
         tracking=True,
+        help='Trade-In Fleet Unit linked to this record.',
     )
     trade_in_brand = fields.Char(
         string='Trade-In Brand',
         tracking=True,
+        help='Trade-In Brand for this record.',
     )
     trade_in_model = fields.Char(
         string='Trade-In Model',
         tracking=True,
+        help='Trade-In Model for this record.',
     )
     vehicle_display = fields.Char(
         string='Trade-In Vehicle',
         compute='_compute_vehicle_display',
+        help='Trade-In Vehicle for this record.',
     )
-    vehicle_year = fields.Char(string='Manufacturing Year', size=4, tracking=True)
-    registration_number = fields.Char(string='Registration Number', tracking=True,copy=False)
-    vin_number = fields.Char(string='VIN / Chassis Number', tracking=True,copy=False)
-    odometer_km = fields.Float(string='Odometer (km)', tracking=True)
+    vehicle_year = fields.Char(string='Manufacturing Year', size=4, tracking=True, help='Manufacturing Year for this record.')
+    registration_number = fields.Char(string='Registration Number', tracking=True,copy=False, help='Registration Number for this record.')
+    vin_number = fields.Char(string='VIN / Chassis Number', tracking=True,copy=False, help='VIN / Chassis Number for this record.')
+    odometer_km = fields.Float(string='Odometer (km)', tracking=True, help='Odometer (km) value recorded for this record.')
 
     inspection_location = fields.Char(
         string='Inspection Location',
         tracking=True,
+        help='Inspection Location for this record.',
     )
     inspection_datetime = fields.Datetime(
         string='Inspection Date & Time',
         default=fields.Datetime.now,
         tracking=True,
+        help='Inspection Date & Time for this record.',
     )
     trade_employee_id = fields.Many2one(
         'res.users',
         string='Assigned Trade Employee',
         domain="[('share', '=', False)]",
         tracking=True,
+        help='Assigned Trade Employee linked to this record.',
     )
     inspector_id = fields.Many2one(
         'res.users',
@@ -101,17 +116,20 @@ class AutomobileTradeIn(models.Model):
         domain="[('share', '=', False)]",
         default=lambda self: self._default_inspector_id(),
         tracking=True,
+        help='Trade-In Inspector linked to this record.',
     )
     expected_value = fields.Monetary(
         string='Customer Expected Value',
         currency_field='currency_id',
         tracking=True,
-        copy=False
+        copy=False,
+        help='Customer Expected Value value recorded for this record.',
     )
     assessed_value = fields.Monetary(
         string='Approved Trade-In Value',
         currency_field='currency_id',
         tracking=True,
+        help='Approved Trade-In Value value recorded for this record.',
     )
     attachment_ids = fields.Many2many(
         'ir.attachment',
@@ -120,17 +138,19 @@ class AutomobileTradeIn(models.Model):
         'attachment_id',
         string='Inspection Photos & Documents',
         tracking=True,
-        copy=False
+        copy=False,
+        help='Related inspection photos & documents associated with this record.',
     )
-    employee_notes = fields.Text(string='Trade Employee Inspection Notes', tracking=True,copy=False)
-    inspector_remarks = fields.Text(string='Inspector Approval / Rejection Remarks', tracking=True,copy=False)
-    access_token = fields.Char(string='Customer Response Token', copy=False)
-    customer_response_date = fields.Datetime(string='Customer Response Date', readonly=True, tracking=True)
+    employee_notes = fields.Text(string='Trade Employee Inspection Notes', tracking=True,copy=False, help='Trade Employee Inspection Notes for this record.')
+    inspector_remarks = fields.Text(string='Inspector Approval / Rejection Remarks', tracking=True,copy=False, help='Inspector Approval / Rejection Remarks for this record.')
+    access_token = fields.Char(string='Customer Response Token', copy=False, help='Customer Response Token for this record.')
+    customer_response_date = fields.Datetime(string='Customer Response Date', readonly=True, tracking=True, help='Customer Response Date for this record.')
     customer_rejection_reason = fields.Text(
         string='Customer Rejection Reason',
         readonly=True,
         tracking=True,
         copy=False,
+        help='Customer Rejection Reason for this record.',
     )
     customer_followup_action = fields.Selection(
         selection=[
@@ -143,6 +163,7 @@ class AutomobileTradeIn(models.Model):
         readonly=True,
         tracking=True,
         copy=False,
+        help='Current selection for customer follow-up request.',
     )
     attempt_number = fields.Integer(
         string='Inspection Attempt #',
@@ -150,6 +171,7 @@ class AutomobileTradeIn(models.Model):
         readonly=True,
         copy=False,
         tracking=True,
+        help='Inspection Attempt # value recorded for this record.',
     )
     previous_trade_in_id = fields.Many2one(
         'automobile.trade.in',
@@ -157,6 +179,7 @@ class AutomobileTradeIn(models.Model):
         readonly=True,
         copy=False,
         tracking=True,
+        help='Previous Trade-In Attempt linked to this record.',
     )
     previous_trade_in_ids = fields.Many2many(
         'automobile.trade.in',
@@ -166,15 +189,18 @@ class AutomobileTradeIn(models.Model):
         string='Previous Trade-In Records',
         readonly=True,
         copy=False,
+        help='Related previous trade-in records associated with this record.',
     )
     reexamination_ids = fields.One2many(
         'automobile.trade.in',
         'previous_trade_in_id',
         string='Re-Examination Attempts',
+        help='Related re-examination attempts associated with this record.',
     )
     reexamination_count = fields.Integer(
         string='Re-Examinations',
         compute='_compute_reexamination_count',
+        help='Re-Examinations value recorded for this record.',
     )
     extra_trade_in_call_event_id = fields.Many2one(
         'calendar.event',
@@ -182,6 +208,7 @@ class AutomobileTradeIn(models.Model):
         readonly=True,
         copy=False,
         tracking=True,
+        help='Extra Trade-In Call Event linked to this record.',
     )
 
     state = fields.Selection(
@@ -200,11 +227,13 @@ class AutomobileTradeIn(models.Model):
         default='draft',
         required=True,
         tracking=True,
-        copy=False
+        copy=False,
+        help='Current selection for status.',
     )
-    is_editable = fields.Boolean(compute='_compute_is_editable')
+    is_editable = fields.Boolean(compute='_compute_is_editable', help='Indicates whether is editable is enabled or active.')
 
     def _compute_is_editable(self):
+        """Compute is editable."""
         user = self.env.user
         is_inspector = user.has_group('automobile_sales.group_trade_in_inspector')
         is_trade_emp = user.has_group('automobile_sales.group_trade_employee')
@@ -217,11 +246,13 @@ class AutomobileTradeIn(models.Model):
                 rec.is_editable = rec.state == 'draft'
 
     def _compute_reexamination_count(self):
+        """Compute reexamination count."""
         for rec in self:
             rec.reexamination_count = len(rec.reexamination_ids)
 
     @api.model
     def _default_inspector_id(self):
+        """Return default value for inspector."""
         group = self.env.ref('automobile_sales.group_trade_in_inspector', raise_if_not_found=False)
         if group and group.user_ids:
             return group.user_ids.filtered(lambda u: not u.share)[:1].id
@@ -229,18 +260,21 @@ class AutomobileTradeIn(models.Model):
 
     @api.onchange('job_card_id')
     def _onchange_job_card_id(self):
+        """Update dependent fields when job card changes."""
         for rec in self:
             if rec.job_card_id and rec.job_card_id.partner_id and not rec.partner_id:
                 rec.partner_id = rec.job_card_id.partner_id
 
     @api.depends('trade_in_brand', 'trade_in_model', 'name')
     def _compute_vehicle_display(self):
+        """Compute vehicle display."""
         for rec in self:
             parts = [p.strip() for p in (rec.trade_in_brand, rec.trade_in_model) if p and p.strip()]
             rec.vehicle_display = ' '.join(parts) or rec.name
 
     @api.constrains('vehicle_year')
     def _check_vehicle_year(self):
+        """Validate constraints on vehicle year."""
         max_year = fields.Date.context_today(self).year + 1
         for rec in self.filtered('vehicle_year'):
             year_str = (rec.vehicle_year or '').strip()
@@ -284,6 +318,7 @@ class AutomobileTradeIn(models.Model):
 
     @api.model_create_multi
     def create(self, vals_list):
+        """Create records with automobile dealership defaults and validations."""
         for vals in vals_list:
             if not vals.get('name') or vals.get('name') == _('New'):
                 vals['name'] = self.env['ir.sequence'].next_by_code('automobile.trade.in') or _('New')
@@ -302,6 +337,7 @@ class AutomobileTradeIn(models.Model):
         return records
 
     def write(self, vals):
+        """Update records while enforcing dealership workflow locks and syncs."""
         if not self.env.context.get('skip_state_lock') and not self.env.user.has_group('automobile_sales.group_trade_in_inspector'):
             if self.env.user.has_group('automobile_sales.group_trade_employee'):
                 locked = self.filtered(lambda r: r.state not in ('draft', 'pending_inspection'))
@@ -328,16 +364,19 @@ class AutomobileTradeIn(models.Model):
 
     @api.ondelete(at_uninstall=False)
     def _unlink_draft_only(self):
+        """Enforce deletion rule: draft only."""
         if any(rec.state != 'draft' for rec in self):
             raise UserError(_('Trade-In records cannot be deleted once moved out of Draft status.'))
 
     def _sanitize_trade_in_mail_template(self, template):
+        """Internal helper to sanitize trade in mail template."""
         if template and template.body_html and 'vehicle_make_model' in template.body_html:
             template.sudo().write({
                 'body_html': template.body_html.replace('vehicle_make_model', 'vehicle_display'),
             })
 
     def _send_employee_inspection_email(self, template=None):
+        """Send notification: send employee inspection email."""
         self.ensure_one()
         template = template or self.env.ref('automobile_sales.mail_template_trade_in_employee_notify', raise_if_not_found=False)
         self._sanitize_trade_in_mail_template(template)
@@ -354,6 +393,7 @@ class AutomobileTradeIn(models.Model):
             )
 
     def action_send_for_inspection(self):
+        """Execute workflow action: send for inspection."""
         template = self.env.ref('automobile_sales.mail_template_trade_in_employee_notify', raise_if_not_found=False)
         self._sanitize_trade_in_mail_template(template)
         for rec in self:
@@ -373,6 +413,7 @@ class AutomobileTradeIn(models.Model):
         return True
 
     def action_submit_inspection(self):
+        """Execute workflow action: submit inspection."""
         if not self.env.user.has_group('automobile_sales.group_trade_employee'):
             raise AccessError(_('Only Trade Employees or Trade-In Inspectors can submit inspection documents.'))
         for rec in self:
@@ -385,6 +426,7 @@ class AutomobileTradeIn(models.Model):
         return True
 
     def _ensure_trade_in_fleet_unit(self):
+        """Ensure trade in fleet unit exists and is synchronized."""
         self.ensure_one()
         if self.fleet_vehicle_id:
             return self.fleet_vehicle_id
@@ -416,12 +458,14 @@ class AutomobileTradeIn(models.Model):
         return vehicle
 
     def _ensure_report_on_mail_template(self, template):
+        """Ensure report on mail template exists and is synchronized."""
         self._sanitize_trade_in_mail_template(template)
         report = self.env.ref('automobile_sales.action_report_trade_in_evaluation', raise_if_not_found=False)
         if template and report and report not in template.report_template_ids:
             template.sudo().write({'report_template_ids': [Command.link(report.id)]})
 
     def action_pass_trade_in(self):
+        """Execute workflow action: pass trade in."""
         if not self.env.user.has_group('automobile_sales.group_trade_in_inspector'):
             raise AccessError(_('Only a Trade-In Inspector can pass a Trade-In evaluation.'))
         template = self.env.ref('automobile_sales.mail_template_trade_in_customer_offer', raise_if_not_found=False)
@@ -456,6 +500,7 @@ class AutomobileTradeIn(models.Model):
         return True
 
     def action_reject_trade_in(self):
+        """Execute workflow action: reject trade in."""
         if not self.env.user.has_group('automobile_sales.group_trade_in_inspector'):
             raise AccessError(_('Only a Trade-In Inspector can reject a Trade-In evaluation.'))
         template = self.env.ref('automobile_sales.mail_template_trade_in_customer_rejected', raise_if_not_found=False)
@@ -488,6 +533,7 @@ class AutomobileTradeIn(models.Model):
         return True
 
     def action_customer_accept(self):
+        """Execute workflow action: customer accept."""
         for rec in self:
             if rec.state not in ('passed', 'rejected') or rec.customer_response_date:
                 raise UserError(_('Only Trade-In evaluations awaiting customer response can be accepted.'))
@@ -616,6 +662,7 @@ class AutomobileTradeIn(models.Model):
         return event
 
     def action_customer_reject(self, reason=None, followup_action='none', preferred_call_datetime=None):
+        """Execute workflow action: customer reject."""
         clean_reason = (reason or '').strip()
         if not clean_reason:
             raise UserError(_('Please provide a reason for rejecting the Trade-In valuation offer.'))
@@ -654,6 +701,7 @@ class AutomobileTradeIn(models.Model):
         return True
 
     def action_view_reexaminations(self):
+        """Open window action for reexaminations."""
         self.ensure_one()
         return {
             'name': _('Re-Examination Attempts'),
@@ -664,6 +712,7 @@ class AutomobileTradeIn(models.Model):
         }
 
     def action_cancel(self):
+        """Execute workflow action: cancel."""
         for rec in self:
             rec.with_context(skip_state_lock=True).write({'state': 'cancelled'})
         return True
@@ -681,6 +730,7 @@ class AutomobileTradeIn(models.Model):
         return False
 
     def action_apply_to_sale_order(self):
+        """Execute workflow action: apply to sale order."""
         for rec in self:
             if rec.state != 'customer_accepted':
                 raise UserError(_('Trade-In %s must be accepted by the customer before applying to a Quotation.', rec.name))
@@ -726,6 +776,7 @@ class AutomobileTradeIn(models.Model):
         return True
 
     def action_view_job_card(self):
+        """Open window action for job card."""
         self.ensure_one()
         return {
             'name': _('Job Card'),
@@ -736,6 +787,7 @@ class AutomobileTradeIn(models.Model):
         }
 
     def action_view_sale_order(self):
+        """Open window action for sale order."""
         self.ensure_one()
         return {
             'name': _('Sales Order'),
@@ -746,6 +798,7 @@ class AutomobileTradeIn(models.Model):
         }
 
     def get_customer_decision_urls(self):
+        """Return customer decision urls."""
         self.ensure_one()
         base_url = (
             self.get_base_url()

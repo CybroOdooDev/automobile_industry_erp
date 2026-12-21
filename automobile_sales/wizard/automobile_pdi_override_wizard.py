@@ -5,6 +5,8 @@ from odoo.exceptions import AccessError, UserError
 
 
 class AutomobilePdiOverrideWizard(models.TransientModel):
+    """Quality Inspector Override Wizard for Failed PDI Checks model."""
+
     _name = 'automobile.pdi.override.wizard'
     _description = 'Quality Inspector Override Wizard for Failed PDI Checks'
 
@@ -14,10 +16,12 @@ class AutomobilePdiOverrideWizard(models.TransientModel):
         required=True,
         readonly=True,
         ondelete='cascade',
+        help='PDI Record linked to this record.',
     )
     failed_line_summary = fields.Text(
         string='Failed Checklist Items',
         compute='_compute_failed_line_summary',
+        help='Failed Checklist Items for this record.',
     )
     override_reason = fields.Text(
         string='Reason for Override & Approval',
@@ -27,6 +31,7 @@ class AutomobilePdiOverrideWizard(models.TransientModel):
 
     @api.depends('pdi_id', 'pdi_id.line_ids.status', 'pdi_id.line_ids.remarks')
     def _compute_failed_line_summary(self):
+        """Compute failed line summary."""
         for wiz in self:
             if not wiz.pdi_id:
                 wiz.failed_line_summary = ''
@@ -38,6 +43,7 @@ class AutomobilePdiOverrideWizard(models.TransientModel):
             )
 
     def action_confirm_override(self):
+        """Execute workflow action: confirm override."""
         self.ensure_one()
         if not self.env.user.has_group('automobile_sales.group_quality_inspector'):
             raise AccessError(_('Only a Quality Inspector can override failed PDI checks and approve the inspection.'))

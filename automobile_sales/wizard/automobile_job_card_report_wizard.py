@@ -15,11 +15,12 @@ class AutomobileJobCardReportWizard(models.TransientModel):
     _report_xmlid = 'automobile_sales.action_report_automobile_job_card'
     _report_file_prefix = 'job_card_report'
 
-    partner_id = fields.Many2one('res.partner', string='Customer')
+    partner_id = fields.Many2one('res.partner', string='Customer', help='Customer linked to this record.')
     user_id = fields.Many2one(
         'res.users',
         string='Salesperson / Assigned Employee',
         domain="[('share', '=', False)]",
+        help='Salesperson / Assigned Employee linked to this record.',
     )
     state = fields.Selection(
         selection=[
@@ -30,9 +31,11 @@ class AutomobileJobCardReportWizard(models.TransientModel):
             ('cancelled', 'Cancelled'),
         ],
         string='Status',
+        help='Current selection for status.',
     )
 
     def _get_specific_filename_parts(self):
+        """Return specific filename parts."""
         parts = []
         if self.partner_id:
             parts.append(self.partner_id.name)
@@ -43,6 +46,7 @@ class AutomobileJobCardReportWizard(models.TransientModel):
         return parts
 
     def _get_sql_parts(self):
+        """Return sql parts."""
         lang = self._sql_lang()
         select_sql = """
             SELECT
@@ -120,6 +124,7 @@ class AutomobileJobCardReportWizard(models.TransientModel):
         return select_sql, from_sql, where_clauses, params, 'jc.create_date DESC, jc.id DESC', filters
 
     def _get_columns(self):
+        """Return columns."""
         return [
             {'label': _('Job Card Ref'), 'type': 'text', 'align': 'left'},
             {'label': _('Date'), 'type': 'date', 'align': 'center'},
@@ -134,6 +139,7 @@ class AutomobileJobCardReportWizard(models.TransientModel):
         ]
 
     def _build_rows_from_sql(self, sql_rows, currency):
+        """Internal helper to build rows from sql."""
         raw_rows = []
         display_rows = []
         tot_custom = 0.0

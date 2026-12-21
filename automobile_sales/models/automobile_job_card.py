@@ -17,9 +17,11 @@ _JOB_CARD_SYSTEM_WRITE_FIELDS = frozenset({
 
 
 class AutomobileJobCard(models.Model):
+    """Automobile Dealership Job Card model."""
+
     _name = 'automobile.job.card'
     _description = 'Automobile Dealership Job Card'
-    _inherit = ['mail.thread', 'mail.activity.mixin']
+    _inherit = ['mail.thread', 'mail.activity.mixin', 'automobile.kanban.fold.mixin']
     _order = 'id desc'
 
     name = fields.Char(
@@ -28,6 +30,7 @@ class AutomobileJobCard(models.Model):
         copy=False,
         default=lambda self: _('New'),
         tracking=True,
+        help='Job Card Reference for this record.',
     )
     company_id = fields.Many2one(
         'res.company',
@@ -36,11 +39,13 @@ class AutomobileJobCard(models.Model):
         default=lambda self: self.env.company,
         index=True,
         tracking=True,
+        help='Company linked to this record.',
     )
     currency_id = fields.Many2one(
         'res.currency',
         related='company_id.currency_id',
         store=True,
+        help='Currency referenced from company_id.currency_id.',
     )
     state = fields.Selection(
         selection=[
@@ -55,8 +60,10 @@ class AutomobileJobCard(models.Model):
         required=True,
         tracking=True,
         copy=False,
+        group_expand=True,
+        help='Current selection for status.',
     )
-    is_editable = fields.Boolean(compute='_compute_is_editable')
+    is_editable = fields.Boolean(compute='_compute_is_editable', help='Indicates whether is editable is enabled or active.')
 
     # --- Lead & Customer Information (collected from CRM Lead) ---
     lead_id = fields.Many2one(
@@ -65,30 +72,44 @@ class AutomobileJobCard(models.Model):
         ondelete='set null',
         copy=False,
         tracking=True,
+        help='CRM Opportunity linked to this record.',
     )
     partner_id = fields.Many2one(
         'res.partner',
         string='Customer',
         tracking=True,
+        help='Customer linked to this record.',
     )
     email_from = fields.Char(
         string='Customer Email',
+        compute='_compute_partner_contact_info',
+        precompute=True,
+        store=True,
+        readonly=False,
         tracking=True,
+        help='Customer email address automatically synced from the selected Customer or CRM Opportunity.',
     )
     phone = fields.Char(
         string='Phone',
+        compute='_compute_partner_contact_info',
+        precompute=True,
+        store=True,
+        readonly=False,
         tracking=True,
+        help='Customer phone number automatically synced from the selected Customer or CRM Opportunity.',
     )
     user_id = fields.Many2one(
         'res.users',
         string='Salesperson',
         default=lambda self: self.env.user,
         tracking=True,
+        help='Salesperson linked to this record.',
     )
     team_id = fields.Many2one(
         'crm.team',
         string='Sales Team',
         tracking=True,
+        help='Sales Team linked to this record.',
     )
     tag_ids = fields.Many2many(
         'crm.tag',
@@ -96,6 +117,7 @@ class AutomobileJobCard(models.Model):
         'job_card_id',
         'tag_id',
         string='Tags',
+        help='Related tags associated with this record.',
     )
     # --- Vehicle Requirement & Budget ---
     parent_fleet_model_id = fields.Many2one(
@@ -103,29 +125,34 @@ class AutomobileJobCard(models.Model):
         string='Parent Vehicle Model',
         domain="[('parent_model', '=', False)]",
         tracking=True,
+        help='Parent Vehicle Model linked to this record.',
     )
     fleet_model_id = fields.Many2one(
         'fleet.vehicle.model',
         string='Child Vehicle Model',
         domain="[('parent_model', '!=', False), ('parent_model', '=', parent_fleet_model_id)]",
         tracking=True,
+        help='Child Vehicle Model linked to this record.',
     )
     vehicle_product_id = fields.Many2one(
         'product.product',
         string='Selected Variant',
         domain="[('is_vehicle', '=', True), ('fleet_model_id', '=?', fleet_model_id)]",
         tracking=True,
+        help='Selected Variant linked to this record.',
     )
     customer_budget = fields.Monetary(
         string='Customer Budget',
         currency_field='currency_id',
         tracking=True,
         copy=False,
+        help='Customer Budget value recorded for this record.',
     )
     vehicle_list_price = fields.Monetary(
         string='Ex-Showroom Price',
         currency_field='currency_id',
         compute='_compute_pricing_summary',
+        help='Ex-Showroom Price value recorded for this record.',
     )
 
     # --- Vehicle Customisation & Accessories ---
@@ -133,21 +160,25 @@ class AutomobileJobCard(models.Model):
         'product.product',
         string='Possible Customizations for Vehicle',
         compute='_compute_available_customizations',
+        help='Related possible customizations for vehicle associated with this record.',
     )
     selectable_customization_ids = fields.Many2many(
         'product.product',
         string='Selectable Customizations',
         compute='_compute_available_customizations',
+        help='Related selectable customizations associated with this record.',
     )
     customisation_line_ids = fields.One2many(
         'automobile.job.card.line',
         'job_card_id',
         string='Vehicle Customisations & Accessories',
+        help='Related vehicle customisations & accessories associated with this record.',
     )
     customisation_total = fields.Monetary(
         string='Customisation Total',
         currency_field='currency_id',
         compute='_compute_pricing_summary',
+        help='Customisation Total value recorded for this record.',
     )
 
     # --- Discount ---
@@ -155,6 +186,7 @@ class AutomobileJobCard(models.Model):
         string='Discount (%)',
         tracking=True,
         copy=False,
+        help='Discount (%) value recorded for this record.',
     )
     discount_amount = fields.Monetary(
         string='Discount Amount (on Ex-Showroom)',
@@ -176,17 +208,20 @@ class AutomobileJobCard(models.Model):
         string='Fancy / Choice Number Requested',
         tracking=True,
         copy=False,
+        help='Indicates whether fancy / choice number requested is enabled or active.',
     )
     fancy_requested_no = fields.Char(
         string='Requested Fancy / Choice No.',
         tracking=True,
         copy=False,
+        help='Requested Fancy / Choice No. for this record.',
     )
     fancy_number_fee = fields.Monetary(
         string='Estimated Fancy Number Fee',
         currency_field='currency_id',
         tracking=True,
         copy=False,
+        help='Estimated Fancy Number Fee value recorded for this record.',
     )
 
     # --- Trade-In Data (handled on Job Card & Trade-In Inspection) ---
@@ -194,6 +229,7 @@ class AutomobileJobCard(models.Model):
         string='Customer Has Trade-In',
         tracking=True,
         copy=False,
+        help='Indicates whether customer has trade-in is enabled or active.',
     )
     trade_in_ids = fields.Many2many(
         'automobile.trade.in',
@@ -203,52 +239,63 @@ class AutomobileJobCard(models.Model):
         string='Trade-In Records',
         copy=False,
         tracking=True,
+        help='Related trade-in records associated with this record.',
     )
     trade_in_count = fields.Integer(
         string='Trade-Ins',
         compute='_compute_trade_in_summary',
+        help='Trade-Ins value recorded for this record.',
     )
     trade_in_id = fields.Many2one(
         'automobile.trade.in',
         string='Trade-In Record',
         copy=False,
         tracking=True,
+        help='Trade-In Record linked to this record.',
     )
     trade_in_state = fields.Selection(
         related='trade_in_id.state',
         string='Trade-In Status',
         copy=False,
+        help='Trade-In Status referenced from trade_in_id.state.',
     )
     trade_in_brand = fields.Char(
         string='Trade-In Brand',
         tracking=True,
+        help='Trade-In Brand for this record.',
     )
     trade_in_model = fields.Char(
         string='Trade-In Model',
         tracking=True,
+        help='Trade-In Model for this record.',
     )
     trade_in_year = fields.Char(
         string='Trade-In Year',
         size=4,
         tracking=True,
+        help='Trade-In Year for this record.',
     )
     trade_in_expected_value = fields.Monetary(
         string='Customer Expected Value',
         currency_field='currency_id',
         tracking=True,
+        help='Customer Expected Value value recorded for this record.',
     )
     trade_in_assessed_value = fields.Monetary(
         string='Approved Trade-In Value',
         compute='_compute_trade_in_summary',
         currency_field='currency_id',
+        help='Approved Trade-In Value value recorded for this record.',
     )
     trade_in_inspection_location = fields.Char(
         string='Inspection Location',
         tracking=True,
+        help='Inspection Location for this record.',
     )
     trade_in_inspection_datetime = fields.Datetime(
         string='Inspection Date & Time',
         tracking=True,
+        help='Inspection Date & Time for this record.',
     )
 
     # --- Insurance Selection & Calculation ---
@@ -257,6 +304,7 @@ class AutomobileJobCard(models.Model):
         string='Vehicle Type',
         compute='_compute_vehicle_type_model_id',
         store=True,
+        help='Vehicle Type linked to this record.',
     )
     customer_insurance_years = fields.Selection(
         selection=INSURANCE_DURATION_SELECTION,
@@ -264,11 +312,13 @@ class AutomobileJobCard(models.Model):
         default='1',
         tracking=True,
         copy=False,
+        help='Current selection for insurance duration (years).',
     )
     applicable_insurance_line_ids = fields.Many2many(
         'automobile.vehicle.insurance.line',
         string='Applicable Insurance Plans',
         compute='_compute_applicable_insurance_lines',
+        help='Related applicable insurance plans associated with this record.',
     )
     insurance_line_id = fields.Many2one(
         'automobile.vehicle.insurance.line',
@@ -276,67 +326,80 @@ class AutomobileJobCard(models.Model):
         domain="[('id', 'in', applicable_insurance_line_ids)]",
         tracking=True,
         copy=False,
+        help='Selected Insurance Policy linked to this record.',
     )
     insurance_company_id = fields.Many2one(
         'res.partner',
         related='insurance_line_id.insurance_company_id',
         string='Insurance Company',
         readonly=True,
+        help='Insurance Company referenced from insurance_line_id.insurance_company_id.',
     )
     insurance_agent_id = fields.Many2one(
         'res.partner',
         related='insurance_line_id.agent_id',
         string='Agent',
         readonly=True,
+        help='Agent referenced from insurance_line_id.agent_id.',
     )
     insurance_branch_location = fields.Char(
         related='insurance_line_id.branch_location',
         string='Branch Location',
         readonly=True,
+        help='Branch Location referenced from insurance_line_id.branch_location.',
     )
     insurance_partnership_rate = fields.Float(
         related='insurance_line_id.partnership_rate',
         string='Partnership Rate (%)',
         readonly=True,
+        help='Partnership Rate (%) referenced from insurance_line_id.partnership_rate.',
     )
     insurance_type = fields.Selection(
         related='insurance_line_id.insurance_type',
         string='Coverage Type',
         readonly=True,
+        help='Coverage Type referenced from insurance_line_id.insurance_type.',
     )
     insurance_min_years = fields.Selection(
         related='insurance_line_id.min_years',
         string='Plan Min. Years',
         readonly=True,
+        help='Plan Min. Years referenced from insurance_line_id.min_years.',
     )
     insurance_rate_pct = fields.Float(
         related='insurance_line_id.rate_pct',
         string='Insurance Rate (%)',
         readonly=True,
+        help='Insurance Rate (%) referenced from insurance_line_id.rate_pct.',
     )
     insurance_base_amount = fields.Monetary(
         string='Base Ex-Showroom Amount',
         currency_field='currency_id',
         compute='_compute_insurance_amounts',
+        help='Base Ex-Showroom Amount value recorded for this record.',
     )
     insurance_annual_amount = fields.Monetary(
         string='Annual Insurance Premium',
         currency_field='currency_id',
         compute='_compute_insurance_amounts',
+        help='Annual Insurance Premium value recorded for this record.',
     )
     insurance_calculated_amount = fields.Monetary(
         string='Total Insurance Amount',
         currency_field='currency_id',
         compute='_compute_insurance_amounts',
+        help='Total Insurance Amount value recorded for this record.',
     )
     insurance_calculation_note = fields.Char(
         string='Calculation Breakdown',
         compute='_compute_insurance_amounts',
+        help='Calculation Breakdown for this record.',
     )
     road_tax_rate = fields.Float(
         related='vehicle_type_model_id.road_tax_rate',
         string='Road Tax Rate (%)',
         readonly=True,
+        help='Road Tax Rate (%) referenced from vehicle_type_model_id.road_tax_rate.',
     )
 
     # --- Linked Test Drives & Quotations ---
@@ -344,28 +407,34 @@ class AutomobileJobCard(models.Model):
         'automobile.test.drive',
         string='Test Drive Appointments',
         compute='_compute_test_drives',
+        help='Related test drive appointments associated with this record.',
     )
     test_drive_count = fields.Integer(
         string='Test Drives',
         compute='_compute_test_drives',
+        help='Test Drives value recorded for this record.',
     )
     sale_order_ids = fields.One2many(
         'sale.order',
         'job_card_id',
         string='Quotations / Sales Orders',
+        help='Related quotations / sales orders associated with this record.',
     )
     sale_order_count = fields.Integer(
         string='Quotations',
         compute='_compute_sale_order_count',
+        help='Quotations value recorded for this record.',
     )
     active_sale_order_id = fields.Many2one(
         'sale.order',
         string='Current Quotation',
         compute='_compute_sale_order_count',
+        help='Current Quotation linked to this record.',
     )
 
     @api.depends('state')
     def _compute_is_editable(self):
+        """Compute is editable."""
         for rec in self:
             rec.is_editable = rec.state in ('draft', 'negotiation')
 
@@ -379,6 +448,7 @@ class AutomobileJobCard(models.Model):
         'customisation_line_ids.product_id',
     )
     def _compute_available_customizations(self):
+        """Compute available customizations."""
         for rec in self:
             model = rec.fleet_model_id or (rec.vehicle_product_id and rec.vehicle_product_id.fleet_model_id)
             allowed = model.possible_customization_ids if (model and model.customization_possible) else self.env['product.product']
@@ -395,6 +465,7 @@ class AutomobileJobCard(models.Model):
         'trade_in_id.state',
     )
     def _compute_trade_in_summary(self):
+        """Compute trade in summary."""
         for rec in self:
             all_trade_ins = rec.trade_in_ids | rec.trade_in_id
             rec.trade_in_count = len(all_trade_ins)
@@ -418,6 +489,7 @@ class AutomobileJobCard(models.Model):
         'trade_in_id.state',
     )
     def _compute_pricing_summary(self):
+        """Compute pricing summary."""
         for rec in self:
             vehicle_price = (
                 rec.fleet_model_id.base_list_price
@@ -450,6 +522,7 @@ class AutomobileJobCard(models.Model):
         'parent_fleet_model_id.vehicle_type_model_id',
     )
     def _compute_vehicle_type_model_id(self):
+        """Compute vehicle type model."""
         for rec in self:
             rec.vehicle_type_model_id = (
                 rec.fleet_model_id.vehicle_type_model_id
@@ -459,6 +532,7 @@ class AutomobileJobCard(models.Model):
 
     @api.depends('vehicle_type_model_id', 'customer_insurance_years', 'company_id')
     def _compute_applicable_insurance_lines(self):
+        """Compute applicable insurance lines."""
         Line = self.env['automobile.vehicle.insurance.line']
         for rec in self:
             vtype = rec.vehicle_type_model_id
@@ -483,6 +557,7 @@ class AutomobileJobCard(models.Model):
         'currency_id',
     )
     def _compute_insurance_amounts(self):
+        """Compute insurance amounts."""
         for rec in self:
             base = rec.vehicle_list_price or 0.0
             rec.insurance_base_amount = base
@@ -511,6 +586,7 @@ class AutomobileJobCard(models.Model):
 
     @api.depends('lead_id', 'lead_id.test_drive_ids')
     def _compute_test_drives(self):
+        """Compute test drives."""
         for rec in self:
             tds = rec.lead_id.test_drive_ids if rec.lead_id else self.env['automobile.test.drive']
             rec.test_drive_ids = tds
@@ -518,14 +594,30 @@ class AutomobileJobCard(models.Model):
 
     @api.depends('sale_order_ids', 'sale_order_ids.state')
     def _compute_sale_order_count(self):
+        """Compute sale order count."""
         for rec in self:
             rec.sale_order_count = len(rec.sale_order_ids)
             rec.active_sale_order_id = rec.sale_order_ids.filtered(
                 lambda o: o.state in ('draft', 'sent')
             ).sorted('id', reverse=True)[:1]
 
+    @api.depends('partner_id', 'partner_id.email', 'partner_id.phone', 'lead_id', 'lead_id.email_from', 'lead_id.phone')
+    def _compute_partner_contact_info(self):
+        """Always update email and phone from the selected Customer, falling back to CRM Opportunity."""
+        for rec in self:
+            if rec.partner_id:
+                rec.email_from = rec.partner_id.email or (rec.lead_id.email_from if rec.lead_id else False)
+                rec.phone = rec.partner_id.phone or (rec.lead_id.phone if rec.lead_id else False)
+            elif rec.lead_id:
+                rec.email_from = rec.lead_id.email_from
+                rec.phone = rec.lead_id.phone
+            else:
+                rec.email_from = False
+                rec.phone = False
+
     @api.onchange('lead_id')
     def _onchange_lead_id(self):
+        """Update dependent fields when lead changes."""
         for rec in self:
             lead = rec.lead_id
             if not lead:
@@ -554,6 +646,7 @@ class AutomobileJobCard(models.Model):
 
     @api.onchange('parent_fleet_model_id')
     def _onchange_parent_fleet_model_id(self):
+        """Update dependent fields when parent fleet model changes."""
         for rec in self:
             if rec.fleet_model_id and rec.fleet_model_id.parent_model != rec.parent_fleet_model_id:
                 rec.fleet_model_id = False
@@ -565,6 +658,7 @@ class AutomobileJobCard(models.Model):
 
     @api.onchange('fleet_model_id')
     def _onchange_fleet_model_id_variant(self):
+        """Update dependent fields when fleet model id variant changes."""
         for rec in self:
             if rec.fleet_model_id:
                 if rec.fleet_model_id.parent_model:
@@ -591,12 +685,14 @@ class AutomobileJobCard(models.Model):
 
     @api.onchange('customer_insurance_years')
     def _onchange_customer_insurance_years(self):
+        """Update dependent fields when customer insurance years changes."""
         for rec in self:
             if rec.insurance_line_id and rec.insurance_line_id not in rec.applicable_insurance_line_ids:
                 rec.insurance_line_id = False
 
     @api.onchange('is_fancy_number')
     def _onchange_is_fancy_number(self):
+        """Update dependent fields when is fancy number changes."""
         for rec in self:
             if not rec.is_fancy_number:
                 rec.fancy_requested_no = False
@@ -604,6 +700,7 @@ class AutomobileJobCard(models.Model):
 
     @api.constrains('trade_in_year')
     def _check_trade_in_year(self):
+        """Validate constraints on trade in year."""
         max_year = fields.Date.context_today(self).year + 1
         for rec in self.filtered('trade_in_year'):
             year_str = (rec.trade_in_year or '').strip()
@@ -615,11 +712,13 @@ class AutomobileJobCard(models.Model):
 
     @api.constrains('discount_requested_pct')
     def _check_discount_requested_pct(self):
+        """Validate constraints on discount requested pct."""
         for rec in self:
             if rec.discount_requested_pct < 0 or rec.discount_requested_pct > 100:
                 raise ValidationError(_('Discount (%) must be between 0 and 100.'))
 
     def _resolve_vehicle_product(self):
+        """Internal helper to resolve vehicle product."""
         self.ensure_one()
         if self.fleet_model_id:
             if (
@@ -636,6 +735,7 @@ class AutomobileJobCard(models.Model):
         return self.env['product.product']
 
     def _get_all_trade_ins(self):
+        """Return all trade ins."""
         self.ensure_one()
         return self.trade_in_ids | self.trade_in_id
 
@@ -649,6 +749,7 @@ class AutomobileJobCard(models.Model):
 
     @api.model_create_multi
     def create(self, vals_list):
+        """Create records with automobile dealership defaults and validations."""
         Model = self.env['fleet.vehicle.model']
         for vals in vals_list:
             if vals.get('discount_requested_pct') and vals.get('state', 'draft') != 'negotiation':
@@ -710,6 +811,7 @@ class AutomobileJobCard(models.Model):
         return records
 
     def write(self, vals):
+        """Update records while enforcing dealership workflow locks and syncs."""
         vals = dict(vals)
         if not self.env.context.get('skip_state_lock'):
             non_system_fields = set(vals) - _JOB_CARD_SYSTEM_WRITE_FIELDS
@@ -817,6 +919,7 @@ class AutomobileJobCard(models.Model):
         return res
 
     def _sync_to_active_quotation(self):
+        """Internal helper to sync to active quotation."""
         for rec in self:
             order = rec.active_sale_order_id
             if order and order.state in ('draft', 'sent') and rec.state == 'negotiation':
@@ -824,10 +927,12 @@ class AutomobileJobCard(models.Model):
 
     @api.ondelete(at_uninstall=False)
     def _unlink_draft_only(self):
+        """Enforce deletion rule: draft only."""
         if any(rec.state != 'draft' for rec in self):
             raise UserError(_('Job Cards cannot be deleted once moved out of Draft status.'))
 
     def action_start_negotiation(self):
+        """Execute workflow action: start negotiation."""
         for rec in self:
             if rec.state != 'draft':
                 raise UserError(_('Only Draft Job Cards can be moved to Negotiation & Customisation.'))
@@ -835,6 +940,7 @@ class AutomobileJobCard(models.Model):
         return True
 
     def action_create_trade_in_record(self):
+        """Execute workflow action: create trade in record."""
         self.ensure_one()
         if not (
             self.env.user.has_group('automobile_sales.group_automobile_salesperson')
@@ -867,6 +973,7 @@ class AutomobileJobCard(models.Model):
         return self.action_view_trade_in()
 
     def _check_quotation_creation_gates(self):
+        """Validate constraints on quotation creation gates."""
         self.ensure_one()
         if not self.partner_id:
             raise UserError(_('Please select a Customer on Job Card %s before creating a Quotation.', self.name))
@@ -890,6 +997,7 @@ class AutomobileJobCard(models.Model):
             ))
 
     def _check_no_existing_active_quotation(self):
+        """Validate constraints on no existing active quotation."""
         self.ensure_one()
         existing = self.sale_order_ids.filtered(lambda o: o.state != 'cancel')
         if existing:
@@ -900,6 +1008,7 @@ class AutomobileJobCard(models.Model):
             ))
 
     def _prepare_quotation_vals(self):
+        """Prepare dictionary values for quotation vals."""
         self.ensure_one()
         vehicle_product = self._resolve_vehicle_product()
         eligible_trade_ins = self._get_quotation_trade_ins()
@@ -938,6 +1047,7 @@ class AutomobileJobCard(models.Model):
         return vals
 
     def _prepare_quotation_update_vals(self, order):
+        """Prepare dictionary values for quotation update vals."""
         self.ensure_one()
         vehicle_product = self._resolve_vehicle_product()
         eligible_trade_ins = self._get_quotation_trade_ins(order)
@@ -974,6 +1084,7 @@ class AutomobileJobCard(models.Model):
         return vals
 
     def action_create_quotation(self):
+        """Execute workflow action: create quotation."""
         self.ensure_one()
         if self.state in ('done', 'cancelled'):
             raise UserError(_('Cannot create a Quotation from a Done or Cancelled Job Card.'))
@@ -1000,6 +1111,7 @@ class AutomobileJobCard(models.Model):
         }
 
     def action_update_quotation(self):
+        """Execute workflow action: update quotation."""
         self.ensure_one()
         if self.state in ('done', 'cancelled'):
             raise UserError(_('Cannot update a Quotation from a Done or Cancelled Job Card.'))
@@ -1027,6 +1139,7 @@ class AutomobileJobCard(models.Model):
         }
 
     def action_confirm(self):
+        """Execute workflow action: confirm."""
         for rec in self:
             if rec.state != 'quoted':
                 raise UserError(_('Only Job Cards with a Quotation Created can be confirmed.'))
@@ -1035,6 +1148,7 @@ class AutomobileJobCard(models.Model):
         return True
 
     def action_reopen_negotiation(self):
+        """Execute workflow action: reopen negotiation."""
         for rec in self:
             if rec.state not in ('quoted', 'cancelled'):
                 continue
@@ -1049,6 +1163,7 @@ class AutomobileJobCard(models.Model):
         return True
 
     def action_cancel(self):
+        """Execute workflow action: cancel."""
         for rec in self:
             if rec.state == 'done':
                 raise UserError(_('Cannot cancel a Done Job Card.'))
@@ -1056,6 +1171,7 @@ class AutomobileJobCard(models.Model):
         return True
 
     def action_view_lead(self):
+        """Open window action for lead."""
         self.ensure_one()
         return {
             'name': _('CRM Opportunity'),
@@ -1066,6 +1182,7 @@ class AutomobileJobCard(models.Model):
         }
 
     def action_view_trade_in(self):
+        """Open window action for trade in."""
         self.ensure_one()
         all_trade_ins = self._get_all_trade_ins()
         action = {
@@ -1087,6 +1204,7 @@ class AutomobileJobCard(models.Model):
         return action
 
     def action_view_test_drives(self):
+        """Open window action for test drives."""
         self.ensure_one()
         return {
             'name': _('Test Drive Appointments'),
@@ -1101,6 +1219,7 @@ class AutomobileJobCard(models.Model):
         }
 
     def action_view_quotations(self):
+        """Open window action for quotations."""
         self.ensure_one()
         action = {
             'name': _('Quotations / Sales Orders'),
@@ -1120,6 +1239,8 @@ class AutomobileJobCard(models.Model):
 
 
 class AutomobileJobCardLine(models.Model):
+    """Job Card Vehicle Customisation / Accessory Line model."""
+
     _name = 'automobile.job.card.line'
     _description = 'Job Card Vehicle Customisation / Accessory Line'
     _order = 'sequence, id'
@@ -1130,52 +1251,62 @@ class AutomobileJobCardLine(models.Model):
         required=True,
         ondelete='cascade',
         index=True,
+        help='Job Card linked to this record.',
     )
     company_id = fields.Many2one(
         'res.company',
         related='job_card_id.company_id',
         store=True,
+        help='Company referenced from job_card_id.company_id.',
     )
     currency_id = fields.Many2one(
         'res.currency',
         related='job_card_id.currency_id',
         store=True,
+        help='Currency referenced from job_card_id.currency_id.',
     )
-    sequence = fields.Integer(string='Sequence', default=10)
+    sequence = fields.Integer(string='Sequence', default=10, help='Sequence value recorded for this record.')
     product_id = fields.Many2one(
         'product.product',
         string='Accessory / Customisation',
         required=True,
         domain="[('is_vehicle_accessory', '=', True)]",
+        help='Accessory / Customisation linked to this record.',
     )
     name = fields.Char(
         string='Description',
         required=True,
+        help='Description for this record.',
     )
     quantity = fields.Float(
         string='Quantity',
         default=1.0,
         required=True,
+        help='Quantity value recorded for this record.',
     )
     price_unit = fields.Monetary(
         string='Unit Price',
         currency_field='currency_id',
+        help='Unit Price value recorded for this record.',
     )
     price_subtotal = fields.Monetary(
         string='Subtotal',
         currency_field='currency_id',
         compute='_compute_price_subtotal',
         store=True,
+        help='Subtotal value recorded for this record.',
     )
-    notes = fields.Char(string='Customisation / Fitting Notes')
+    notes = fields.Char(string='Customisation / Fitting Notes', help='Customisation / Fitting Notes for this record.')
 
     @api.depends('quantity', 'price_unit')
     def _compute_price_subtotal(self):
+        """Compute price subtotal."""
         for line in self:
             line.price_subtotal = (line.quantity or 0.0) * (line.price_unit or 0.0)
 
     @api.constrains('product_id', 'job_card_id')
     def _check_allowed_model_customization(self):
+        """Validate constraints on allowed model customization."""
         for line in self:
             model = line.job_card_id.fleet_model_id or (
                 line.job_card_id.vehicle_product_id and line.job_card_id.vehicle_product_id.fleet_model_id
@@ -1196,6 +1327,7 @@ class AutomobileJobCardLine(models.Model):
 
     @api.constrains('product_id', 'job_card_id')
     def _check_unique_customization_product(self):
+        """Validate constraints on unique customization product."""
         for line in self.filtered(lambda l: l.product_id and l.job_card_id):
             dup = line.job_card_id.customisation_line_ids.filtered(
                 lambda l: l.id != line.id and l.product_id == line.product_id
@@ -1209,6 +1341,7 @@ class AutomobileJobCardLine(models.Model):
 
     @api.onchange('product_id')
     def _onchange_product_id(self):
+        """Update dependent fields when product changes."""
         for line in self:
             if line.product_id:
                 line.name = line.product_id.display_name
@@ -1216,6 +1349,7 @@ class AutomobileJobCardLine(models.Model):
 
     @api.model_create_multi
     def create(self, vals_list):
+        """Create records with automobile dealership defaults and validations."""
         if not self.env.su and not self.env.context.get('skip_state_lock'):
             card_ids = [vals['job_card_id'] for vals in vals_list if vals.get('job_card_id')]
             if card_ids:
@@ -1231,6 +1365,7 @@ class AutomobileJobCardLine(models.Model):
         return lines
 
     def write(self, vals):
+        """Update records while enforcing dealership workflow locks and syncs."""
         if not self.env.su and not self.env.context.get('skip_state_lock'):
             locked_ro = self.mapped('job_card_id').filtered(lambda r: r.state in ('quoted', 'done'))
             if locked_ro:
@@ -1244,6 +1379,7 @@ class AutomobileJobCardLine(models.Model):
         return res
 
     def unlink(self):
+        """Delete records after validating dealership deletion constraints."""
         if not self.env.su and not self.env.context.get('skip_state_lock'):
             locked_ro = self.mapped('job_card_id').filtered(lambda r: r.state in ('quoted', 'done'))
             if locked_ro:
