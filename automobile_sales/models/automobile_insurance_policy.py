@@ -228,6 +228,11 @@ class AutomobileInsurancePolicy(models.Model):
         string='Payment Status',
         readonly=True,
     )
+    so_needs_revision_approval = fields.Boolean(
+        related='sale_order_id.needs_order_change_approval',
+        string='Sales Order Needs Revision Approval',
+        readonly=True,
+    )
     notes = fields.Text(string='Internal Notes', tracking=True)
 
     @api.depends(
@@ -549,13 +554,39 @@ class AutomobileInsurancePolicy(models.Model):
         }
 
     def _sync_issued_policy_to_sale_order(self):
-        """Sync the issued insurance plan, duration, and premium onto the Sales Order and its Insurance line."""
+        """Sync the issued insurance plan, duration, and premium onto the Sales Order and its Insurance line.
+
+        Returns a dict mapping policy id -> bool indicating whether the issued insurance
+        changed the Sales Order's approved insurance terms (plan, tenure, or premium).
+        """
+        changed_by_policy = {}
         for rec in self:
             order = rec.sale_order_id.sudo()
             if not order or order.state == 'cancel':
+                changed_by_policy[rec.id] = False
                 continue
+
+            old_plan = order.insurance_line_id
+            old_years = order.customer_insurance_years
+            old_ins_line = order.order_line.filtered(
+                lambda l: not l.display_type and l.automobile_line_type == 'insurance'
+            )[:1]
+            old_amount = old_ins_line.price_unit if old_ins_line else (order.insurance_amount or 0.0)
+
             years = int(rec.duration_years or 1)
             amount = rec.customer_amount or 0.0
+            currency = order.currency_id or order.company_id.currency_id
+            amount_changed = (
+                not currency.is_zero(amount - old_amount)
+                if currency
+                else abs(amount - old_amount) > 0.005
+            )
+            plan_changed = bool(rec.insurance_line_id and old_plan != rec.insurance_line_id)
+            years_changed = bool(rec.duration_years and old_years != rec.duration_years)
+            line_missing_before = bool(not old_ins_line and amount > 0)
+            insurance_changed = plan_changed or years_changed or amount_changed or line_missing_before
+            changed_by_policy[rec.id] = insurance_changed
+
             so_vals = {
                 'insurance_policy_id': rec.id,
                 'customer_insurance_years': rec.duration_years,
@@ -571,7 +602,7 @@ class AutomobileInsurancePolicy(models.Model):
                 else _('Vehicle Insurance (%s Yr)', years)
             )
             if amount > 0:
-                order._upsert_automobile_charge_line(
+                order.with_context(skip_line_approval_reset=True)._upsert_automobile_charge_line(
                     'insurance',
                     'insurance',
                     ins_label,
@@ -587,13 +618,49 @@ class AutomobileInsurancePolicy(models.Model):
                     if was_locked:
                         order.write({'locked': False})
                     try:
-                        ins_line.sudo().with_context(skip_discount_lock=True).write({
+                        ins_line.sudo().with_context(
+                            skip_discount_lock=True,
+                            skip_line_approval_reset=True,
+                        ).write({
                             'name': ins_label,
                             'price_unit': amount,
                         })
                     finally:
                         if was_locked:
                             order.write({'locked': True})
+
+            if insurance_changed and order.state == 'sale':
+                change_parts = []
+                if plan_changed:
+                    change_parts.append(_(
+                        'Plan: %s -> %s',
+                        old_plan.name if old_plan else '-',
+                        rec.insurance_line_id.name if rec.insurance_line_id else '-',
+                    ))
+                if years_changed:
+                    change_parts.append(_(
+                        'Duration: %s Yr -> %s Yr',
+                        old_years or '-',
+                        rec.duration_years or '-',
+                    ))
+                if amount_changed or line_missing_before:
+                    curr_name = currency.name if currency else ''
+                    change_parts.append(_(
+                        'Premium: %s -> %s %s',
+                        f'{old_amount:,.2f}',
+                        f'{amount:,.2f}',
+                        curr_name,
+                    ).strip())
+                change_reason = _(
+                    'Insurance Policy %s issued with revised terms (%s)',
+                    rec.name,
+                    ', '.join(change_parts) if change_parts else _('Insurance line updated'),
+                )
+                order._trigger_order_change_reapproval(
+                    reason=change_reason,
+                    schedule_activity=True,
+                )
+        return changed_by_policy
 
     def _validate_and_finalize_issue(self):
         for rec in self:
@@ -611,17 +678,29 @@ class AutomobileInsurancePolicy(models.Model):
                 rec.fleet_vehicle_id.sudo().with_context(skip_fleet_product_sync=True).write({
                     'insurance_policy_id': rec.id,
                 })
-            rec._sync_issued_policy_to_sale_order()
+            changed_map = rec._sync_issued_policy_to_sale_order()
+            insurance_changed = changed_map.get(rec.id, False)
             rec.sudo().message_post(body=_('Insurance Policy %s marked as Issued (Policy No.: %s).', rec.name, rec.policy_number))
-            rec.sale_order_id.sudo().message_post(body=_(
-                'Insurance Policy %s issued (Policy No.: %s, Plan: %s, Amount: %s %s). '
-                'Sales Order insurance line updated and customer invoice creation is now enabled.',
-                rec.name,
-                rec.policy_number,
-                rec.insurance_line_id.name or '-',
-                rec.customer_amount,
-                rec.currency_id.name or '',
-            ))
+            if insurance_changed:
+                rec.sale_order_id.sudo().message_post(body=_(
+                    'Insurance Policy %s issued (Policy No.: %s, Plan: %s, Amount: %s %s). '
+                    'Insurance terms changed on the Sales Order; Sales Manager approval and Customer acceptance are required before customer invoice creation.',
+                    rec.name,
+                    rec.policy_number,
+                    rec.insurance_line_id.name or '-',
+                    rec.customer_amount,
+                    rec.currency_id.name or '',
+                ))
+            else:
+                rec.sale_order_id.sudo().message_post(body=_(
+                    'Insurance Policy %s issued (Policy No.: %s, Plan: %s, Amount: %s %s). '
+                    'Insurance terms match the approved order; customer invoice creation is now enabled.',
+                    rec.name,
+                    rec.policy_number,
+                    rec.insurance_line_id.name or '-',
+                    rec.customer_amount,
+                    rec.currency_id.name or '',
+                ))
         return True
 
     def action_mark_issued(self):

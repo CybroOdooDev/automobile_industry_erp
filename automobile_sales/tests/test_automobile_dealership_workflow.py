@@ -1822,6 +1822,52 @@ class TestAutomobileDealershipWorkflow(TransactionCase):
         self.assertEqual(ins_so_line.price_unit, 80000.0)
         self.assertIn(plan_b1.name, ins_so_line.name)
 
+        # Because the issued insurance changed the SO line, Manager + Customer approval are required before invoicing
+        self.assertTrue(order.needs_order_change_approval)
+        self.assertEqual(order.manager_approval_state, 'draft')
+        self.assertEqual(order.customer_approval_state, 'pending')
+        self.assertTrue(order.order_change_summary)
+        self.assertTrue(policy_3.so_needs_revision_approval)
+        with self.assertRaises(UserError):
+            order._create_invoices()
+        with self.assertRaises(UserError):
+            order.with_user(self.user_sales).action_quotation_send()
+
+        # Salesperson requests manager approval -> Manager rejects -> Re-requests -> Manager approves
+        order.with_user(self.user_sales).action_request_manager_approval()
+        self.assertEqual(order.manager_approval_state, 'pending')
+        with self.assertRaises(UserError):
+            order._create_invoices()
+        order.with_user(self.user_sales_mgr)._finalize_manager_reject('Verify updated premium with customer first.')
+        self.assertEqual(order.state, 'sale')
+        self.assertEqual(order.manager_approval_state, 'rejected')
+        order.with_user(self.user_sales).action_request_manager_approval()
+        order.with_user(self.user_sales_mgr).action_manager_approve()
+        self.assertEqual(order.manager_approval_state, 'approved')
+        self.assertEqual(order.customer_approval_state, 'pending')
+        # Still blocked until Customer accepts
+        with self.assertRaises(UserError):
+            order._create_invoices()
+        send_rev = order.with_user(self.user_sales).action_quotation_send()
+        self.assertEqual(
+            send_rev['context'].get('default_template_id'),
+            self.env.ref('automobile_sales.mail_template_automobile_quotation_customer').id,
+        )
+
+        # Customer rejects revised order -> state stays sale, manager approval resets -> re-approve -> customer accepts
+        order.action_customer_reject_quotation(reason='Please double check the zero-dep coverage tenure.')
+        self.assertEqual(order.state, 'sale')
+        self.assertEqual(order.customer_approval_state, 'rejected')
+        self.assertEqual(order.manager_approval_state, 'draft')
+        with self.assertRaises(UserError):
+            order._create_invoices()
+        order.with_user(self.user_sales).action_request_manager_approval()
+        order.with_user(self.user_sales_mgr).action_manager_approve()
+        order.action_customer_accept_quotation()
+        self.assertEqual(order.customer_approval_state, 'accepted')
+        self.assertFalse(order.needs_order_change_approval)
+        self.assertFalse(policy_3.so_needs_revision_approval)
+
         # RTO is still NOT created and cannot be created before full customer payment
         self.assertFalse(order.rto_id)
         with self.assertRaises(UserError):
@@ -2827,6 +2873,148 @@ class TestAutomobileDealershipWorkflow(TransactionCase):
         self.assertEqual(child_model.qty_available, 2.0)
         self.assertEqual(parent_model.qty_available, 0.0)
 
+    def test_21_same_insurance_no_reapproval_and_so_line_edit_reapproval(self):
+        """Same insurance issued needs no re-approval; any SO line edit (pre- or post-confirm) requires Manager + Customer approval."""
+        vtype_car = self.env.ref('automobile_sales.vehicle_type_car')
+        parent_car = self.env['fleet.vehicle.model'].with_user(self.user_fleet).create({
+            'name': 'Verna',
+            'brand_id': self.brand.id,
+            'vehicle_type_model_id': vtype_car.id,
+        })
+        child_car = self.env['fleet.vehicle.model'].with_user(self.user_fleet).create({
+            'name': 'SX',
+            'parent_model': parent_car.id,
+            'model_year': str(fields.Date.today().year),
+            'default_fuel_type': 'gasoline',
+            'color': 'Silver',
+            'base_list_price': 1000000.0,
+        })
+        self.env['fleet.vehicle'].with_user(self.user_fleet).create({
+            'model_id': child_car.id,
+            'vehicle_role': 'showroom_stock',
+            'vin_sn': 'VIN-REV-2101',
+        })
+        warehouse = self.env['stock.warehouse'].search([('company_id', '=', self.company.id)], limit=1)
+        self.env['stock.quant'].sudo().with_context(inventory_mode=True).create({
+            'product_id': child_car.product_id.id,
+            'location_id': warehouse.lot_stock_id.id,
+            'inventory_quantity': 2.0,
+        }).action_apply_inventory()
+
+        ins_co = self.env['res.partner'].create({'name': 'Steady Insurer', 'email': 'steady@insurer.example.com'})
+        ins_rec = self.env['automobile.vehicle.insurance'].with_user(self.user_sales_mgr).create({
+            'insurance_company_id': ins_co.id,
+            'partnership_rate': 5.0,
+            'line_ids': [
+                Command.create({
+                    'vehicle_type_id': vtype_car.id,
+                    'insurance_type': 'comprehensive',
+                    'min_years': '1',
+                    'rate_pct': 2.0,
+                }),
+            ],
+        })
+        plan_same = ins_rec.line_ids[:1]
+
+        jc = self.env['automobile.job.card'].with_user(self.user_sales).create({
+            'partner_id': self.customer.id,
+            'user_id': self.user_sales.id,
+            'parent_fleet_model_id': parent_car.id,
+            'fleet_model_id': child_car.id,
+            'customer_insurance_years': '1',
+            'insurance_line_id': plan_same.id,
+        })
+        jc.with_user(self.user_sales).action_start_negotiation()
+        order = self.env['sale.order'].browse(jc.with_user(self.user_sales).action_create_quotation()['res_id'])
+
+        # 1. Pre-confirmation: editing an order line after approval resets Manager & Customer approval
+        order.with_user(self.user_sales).action_request_manager_approval()
+        order.with_user(self.user_sales_mgr).action_manager_approve()
+        order.action_customer_accept_quotation()
+        self.assertEqual(order.manager_approval_state, 'approved')
+        self.assertEqual(order.customer_approval_state, 'accepted')
+
+        rto_line = order.order_line.filtered(lambda l: l.automobile_line_type == 'rto_charge')[:1]
+        rto_line.with_user(self.user_sales).write({'price_unit': rto_line.price_unit + 1500.0})
+        self.assertEqual(order.manager_approval_state, 'draft')
+        self.assertEqual(order.customer_approval_state, 'pending')
+        with self.assertRaises(UserError):
+            order.with_user(self.user_sales).action_confirm()
+
+        # Re-approve & confirm SO
+        order.with_user(self.user_sales).action_request_manager_approval()
+        order.with_user(self.user_sales_mgr).action_manager_approve()
+        order.action_customer_accept_quotation()
+        order.with_user(self.user_sales).action_confirm()
+
+        # Pass PDI -> Policy #1 requested
+        pdi = order.pdi_id
+        pdi.sudo().write({'inspector_id': self.user_quality_insp.id})
+        pdi.with_user(self.user_quality_insp).write({
+            'quality_user_id': self.user_quality.id,
+            'inspection_deadline': fields.Datetime.now(),
+        })
+        pdi.with_user(self.user_quality_insp).action_assign_quality_employee()
+        pdi.with_user(self.user_quality).action_start_inspection()
+        sample_photo = base64.b64encode(b'rev21-pdi-photo').decode()
+        for line in pdi.line_ids:
+            line.with_user(self.user_quality).write({
+                'status': 'passed',
+                'photo': sample_photo,
+                'photo_filename': f'rev21_{line.id}.jpg',
+            })
+        pdi.with_user(self.user_quality).action_submit_pdi()
+        pdi.with_user(self.user_quality_insp).action_pass_pdi()
+
+        # 2. Reject Policy #1 and re-issue with the EXACT SAME plan, duration, and premium -> NO re-approval needed
+        policy_1 = order.insurance_policy_id
+        policy_1.sudo().action_agent_reject('KYC address typo, please resend')
+        wiz_same = self.env['automobile.insurance.reapply.wizard'].with_user(self.user_sales).create({
+            'policy_id': policy_1.id,
+            'reapply_mode': 'same_company',
+            'customer_insurance_years': '1',
+            'insurance_line_id': plan_same.id,
+            'changes_taken': 'Corrected KYC address; kept exact same plan and 1-year tenure.',
+        })
+        wiz_same.action_confirm_reapply()
+        policy_2 = order.insurance_policy_id
+        policy_2.sudo().action_agent_accept()
+        doc = self.env['ir.attachment'].with_user(self.user_sales).create({
+            'name': 'steady_policy.pdf',
+            'raw': b'%PDF-1.4 same-policy',
+        })
+        policy_2.with_user(self.user_sales).write({
+            'policy_number': 'POL-SAME-001',
+            'start_date': fields.Date.context_today(policy_2),
+            'expiry_date': fields.Date.add(fields.Date.context_today(policy_2), years=1),
+            'policy_attachment_ids': [Command.set([doc.id])],
+        })
+        policy_2.with_user(self.user_sales).action_mark_issued()
+
+        # Same insurance issued -> approvals remain intact, no revision approval needed
+        self.assertFalse(order.needs_order_change_approval)
+        self.assertEqual(order.manager_approval_state, 'approved')
+        self.assertEqual(order.customer_approval_state, 'accepted')
+
+        # 3. Manual SO line update on confirmed order -> resets approval & blocks invoice until Manager + Customer approve
+        rto_line.with_user(self.user_sales).write({'price_unit': rto_line.price_unit + 2500.0})
+        self.assertTrue(order.needs_order_change_approval)
+        self.assertEqual(order.manager_approval_state, 'draft')
+        self.assertEqual(order.customer_approval_state, 'pending')
+        with self.assertRaises(UserError):
+            order._create_invoices()
+
+        # Manager approves + Customer accepts -> invoice succeeds
+        order.with_user(self.user_sales).action_request_manager_approval()
+        order.with_user(self.user_sales_mgr).action_manager_approve()
+        order.action_customer_accept_quotation()
+        self.assertFalse(order.needs_order_change_approval)
+
+        invoices = self._create_and_pay_customer_invoice(order)
+        self.assertIn(invoices.payment_state, ('in_payment', 'paid'))
+        self.assertTrue(order.is_customer_invoice_paid)
+        self.assertTrue(order.rto_id)
+
 
 @tagged('post_install', '-at_install')
 class TestAutomobileTradeInPortal(HttpCase):
@@ -3129,3 +3317,71 @@ class TestAutomobileTradeInPortal(HttpCase):
         self.assertEqual(td_fail.conversion_status, 'not_interested')
         self.assertFalse(td_fail.lead_id)
         self.assertEqual(td_fail.customer_feedback, 'Range was lower than expected')
+
+    def test_04_confirmed_order_revision_customer_portal_accept_and_reject(self):
+        """Customer portal Accept/Reject endpoints work on confirmed Sales Orders awaiting revision approval."""
+        company = self.env.company
+        vtype_car = self.env.ref('automobile_sales.vehicle_type_car')
+        brand = self.env['fleet.vehicle.model.brand'].sudo().create({'name': 'PortalRevBrand'})
+        parent_m = self.env['fleet.vehicle.model'].sudo().create({
+            'name': 'PortalRevParent',
+            'brand_id': brand.id,
+            'vehicle_type_model_id': vtype_car.id,
+        })
+        child_m = self.env['fleet.vehicle.model'].sudo().create({
+            'name': 'PortalRevChild',
+            'parent_model': parent_m.id,
+            'model_year': str(fields.Date.today().year),
+            'default_fuel_type': 'gasoline',
+            'color': 'Blue',
+            'base_list_price': 500000.0,
+        })
+        order = self.env['sale.order'].sudo().create({
+            'partner_id': self.customer.id,
+            'company_id': company.id,
+            'parent_fleet_model_id': parent_m.id,
+            'fleet_model_id': child_m.id,
+            'vehicle_product_id': child_m.product_id.id,
+            'manager_approval_state': 'approved',
+            'customer_approval_state': 'accepted',
+        })
+        order.sudo().action_confirm()
+        # Trigger revision approval (e.g., line price updated)
+        veh_line = order.order_line.filtered(lambda l: not l.display_type)[:1]
+        veh_line.sudo().write({'price_unit': 520000.0})
+        self.assertTrue(order.needs_order_change_approval)
+        self.assertEqual(order.manager_approval_state, 'draft')
+
+        # Manager approves -> token generated -> Customer rejects via portal POST
+        order.sudo().write({
+            'manager_approval_state': 'pending',
+        })
+        order.sudo().action_manager_approve()
+        token_1 = order.sudo().quotation_decision_token
+        self.assertTrue(token_1)
+
+        res_rej_get = self.url_open(f'/automobile/quotation/{order.id}/reject/{token_1}')
+        self.assertEqual(res_rej_get.status_code, 200)
+        self.assertIn('Reject Revised Sales Order', res_rej_get.text)
+        csrf = self._extract_csrf_token(res_rej_get.text)
+        res_rej_post = self.url_open(
+            f'/automobile/quotation/{order.id}/reject/{token_1}',
+            data={'csrf_token': csrf, 'reason': 'Please clarify price increase.'},
+        )
+        self.assertEqual(res_rej_post.status_code, 200)
+        self.assertIn('Revised Sales Order Rejected', res_rej_post.text)
+        order.invalidate_recordset()
+        self.assertEqual(order.state, 'sale')
+        self.assertEqual(order.customer_approval_state, 'rejected')
+        self.assertEqual(order.manager_approval_state, 'draft')
+
+        # Re-approve by manager -> Customer accepts via portal GET
+        order.sudo().write({'manager_approval_state': 'pending'})
+        order.sudo().action_manager_approve()
+        token_2 = order.sudo().quotation_decision_token
+        res_acc = self.url_open(f'/automobile/quotation/{order.id}/accept/{token_2}')
+        self.assertEqual(res_acc.status_code, 200)
+        self.assertIn('Revised Sales Order Accepted', res_acc.text)
+        order.invalidate_recordset()
+        self.assertEqual(order.customer_approval_state, 'accepted')
+        self.assertFalse(order.needs_order_change_approval)

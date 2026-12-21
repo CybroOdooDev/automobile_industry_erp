@@ -551,14 +551,22 @@
     <record id="mail_template_quotation_manager_approval_request" model="mail.template">
         <field name="name">Automobile: Quotation Approval Request (Sales Manager)</field>
         <field name="model_id" ref="sale.model_sale_order"/>
-        <field name="subject">{{ object.company_id.name }}: Action Required — Quotation Approval Waiting for You ({{ object.name }})</field>
+        <field name="subject">{{ object.company_id.name }}: Action Required — {{ object.state == 'sale' and 'Revised Sales Order' or 'Quotation' }} Approval Waiting for You ({{ object.name }})</field>
         <field name="email_from">{{ object.user_id.email_formatted or object.company_id.email_formatted or user.email_formatted or object.company_id.alias_domain_id.default_from_email or 'noreply@localhost.localdomain' }}</field>
         <field name="body_html" type="html">
             <div style="margin: 0px; padding: 0px; font-size: 13px; color: #212529;">
                 <div style="background-color: #fff3cd; border-left: 4px solid #ffc107; padding: 10px 14px; margin-bottom: 14px; border-radius: 3px;">
-                    <strong style="color: #856404; font-size: 14px;">Quotation Approval Waiting for You</strong>
+                    <strong style="color: #856404; font-size: 14px;">
+                        <t t-if="object.state == 'sale'">Revised Sales Order Approval Waiting for You</t>
+                        <t t-else="">Quotation Approval Waiting for You</t>
+                    </strong>
                     <div style="margin-top: 4px; color: #664d03;">
-                        Quotation <strong t-out="object.name">S0001</strong> is pending your review and approval before it can be sent to the customer.
+                        <t t-if="object.state == 'sale'">
+                            Sales Order <strong t-out="object.name">S0001</strong> lines were updated and require your approval (and customer acceptance) before customer invoicing.
+                        </t>
+                        <t t-else="">
+                            Quotation <strong t-out="object.name">S0001</strong> is pending your review and approval before it can be sent to the customer.
+                        </t>
                     </div>
                 </div>
                 <p>Hello Sales Manager,</p>
@@ -608,8 +616,12 @@
                                 (<t t-out="object.trade_in_id.name"/>)
                             </td>
                         </tr>
+                        <tr t-if="object.order_change_summary">
+                            <td><strong>Summary of Changes</strong></td>
+                            <td t-out="object.order_change_summary"/>
+                        </tr>
                         <tr style="background-color: #e9ecef;">
-                            <td><strong>Quotation Total</strong></td>
+                            <td><strong>Order Total</strong></td>
                             <td><strong t-out="format_amount(object.amount_total, object.currency_id)"/></td>
                         </tr>
                     </tbody>
@@ -636,7 +648,7 @@
     <record id="mail_template_automobile_quotation_customer" model="mail.template">
         <field name="name">Automobile: Send Approved Quotation to Customer (Accept / Reject)</field>
         <field name="model_id" ref="sale.model_sale_order"/>
-        <field name="subject">{{ object.company_id.name }}: Vehicle Quotation {{ object.name or '' }} Ready for Your Review</field>
+        <field name="subject">{{ object.company_id.name }}: {{ object.state == 'sale' and 'Revised Sales Order' or 'Vehicle Quotation' }} {{ object.name or '' }} Ready for Your Approval</field>
         <field name="email_from">{{ object.user_id.email_formatted or object.company_id.email_formatted or user.email_formatted or object.company_id.alias_domain_id.default_from_email or 'noreply@localhost.localdomain' }}</field>
         <field name="partner_to" eval="False"/>
         <field name="use_default_to" eval="True"/>
@@ -645,7 +657,12 @@
         <field name="body_html" type="html">
 <div style="margin: 0px; padding: 0px; font-size: 13px; color: #212529;">
     <p>Dear <strong t-out="object.partner_id.name or 'Customer'">Customer</strong>,</p>
-    <p>
+    <p t-if="object.state == 'sale'">
+        Your confirmed Sales Order <strong t-out="object.name or ''">S0001</strong> with
+        <strong t-out="object.company_id.name or 'our dealership'">Dealership</strong> has been updated.
+        Please review the revised breakdown in the attached PDF report and confirm your approval so we can proceed with invoicing.
+    </p>
+    <p t-else="">
         Thank you for your interest in <strong t-out="object.company_id.name or 'our dealership'">Dealership</strong>.
         Your vehicle quotation <strong t-out="object.name or ''">S0001</strong> is ready for review.
         Please find the complete quotation breakdown in the attached PDF report.
@@ -690,6 +707,10 @@
                     — Valuation: <strong t-out="format_amount(object.trade_in_id.assessed_value, object.currency_id)"/>
                 </td>
             </tr>
+            <tr t-if="object.state == 'sale' and object.order_change_summary">
+                <td><strong>Summary of Changes</strong></td>
+                <td colspan="3"><t t-out="object.order_change_summary"/></td>
+            </tr>
             <tr>
                 <td><strong>Total Payable</strong></td>
                 <td colspan="3"><strong t-out="format_amount(object.amount_total, object.currency_id)"/></td>
@@ -699,16 +720,20 @@
 
     <t t-set="urls" t-value="object.get_quotation_decision_urls()"/>
     <p style="margin: 16px 0 8px 0;">
-        Please confirm your decision using the buttons below. If you wish to decline or request changes, click <strong>Reject Quotation</strong> to share your reason with our sales advisor.
+        Please confirm your decision using the buttons below. If you wish to decline or request changes, click
+        <strong><t t-if="object.state == 'sale'">Reject Revised Order</t><t t-else="">Reject Quotation</t></strong>
+        to share your reason with our sales advisor.
     </p>
     <p style="margin: 20px 0px;">
         <a t-att-href="urls['accept_url']"
            style="background-color: #198754; color: #ffffff; padding: 11px 20px; text-decoration: none; border-radius: 4px; font-weight: bold; margin-right: 12px; display: inline-block;">
-            Accept Quotation
+            <t t-if="object.state == 'sale'">Accept Revised Order</t>
+            <t t-else="">Accept Quotation</t>
         </a>
         <a t-att-href="urls['reject_url']"
            style="background-color: #dc3545; color: #ffffff; padding: 11px 20px; text-decoration: none; border-radius: 4px; font-weight: bold; display: inline-block;">
-            Reject Quotation
+            <t t-if="object.state == 'sale'">Reject Revised Order</t>
+            <t t-else="">Reject Quotation</t>
         </a>
     </p>
 
