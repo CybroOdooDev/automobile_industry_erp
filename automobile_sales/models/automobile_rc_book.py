@@ -20,6 +20,8 @@ _RC_NUMBER_RE = re.compile(r'^[A-Z0-9/-]{5,30}$')
 
 
 class AutomobileRcBook(models.Model):
+    """Vehicle RC Book model."""
+
     _name = 'automobile.rc.book'
     _description = 'Vehicle RC Book'
     _inherit = ['mail.thread', 'mail.activity.mixin']
@@ -36,6 +38,7 @@ class AutomobileRcBook(models.Model):
         copy=False,
         default=lambda self: _('New'),
         tracking=True,
+        help='RC Reference for this record.',
     )
     rto_id = fields.Many2one(
         'automobile.rto.registration',
@@ -45,6 +48,7 @@ class AutomobileRcBook(models.Model):
         ondelete='cascade',
         index=True,
         tracking=True,
+        help='RTO Registration linked to this record.',
     )
     company_id = fields.Many2one(
         'res.company',
@@ -52,40 +56,47 @@ class AutomobileRcBook(models.Model):
         string='Company',
         store=True,
         index=True,
+        help='Company referenced from rto_id.company_id.',
     )
     sale_order_id = fields.Many2one(
         'sale.order',
         related='rto_id.sale_order_id',
         string='Sales Order',
         store=True,
+        help='Sales Order referenced from rto_id.sale_order_id.',
     )
     partner_id = fields.Many2one(
         'res.partner',
         related='rto_id.partner_id',
         string='Customer',
         store=True,
+        help='Customer referenced from rto_id.partner_id.',
     )
     vehicle_product_id = fields.Many2one(
         'product.product',
         related='rto_id.vehicle_product_id',
         string='Vehicle Variant',
         store=True,
+        help='Vehicle Variant referenced from rto_id.vehicle_product_id.',
     )
     fleet_vehicle_id = fields.Many2one(
         'fleet.vehicle',
         related='rto_id.fleet_vehicle_id',
         string='Fleet Vehicle (VIN)',
         store=True,
+        help='Fleet Vehicle (VIN) referenced from rto_id.fleet_vehicle_id.',
     )
     rto_state = fields.Selection(
         related='rto_id.state',
         string='RTO Status',
         store=True,
+        help='RTO Status referenced from rto_id.state.',
     )
     plate_number = fields.Char(
         related='rto_id.perm_reg_no',
         string='Registration / Plate No.',
         store=True,
+        help='Registration / Plate No. referenced from rto_id.perm_reg_no.',
     )
     state = fields.Selection(
         selection=[
@@ -97,16 +108,18 @@ class AutomobileRcBook(models.Model):
         required=True,
         copy=False,
         tracking=True,
+        help='Current selection for rc book status.',
     )
-    rc_number = fields.Char(string='RC Number', copy=False, tracking=True)
-    rc_issue_date = fields.Date(string='RC Issue Date', copy=False, tracking=True)
-    rc_valid_upto = fields.Date(string='RC Valid Upto', copy=False, tracking=True)
-    rc_digital_copy = fields.Binary(string='RC Document (PDF)', attachment=True, copy=False)
-    rc_digital_filename = fields.Char(string='RC PDF Filename', copy=False)
-    notes = fields.Text(string='RC Notes', copy=False, tracking=True)
-    is_editable = fields.Boolean(compute='_compute_is_editable')
+    rc_number = fields.Char(string='RC Number', copy=False, tracking=True, help='RC Number for this record.')
+    rc_issue_date = fields.Date(string='RC Issue Date', copy=False, tracking=True, help='RC Issue Date for this record.')
+    rc_valid_upto = fields.Date(string='RC Valid Upto', copy=False, tracking=True, help='RC Valid Upto for this record.')
+    rc_digital_copy = fields.Binary(string='RC Document (PDF)', attachment=True, copy=False, help='RC Document (PDF) for this record.')
+    rc_digital_filename = fields.Char(string='RC PDF Filename', copy=False, help='RC PDF Filename for this record.')
+    notes = fields.Text(string='RC Notes', copy=False, tracking=True, help='RC Notes for this record.')
+    is_editable = fields.Boolean(compute='_compute_is_editable', help='Indicates whether is editable is enabled or active.')
 
     def _compute_is_editable(self):
+        """Compute is editable."""
         is_mgr = self.env.user.has_group('automobile_sales.group_automobile_sales_manager')
         is_rto = self.env.user.has_group('automobile_sales.group_rto_registration')
         for rec in self:
@@ -118,11 +131,13 @@ class AutomobileRcBook(models.Model):
 
     @staticmethod
     def _normalize_vals(vals):
+        """Internal helper to normalize vals."""
         if 'rc_number' in vals and isinstance(vals['rc_number'], str):
             vals['rc_number'] = vals['rc_number'].strip().upper() or False
         return vals
 
     def _validate_pdf_document(self):
+        """Internal helper to validate pdf document."""
         for rec in self:
             if rec.rc_digital_copy:
                 fname = (rec.rc_digital_filename or '').strip()
@@ -154,10 +169,12 @@ class AutomobileRcBook(models.Model):
 
     @api.constrains('rc_digital_copy', 'rc_digital_filename', 'state')
     def _check_rc_pdf(self):
+        """Validate constraints on rc pdf."""
         self._validate_pdf_document()
 
     @api.constrains('rto_id', 'sale_order_id', 'rto_state')
     def _check_unique_sale_order(self):
+        """Validate constraints on unique sale order."""
         for rec in self:
             if rec.sale_order_id and rec.rto_state != 'cancelled':
                 dup = self.sudo().search([
@@ -174,6 +191,7 @@ class AutomobileRcBook(models.Model):
 
     @api.constrains('rc_number', 'company_id', 'rto_state')
     def _check_rc_number(self):
+        """Validate constraints on rc number."""
         for rec in self.filtered('rc_number'):
             code = rec.rc_number.strip().upper()
             if not _RC_NUMBER_RE.fullmatch(code):
@@ -197,6 +215,7 @@ class AutomobileRcBook(models.Model):
 
     @api.constrains('rc_issue_date', 'rc_valid_upto')
     def _check_rc_dates(self):
+        """Validate constraints on rc dates."""
         today = fields.Date.context_today(self)
         for rec in self:
             reg_date = rec.rto_id.registration_date
@@ -220,6 +239,7 @@ class AutomobileRcBook(models.Model):
 
     @api.model_create_multi
     def create(self, vals_list):
+        """Create records with automobile dealership defaults and validations."""
         Rto = self.env['automobile.rto.registration'].sudo()
         cleaned = []
         seen_orders = set()
@@ -255,11 +275,13 @@ class AutomobileRcBook(models.Model):
         return super().create(cleaned)
 
     def copy(self, default=None):
+        """Handle copy."""
         raise UserError(_(
             'RC Book records cannot be duplicated. Only one active record is allowed per Sales Order.'
         ))
 
     def write(self, vals):
+        """Update records while enforcing dealership workflow locks and syncs."""
         vals = self._normalize_vals(dict(vals))
         if not self.env.context.get('skip_state_lock') and not self.env.su:
             written = set(vals.keys()) - _RC_SYSTEM_WRITE_FIELDS
@@ -281,10 +303,12 @@ class AutomobileRcBook(models.Model):
 
     @api.ondelete(at_uninstall=False)
     def _unlink_pending_only(self):
+        """Enforce deletion rule: pending only."""
         if any(rec.state != 'pending' for rec in self):
             raise UserError(_('RC Book records cannot be deleted once Digital RC has been issued.'))
 
     def _check_rto_group(self):
+        """Validate constraints on rto group."""
         if self.env.su or self.env.user.has_group('automobile_sales.group_automobile_sales_manager'):
             return
         if not self.env.user.has_group('automobile_sales.group_rto_registration'):
@@ -298,6 +322,7 @@ class AutomobileRcBook(models.Model):
                 ))
 
     def action_rc_digital_issued(self):
+        """Execute workflow action: rc digital issued."""
         self._check_rto_group()
         today = fields.Date.context_today(self)
         for rec in self:
@@ -328,6 +353,7 @@ class AutomobileRcBook(models.Model):
         return True
 
     def action_view_rto(self):
+        """Open window action for rto."""
         self.ensure_one()
         return {
             'name': _('RTO Registration'),
@@ -338,6 +364,7 @@ class AutomobileRcBook(models.Model):
         }
 
     def action_view_sale_order(self):
+        """Open window action for sale order."""
         self.ensure_one()
         return {
             'name': _('Sales Order'),
@@ -348,6 +375,7 @@ class AutomobileRcBook(models.Model):
         }
 
     def action_view_fleet_vehicle(self):
+        """Open window action for fleet vehicle."""
         self.ensure_one()
         return {
             'name': _('Fleet Vehicle'),

@@ -37,33 +37,40 @@ AUTOMOBILE_SECTION_KEYS = [
 
 
 class SaleOrderLine(models.Model):
+    """Automobile dealership extensions for sale.order.line."""
+
     _inherit = 'sale.order.line'
 
     automobile_line_type = fields.Selection(
         selection=AUTOMOBILE_LINE_TYPES,
         string='Automobile Line Type',
         default='other',
+        help='Current selection for automobile line type.',
     )
     automobile_section_key = fields.Selection(
         selection=AUTOMOBILE_SECTION_KEYS,
         string='Automobile Section',
         copy=True,
+        help='Current selection for automobile section.',
     )
     job_card_line_id = fields.Many2one(
         'automobile.job.card.line',
         string='Job Card Customisation Line',
         copy=False,
         ondelete='set null',
+        help='Job Card Customisation Line linked to this record.',
     )
     trade_in_id = fields.Many2one(
         'automobile.trade.in',
         string='Trade-In Record',
         copy=False,
         ondelete='set null',
+        help='Trade-In Record linked to this record.',
     )
 
     @api.onchange('product_id')
     def _onchange_product_id_auto_type(self):
+        """Update dependent fields when product id auto type changes."""
         for line in self:
             if not line.product_id:
                 continue
@@ -88,6 +95,7 @@ class SaleOrderLine(models.Model):
                 line.automobile_line_type = 'discount'
 
     def _is_approval_tracked_line(self):
+        """Internal helper to is approval tracked line."""
         self.ensure_one()
         return bool(
             not self.display_type
@@ -99,6 +107,7 @@ class SaleOrderLine(models.Model):
 
     @api.model_create_multi
     def create(self, vals_list):
+        """Create records with automobile dealership defaults and validations."""
         lines = super().create(vals_list)
         if not self.env.context.get('skip_line_approval_reset'):
             changes_by_order = {}
@@ -113,6 +122,7 @@ class SaleOrderLine(models.Model):
         return lines
 
     def write(self, vals):
+        """Update records while enforcing dealership workflow locks and syncs."""
         track = (
             not self.env.context.get('skip_line_approval_reset')
             and any(fname in vals for fname in COMMERCIAL_APPROVAL_FIELDS)
@@ -189,6 +199,7 @@ class SaleOrderLine(models.Model):
         return res
 
     def unlink(self):
+        """Delete records after validating dealership deletion constraints."""
         changes_by_order = {}
         if not self.env.context.get('skip_line_approval_reset'):
             for line in self:
@@ -204,6 +215,7 @@ class SaleOrderLine(models.Model):
         return res
 
     def _action_launch_stock_rule(self, *, previous_product_uom_qty=False):
+        """Internal helper to action launch stock rule."""
         if self.env.context.get('allow_automobile_delivery_procurement') or self.env.context.get('skip_procurement'):
             return super()._action_launch_stock_rule(previous_product_uom_qty=previous_product_uom_qty)
         deferred_lines = self.filtered(

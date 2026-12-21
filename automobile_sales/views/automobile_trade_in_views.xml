@@ -145,9 +145,124 @@
         </field>
     </record>
 
+    <record id="view_automobile_trade_in_search" model="ir.ui.view">
+        <field name="name">automobile.trade.in.search</field>
+        <field name="model">automobile.trade.in</field>
+        <field name="arch" type="xml">
+            <search string="Search Trade-In Evaluations">
+                <field name="name"/>
+                <field name="job_card_id"/>
+                <field name="partner_id"/>
+                <field name="trade_in_brand"/>
+                <field name="trade_in_model"/>
+                <field name="registration_number"/>
+                <field name="vin_number"/>
+                <filter string="Draft" name="draft" domain="[('state', '=', 'draft')]"/>
+                <filter string="Pending Inspection" name="pending_inspection" domain="[('state', '=', 'pending_inspection')]"/>
+                <filter string="Submitted" name="submitted" domain="[('state', '=', 'submitted')]"/>
+                <filter string="Customer Accepted" name="customer_accepted" domain="[('state', '=', 'customer_accepted')]"/>
+                <filter string="Applied" name="applied" domain="[('state', '=', 'applied')]"/>
+                <group>
+                    <filter string="Status" name="group_state" context="{'group_by': 'state'}"/>
+                    <filter string="Trade Employee" name="group_employee" context="{'group_by': 'trade_employee_id'}"/>
+                </group>
+            </search>
+        </field>
+    </record>
+
+    <record id="view_automobile_trade_in_kanban" model="ir.ui.view">
+        <field name="name">automobile.trade.in.kanban</field>
+        <field name="model">automobile.trade.in</field>
+        <field name="arch" type="xml">
+            <kanban default_group_by="state" sample="1">
+                <field name="currency_id"/>
+                <templates>
+                    <t t-name="card">
+                        <div class="d-flex justify-content-between align-items-center mb-1">
+                            <field name="name" class="fw-bold"/>
+                            <field name="state" widget="label_selection" options="{'classes': {'draft': 'secondary', 'pending_inspection': 'info', 'submitted': 'warning', 'passed': 'primary', 'customer_accepted': 'success', 'applied': 'success', 'rejected': 'danger', 'customer_rejected': 'danger'}}"/>
+                        </div>
+                        <field name="partner_id"/>
+                        <div class="text-muted">
+                            <field name="trade_in_brand"/> <field name="trade_in_model"/> (<field name="vehicle_year"/>)
+                        </div>
+                        <div class="d-flex justify-content-between align-items-center mt-2">
+                            <field name="assessed_value" widget="monetary" options="{'currency_field': 'currency_id'}"/>
+                            <field name="trade_employee_id" widget="many2one_avatar_user"/>
+                        </div>
+                    </t>
+                </templates>
+            </kanban>
+        </field>
+    </record>
+
+    <record id="view_automobile_trade_in_calendar" model="ir.ui.view">
+        <field name="name">automobile.trade.in.calendar</field>
+        <field name="model">automobile.trade.in</field>
+        <field name="arch" type="xml">
+            <calendar string="Trade-In Inspections" date_start="inspection_datetime" color="trade_employee_id" mode="month" quick_create="0">
+                <field name="partner_id"/>
+                <field name="trade_in_brand"/>
+                <field name="trade_in_model"/>
+                <field name="state" filters="1"/>
+            </calendar>
+        </field>
+    </record>
+
+    <record id="view_automobile_trade_in_pivot" model="ir.ui.view">
+        <field name="name">automobile.trade.in.pivot</field>
+        <field name="model">automobile.trade.in</field>
+        <field name="arch" type="xml">
+            <pivot string="Trade-In Valuations Analysis" sample="1">
+                <field name="state" type="col"/>
+                <field name="trade_in_brand" type="row"/>
+                <field name="expected_value" type="measure"/>
+                <field name="assessed_value" type="measure"/>
+            </pivot>
+        </field>
+    </record>
+
+    <record id="view_automobile_trade_in_graph" model="ir.ui.view">
+        <field name="name">automobile.trade.in.graph</field>
+        <field name="model">automobile.trade.in</field>
+        <field name="arch" type="xml">
+            <graph string="Trade-In Valuations by Status" type="bar" sample="1">
+                <field name="state"/>
+                <field name="assessed_value" type="measure"/>
+            </graph>
+        </field>
+    </record>
+
+    <record id="view_automobile_trade_in_activity" model="ir.ui.view">
+        <field name="name">automobile.trade.in.activity</field>
+        <field name="model">automobile.trade.in</field>
+        <field name="arch" type="xml">
+            <activity string="Trade-In Evaluations">
+                <templates>
+                    <div t-name="activity-box">
+                        <field name="trade_employee_id" widget="many2one_avatar_user"/>
+                        <div class="flex-grow-1">
+                            <field name="name" display="full" class="fw-bold"/>
+                            <field name="partner_id" muted="1" display="full"/>
+                        </div>
+                    </div>
+                </templates>
+            </activity>
+        </field>
+    </record>
+
     <record id="action_automobile_trade_in" model="ir.actions.act_window">
         <field name="name">Trade-In Evaluations</field>
         <field name="res_model">automobile.trade.in</field>
-        <field name="view_mode">list,form</field>
+        <field name="view_mode">list,kanban,form,calendar,pivot,graph,activity</field>
+        <field name="search_view_id" ref="view_automobile_trade_in_search"/>
+        <field name="help" type="html">
+            <p class="o_view_nocontent_smiling_face">
+                Create a Trade-In Vehicle Evaluation
+            </p>
+            <p>
+                Inspect customer used vehicles, record valuation offers, and apply accepted trade-in credits to quotations.
+            </p>
+        </field>
     </record>
 </odoo>

@@ -7,7 +7,10 @@ from odoo.tools import consteq
 
 class AutomobileQuotationController(http.Controller):
 
+    """Automobilequotationcontroller component."""
+
     def _resolve_order(self, order_id, token):
+        """Internal helper to resolve order."""
         order = request.env['sale.order'].sudo().browse(order_id)
         if not order.exists() or not token or not order.quotation_decision_token:
             return None
@@ -20,6 +23,7 @@ class AutomobileQuotationController(http.Controller):
         '/automobile/quotation/<int:order_id>/accept/<string:token>',
     ], type='http', auth='public', website=False)
     def quotation_accept(self, order_id, token=None, **kwargs):
+        """Handle quotation accept."""
         order = self._resolve_order(order_id, token)
         if not order:
             return request.render('automobile_sales.quotation_portal_response', {
@@ -70,6 +74,7 @@ class AutomobileQuotationController(http.Controller):
         '/automobile/quotation/<int:order_id>/reject/<string:token>',
     ], type='http', auth='public', website=False, methods=['GET', 'POST'])
     def quotation_reject(self, order_id, token=None, **kwargs):
+        """Handle quotation reject."""
         order = self._resolve_order(order_id, token)
         if not order:
             return request.render('automobile_sales.quotation_portal_response', {

@@ -321,10 +321,96 @@
         </field>
     </record>
 
+    <record id="view_automobile_rto_kanban" model="ir.ui.view">
+        <field name="name">automobile.rto.registration.kanban</field>
+        <field name="model">automobile.rto.registration</field>
+        <field name="arch" type="xml">
+            <kanban default_group_by="state" sample="1">
+                <field name="currency_id"/>
+                <templates>
+                    <t t-name="card">
+                        <div class="d-flex justify-content-between align-items-center mb-1">
+                            <field name="name" class="fw-bold"/>
+                            <field name="state" widget="label_selection" options="{'classes': {'draft': 'secondary', 'submitted': 'info', 'payment_requested': 'warning', 'payment_initiated': 'warning', 'registration': 'primary', 'registered': 'success', 'completed': 'success', 'cancelled': 'danger'}}"/>
+                        </div>
+                        <field name="partner_id"/>
+                        <field name="perm_reg_no" class="fw-bold text-primary"/>
+                        <div class="d-flex justify-content-between align-items-center mt-2">
+                            <field name="rto_office" class="text-muted"/>
+                            <field name="rto_user_id" widget="many2one_avatar_user"/>
+                        </div>
+                    </t>
+                </templates>
+            </kanban>
+        </field>
+    </record>
+
+    <record id="view_automobile_rto_calendar" model="ir.ui.view">
+        <field name="name">automobile.rto.registration.calendar</field>
+        <field name="model">automobile.rto.registration</field>
+        <field name="arch" type="xml">
+            <calendar string="RTO Registrations" date_start="registration_date" color="rto_user_id" mode="month" quick_create="0">
+                <field name="partner_id"/>
+                <field name="perm_reg_no"/>
+                <field name="state" filters="1"/>
+            </calendar>
+        </field>
+    </record>
+
+    <record id="view_automobile_rto_pivot" model="ir.ui.view">
+        <field name="name">automobile.rto.registration.pivot</field>
+        <field name="model">automobile.rto.registration</field>
+        <field name="arch" type="xml">
+            <pivot string="RTO Registrations Analysis" sample="1">
+                <field name="state" type="col"/>
+                <field name="rto_office" type="row"/>
+                <field name="road_tax_amount" type="measure"/>
+                <field name="rto_fee_paid" type="measure"/>
+            </pivot>
+        </field>
+    </record>
+
+    <record id="view_automobile_rto_graph" model="ir.ui.view">
+        <field name="name">automobile.rto.registration.graph</field>
+        <field name="model">automobile.rto.registration</field>
+        <field name="arch" type="xml">
+            <graph string="RTO Registrations by Status" type="bar" sample="1">
+                <field name="state"/>
+                <field name="road_tax_amount" type="measure"/>
+            </graph>
+        </field>
+    </record>
+
+    <record id="view_automobile_rto_activity" model="ir.ui.view">
+        <field name="name">automobile.rto.registration.activity</field>
+        <field name="model">automobile.rto.registration</field>
+        <field name="arch" type="xml">
+            <activity string="RTO Registrations">
+                <templates>
+                    <div t-name="activity-box">
+                        <field name="rto_user_id" widget="many2one_avatar_user"/>
+                        <div class="flex-grow-1">
+                            <field name="name" display="full" class="fw-bold"/>
+                            <field name="partner_id" muted="1" display="full"/>
+                        </div>
+                    </div>
+                </templates>
+            </activity>
+        </field>
+    </record>
+
     <record id="action_automobile_rto" model="ir.actions.act_window">
         <field name="name">RTO Registrations</field>
         <field name="res_model">automobile.rto.registration</field>
-        <field name="view_mode">list,form</field>
+        <field name="view_mode">list,kanban,form,calendar,pivot,graph,activity</field>
         <field name="search_view_id" ref="view_automobile_rto_search"/>
+        <field name="help" type="html">
+            <p class="o_view_nocontent_empty_folder">
+                No RTO Registrations yet
+            </p>
+            <p>
+                RTO registration records are created automatically once a vehicle passes PDI, its insurance policy is issued, and customer payment is completed.
+            </p>
+        </field>
     </record>
 </odoo>

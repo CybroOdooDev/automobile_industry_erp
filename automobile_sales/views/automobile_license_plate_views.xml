@@ -59,6 +59,12 @@
                                 <span class="o_stat_value"><field name="fleet_vehicle_id" readonly="1" options="{'no_open': True}"/></span>
                             </div>
                         </button>
+                        <button name="action_view_repair_order" type="object" class="oe_stat_button" icon="wrench" invisible="not repair_order_id">
+                            <div class="o_stat_info">
+                                <span class="o_stat_text">Repair Order</span>
+                                <span class="o_stat_value"><field name="repair_order_state" readonly="1"/></span>
+                            </div>
+                        </button>
                     </div>
                     <div class="oe_title">
                         <h1><field name="name" readonly="1"/></h1>
@@ -81,6 +87,7 @@
                             <field name="hsrp_po_state" readonly="1" invisible="not hsrp_po_id"/>
                             <field name="hsrp_order_no" readonly="not is_editable" placeholder="Auto-filled from PO"/>
                             <field name="hsrp_order_date" readonly="not is_editable"/>
+                            <field name="repair_order_id" readonly="1" invisible="not repair_order_id"/>
                         </group>
                     </group>
                     <group string="Laser Codes &amp; Fitment Proof">
@@ -152,10 +159,90 @@
         </field>
     </record>
 
+    <record id="view_automobile_license_plate_kanban" model="ir.ui.view">
+        <field name="name">automobile.license.plate.kanban</field>
+        <field name="model">automobile.license.plate</field>
+        <field name="arch" type="xml">
+            <kanban default_group_by="state" sample="1">
+                <templates>
+                    <t t-name="card">
+                        <div class="d-flex justify-content-between align-items-center mb-1">
+                            <field name="name" class="fw-bold"/>
+                            <field name="state" widget="label_selection" options="{'classes': {'not_ordered': 'warning', 'ordered': 'info', 'received': 'primary', 'affixed': 'success'}}"/>
+                        </div>
+                        <field name="partner_id"/>
+                        <div class="text-primary fw-bold"><field name="plate_number"/></div>
+                        <field name="hsrp_vendor_id" class="text-muted mt-1"/>
+                    </t>
+                </templates>
+            </kanban>
+        </field>
+    </record>
+
+    <record id="view_automobile_license_plate_calendar" model="ir.ui.view">
+        <field name="name">automobile.license.plate.calendar</field>
+        <field name="model">automobile.license.plate</field>
+        <field name="arch" type="xml">
+            <calendar string="HSRP Order &amp; Fitment Schedule" date_start="hsrp_order_date" date_stop="plate_affixed_date" color="state" mode="month" quick_create="0">
+                <field name="partner_id"/>
+                <field name="plate_number"/>
+                <field name="state" filters="1"/>
+            </calendar>
+        </field>
+    </record>
+
+    <record id="view_automobile_license_plate_pivot" model="ir.ui.view">
+        <field name="name">automobile.license.plate.pivot</field>
+        <field name="model">automobile.license.plate</field>
+        <field name="arch" type="xml">
+            <pivot string="HSRP License Plates Analysis" sample="1">
+                <field name="state" type="col"/>
+                <field name="hsrp_vendor_id" type="row"/>
+                <field name="hsrp_unit_cost" type="measure"/>
+            </pivot>
+        </field>
+    </record>
+
+    <record id="view_automobile_license_plate_graph" model="ir.ui.view">
+        <field name="name">automobile.license.plate.graph</field>
+        <field name="model">automobile.license.plate</field>
+        <field name="arch" type="xml">
+            <graph string="License Plates by Status" type="bar" sample="1">
+                <field name="state"/>
+                <field name="hsrp_unit_cost" type="measure"/>
+            </graph>
+        </field>
+    </record>
+
+    <record id="view_automobile_license_plate_activity" model="ir.ui.view">
+        <field name="name">automobile.license.plate.activity</field>
+        <field name="model">automobile.license.plate</field>
+        <field name="arch" type="xml">
+            <activity string="License Plates (HSRP)">
+                <templates>
+                    <div t-name="activity-box">
+                        <div class="flex-grow-1">
+                            <field name="name" display="full" class="fw-bold"/>
+                            <field name="plate_number" muted="1" display="full"/>
+                        </div>
+                    </div>
+                </templates>
+            </activity>
+        </field>
+    </record>
+
     <record id="action_automobile_license_plate" model="ir.actions.act_window">
         <field name="name">License Plates (HSRP)</field>
         <field name="res_model">automobile.license.plate</field>
-        <field name="view_mode">list,form</field>
+        <field name="view_mode">list,kanban,form,calendar,pivot,graph,activity</field>
         <field name="search_view_id" ref="view_automobile_license_plate_search"/>
+        <field name="help" type="html">
+            <p class="o_view_nocontent_empty_folder">
+                No HSRP License Plates yet
+            </p>
+            <p>
+                License Plate (HSRP) records are created automatically once a vehicle's RTO Registration receives its permanent registration number.
+            </p>
+        </field>
     </record>
 </odoo>
