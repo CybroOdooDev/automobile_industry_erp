@@ -11,26 +11,26 @@
                         type="object"
                         class="btn-primary"
                         groups="automobile_sales.group_automobile_salesperson"
-                        invisible="not is_automobile_order or state not in ('draft', 'sent') or manager_approval_state not in ('draft', 'rejected')"/>
+                        invisible="not is_automobile_order or state not in ('draft', 'sent', 'sale') or manager_approval_state not in ('draft', 'rejected')"/>
                 <button name="action_manager_approve"
-                        string="Accept Quotation"
+                        string="Approve"
                         type="object"
                         class="btn-success"
                         groups="automobile_sales.group_automobile_sales_manager"
-                        invisible="not is_automobile_order or state not in ('draft', 'sent') or manager_approval_state != 'pending'"/>
+                        invisible="not is_automobile_order or state not in ('draft', 'sent', 'sale') or manager_approval_state != 'pending'"/>
                 <button name="action_manager_reject"
-                        string="Reject Quotation"
+                        string="Reject"
                         type="object"
                         class="btn-danger"
                         groups="automobile_sales.group_automobile_sales_manager"
-                        invisible="not is_automobile_order or state not in ('draft', 'sent') or manager_approval_state != 'pending'"/>
+                        invisible="not is_automobile_order or state not in ('draft', 'sent', 'sale') or manager_approval_state != 'pending'"/>
             </xpath>
 
             <xpath expr="//button[@id='quotation_send_primary']" position="attributes">
                 <attribute name="invisible">state != 'draft' or (is_automobile_order and manager_approval_state != 'approved')</attribute>
             </xpath>
             <xpath expr="//button[@id='quotation_send']" position="attributes">
-                <attribute name="invisible">state not in ('sent', 'sale') or (is_automobile_order and state == 'sent' and manager_approval_state != 'approved')</attribute>
+                <attribute name="invisible">state not in ('sent', 'sale') or (is_automobile_order and state in ('sent', 'sale') and manager_approval_state != 'approved')</attribute>
             </xpath>
             <xpath expr="//button[@id='action_confirm']" position="attributes">
                 <attribute name="invisible">state != 'sent' or (is_automobile_order and (manager_approval_state != 'approved' or customer_approval_state != 'accepted'))</attribute>
@@ -45,10 +45,10 @@
                 <attribute name="invisible">state != 'draft' or (is_automobile_order and (manager_approval_state != 'approved' or customer_approval_state != 'accepted'))</attribute>
             </xpath>
             <xpath expr="//button[@id='create_invoice']" position="attributes">
-                <attribute name="invisible">(invoice_status != 'to invoice' and not (has_overages and invoice_status == 'upselling')) or (is_automobile_order and (pdi_state != 'passed' or insurance_policy_state != 'issued'))</attribute>
+                <attribute name="invisible">(invoice_status != 'to invoice' and not (has_overages and invoice_status == 'upselling')) or (is_automobile_order and (pdi_state != 'passed' or insurance_policy_state != 'issued' or manager_approval_state != 'approved' or customer_approval_state != 'accepted'))</attribute>
             </xpath>
             <xpath expr="//button[@id='create_invoice_percentage']" position="attributes">
-                <attribute name="invisible">invoice_status != 'no' or state != 'sale' or (is_automobile_order and (pdi_state != 'passed' or insurance_policy_state != 'issued'))</attribute>
+                <attribute name="invisible">invoice_status != 'no' or state != 'sale' or (is_automobile_order and (pdi_state != 'passed' or insurance_policy_state != 'issued' or manager_approval_state != 'approved' or customer_approval_state != 'accepted'))</attribute>
             </xpath>
 
 <!--            <xpath expr="//header/field[@name='state']" position="before">-->
@@ -122,9 +122,43 @@
                     <strong>Awaiting Insurance Policy Issuance:</strong>
                     Customer invoice creation will be enabled once the Vehicle Insurance Policy is marked <strong>Issued</strong>.
                 </div>
+                <div class="alert alert-warning mb-0"
+                     role="alert"
+                     invisible="not needs_order_change_approval or manager_approval_state != 'draft' or customer_approval_state == 'rejected'">
+                    <strong>Order Lines Updated — Approval Required Before Invoicing:</strong>
+                    <field name="order_change_summary" readonly="1" nolabel="1" class="d-inline ms-1"/>
+                    <div class="mt-1">Please review the updated lines and click <strong>Request Manager Approval</strong>, then obtain <strong>Customer Acceptance</strong> before creating the invoice.</div>
+                </div>
                 <div class="alert alert-info mb-0"
                      role="alert"
-                     invisible="not is_automobile_order or state != 'sale' or pdi_state != 'passed' or insurance_policy_state != 'issued' or is_customer_invoice_paid">
+                     invisible="not needs_order_change_approval or manager_approval_state != 'pending'">
+                    <strong>Revised Order Pending Sales Manager Approval:</strong>
+                    <field name="order_change_summary" readonly="1" nolabel="1" class="d-inline ms-1"/>
+                    <div class="mt-1">This revised Sales Order is awaiting Sales Manager approval before it can be sent to the customer or invoiced.</div>
+                </div>
+                <div class="alert alert-warning mb-0"
+                     role="alert"
+                     invisible="not needs_order_change_approval or manager_approval_state != 'rejected'">
+                    <strong>Order Revision Rejected by Sales Manager:</strong>
+                    <field name="manager_rejection_reason" readonly="1" nolabel="1" class="d-inline ms-1"/>
+                    <div class="mt-1">Please rework the order lines and click <strong>Request Manager Approval</strong> again before sending to the customer.</div>
+                </div>
+                <div class="alert alert-info mb-0"
+                     role="alert"
+                     invisible="not needs_order_change_approval or manager_approval_state != 'approved' or customer_approval_state != 'pending'">
+                    <strong>Order Revision Approved by Manager — Awaiting Customer Acceptance:</strong>
+                    Click <strong>Send by Email</strong> to send the revised order to the customer. Invoice creation will be enabled once the customer accepts.
+                </div>
+                <div class="alert alert-danger mb-0"
+                     role="alert"
+                     invisible="not needs_order_change_approval or customer_approval_state != 'rejected'">
+                    <strong>Order Revision Rejected by Customer:</strong>
+                    <field name="customer_rejection_reason" readonly="1" nolabel="1" class="d-inline ms-1"/>
+                    <div class="mt-1">Please review the customer feedback, update the order lines, and request <strong>Sales Manager Approval</strong> again.</div>
+                </div>
+                <div class="alert alert-info mb-0"
+                     role="alert"
+                     invisible="not is_automobile_order or state != 'sale' or pdi_state != 'passed' or insurance_policy_state != 'issued' or needs_order_change_approval or is_customer_invoice_paid">
                     <strong>Awaiting Full Customer Payment:</strong>
                     Create the customer invoice and complete full payment to initiate <strong>RTO Registration</strong>.
                 </div>
@@ -200,6 +234,7 @@
                     <group>
                         <group string="Vehicle &amp; VIN Assignment">
                             <field name="is_automobile_order" invisible="1"/>
+                            <field name="needs_order_change_approval" invisible="1"/>
                             <field name="pdi_id" invisible="1"/>
                             <field name="rto_id" invisible="1"/>
                             <field name="insurance_policy_id" invisible="1"/>
@@ -237,6 +272,7 @@
                             <field name="manager_approved_by_id" readonly="1" invisible="not manager_approved_by_id"/>
                             <field name="manager_approval_date" readonly="1" invisible="not manager_approval_date"/>
                             <field name="manager_rejection_reason" readonly="1" invisible="not manager_rejection_reason"/>
+                            <field name="order_change_summary" readonly="1" invisible="not order_change_summary"/>
                         </group>
                         <group string="Customer Decision">
                             <field name="customer_approval_state"
@@ -286,6 +322,7 @@
                 <filter string="Manager Rejected" name="auto_mgr_rejected" domain="[('is_automobile_order', '=', True), ('manager_approval_state', '=', 'rejected')]"/>
                 <filter string="Customer Accepted" name="auto_customer_accepted" domain="[('is_automobile_order', '=', True), ('customer_approval_state', '=', 'accepted')]"/>
                 <filter string="Customer Rejected" name="auto_customer_rejected" domain="[('is_automobile_order', '=', True), ('customer_approval_state', '=', 'rejected')]"/>
+                <filter string="Pending Revision Approval" name="auto_pending_revision_approval" domain="[('is_automobile_order', '=', True), ('state', '=', 'sale'), '|', ('manager_approval_state', '!=', 'approved'), ('customer_approval_state', '!=', 'accepted')]"/>
             </xpath>
             <xpath expr="//search/group" position="inside">
                 <filter string="Dealership Stage" name="group_by_automobile_stage" context="{'group_by': 'automobile_stage'}"/>

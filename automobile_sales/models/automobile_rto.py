@@ -856,7 +856,7 @@ class AutomobileRtoRegistration(models.Model):
                     if rec.perm_reg_no
                     else _('RTO Registration Charges')
                 )
-                order.sudo()._upsert_automobile_charge_line(
+                order.sudo().with_context(skip_line_approval_reset=True)._upsert_automobile_charge_line(
                     'rto_charge',
                     'rto_charge',
                     label,
@@ -873,7 +873,7 @@ class AutomobileRtoRegistration(models.Model):
                     'Fancy / Choice Number Fee (%s)',
                     rec.perm_reg_no or rec.fancy_requested_no or rec.name,
                 )
-                order.sudo()._upsert_automobile_charge_line(
+                order.sudo().with_context(skip_line_approval_reset=True)._upsert_automobile_charge_line(
                     'fancy_number',
                     'fancy_number',
                     fancy_label,

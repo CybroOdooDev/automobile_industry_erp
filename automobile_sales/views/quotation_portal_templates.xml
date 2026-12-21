@@ -7,17 +7,32 @@
                     <div class="col-md-8">
                         <div class="card shadow-sm">
                             <div class="card-body p-4">
-                                <h2 class="mb-3 text-center">Reject Quotation <span t-out="order.name"/></h2>
+                                <h2 class="mb-3 text-center">
+                                    <t t-if="order.state == 'sale'">Reject Revised Sales Order</t>
+                                    <t t-else="">Reject Quotation</t>
+                                    <span t-out="order.name"/>
+                                </h2>
                                 <p class="text-muted text-center mb-4">
-                                    Please share the reason for rejecting this quotation so our sales team can revise it for you.
+                                    <t t-if="order.state == 'sale'">
+                                        Please share the reason for rejecting the revised order terms so our sales team can follow up with you.
+                                    </t>
+                                    <t t-else="">
+                                        Please share the reason for rejecting this quotation so our sales team can revise it for you.
+                                    </t>
                                 </p>
                                 <div class="border rounded p-3 bg-light mb-4">
-                                    <div><strong>Quotation:</strong> <span t-out="order.name"/></div>
+                                    <div>
+                                        <strong><t t-if="order.state == 'sale'">Sales Order:</t><t t-else="">Quotation:</t></strong>
+                                        <span t-out="order.name"/>
+                                    </div>
                                     <div t-if="order.vehicle_product_id">
                                         <strong>Vehicle:</strong> <span t-out="order.vehicle_product_id.display_name"/>
                                     </div>
                                     <div t-elif="order.fleet_model_id">
                                         <strong>Vehicle Model:</strong> <span t-out="order.fleet_model_id.display_name"/>
+                                    </div>
+                                    <div t-if="order.state == 'sale' and order.order_change_summary" class="mt-1">
+                                        <strong>Updated Terms:</strong> <span t-out="order.order_change_summary"/>
                                     </div>
                                     <div>
                                         <strong>Total Amount:</strong>
@@ -59,7 +74,10 @@
                                 <p class="lead mb-4" t-out="message"/>
                                 <t t-if="valid and order">
                                     <div class="border rounded p-3 bg-light text-start d-inline-block">
-                                        <div><strong>Quotation:</strong> <span t-out="order.name"/></div>
+                                        <div>
+                                            <strong><t t-if="order.state == 'sale'">Sales Order:</t><t t-else="">Quotation:</t></strong>
+                                            <span t-out="order.name"/>
+                                        </div>
                                         <div t-if="order.vehicle_product_id">
                                             <strong>Vehicle:</strong> <span t-out="order.vehicle_product_id.display_name"/>
                                         </div>
