@@ -15,18 +15,20 @@ class AutomobileTradeInReportWizard(models.TransientModel):
     _report_xmlid = 'automobile_sales.action_report_automobile_trade_in'
     _report_file_prefix = 'trade_in_report'
 
-    partner_id = fields.Many2one('res.partner', string='Customer')
-    trade_in_brand = fields.Char(string='Trade-In Brand')
-    trade_in_model = fields.Char(string='Trade-In Model')
+    partner_id = fields.Many2one('res.partner', string='Customer', help='Customer linked to this record.')
+    trade_in_brand = fields.Char(string='Trade-In Brand', help='Trade-In Brand for this record.')
+    trade_in_model = fields.Char(string='Trade-In Model', help='Trade-In Model for this record.')
     trade_employee_id = fields.Many2one(
         'res.users',
         string='Appraiser (Trade Employee)',
         domain="[('share', '=', False)]",
+        help='Appraiser (Trade Employee) linked to this record.',
     )
     inspector_id = fields.Many2one(
         'res.users',
         string='Trade-In Inspector',
         domain="[('share', '=', False)]",
+        help='Trade-In Inspector linked to this record.',
     )
     state = fields.Selection(
         selection=[
@@ -41,9 +43,11 @@ class AutomobileTradeInReportWizard(models.TransientModel):
             ('cancelled', 'Cancelled'),
         ],
         string='Status',
+        help='Current selection for status.',
     )
 
     def _get_specific_filename_parts(self):
+        """Return specific filename parts."""
         parts = []
         if self.partner_id:
             parts.append(self.partner_id.name)
@@ -60,6 +64,7 @@ class AutomobileTradeInReportWizard(models.TransientModel):
         return parts
 
     def _get_sql_parts(self):
+        """Return sql parts."""
         select_sql = """
             SELECT
                 ti.id,
@@ -128,6 +133,7 @@ class AutomobileTradeInReportWizard(models.TransientModel):
         return select_sql, from_sql, where_clauses, params, 'COALESCE(ti.inspection_datetime, ti.create_date) DESC, ti.id DESC', filters
 
     def _get_columns(self):
+        """Return columns."""
         return [
             {'label': _('Reference'), 'type': 'text', 'align': 'left'},
             {'label': _('Inspection Date'), 'type': 'date', 'align': 'center'},
@@ -144,12 +150,14 @@ class AutomobileTradeInReportWizard(models.TransientModel):
 
     @staticmethod
     def _format_trade_vehicle(brand, model, year):
+        """Internal helper to format trade vehicle."""
         name = ' '.join(part for part in (brand, model) if part)
         if year and name:
             return f'{name} ({year})'
         return name or year or '-'
 
     def _build_rows_from_sql(self, sql_rows, currency):
+        """Internal helper to build rows from sql."""
         raw_rows = []
         display_rows = []
         tot_expected = 0.0

@@ -2,14 +2,17 @@
 
 import uuid
 
+from markupsafe import Markup
+
 from odoo import Command, api, fields, models, _
-from odoo.exceptions import UserError, ValidationError
-from odoo.tools import html_escape
+from odoo.exceptions import AccessError, UserError, ValidationError
 
 from .automobile_insurance import INSURANCE_DURATION_SELECTION
 
 
 class AutomobileInsurancePolicy(models.Model):
+    """Vehicle Insurance Policy model."""
+
     _name = 'automobile.insurance.policy'
     _description = 'Vehicle Insurance Policy'
     _inherit = ['mail.thread', 'mail.activity.mixin']
@@ -22,28 +25,41 @@ class AutomobileInsurancePolicy(models.Model):
         readonly=True,
         default=lambda self: _('New'),
         tracking=True,
+        help='Policy Reference for this record.',
     )
     company_id = fields.Many2one(
         'res.company',
         string='Company',
         required=True,
+        copy=True,
         default=lambda self: self.env.company,
         index=True,
         tracking=True,
+        help='Company linked to this record.',
     )
     currency_id = fields.Many2one(
         'res.currency',
         related='company_id.currency_id',
         store=True,
         readonly=True,
+        help='Currency referenced from company_id.currency_id.',
+    )
+    available_sale_order_ids = fields.Many2many(
+        'sale.order',
+        string='Available Customer Sales Orders',
+        compute='_compute_available_sale_order_ids',
+        help='Confirmed automobile sales orders for the selected customer with no active insurance policy.',
     )
     sale_order_id = fields.Many2one(
         'sale.order',
         string='Sales Order',
-        required=True,
+        required=False,
+        copy=False,
         ondelete='cascade',
+        domain="[('id', 'in', available_sale_order_ids)]",
         index=True,
         tracking=True,
+        help='Optional dealership Sales Order associated with this insurance policy.',
     )
     job_card_id = fields.Many2one(
         'automobile.job.card',
@@ -51,53 +67,109 @@ class AutomobileInsurancePolicy(models.Model):
         string='Job Card',
         store=True,
         readonly=True,
+        help='Job Card referenced from sale_order_id.job_card_id.',
     )
     partner_id = fields.Many2one(
         'res.partner',
-        related='sale_order_id.partner_id',
         string='Customer',
-        store=True,
-        readonly=True,
+        required=True,
+        copy=True,
+        index=True,
+        tracking=True,
+        help='Customer insured under this policy.',
     )
-    customer_phone = fields.Char(related='partner_id.phone', string='Customer Phone')
-    customer_email = fields.Char(related='partner_id.email', string='Customer Email')
+    customer_phone = fields.Char(related='partner_id.phone', string='Customer Phone', help='Customer Phone referenced from partner_id.phone.')
+    customer_email = fields.Char(related='partner_id.email', string='Customer Email', help='Customer Email referenced from partner_id.email.')
     user_id = fields.Many2one(
         'res.users',
         string='Salesperson',
+        copy=True,
         default=lambda self: self.env.user,
         tracking=True,
+        help='Salesperson linked to this record.',
+    )
+    available_parent_model_ids = fields.Many2many(
+        'fleet.vehicle.model',
+        string='Available Customer Vehicle Models',
+        compute='_compute_available_customer_vehicles',
+        help='Vehicle models available from the customer\'s delivered vehicles.',
+    )
+    available_fleet_model_ids = fields.Many2many(
+        'fleet.vehicle.model',
+        string='Available Customer Vehicle Variants',
+        compute='_compute_available_customer_vehicles',
+        help='Vehicle variants available from the customer\'s delivered vehicles.',
+    )
+    parent_fleet_model_id = fields.Many2one(
+        'fleet.vehicle.model',
+        string='Vehicle Model',
+        compute='_compute_vehicle_models',
+        store=True,
+        readonly=False,
+        copy=False,
+        domain="[('id', 'in', available_parent_model_ids)]",
+        tracking=True,
+        help='Vehicle model auto-filled from the selected Fleet Vehicle or Sales Order.',
+    )
+    fleet_model_id = fields.Many2one(
+        'fleet.vehicle.model',
+        string='Vehicle Variant',
+        compute='_compute_vehicle_models',
+        store=True,
+        readonly=False,
+        copy=False,
+        domain="[('id', 'in', available_fleet_model_ids)]",
+        tracking=True,
+        help='Vehicle variant auto-filled from the selected Fleet Vehicle or Sales Order.',
+    )
+    available_fleet_vehicle_ids = fields.Many2many(
+        'fleet.vehicle',
+        string='Available Customer Vehicles',
+        compute='_compute_available_customer_vehicles',
+        help='Delivered fleet vehicles filtered by the selected customer, model, and variant.',
     )
     fleet_vehicle_id = fields.Many2one(
         'fleet.vehicle',
         string='Fleet Vehicle (VIN)',
+        required=False,
+        copy=False,
+        domain="[('id', 'in', available_fleet_vehicle_ids)]",
         tracking=True,
+        help='Customer purchased or order-allocated fleet vehicle covered by this policy.',
     )
-    vin_sn = fields.Char(related='fleet_vehicle_id.vin_sn', string='VIN / Chassis No.')
-    license_plate = fields.Char(related='fleet_vehicle_id.license_plate', string='License Plate')
+    vin_sn = fields.Char(related='fleet_vehicle_id.vin_sn', string='VIN / Chassis No.', help='VIN / Chassis No. referenced from fleet_vehicle_id.vin_sn.')
+    license_plate = fields.Char(related='fleet_vehicle_id.license_plate', string='License Plate', help='License Plate referenced from fleet_vehicle_id.license_plate.')
     vehicle_product_id = fields.Many2one(
         'product.product',
-        related='sale_order_id.vehicle_product_id',
         string='Vehicle Variant',
+        compute='_compute_vehicle_product_id',
         store=True,
         readonly=True,
+        help='Vehicle Variant linked to this record.',
     )
     vehicle_type_model_id = fields.Many2one(
         'fleet.vehicle.type',
         string='Vehicle Type',
         compute='_compute_vehicle_type_model_id',
         store=True,
+        help='Vehicle Type linked to this record.',
     )
     ex_showroom_price = fields.Monetary(
         string='Ex-Showroom Price',
         currency_field='currency_id',
+        copy=False,
         tracking=True,
+        help='Ex-Showroom Price value recorded for this record.',
     )
 
     insurance_line_id = fields.Many2one(
         'automobile.vehicle.insurance.line',
         string='Selected Insurance Plan',
-        required=True,
+        required=False,
+        copy=True,
+        domain="[('insurance_company_id', '=?', insurance_company_id)]",
         tracking=True,
+        help='Selected Insurance Plan linked to this record.',
     )
     insurance_id = fields.Many2one(
         'automobile.vehicle.insurance',
@@ -105,62 +177,82 @@ class AutomobileInsurancePolicy(models.Model):
         string='Insurance Partner',
         store=True,
         readonly=True,
+        help='Insurance Partner referenced from insurance_line_id.insurance_id.',
     )
     insurance_company_id = fields.Many2one(
         'res.partner',
-        related='insurance_line_id.insurance_company_id',
         string='Insurance Company',
+        domain="[('is_insurance_company', '=', True)]",
+        compute='_compute_insurance_company_and_agent',
+        precompute=True,
         store=True,
-        readonly=True,
+        readonly=False,
+        copy=True,
+        tracking=True,
+        help='Insurance company providing the policy (filtered by Is Insurance Company).',
     )
     agent_id = fields.Many2one(
         'res.partner',
-        related='insurance_line_id.agent_id',
         string='Insurance Agent',
+        domain="[('parent_id', '=?', insurance_company_id)]",
+        compute='_compute_insurance_company_and_agent',
+        precompute=True,
         store=True,
-        readonly=True,
+        readonly=False,
+        copy=True,
+        tracking=True,
+        help='Agent contact associated with the chosen insurance company.',
     )
     insurance_type = fields.Selection(
         related='insurance_line_id.insurance_type',
         string='Coverage Type',
         store=True,
         readonly=True,
+        help='Coverage Type referenced from insurance_line_id.insurance_type.',
     )
     rate_pct = fields.Float(
         related='insurance_line_id.rate_pct',
         string='Insurance Rate (%)',
         store=True,
         readonly=True,
+        help='Insurance Rate (%) referenced from insurance_line_id.rate_pct.',
     )
     partnership_rate = fields.Float(
         related='insurance_line_id.partnership_rate',
         string='Partnership Rate (%)',
         store=True,
         readonly=True,
+        help='Partnership Rate (%) referenced from insurance_line_id.partnership_rate.',
     )
     duration_years = fields.Selection(
         selection=INSURANCE_DURATION_SELECTION,
         string='Insurance Duration (Years)',
-        required=True,
+        required=False,
+        copy=True,
         default='1',
         tracking=True,
+        help='Current selection for insurance duration (years).',
     )
     customer_amount = fields.Monetary(
         string='Customer Premium',
         currency_field='currency_id',
+        copy=False,
         tracking=True,
+        help='Customer Premium value recorded for this record.',
     )
     commission_amount = fields.Monetary(
         string='Dealership Commission',
         currency_field='currency_id',
         compute='_compute_financial_amounts',
         store=True,
+        help='Dealership Commission value recorded for this record.',
     )
     payable_amount = fields.Monetary(
         string='Net Payable to Insurer',
         currency_field='currency_id',
         compute='_compute_financial_amounts',
         store=True,
+        help='Net Payable to Insurer value recorded for this record.',
     )
 
     state = fields.Selection(
@@ -175,45 +267,66 @@ class AutomobileInsurancePolicy(models.Model):
         string='Status',
         default='draft',
         required=True,
+        copy=False,
         tracking=True,
+        help='Current selection for status.',
     )
     attempt_number = fields.Integer(
         string='Attempt #',
         default=1,
         readonly=True,
+        copy=False,
         tracking=True,
+        help='Attempt # value recorded for this record.',
     )
     previous_policy_id = fields.Many2one(
         'automobile.insurance.policy',
         string='Previous Attempt',
         readonly=True,
         copy=False,
+        help='Previous Attempt linked to this record.',
     )
     reapplied_policy_ids = fields.One2many(
         'automobile.insurance.policy',
         'previous_policy_id',
         string='Follow-Up Requests',
+        copy=False,
+        help='Related follow-up requests associated with this record.',
+    )
+    has_reapplied_policy = fields.Boolean(
+        string='Has Follow-Up Request',
+        compute='_compute_has_reapplied_policy',
+        help='True once a follow-up insurance plan request has been created from this policy.',
+    )
+    previous_attempt_count = fields.Integer(
+        string='Previous Attempts',
+        compute='_compute_previous_attempt_count',
+        help='Number of other insurance policy attempts related to this policy chain.',
     )
     changes_taken = fields.Text(
         string='Customer Call Notes & Changes Taken',
+        copy=False,
         tracking=True,
+        help='Customer Call Notes & Changes Taken for this record.',
     )
 
-    access_token = fields.Char(string='Agent Portal Token', copy=False, readonly=True)
-    request_sent_date = fields.Datetime(string='Request Sent On', readonly=True, tracking=True)
-    agent_response_date = fields.Datetime(string='Agent Response On', readonly=True, tracking=True)
-    rejection_reason = fields.Text(string='Agent Rejection Reason', readonly=True, tracking=True)
+    access_token = fields.Char(string='Agent Portal Token', copy=False, readonly=True, help='Agent Portal Token for this record.')
+    request_sent_date = fields.Datetime(string='Request Sent On', readonly=True, copy=False, tracking=True, help='Request Sent On for this record.')
+    agent_response_date = fields.Datetime(string='Agent Response On', readonly=True, copy=False, tracking=True, help='Agent Response On for this record.')
+    rejection_reason = fields.Text(string='Agent Rejection Reason', readonly=True, copy=False, tracking=True, help='Agent Rejection Reason for this record.')
 
-    policy_number = fields.Char(string='Policy Number', tracking=True)
-    start_date = fields.Date(string='Policy Start Date', tracking=True)
-    expiry_date = fields.Date(string='Policy Expiry Date', tracking=True)
+    policy_number = fields.Char(string='Policy Number', copy=False, tracking=True, help='Policy Number for this record.')
+    start_date = fields.Date(string='Policy Start Date', copy=False, tracking=True, help='Policy Start Date for this record.')
+    expiry_date = fields.Date(string='Policy Expiry Date', copy=False, tracking=True, help='Policy Expiry Date for this record.')
     policy_attachment_ids = fields.Many2many(
         'ir.attachment',
         'automobile_insurance_policy_attachment_rel',
         'policy_id',
         'attachment_id',
         string='Policy Documents',
+        copy=False,
         tracking=True,
+        help='Related policy documents associated with this record.',
     )
 
     vendor_bill_id = fields.Many2one(
@@ -222,37 +335,447 @@ class AutomobileInsurancePolicy(models.Model):
         domain="[('move_type', '=', 'in_invoice')]",
         copy=False,
         tracking=True,
+        help='Insurer Vendor Bill linked to this record.',
     )
     payment_state = fields.Selection(
         related='vendor_bill_id.payment_state',
         string='Payment Status',
         readonly=True,
+        help='Payment Status referenced from vendor_bill_id.payment_state.',
     )
     so_needs_revision_approval = fields.Boolean(
         related='sale_order_id.needs_order_change_approval',
         string='Sales Order Needs Revision Approval',
         readonly=True,
+        help='Sales Order Needs Revision Approval referenced from sale_order_id.needs_order_change_approval.',
     )
-    notes = fields.Text(string='Internal Notes', tracking=True)
+    so_has_fleet_vehicle = fields.Boolean(compute='_compute_so_locked_fields')
+    so_has_user = fields.Boolean(compute='_compute_so_locked_fields')
+    so_has_insurance_company = fields.Boolean(compute='_compute_so_locked_fields')
+    so_has_agent = fields.Boolean(compute='_compute_so_locked_fields')
+    so_has_insurance_line = fields.Boolean(compute='_compute_so_locked_fields')
+    so_has_duration_years = fields.Boolean(compute='_compute_so_locked_fields')
+    so_has_ex_showroom_price = fields.Boolean(compute='_compute_so_locked_fields')
+    so_has_customer_amount = fields.Boolean(compute='_compute_so_locked_fields')
+    notes = fields.Text(string='Internal Notes', copy=False, tracking=True, help='Internal Notes for this record.')
+
+    @api.depends('reapplied_policy_ids')
+    def _compute_has_reapplied_policy(self):
+        """Compute whether a follow-up re-request has already been created from this policy."""
+        for rec in self:
+            rec.has_reapplied_policy = bool(rec.reapplied_policy_ids)
+
+    def _get_related_attempt_policies(self):
+        """Return all other insurance policy attempts in the same chain (ancestors and descendants)."""
+        self.ensure_one()
+        origin = self._origin
+        if not origin:
+            return self.env['automobile.insurance.policy']
+        root = origin
+        seen = {root.id}
+        while root.previous_policy_id and root.previous_policy_id.id not in seen:
+            root = root.previous_policy_id
+            seen.add(root.id)
+        collected_ids = []
+        queue = [root]
+        visited = {root.id}
+        while queue:
+            curr = queue.pop(0)
+            if curr.id != origin.id:
+                collected_ids.append(curr.id)
+            for child in curr.reapplied_policy_ids:
+                if child.id not in visited:
+                    visited.add(child.id)
+                    queue.append(child)
+        return self.env['automobile.insurance.policy'].browse(collected_ids)
+
+    @api.depends('previous_policy_id', 'reapplied_policy_ids')
+    def _compute_previous_attempt_count(self):
+        """Compute total number of other attempts related to this policy."""
+        for rec in self:
+            rec.previous_attempt_count = len(rec._get_related_attempt_policies()) if rec._origin else 0
+
+    @api.depends('partner_id', 'sale_order_id')
+    def _compute_available_sale_order_ids(self):
+        """Filter selectable Sales Orders to the selected customer where insurance policy is empty or cancelled."""
+        SaleOrder = self.env['sale.order']
+        for rec in self:
+            partner = rec.partner_id._origin
+            if not partner:
+                rec.available_sale_order_ids = SaleOrder.browse()
+                continue
+            orders = SaleOrder.search([
+                ('is_automobile_order', '=', True),
+                ('state', '=', 'sale'),
+                ('partner_id', '=', partner.id),
+                '|',
+                ('insurance_policy_id', '=', False),
+                ('insurance_policy_id.state', '=', 'cancelled'),
+            ])
+            current_order = rec.sale_order_id._origin
+            if current_order and current_order.partner_id == partner:
+                orders |= current_order
+            rec.available_sale_order_ids = orders
 
     @api.depends(
+        'sale_order_id',
+        'sale_order_id.fleet_vehicle_id',
+        'sale_order_id.user_id',
+        'sale_order_id.job_card_id.user_id',
+        'sale_order_id.insurance_line_id',
+        'sale_order_id.insurance_line_id.insurance_company_id',
+        'sale_order_id.insurance_line_id.agent_id',
+        'sale_order_id.customer_insurance_years',
+        'sale_order_id.fleet_model_id.base_list_price',
+        'sale_order_id.insurance_amount',
+        'sale_order_id.order_line.automobile_line_type',
+        'sale_order_id.order_line.product_id.is_vehicle',
+    )
+    def _compute_so_locked_fields(self):
+        """Determine which fields are populated from the linked Sales Order and therefore read-only."""
+        for rec in self:
+            order = rec.sale_order_id
+            if not order:
+                rec.so_has_fleet_vehicle = False
+                rec.so_has_user = False
+                rec.so_has_insurance_company = False
+                rec.so_has_agent = False
+                rec.so_has_insurance_line = False
+                rec.so_has_duration_years = False
+                rec.so_has_ex_showroom_price = False
+                rec.so_has_customer_amount = False
+                continue
+            vehicle_line = order.order_line.filtered(
+                lambda l: l.automobile_line_type == 'vehicle' or l.product_id.is_vehicle
+            )[:1]
+            ins_line = order.order_line.filtered(
+                lambda l: l.automobile_line_type == 'insurance'
+            )[:1]
+            rec.so_has_fleet_vehicle = bool(order.fleet_vehicle_id)
+            rec.so_has_user = bool(order.user_id or (order.job_card_id and order.job_card_id.user_id))
+            rec.so_has_insurance_line = bool(order.insurance_line_id)
+            rec.so_has_insurance_company = bool(order.insurance_line_id and order.insurance_line_id.insurance_company_id)
+            rec.so_has_agent = bool(order.insurance_line_id and order.insurance_line_id.agent_id)
+            rec.so_has_duration_years = bool(order.customer_insurance_years)
+            rec.so_has_ex_showroom_price = bool(
+                (order.fleet_model_id and order.fleet_model_id.base_list_price > 0)
+                or (vehicle_line and vehicle_line.price_unit > 0)
+            )
+            rec.so_has_customer_amount = bool(order.insurance_amount or (ins_line and ins_line.price_unit > 0))
+
+    @api.depends(
+        'fleet_vehicle_id',
+        'fleet_vehicle_id.parent_model_id',
+        'fleet_vehicle_id.model_id',
+        'fleet_vehicle_id.model_id.parent_model',
+        'sale_order_id',
+        'sale_order_id.parent_fleet_model_id',
+        'sale_order_id.fleet_model_id',
+        'sale_order_id.fleet_model_id.parent_model',
+    )
+    def _compute_vehicle_models(self):
+        """Auto-fill Vehicle Model (Parent Model) and Vehicle Variant from Fleet Vehicle or Sales Order."""
+        for rec in self:
+            fleet_model = (
+                rec.fleet_vehicle_id.model_id
+                or rec.sale_order_id.fleet_model_id
+                or False
+            )
+            parent_model = (
+                rec.fleet_vehicle_id.parent_model_id
+                or (rec.fleet_vehicle_id.model_id.parent_model if rec.fleet_vehicle_id.model_id else False)
+                or rec.sale_order_id.parent_fleet_model_id
+                or (rec.sale_order_id.fleet_model_id.parent_model if rec.sale_order_id.fleet_model_id else False)
+                or (fleet_model.parent_model if fleet_model else False)
+                or False
+            )
+            rec.fleet_model_id = fleet_model
+            rec.parent_fleet_model_id = parent_model
+
+    @api.depends(
+        'sale_order_id',
+        'sale_order_id.fleet_vehicle_id',
+        'sale_order_id.vehicle_product_id',
+        'sale_order_id.parent_fleet_model_id',
+        'sale_order_id.fleet_model_id',
+        'partner_id',
+    )
+    def _compute_available_customer_vehicles(self):
+        """Filter vehicle models, variants, and VINs to the customer's eligible vehicles or Sales Order."""
+        FleetVehicle = self.env['fleet.vehicle']
+        FleetModel = self.env['fleet.vehicle.model']
+        for rec in self:
+            order = rec.sale_order_id._origin
+            partner = rec.partner_id._origin
+            if order:
+                vehicles = order.fleet_vehicle_id | FleetVehicle.search([
+                    ('sale_order_id', '=', order.id),
+                    ('trade_in_id', '=', False),
+                ])
+                if not vehicles and order.vehicle_product_id:
+                    vehicles = FleetVehicle.search([
+                        ('product_id', '=', order.vehicle_product_id.id),
+                        ('trade_in_id', '=', False),
+                        ('vehicle_role', 'in', ('showroom_stock', 'customer_sold')),
+                    ])
+                vehicles = vehicles.filtered(
+                    lambda v: not v.trade_in_id
+                    and (
+                        not v.insurance_policy_id
+                        or v.insurance_policy_id.state in ('rejected', 'cancelled')
+                        or (rec._origin and v.insurance_policy_id == rec._origin)
+                    )
+                )
+                parent_models = (
+                    order.parent_fleet_model_id
+                    | order.fleet_model_id.parent_model
+                    | vehicles.mapped('parent_model_id')
+                    | vehicles.mapped('model_id.parent_model')
+                )
+                child_models = order.fleet_model_id | vehicles.mapped('model_id')
+                rec.available_parent_model_ids = parent_models
+                rec.available_fleet_model_ids = child_models
+                rec.available_fleet_vehicle_ids = vehicles
+            elif partner:
+                vehicles = FleetVehicle.search([
+                    ('trade_in_id', '=', False),
+                    ('vehicle_role', '!=', 'demo_test_drive'),
+                    '|',
+                    ('insurance_policy_id', '=', False),
+                    ('insurance_policy_id.state', 'in', ('rejected', 'cancelled')),
+                    '|', '|',
+                    ('customer_id', '=', partner.id),
+                    ('driver_id', '=', partner.id),
+                    ('sale_order_id.partner_id', '=', partner.id),
+                ])
+                current_vehicle = rec.fleet_vehicle_id._origin
+                if (
+                    current_vehicle
+                    and rec._origin
+                    and current_vehicle.insurance_policy_id == rec._origin
+                    and not current_vehicle.trade_in_id
+                ):
+                    vehicles |= current_vehicle
+                parent_models = vehicles.mapped('parent_model_id') | vehicles.mapped('model_id.parent_model')
+                child_models = vehicles.mapped('model_id')
+                rec.available_parent_model_ids = parent_models
+                rec.available_fleet_model_ids = child_models
+                rec.available_fleet_vehicle_ids = vehicles
+            else:
+                rec.available_parent_model_ids = FleetModel.browse()
+                rec.available_fleet_model_ids = FleetModel.browse()
+                rec.available_fleet_vehicle_ids = FleetVehicle.browse()
+
+    @api.depends(
+        'sale_order_id.vehicle_product_id',
+        'fleet_vehicle_id.product_id',
+        'fleet_model_id.product_id',
+        'fleet_vehicle_id.model_id.product_id',
+    )
+    def _compute_vehicle_product_id(self):
+        """Resolve the vehicle product variant from the Sales Order, Fleet Vehicle, or Variant."""
+        for rec in self:
+            rec.vehicle_product_id = (
+                rec.sale_order_id.vehicle_product_id
+                or rec.fleet_vehicle_id.product_id
+                or rec.fleet_model_id.product_id
+                or rec.fleet_vehicle_id.model_id.product_id
+                or False
+            )
+
+    @api.depends(
+        'insurance_line_id',
+        'insurance_line_id.insurance_company_id',
+        'insurance_line_id.agent_id',
+    )
+    def _compute_insurance_company_and_agent(self):
+        """Sync Insurance Company and Agent from the selected insurance plan."""
+        for rec in self:
+            if rec.insurance_line_id:
+                rec.insurance_company_id = rec.insurance_line_id.insurance_company_id
+                rec.agent_id = rec.insurance_line_id.agent_id
+
+    @api.depends(
+        'fleet_vehicle_id.vehicle_type_model_id',
+        'fleet_vehicle_id.model_id.vehicle_type_model_id',
+        'fleet_vehicle_id.parent_model_id.vehicle_type_model_id',
         'sale_order_id.fleet_model_id.vehicle_type_model_id',
         'sale_order_id.parent_fleet_model_id.vehicle_type_model_id',
-        'fleet_vehicle_id.vehicle_type_model_id',
+        'fleet_model_id.vehicle_type_model_id',
+        'parent_fleet_model_id.vehicle_type_model_id',
         'insurance_line_id.vehicle_type_id',
     )
     def _compute_vehicle_type_model_id(self):
+        """Compute vehicle type model."""
         for rec in self:
             vtype = (
-                rec.sale_order_id.fleet_model_id.vehicle_type_model_id
-                or rec.fleet_vehicle_id.vehicle_type_model_id
+                rec.fleet_vehicle_id.vehicle_type_model_id
+                or rec.fleet_vehicle_id.model_id.vehicle_type_model_id
+                or rec.fleet_vehicle_id.parent_model_id.vehicle_type_model_id
+                or rec.sale_order_id.fleet_model_id.vehicle_type_model_id
+                or rec.fleet_model_id.vehicle_type_model_id
+                or rec.parent_fleet_model_id.vehicle_type_model_id
                 or rec.sale_order_id.parent_fleet_model_id.vehicle_type_model_id
                 or rec.insurance_line_id.vehicle_type_id
             )
             rec.vehicle_type_model_id = vtype.id if vtype else False
 
+    @api.onchange('sale_order_id')
+    def _onchange_sale_order_id(self):
+        """Auto-fetch customer, vehicle model/variant, VIN, company, agent, plan, duration, and premium from Sales Order."""
+        for rec in self:
+            order = rec.sale_order_id
+            if not order:
+                continue
+            rec.company_id = order.company_id
+            rec.partner_id = order.partner_id
+            rec.user_id = order.user_id or (order.job_card_id.user_id if order.job_card_id else False) or rec.user_id
+            if order.fleet_vehicle_id:
+                rec.fleet_vehicle_id = order.fleet_vehicle_id
+            elif rec.available_fleet_vehicle_ids:
+                rec.fleet_vehicle_id = rec.available_fleet_vehicle_ids[:1]
+            elif rec.fleet_vehicle_id and rec.fleet_vehicle_id._origin not in rec.available_fleet_vehicle_ids._origin:
+                rec.fleet_vehicle_id = False
+            rec.fleet_model_id = order.fleet_model_id or rec.fleet_vehicle_id.model_id or False
+            rec.parent_fleet_model_id = (
+                order.parent_fleet_model_id
+                or (order.fleet_model_id.parent_model if order.fleet_model_id else False)
+                or rec.fleet_vehicle_id.parent_model_id
+                or (rec.fleet_vehicle_id.model_id.parent_model if rec.fleet_vehicle_id.model_id else False)
+                or False
+            )
+            vehicle_line = order.order_line.filtered(
+                lambda l: l.automobile_line_type == 'vehicle' or l.product_id.is_vehicle
+            )[:1]
+            rec.ex_showroom_price = (
+                order.fleet_model_id.base_list_price
+                if order.fleet_model_id and order.fleet_model_id.base_list_price > 0
+                else (vehicle_line.price_unit if vehicle_line else rec.ex_showroom_price)
+            )
+            if order.insurance_line_id:
+                rec.insurance_line_id = order.insurance_line_id
+                rec.insurance_company_id = order.insurance_line_id.insurance_company_id
+                rec.agent_id = order.insurance_line_id.agent_id
+            if order.customer_insurance_years:
+                rec.duration_years = order.customer_insurance_years
+            ins_line = order.order_line.filtered(lambda l: l.automobile_line_type == 'insurance')[:1]
+            if order.insurance_amount or ins_line:
+                rec.customer_amount = order.insurance_amount or ins_line.price_unit
+
+    @api.onchange('partner_id')
+    def _onchange_partner_id(self):
+        """Filter and auto-select the customer's Sales Order / vehicle model, variant, and VIN when creating manually."""
+        for rec in self:
+            if rec.sale_order_id and rec.sale_order_id._origin not in rec.available_sale_order_ids._origin:
+                rec.sale_order_id = False
+            if rec.sale_order_id:
+                continue
+            if rec.parent_fleet_model_id and rec.parent_fleet_model_id._origin not in rec.available_parent_model_ids._origin:
+                rec.parent_fleet_model_id = False
+            if rec.fleet_model_id and rec.fleet_model_id._origin not in rec.available_fleet_model_ids._origin:
+                rec.fleet_model_id = False
+            if rec.fleet_vehicle_id and rec.fleet_vehicle_id._origin not in rec.available_fleet_vehicle_ids._origin:
+                rec.fleet_vehicle_id = False
+            if not rec.fleet_vehicle_id and len(rec.available_fleet_vehicle_ids) == 1:
+                vehicle = rec.available_fleet_vehicle_ids[:1]
+                rec.fleet_vehicle_id = vehicle
+                rec.parent_fleet_model_id = vehicle.parent_model_id or vehicle.model_id.parent_model
+                rec.fleet_model_id = vehicle.model_id
+            elif not rec.parent_fleet_model_id and len(rec.available_parent_model_ids) == 1:
+                rec.parent_fleet_model_id = rec.available_parent_model_ids[:1]
+                if not rec.fleet_model_id and len(rec.available_fleet_model_ids) == 1:
+                    rec.fleet_model_id = rec.available_fleet_model_ids[:1]
+
+    @api.onchange('parent_fleet_model_id')
+    def _onchange_parent_fleet_model_id(self):
+        """Filter variants and VINs when the Vehicle Model changes."""
+        for rec in self:
+            if rec.sale_order_id:
+                continue
+            if rec.fleet_model_id and rec.fleet_model_id.parent_model._origin != rec.parent_fleet_model_id._origin:
+                rec.fleet_model_id = False
+            if rec.fleet_vehicle_id and rec.fleet_vehicle_id._origin not in rec.available_fleet_vehicle_ids._origin:
+                rec.fleet_vehicle_id = False
+            if not rec.fleet_model_id and len(rec.available_fleet_model_ids) == 1:
+                rec.fleet_model_id = rec.available_fleet_model_ids[:1]
+            if not rec.fleet_vehicle_id and len(rec.available_fleet_vehicle_ids) == 1:
+                rec.fleet_vehicle_id = rec.available_fleet_vehicle_ids[:1]
+
+    @api.onchange('fleet_model_id')
+    def _onchange_fleet_model_id(self):
+        """Sync parent model, filter VINs, and update price when the Vehicle Variant changes."""
+        for rec in self:
+            if rec.sale_order_id:
+                continue
+            if rec.fleet_model_id and rec.fleet_model_id.parent_model:
+                rec.parent_fleet_model_id = rec.fleet_model_id.parent_model
+            if rec.fleet_vehicle_id and rec.fleet_vehicle_id._origin not in rec.available_fleet_vehicle_ids._origin:
+                rec.fleet_vehicle_id = False
+            if not rec.fleet_vehicle_id and len(rec.available_fleet_vehicle_ids) == 1:
+                rec.fleet_vehicle_id = rec.available_fleet_vehicle_ids[:1]
+            if rec.fleet_model_id and rec.fleet_model_id.base_list_price > 0:
+                rec.ex_showroom_price = rec.fleet_model_id.base_list_price
+
+    @api.onchange('fleet_vehicle_id')
+    def _onchange_fleet_vehicle_id(self):
+        """Populate customer, model/variant, and ex-showroom price from the selected Fleet Vehicle."""
+        for rec in self:
+            vehicle = rec.fleet_vehicle_id
+            if not vehicle:
+                if not rec.sale_order_id:
+                    rec.parent_fleet_model_id = False
+                    rec.fleet_model_id = False
+                continue
+            if not rec.partner_id:
+                owner = vehicle.customer_id or vehicle.sale_order_id.partner_id
+                if owner:
+                    rec.partner_id = owner
+            if vehicle.model_id:
+                rec.fleet_model_id = vehicle.model_id
+                rec.parent_fleet_model_id = vehicle.parent_model_id or vehicle.model_id.parent_model or False
+            elif vehicle.parent_model_id:
+                rec.parent_fleet_model_id = vehicle.parent_model_id
+                rec.fleet_model_id = False
+            if rec.sale_order_id:
+                continue
+            price = (
+                vehicle.model_id.base_list_price
+                if vehicle.model_id and vehicle.model_id.base_list_price > 0
+                else (
+                    vehicle.product_id.lst_price
+                    if vehicle.product_id and vehicle.product_id.lst_price > 0
+                    else (vehicle.car_value or 0.0)
+                )
+            )
+            if price > 0:
+                rec.ex_showroom_price = price
+
+    @api.onchange('insurance_company_id')
+    def _onchange_insurance_company_id(self):
+        """Reset agent and insurance plan if they do not belong to the chosen insurance company."""
+        for rec in self:
+            if rec.agent_id and rec.insurance_company_id and rec.agent_id.parent_id != rec.insurance_company_id:
+                rec.agent_id = False
+            if (
+                rec.insurance_line_id
+                and rec.insurance_company_id
+                and rec.insurance_line_id.insurance_company_id != rec.insurance_company_id
+            ):
+                rec.insurance_line_id = False
+
+    @api.onchange('insurance_line_id', 'duration_years', 'ex_showroom_price')
+    def _onchange_calculate_customer_amount(self):
+        """Compute customer premium automatically for manual policies when plan, duration, or price changes."""
+        for rec in self:
+            if rec.sale_order_id or not rec.insurance_line_id or not rec.ex_showroom_price:
+                continue
+            years = int(rec.duration_years or 1)
+            raw = rec.ex_showroom_price * ((rec.insurance_line_id.rate_pct or 0.0) / 100.0) * years
+            rec.customer_amount = rec.currency_id.round(raw) if rec.currency_id else raw
+
     @api.depends('customer_amount', 'partnership_rate', 'currency_id')
     def _compute_financial_amounts(self):
+        """Compute financial amounts."""
         for rec in self:
             currency = rec.currency_id or rec.company_id.currency_id
             total = rec.customer_amount or 0.0
@@ -262,20 +785,124 @@ class AutomobileInsurancePolicy(models.Model):
 
     @api.constrains('start_date', 'expiry_date')
     def _check_policy_dates(self):
+        """Validate constraints on policy dates."""
         for rec in self:
             if rec.start_date and rec.expiry_date and rec.expiry_date < rec.start_date:
                 raise ValidationError(_('Policy Expiry Date cannot be earlier than Policy Start Date.'))
 
     @api.model_create_multi
     def create(self, vals_list):
+        """Create records with automobile dealership defaults and validations."""
+        SaleOrder = self.env['sale.order']
+        FleetVehicle = self.env['fleet.vehicle']
         for vals in vals_list:
+            if vals.get('sale_order_id'):
+                order = SaleOrder.browse(vals['sale_order_id'])
+                if order.exists():
+                    vals.setdefault('company_id', order.company_id.id)
+                    vals.setdefault('partner_id', order.partner_id.id)
+                    if not vals.get('fleet_vehicle_id') and order.fleet_vehicle_id:
+                        vals['fleet_vehicle_id'] = order.fleet_vehicle_id.id
+                    if not vals.get('fleet_model_id') and order.fleet_model_id:
+                        vals['fleet_model_id'] = order.fleet_model_id.id
+                    if not vals.get('parent_fleet_model_id'):
+                        parent_m = order.parent_fleet_model_id or (
+                            order.fleet_model_id.parent_model if order.fleet_model_id else False
+                        )
+                        if parent_m:
+                            vals['parent_fleet_model_id'] = parent_m.id
+                    if not vals.get('user_id'):
+                        user = order.user_id or (order.job_card_id.user_id if order.job_card_id else False)
+                        if user:
+                            vals['user_id'] = user.id
+                    if not vals.get('insurance_line_id') and order.insurance_line_id:
+                        vals['insurance_line_id'] = order.insurance_line_id.id
+                    if not vals.get('duration_years') and order.customer_insurance_years:
+                        vals['duration_years'] = order.customer_insurance_years
+                    if not vals.get('ex_showroom_price'):
+                        vehicle_line = order.order_line.filtered(
+                            lambda l: l.automobile_line_type == 'vehicle' or l.product_id.is_vehicle
+                        )[:1]
+                        price = (
+                            order.fleet_model_id.base_list_price
+                            if order.fleet_model_id and order.fleet_model_id.base_list_price > 0
+                            else (vehicle_line.price_unit if vehicle_line else 0.0)
+                        )
+                        if price:
+                            vals['ex_showroom_price'] = price
+                    if not vals.get('customer_amount'):
+                        ins_line = order.order_line.filtered(lambda l: l.automobile_line_type == 'insurance')[:1]
+                        amount = order.insurance_amount or (ins_line.price_unit if ins_line else 0.0)
+                        if amount:
+                            vals['customer_amount'] = amount
+            if vals.get('fleet_vehicle_id'):
+                vehicle = FleetVehicle.browse(vals['fleet_vehicle_id'])
+                if not vals.get('partner_id'):
+                    owner = vehicle.customer_id or vehicle.sale_order_id.partner_id
+                    if owner:
+                        vals['partner_id'] = owner.id
+                if not vals.get('fleet_model_id') and vehicle.model_id:
+                    vals['fleet_model_id'] = vehicle.model_id.id
+                if not vals.get('parent_fleet_model_id'):
+                    parent_m = vehicle.parent_model_id or (
+                        vehicle.model_id.parent_model if vehicle.model_id else False
+                    )
+                    if parent_m:
+                        vals['parent_fleet_model_id'] = parent_m.id
             if not vals.get('name') or vals.get('name') == _('New'):
                 vals['name'] = self.env['ir.sequence'].next_by_code('automobile.insurance.policy') or _('New')
             if not vals.get('access_token'):
                 vals['access_token'] = uuid.uuid4().hex
-        return super().create(vals_list)
+        records = super().create(vals_list)
+        records._sync_fleet_vehicle_insurance_policy()
+        return records
+
+    def write(self, vals):
+        """Sync Fleet Vehicle active insurance policy link when fleet_vehicle_id changes."""
+        old_vehicles = (
+            {rec.id: rec.fleet_vehicle_id for rec in self}
+            if 'fleet_vehicle_id' in vals
+            else {}
+        )
+        res = super().write(vals)
+        if 'fleet_vehicle_id' in vals:
+            for rec in self:
+                old_veh = old_vehicles.get(rec.id)
+                if old_veh and old_veh != rec.fleet_vehicle_id and old_veh.insurance_policy_id == rec:
+                    old_veh.sudo().with_context(skip_fleet_product_sync=True).write({
+                        'insurance_policy_id': False,
+                    })
+            self._sync_fleet_vehicle_insurance_policy()
+        return res
+
+    def _sync_fleet_vehicle_insurance_policy(self):
+        """Link this insurance policy onto its Fleet Vehicle if none is active, or replace a rejected/cancelled one."""
+        for rec in self:
+            if rec.state == 'cancelled':
+                continue
+            vehicle = rec.fleet_vehicle_id
+            if not vehicle:
+                continue
+            current = vehicle.insurance_policy_id
+            if (
+                not current
+                or current == rec
+                or current.state in ('rejected', 'cancelled')
+                or rec.state == 'issued'
+            ):
+                if current != rec:
+                    vehicle.sudo().with_context(skip_fleet_product_sync=True).write({
+                        'insurance_policy_id': rec.id,
+                    })
+
+    @api.ondelete(at_uninstall=False)
+    def _unlink_draft_only(self):
+        """Enforce deletion rule: only Draft insurance policies can be deleted."""
+        if any(rec.state != 'draft' for rec in self):
+            raise UserError(_('Insurance Policy records can only be deleted when in Draft status.'))
 
     def _get_agent_recipient_partner(self):
+        """Return agent recipient partner."""
         self.ensure_one()
         if self.agent_id and self.agent_id.email:
             return self.agent_id
@@ -284,6 +911,7 @@ class AutomobileInsurancePolicy(models.Model):
         return self.agent_id or self.insurance_company_id
 
     def _get_portal_action_url(self, action):
+        """Return portal action url."""
         self.ensure_one()
         base_url = (
             self.get_base_url()
@@ -293,14 +921,18 @@ class AutomobileInsurancePolicy(models.Model):
         return f'{base_url}/automobile/insurance/{self.id}/{action}/{self.access_token or ""}'
 
     def _get_vehicle_summary_label(self):
+        """Return vehicle summary label."""
         self.ensure_one()
         if self.vehicle_product_id:
             return self.vehicle_product_id.display_name
-        if self.sale_order_id.fleet_model_id:
+        if self.sale_order_id and self.sale_order_id.fleet_model_id:
             return self.sale_order_id.fleet_model_id.display_name
+        if self.fleet_vehicle_id and self.fleet_vehicle_id.model_id:
+            return self.fleet_vehicle_id.model_id.display_name
         return '-'
 
     def _get_insurance_type_label(self):
+        """Return insurance type label."""
         self.ensure_one()
         if not self.insurance_type:
             return ''
@@ -308,11 +940,13 @@ class AutomobileInsurancePolicy(models.Model):
         return sel.get(self.insurance_type, self.insurance_type) or ''
 
     def _get_customer_contact_label(self):
+        """Return customer contact label."""
         self.ensure_one()
         parts = [val.strip() for val in (self.customer_email, self.customer_phone) if val and val.strip()]
         return ', '.join(parts) if parts else '-'
 
     def _send_agent_request_email(self):
+        """Send notification: send agent request email."""
         template = self.env.ref('automobile_sales.mail_template_insurance_agent_request', raise_if_not_found=False)
         for rec in self:
             recipient = rec._get_agent_recipient_partner()
@@ -326,9 +960,31 @@ class AutomobileInsurancePolicy(models.Model):
                 )
 
     def action_send_to_agent(self):
+        """Execute workflow action: send to agent."""
         for rec in self:
             if rec.state not in ('draft', 'requested'):
                 raise UserError(_('Insurance request can only be sent from Draft or Requested status.'))
+            missing_fields = []
+            if not rec.parent_fleet_model_id:
+                missing_fields.append(_('Vehicle Model'))
+            if not rec.fleet_model_id:
+                missing_fields.append(_('Vehicle Variant'))
+            if not rec.fleet_vehicle_id:
+                missing_fields.append(_('Fleet Vehicle (VIN)'))
+            if not rec.insurance_company_id:
+                missing_fields.append(_('Insurance Company'))
+            if not rec.agent_id:
+                missing_fields.append(_('Insurance Agent'))
+            if not rec.insurance_line_id:
+                missing_fields.append(_('Selected Insurance Plan'))
+            if not rec.duration_years:
+                missing_fields.append(_('Insurance Duration (Years)'))
+            if missing_fields:
+                raise ValidationError(_(
+                    'The following fields are required before requesting Insurance Policy %s:\n- %s',
+                    rec.name,
+                    '\n- '.join(missing_fields),
+                ))
             updates = {
                 'state': 'requested',
                 'request_sent_date': fields.Datetime.now(),
@@ -336,8 +992,9 @@ class AutomobileInsurancePolicy(models.Model):
             if not rec.access_token:
                 updates['access_token'] = uuid.uuid4().hex
             rec.write(updates)
-            if rec.sale_order_id.insurance_policy_id != rec:
-                rec.sale_order_id.sudo().write({'insurance_policy_id': rec.id})
+            if rec.sale_order_id:
+                if rec.sale_order_id.insurance_policy_id != rec:
+                    rec.sale_order_id.sudo().write({'insurance_policy_id': rec.id})
             rec._send_agent_request_email()
             recipient = rec._get_agent_recipient_partner()
             rec.message_post(
@@ -348,20 +1005,37 @@ class AutomobileInsurancePolicy(models.Model):
                     rec.insurance_line_id.name,
                 )
             )
-            rec.sale_order_id.sudo().message_post(
-                body=_(
-                    'Insurance inquiry %s (%s) sent to %s.',
-                    rec.name,
-                    rec.insurance_line_id.name,
-                    recipient.display_name if recipient else '-',
+            if rec.sale_order_id:
+                rec.sale_order_id.sudo().message_post(
+                    body=_(
+                        'Insurance inquiry %s (%s) sent to %s.',
+                        rec.name,
+                        rec.insurance_line_id.name,
+                        recipient.display_name if recipient else '-',
+                    )
                 )
-            )
         return True
 
     def action_resend_to_agent(self):
+        """Execute workflow action: resend to agent."""
         return self.action_send_to_agent()
 
+    def _check_agent_decision_recorder_permission(self):
+        """Restrict manual Agent Accept/Reject recording to RTO Registration Team and Administrators."""
+        if not (
+            self.env.su
+            or self.env.user.has_group('automobile_sales.group_rto_registration')
+            or self.env.user.has_group('automobile_sales.group_automobile_admin')
+            or self.env.user.has_group('base.group_system')
+        ):
+            raise AccessError(_(
+                'Only an Administrator or RTO Registration Team member can record an Insurance Agent Accept or Reject decision.'
+            ))
+
     def action_agent_accept(self):
+        """Execute workflow action: agent accept."""
+        self._check_agent_decision_recorder_permission()
+        recorder_note = '' if self.env.su else _(' (recorded by %s)', self.env.user.name)
         for rec in self:
             if rec.state != 'requested':
                 raise UserError(_('Insurance inquiry %s is not awaiting agent response.', rec.name))
@@ -371,14 +1045,25 @@ class AutomobileInsurancePolicy(models.Model):
             })
             rec.sudo().activity_feedback(['mail.mail_activity_data_call'])
             rec.sudo().message_post(
-                body=_('Insurance inquiry accepted by agent (%s).', rec.agent_id.display_name or rec.insurance_company_id.display_name or '-')
+                body=_(
+                    'Insurance inquiry accepted by agent (%s)%s.',
+                    rec.agent_id.display_name or rec.insurance_company_id.display_name or '-',
+                    recorder_note,
+                )
             )
-            rec.sale_order_id.sudo().message_post(
-                body=_('Insurance Policy %s accepted by %s. Ready for payment and policy issuance.', rec.name, rec.insurance_company_id.display_name or '-')
-            )
+            if rec.sale_order_id:
+                rec.sale_order_id.sudo().message_post(
+                    body=_(
+                        'Insurance Policy %s accepted by %s%s. Ready for payment and policy issuance.',
+                        rec.name,
+                        rec.insurance_company_id.display_name or '-',
+                        recorder_note,
+                    )
+                )
         return True
 
     def action_agent_accept_and_issue(self, policy_number, start_date=None, expiry_date=None, attachment_ids=None):
+        """Execute workflow action: agent accept and issue."""
         clean_number = (policy_number or '').strip()
         if not clean_number:
             raise ValidationError(_('Insurance Policy Number is required.'))
@@ -401,6 +1086,7 @@ class AutomobileInsurancePolicy(models.Model):
         return True
 
     def _schedule_rejection_call_activity(self, reason):
+        """Internal helper to schedule rejection call activity."""
         self.ensure_one()
         salesperson = self.user_id or self.sale_order_id.user_id or self.env.user
         today = fields.Date.context_today(self)
@@ -409,28 +1095,42 @@ class AutomobileInsurancePolicy(models.Model):
             self.partner_id.display_name or '-',
             self.name,
         )
-        note = _(
-            '<p><strong>Insurance Inquiry Rejected — Call Customer Immediately</strong></p>'
+        so_item = (
+            Markup('<li><strong>%s</strong> %s</li>') % (_('Sales Order:'), self.sale_order_id.name)
+            if self.sale_order_id else Markup('')
+        )
+        note = Markup(
+            '<p><strong>%s</strong></p>'
             '<ul>'
-            '<li><strong>Policy Request:</strong> %s (Attempt #%s)</li>'
-            '<li><strong>Sales Order:</strong> %s</li>'
-            '<li><strong>Customer:</strong> %s (%s / %s)</li>'
-            '<li><strong>Vehicle:</strong> %s (VIN: %s)</li>'
-            '<li><strong>Rejected Plan:</strong> %s (%s)</li>'
-            '<li><strong>Agent Rejection Reason:</strong> %s</li>'
+            '<li><strong>%s</strong> %s (%s #%s)</li>'
+            '%s'
+            '<li><strong>%s</strong> %s (%s / %s)</li>'
+            '<li><strong>%s</strong> %s (VIN: %s)</li>'
+            '<li><strong>%s</strong> %s (%s)</li>'
+            '<li><strong>%s</strong> %s</li>'
             '</ul>'
-            '<p>Call the customer to agree on changes or choose another insurance plan, then click <strong>Choose Another Plan / Re-Request</strong>.</p>',
-            html_escape(self.name or '-'),
+            '<p>%s <strong>%s</strong>.</p>'
+        ) % (
+            _('Insurance Inquiry Rejected — Call Customer Immediately'),
+            _('Policy Request:'),
+            self.name or '-',
+            _('Attempt'),
             self.attempt_number,
-            html_escape(self.sale_order_id.name or '-'),
-            html_escape(self.partner_id.display_name or '-'),
-            html_escape(self.customer_phone or '-'),
-            html_escape(self.customer_email or '-'),
-            html_escape(self._get_vehicle_summary_label()),
-            html_escape(self.vin_sn or '-'),
-            html_escape(self.insurance_line_id.name or '-'),
-            html_escape(self.insurance_company_id.display_name or '-'),
-            html_escape(reason or '-'),
+            so_item,
+            _('Customer:'),
+            self.partner_id.display_name or '-',
+            self.customer_phone or '-',
+            self.customer_email or '-',
+            _('Vehicle:'),
+            self._get_vehicle_summary_label(),
+            self.vin_sn or '-',
+            _('Rejected Plan:'),
+            self.insurance_line_id.name or '-',
+            self.insurance_company_id.display_name or '-',
+            _('Agent Rejection Reason:'),
+            reason or '-',
+            _('Call the customer to agree on changes or choose another insurance plan, then click'),
+            _('Choose Another Plan / Re-Request'),
         )
         self.sudo().activity_schedule(
             act_type_xmlid='mail.mail_activity_data_call',
@@ -440,10 +1140,30 @@ class AutomobileInsurancePolicy(models.Model):
             user_id=salesperson.id,
         )
 
+    def action_open_reject_wizard(self):
+        """Open popup wizard for RTO / Admin users to record an Insurance Agent rejection."""
+        self.ensure_one()
+        self._check_agent_decision_recorder_permission()
+        if self.state != 'requested':
+            raise UserError(_('Insurance inquiry %s is not awaiting agent response.', self.name))
+        return {
+            'name': _('Record Insurance Agent Rejection'),
+            'type': 'ir.actions.act_window',
+            'res_model': 'automobile.insurance.reject.wizard',
+            'view_mode': 'form',
+            'target': 'new',
+            'context': {
+                'default_policy_id': self.id,
+            },
+        }
+
     def action_agent_reject(self, reason):
+        """Execute workflow action: agent reject."""
+        self._check_agent_decision_recorder_permission()
         clean_reason = (reason or '').strip()
         if not clean_reason:
             raise ValidationError(_('A rejection reason is required when rejecting an insurance inquiry.'))
+        recorder_note = '' if self.env.su else _(' (recorded by %s)', self.env.user.name)
         for rec in self:
             if rec.state != 'requested':
                 raise UserError(_('Insurance inquiry %s is not awaiting agent response.', rec.name))
@@ -454,23 +1174,32 @@ class AutomobileInsurancePolicy(models.Model):
             })
             rec._schedule_rejection_call_activity(clean_reason)
             msg = _(
-                'Insurance Policy %s rejected by %s. Reason: %s. Immediate Call activity scheduled for %s with customer %s.',
+                'Insurance Policy %s rejected by %s%s. Reason: %s. Immediate Call activity scheduled for %s with customer %s.',
                 rec.name,
                 rec.agent_id.display_name or rec.insurance_company_id.display_name or '-',
+                recorder_note,
                 clean_reason,
-                (rec.user_id or rec.sale_order_id.user_id).display_name or '-',
+                (rec.user_id or (rec.sale_order_id.user_id if rec.sale_order_id else False) or self.env.user).display_name or '-',
                 rec.partner_id.display_name or '-',
             )
             rec.sudo().message_post(body=msg)
-            rec.sale_order_id.sudo().message_post(body=msg)
+            if rec.sale_order_id:
+                rec.sale_order_id.sudo().message_post(body=msg)
             if rec.job_card_id:
                 rec.job_card_id.sudo().message_post(body=msg)
         return True
 
     def action_open_reapply_wizard(self):
+        """Open window action for reapply wizard."""
         self.ensure_one()
         if self.state not in ('draft', 'requested', 'accepted', 'rejected'):
             raise UserError(_('You can only change plan or re-request insurance before the policy is Issued or Cancelled.'))
+        if self.reapplied_policy_ids:
+            raise UserError(_(
+                'A follow-up insurance request (%s) has already been created for %s.',
+                ', '.join(self.reapplied_policy_ids.mapped('name')),
+                self.name,
+            ))
         return {
             'name': _('Choose Another Plan / Re-Request Insurance'),
             'type': 'ir.actions.act_window',
@@ -483,6 +1212,7 @@ class AutomobileInsurancePolicy(models.Model):
         }
 
     def action_create_vendor_bill(self):
+        """Execute workflow action: create vendor bill."""
         self.ensure_one()
         if self.vendor_bill_id and self.vendor_bill_id.state != 'cancel':
             return self.action_view_vendor_bill()
@@ -514,7 +1244,7 @@ class AutomobileInsurancePolicy(models.Model):
             'name': _(
                 'Vehicle Insurance: %s (%s | %s)',
                 self.insurance_line_id.name or self.name,
-                self.sale_order_id.name,
+                self.sale_order_id.name if self.sale_order_id else (self.partner_id.display_name or '-'),
                 self.vin_sn or self._get_vehicle_summary_label(),
             ),
             'quantity': 1.0,
@@ -532,7 +1262,7 @@ class AutomobileInsurancePolicy(models.Model):
             'journal_id': journal.id,
             'invoice_date': fields.Date.context_today(self),
             'ref': self.name,
-            'invoice_origin': self.sale_order_id.name,
+            'invoice_origin': self.sale_order_id.name if self.sale_order_id else self.name,
             'invoice_line_ids': [Command.create(line_vals)],
         })
         self.vendor_bill_id = bill.id
@@ -542,6 +1272,7 @@ class AutomobileInsurancePolicy(models.Model):
         return self.action_view_vendor_bill()
 
     def action_view_vendor_bill(self):
+        """Open window action for vendor bill."""
         self.ensure_one()
         if not self.vendor_bill_id:
             return False
@@ -662,7 +1393,31 @@ class AutomobileInsurancePolicy(models.Model):
                 )
         return changed_by_policy
 
+    def _send_customer_policy_issued_email(self):
+        """Send notification email (with policy PDF attachments) to the customer when policy is Issued."""
+        template = self.env.ref('automobile_sales.mail_template_insurance_issued_customer', raise_if_not_found=False)
+        for rec in self:
+            if not template or not rec.partner_id or not rec.partner_id.email:
+                continue
+            extra_vals = {}
+            if rec.policy_attachment_ids:
+                extra_vals['attachment_ids'] = [Command.link(att.id) for att in rec.policy_attachment_ids]
+            rec.company_id._send_automobile_mail(
+                template,
+                rec.id,
+                recipient_partner=rec.partner_id,
+                sender_user=rec.user_id or (rec.sale_order_id.user_id if rec.sale_order_id else False) or self.env.user,
+                force_send=False,
+                extra_email_values=extra_vals or None,
+            )
+            rec.sudo().message_post(body=_(
+                'Insurance policy issuance email sent to %s (%s).',
+                rec.partner_id.display_name,
+                rec.partner_id.email,
+            ))
+
     def _validate_and_finalize_issue(self):
+        """Internal helper to validate and finalize issue."""
         for rec in self:
             if not (rec.policy_number and rec.policy_number.strip()):
                 raise ValidationError(_('Please enter the Policy Number before marking as Issued.'))
@@ -674,52 +1429,76 @@ class AutomobileInsurancePolicy(models.Model):
                 raise ValidationError(_('Please attach at least one Policy Document before marking as Issued.'))
             rec.sudo().write({'state': 'issued'})
             rec.sudo().activity_feedback(['mail.mail_activity_data_call'])
-            if rec.fleet_vehicle_id:
-                rec.fleet_vehicle_id.sudo().with_context(skip_fleet_product_sync=True).write({
+            target_vehicle = rec.fleet_vehicle_id or (
+                rec.sale_order_id.fleet_vehicle_id if rec.sale_order_id else False
+            )
+            if target_vehicle:
+                if not rec.fleet_vehicle_id:
+                    rec.sudo().write({'fleet_vehicle_id': target_vehicle.id})
+                target_vehicle.sudo().with_context(skip_fleet_product_sync=True).write({
                     'insurance_policy_id': rec.id,
                 })
+                target_vehicle.sudo().message_post(body=_(
+                    'Insurance Policy %s issued (Policy No.: %s, Insurer: %s, Valid: %s to %s).',
+                    rec.name,
+                    rec.policy_number,
+                    rec.insurance_company_id.display_name or '-',
+                    rec.start_date or '-',
+                    rec.expiry_date or '-',
+                ))
             changed_map = rec._sync_issued_policy_to_sale_order()
             insurance_changed = changed_map.get(rec.id, False)
             rec.sudo().message_post(body=_('Insurance Policy %s marked as Issued (Policy No.: %s).', rec.name, rec.policy_number))
-            if insurance_changed:
-                rec.sale_order_id.sudo().message_post(body=_(
-                    'Insurance Policy %s issued (Policy No.: %s, Plan: %s, Amount: %s %s). '
-                    'Insurance terms changed on the Sales Order; Sales Manager approval and Customer acceptance are required before RTO submission, final invoicing, or delivery.',
-                    rec.name,
-                    rec.policy_number,
-                    rec.insurance_line_id.name or '-',
-                    rec.customer_amount,
-                    rec.currency_id.name or '',
-                ))
-            else:
-                rec.sale_order_id.sudo().message_post(body=_(
-                    'Insurance Policy %s issued (Policy No.: %s, Plan: %s, Amount: %s %s). '
-                    'Insurance terms match the approved order; RTO Registration can now proceed.',
-                    rec.name,
-                    rec.policy_number,
-                    rec.insurance_line_id.name or '-',
-                    rec.customer_amount,
-                    rec.currency_id.name or '',
-                ))
+            rec._send_customer_policy_issued_email()
+            if rec.sale_order_id:
+                if insurance_changed:
+                    rec.sale_order_id.sudo().message_post(body=_(
+                        'Insurance Policy %s issued (Policy No.: %s, Plan: %s, Amount: %s %s). '
+                        'Insurance terms changed on the Sales Order; Sales Manager approval and Customer acceptance are required before RTO submission, final invoicing, or delivery.',
+                        rec.name,
+                        rec.policy_number,
+                        rec.insurance_line_id.name or '-',
+                        rec.customer_amount,
+                        rec.currency_id.name or '',
+                    ))
+                else:
+                    rec.sale_order_id.sudo().message_post(body=_(
+                        'Insurance Policy %s issued (Policy No.: %s, Plan: %s, Amount: %s %s). '
+                        'Insurance terms match the approved order; RTO Registration can now proceed.',
+                        rec.name,
+                        rec.policy_number,
+                        rec.insurance_line_id.name or '-',
+                        rec.customer_amount,
+                        rec.currency_id.name or '',
+                    ))
         return True
 
     def action_mark_issued(self):
+        """Execute workflow action: mark issued."""
         for rec in self:
             if rec.state != 'accepted':
                 raise UserError(_('Only an Accepted insurance request can be marked as Issued.'))
         return self._validate_and_finalize_issue()
 
     def action_cancel(self):
+        """Execute workflow action: cancel."""
         for rec in self:
             if rec.state == 'issued':
                 raise UserError(_('An Issued insurance policy cannot be cancelled.'))
             rec.write({'state': 'cancelled'})
+            if rec.fleet_vehicle_id and rec.fleet_vehicle_id.insurance_policy_id == rec:
+                rec.fleet_vehicle_id.sudo().with_context(skip_fleet_product_sync=True).write({
+                    'insurance_policy_id': False,
+                })
             rec.sudo().activity_feedback(['mail.mail_activity_data_call'])
             rec.message_post(body=_('Insurance Policy %s cancelled.', rec.name))
         return True
 
     def action_view_sale_order(self):
+        """Open window action for sale order."""
         self.ensure_one()
+        if not self.sale_order_id:
+            return False
         return {
             'name': _('Sales Order'),
             'type': 'ir.actions.act_window',
@@ -729,13 +1508,16 @@ class AutomobileInsurancePolicy(models.Model):
         }
 
     def action_view_previous_policy(self):
+        """Open all related insurance policy attempts as a list view."""
         self.ensure_one()
-        if not self.previous_policy_id:
+        attempts = self._get_related_attempt_policies()
+        if not attempts:
             return False
         return {
-            'name': _('Previous Insurance Attempt'),
+            'name': _('Previous Attempts'),
             'type': 'ir.actions.act_window',
             'res_model': 'automobile.insurance.policy',
-            'res_id': self.previous_policy_id.id,
-            'view_mode': 'form',
+            'view_mode': 'list,form',
+            'domain': [('id', 'in', attempts.ids)],
+            'context': {'create': False},
         }

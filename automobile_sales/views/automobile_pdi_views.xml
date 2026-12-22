@@ -76,6 +76,12 @@
                                 <span class="o_stat_value"><field name="fleet_vehicle_id" readonly="1" options="{'no_open': True}"/></span>
                             </div>
                         </button>
+                        <button name="action_view_repair_order" type="object" class="oe_stat_button" icon="wrench" invisible="not repair_order_id">
+                            <div class="o_stat_info">
+                                <span class="o_stat_text">Repair Order</span>
+                                <span class="o_stat_value"><field name="repair_order_id" readonly="1" options="{'no_open': True}"/></span>
+                            </div>
+                        </button>
                         <button name="action_view_return_picking" type="object" class="oe_stat_button" icon="undo" invisible="not return_picking_id">
                             <div class="o_stat_info">
                                 <span class="o_stat_text">Vendor Return</span>
@@ -130,6 +136,7 @@
                     <group string="Failed PDI Disposition Audit" invisible="not failure_disposition">
                         <group>
                             <field name="failure_disposition" readonly="1"/>
+                            <field name="repair_order_id" readonly="1" invisible="not repair_order_id"/>
                             <field name="return_picking_id" readonly="1" invisible="not return_picking_id"/>
                             <field name="replacement_po_id" readonly="1" invisible="not replacement_po_id"/>
                         </group>
@@ -188,11 +195,120 @@
         </field>
     </record>
 
+    <record id="view_automobile_pdi_search" model="ir.ui.view">
+        <field name="name">automobile.pdi.search</field>
+        <field name="model">automobile.pdi</field>
+        <field name="arch" type="xml">
+            <search string="Search PDI Checklists">
+                <field name="name"/>
+                <field name="sale_order_id"/>
+                <field name="partner_id"/>
+                <field name="fleet_vehicle_id"/>
+                <field name="quality_user_id"/>
+                <field name="inspector_id"/>
+                <filter string="Draft" name="draft" domain="[('state', '=', 'draft')]"/>
+                <filter string="In Progress" name="in_progress" domain="[('state', '=', 'in_progress')]"/>
+                <filter string="Submitted" name="submitted" domain="[('state', '=', 'submitted')]"/>
+                <filter string="PDI Passed" name="passed" domain="[('state', '=', 'passed')]"/>
+                <filter string="PDI Failed" name="failed" domain="[('state', '=', 'failed')]"/>
+                <group>
+                    <filter string="Status" name="group_state" context="{'group_by': 'state'}"/>
+                    <filter string="Inspection Employee" name="group_quality_user" context="{'group_by': 'quality_user_id'}"/>
+                    <filter string="Quality Inspector" name="group_inspector" context="{'group_by': 'inspector_id'}"/>
+                </group>
+            </search>
+        </field>
+    </record>
+
+    <record id="view_automobile_pdi_kanban" model="ir.ui.view">
+        <field name="name">automobile.pdi.kanban</field>
+        <field name="model">automobile.pdi</field>
+        <field name="arch" type="xml">
+            <kanban default_group_by="state" sample="1">
+                <templates>
+                    <t t-name="card">
+                        <div class="d-flex justify-content-between align-items-center mb-1">
+                            <field name="name" class="fw-bold"/>
+                            <field name="state" widget="label_selection" options="{'classes': {'draft': 'secondary', 'in_progress': 'info', 'submitted': 'warning', 'passed': 'success', 'failed': 'danger'}}"/>
+                        </div>
+                        <field name="partner_id"/>
+                        <field name="vehicle_product_id" class="text-muted"/>
+                        <div class="d-flex justify-content-between align-items-center mt-2">
+                            <field name="inspection_date"/>
+                            <field name="quality_user_id" widget="many2one_avatar_user"/>
+                        </div>
+                    </t>
+                </templates>
+            </kanban>
+        </field>
+    </record>
+
+    <record id="view_automobile_pdi_calendar" model="ir.ui.view">
+        <field name="name">automobile.pdi.calendar</field>
+        <field name="model">automobile.pdi</field>
+        <field name="arch" type="xml">
+            <calendar string="PDI Schedule" date_start="inspection_date" color="quality_user_id" mode="month" quick_create="0">
+                <field name="sale_order_id"/>
+                <field name="partner_id"/>
+                <field name="state" filters="1"/>
+            </calendar>
+        </field>
+    </record>
+
+    <record id="view_automobile_pdi_pivot" model="ir.ui.view">
+        <field name="name">automobile.pdi.pivot</field>
+        <field name="model">automobile.pdi</field>
+        <field name="arch" type="xml">
+            <pivot string="PDI Analysis" sample="1">
+                <field name="state" type="col"/>
+                <field name="inspector_id" type="row"/>
+                <field name="quality_user_id" type="row"/>
+                <field name="attempt_number" type="measure"/>
+            </pivot>
+        </field>
+    </record>
+
+    <record id="view_automobile_pdi_graph" model="ir.ui.view">
+        <field name="name">automobile.pdi.graph</field>
+        <field name="model">automobile.pdi</field>
+        <field name="arch" type="xml">
+            <graph string="PDI Inspections by Status" type="bar" sample="1">
+                <field name="state"/>
+                <field name="attempt_number" type="measure"/>
+            </graph>
+        </field>
+    </record>
+
+    <record id="view_automobile_pdi_activity" model="ir.ui.view">
+        <field name="name">automobile.pdi.activity</field>
+        <field name="model">automobile.pdi</field>
+        <field name="arch" type="xml">
+            <activity string="Pre-Delivery Inspections">
+                <templates>
+                    <div t-name="activity-box">
+                        <field name="quality_user_id" widget="many2one_avatar_user"/>
+                        <div class="flex-grow-1">
+                            <field name="name" display="full" class="fw-bold"/>
+                            <field name="sale_order_id" muted="1" display="full"/>
+                        </div>
+                    </div>
+                </templates>
+            </activity>
+        </field>
+    </record>
+
     <record id="action_automobile_pdi" model="ir.actions.act_window">
         <field name="name">Pre-Delivery Inspections (PDI)</field>
         <field name="res_model">automobile.pdi</field>
-        <field name="view_mode">list,form</field>
+        <field name="view_mode">list,kanban,form,calendar,pivot,graph,activity</field>
+        <field name="search_view_id" ref="view_automobile_pdi_search"/>
+        <field name="help" type="html">
+            <p class="o_view_nocontent_empty_folder">
+                No Pre-Delivery Inspections yet
+            </p>
+            <p>
+                PDI checklists are automatically created when a vehicle Sales Order is confirmed so quality teams can inspect the vehicle before delivery.
+            </p>
+        </field>
     </record>
-
-
 </odoo>

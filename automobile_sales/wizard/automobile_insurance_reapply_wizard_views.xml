@@ -12,12 +12,19 @@
                 <group>
                     <group string="Re-Request Setup">
                         <field name="policy_id" readonly="1"/>
-                        <field name="sale_order_id" readonly="1"/>
                         <field name="company_id" invisible="1"/>
                         <field name="currency_id" invisible="1"/>
-                        <field name="vehicle_type_model_id" readonly="1"/>
-                        <field name="previous_insurance_company_id" readonly="1"/>
+                        <field name="previous_insurance_company_id" invisible="1"/>
                         <field name="reapply_mode" widget="radio"/>
+                        <field name="insurance_company_id"
+                               readonly="reapply_mode == 'same_company'"
+                               domain="[('is_insurance_company', '=', True), ('id', '!=', previous_insurance_company_id if reapply_mode == 'new_company' else False)]"
+                               options="{'no_create': True}"
+                               force_save="1"/>
+                        <field name="agent_id"
+                               domain="[('parent_id', '=?', insurance_company_id)]"
+                               options="{'no_create': True}"
+                               force_save="1"/>
                         <field name="customer_insurance_years"/>
                     </group>
                     <group string="New Insurance Plan &amp; Premium">

@@ -15,15 +15,17 @@ class AutomobileEnquiryReportWizard(models.TransientModel):
     _report_xmlid = 'automobile_sales.action_report_automobile_enquiry'
     _report_file_prefix = 'customer_enquiry_report'
 
-    partner_id = fields.Many2one('res.partner', string='Customer')
+    partner_id = fields.Many2one('res.partner', string='Customer', help='Customer linked to this record.')
     user_id = fields.Many2one(
         'res.users',
         string='Salesperson',
         domain="[('share', '=', False)]",
+        help='Salesperson linked to this record.',
     )
-    stage_id = fields.Many2one('crm.stage', string='Stage')
+    stage_id = fields.Many2one('crm.stage', string='Stage', help='Stage linked to this record.')
 
     def _get_specific_filename_parts(self):
+        """Return specific filename parts."""
         parts = []
         if self.partner_id:
             parts.append(self.partner_id.name)
@@ -34,6 +36,7 @@ class AutomobileEnquiryReportWizard(models.TransientModel):
         return parts
 
     def _get_sql_parts(self):
+        """Return sql parts."""
         lang = self._sql_lang()
         select_sql = """
             SELECT
@@ -86,6 +89,7 @@ class AutomobileEnquiryReportWizard(models.TransientModel):
         return select_sql, from_sql, where_clauses, params, 'l.create_date DESC, l.id DESC', filters
 
     def _get_columns(self):
+        """Return columns."""
         return [
             {'label': _('Enquiry'), 'type': 'text', 'align': 'left'},
             {'label': _('Date'), 'type': 'date', 'align': 'center'},
@@ -100,6 +104,7 @@ class AutomobileEnquiryReportWizard(models.TransientModel):
         ]
 
     def _build_rows_from_sql(self, sql_rows, currency):
+        """Internal helper to build rows from sql."""
         raw_rows = []
         display_rows = []
         tot_price = 0.0

@@ -5,6 +5,8 @@ from odoo.exceptions import UserError
 
 
 class AccountMove(models.Model):
+    """Automobile dealership extensions for account.move."""
+
     _inherit = 'account.move'
 
     def _check_automobile_full_payment_gate(self):
@@ -37,6 +39,7 @@ class AccountMove(models.Model):
                     ))
 
     def _compute_payment_state(self):
+        """Compute payment state."""
         res = super()._compute_payment_state()
         if self.env.context.get('skip_automobile_payment_hook') or self.env.context.get('skip_automobile_rto_hook'):
             return res
@@ -53,7 +56,8 @@ class AccountMove(models.Model):
             )._trigger_automobile_delivery_ready_after_payment()
         return res
 
-    def _trigger_automobile_delivery_ready_after_payment(self):
+    def _trigger_automobile_rto_after_payment(self):
+        """Internal helper to trigger automobile rto after payment."""
         candidate_orders = self.mapped('invoice_line_ids.sale_line_ids.order_id')
         candidate_orders.invalidate_recordset(['is_customer_invoice_paid'])
         orders = candidate_orders.filtered(

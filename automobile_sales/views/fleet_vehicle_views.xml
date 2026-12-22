@@ -5,6 +5,14 @@
         <field name="model">fleet.vehicle</field>
         <field name="inherit_id" ref="fleet.fleet_vehicle_view_form"/>
         <field name="arch" type="xml">
+            <!-- Filter statusbar stages dynamically based on Dealership Role -->
+            <xpath expr="//header/field[@name='state_id']" position="before">
+                <field name="available_state_ids" invisible="1"/>
+            </xpath>
+            <xpath expr="//header/field[@name='state_id']" position="attributes">
+                <attribute name="domain">[('id', 'in', available_state_ids)]</attribute>
+            </xpath>
+
             <!-- Select Parent Model first, then Child Model filtered by Parent -->
             <xpath expr="//field[@name='model_id']" position="before">
                 <field name="parent_model_id" placeholder="Select Parent Model..." class="w-100"/>
@@ -35,9 +43,16 @@
                     <field name="product_id" domain="[('fleet_model_id', '=?', model_id), ('is_vehicle', '=', True)]" options="{'no_create': True, 'no_create_edit': True}"/>
                     <field name="sale_order_id" readonly="1" invisible="not sale_order_id"/>
                     <field name="trade_in_id" readonly="1" invisible="not trade_in_id"/>
-                    <field name="insurance_policy_id" readonly="1" invisible="not insurance_policy_id"/>
-                    <field name="insurance_policy_number" readonly="1" invisible="not insurance_policy_number"/>
-                    <field name="insurance_expiry_date" readonly="1" invisible="not insurance_expiry_date"/>
+                    <field name="rto_id" readonly="1" invisible="not rto_id"/>
+                    <field name="rto_state" widget="badge"
+                           decoration-success="rto_state in ('registered', 'completed')"
+                           decoration-danger="rto_state == 'cancelled'"
+                           readonly="1" invisible="not rto_id"/>
+                    <field name="insurance_policy_state" invisible="1"/>
+                    <field name="insurance_policy_id" readonly="1" invisible="not insurance_policy_id or insurance_policy_state != 'issued'"/>
+                    <field name="insurance_company_id" readonly="1" invisible="not insurance_company_id or insurance_policy_state != 'issued'"/>
+                    <field name="insurance_policy_number" readonly="1" invisible="not insurance_policy_number or insurance_policy_state != 'issued'"/>
+                    <field name="insurance_expiry_date" readonly="1" invisible="not insurance_expiry_date or insurance_policy_state != 'issued'"/>
                     <field name="company_id" groups="base.group_multi_company" placeholder="Visible to all"/>
                 </group>
             </xpath>
@@ -61,6 +76,23 @@
                     <div class="o_stat_info">
                         <span class="o_stat_text">Sales Order</span>
                         <span class="o_stat_value"><field name="sale_order_id" readonly="1" options="{'no_open': True}"/></span>
+                    </div>
+                </button>
+                <button name="action_view_insurance_policy"
+                        type="object"
+                        class="oe_stat_button"
+                        icon="verified_user"
+                        invisible="issued_insurance_count == 0 and insurance_policy_state != 'issued'">
+                    <field name="issued_insurance_count" widget="statinfo" string="Insurance"/>
+                </button>
+                <button name="action_view_rto"
+                        type="object"
+                        class="oe_stat_button"
+                        icon="badge"
+                        invisible="not rto_id">
+                    <div class="o_stat_info">
+                        <span class="o_stat_text">RTO</span>
+                        <span class="o_stat_value"><field name="rto_state" readonly="1"/></span>
                     </div>
                 </button>
             </xpath>
@@ -152,6 +184,52 @@
                            domain="[('vehicle_type_ids', 'in', [vehicle_type_model_id])]"/>
                 </group>
             </xpath>
+            <xpath expr="//notebook" position="inside">
+                <page string="Insurance" name="page_insurance"
+                      invisible="insurance_policy_state != 'issued'">
+                    <group>
+                        <group string="Active Insurance Policy">
+                            <field name="insurance_policy_id" readonly="1"/>
+                            <field name="insurance_policy_number" readonly="1"/>
+                            <field name="insurance_policy_state" widget="badge"
+                                   decoration-success="insurance_policy_state == 'issued'" readonly="1"/>
+                            <field name="insurance_company_id" readonly="1"/>
+                            <field name="insurance_agent_id" readonly="1"/>
+                            <field name="insurance_line_id" readonly="1"/>
+                        </group>
+                        <group string="Coverage &amp; Validity">
+                            <field name="insurance_type" readonly="1"/>
+                            <field name="insurance_duration_years" readonly="1"/>
+                            <field name="insurance_start_date" readonly="1"/>
+                            <field name="insurance_expiry_date" readonly="1"/>
+                            <field name="insurance_customer_amount" widget="monetary"
+                                   options="{'currency_field': 'currency_id'}" readonly="1"/>
+                            <field name="insurance_attachment_ids" widget="many2many_binary" readonly="1"/>
+                        </group>
+                    </group>
+                </page>
+                <page string="RTO Registration" name="page_rto" invisible="not rto_id">
+                    <group>
+                        <group string="Registration Details">
+                            <field name="rto_id" readonly="1"/>
+                            <field name="rto_state" widget="badge"
+                                   decoration-success="rto_state in ('registered', 'completed')"
+                                   decoration-danger="rto_state == 'cancelled'"
+                                   readonly="1"/>
+                            <field name="rto_office" readonly="1"/>
+                            <field name="rto_application_no" readonly="1"/>
+                            <field name="rto_user_id" readonly="1"/>
+                        </group>
+                        <group string="Plate &amp; RC Details">
+                            <field name="rto_perm_reg_no" readonly="1"/>
+                            <field name="rto_registration_date" readonly="1"/>
+                            <field name="rto_rc_book_id" readonly="1" invisible="not rto_rc_book_id"/>
+                            <field name="rto_rc_number" readonly="1" invisible="not rto_rc_number"/>
+                            <field name="rto_license_plate_id" readonly="1" invisible="not rto_license_plate_id"/>
+                        </group>
+                    </group>
+                </page>
+            </xpath>
         </field>
     </record>
 
@@ -178,6 +256,11 @@
                 <field name="car_value" string="Ex-Showroom Price" widget="monetary" options="{'currency_field': 'currency_id'}" optional="show"/>
                 <field name="product_id" optional="show" readonly="1"/>
                 <field name="sale_order_id" optional="hide" readonly="1"/>
+                <field name="insurance_company_id" optional="hide" readonly="1"/>
+                <field name="insurance_policy_number" optional="hide" readonly="1"/>
+                <field name="insurance_expiry_date" optional="hide" readonly="1"/>
+                <field name="rto_id" optional="hide" readonly="1"/>
+                <field name="rto_state" widget="badge" optional="hide" readonly="1"/>
             </xpath>
         </field>
     </record>
@@ -192,14 +275,18 @@
             </xpath>
             <xpath expr="//field[@name='model_id']" position="after">
                 <field name="customer_id"/>
+                <field name="insurance_policy_number"/>
+                <field name="insurance_company_id"/>
+                <field name="rto_id"/>
+                <field name="rto_application_no"/>
             </xpath>
             <xpath expr="//filter[@name='available']" position="after">
                 <separator/>
-                <filter string="Variant Catalog Specs" name="role_catalog_spec" domain="[('vehicle_role', '=', 'catalog_spec')]"/>
                 <filter string="Showroom VIN Stock" name="role_showroom_stock" domain="[('vehicle_role', '=', 'showroom_stock')]"/>
                 <filter string="Demo Test Drive" name="role_demo" domain="[('vehicle_role', '=', 'demo_test_drive')]"/>
                 <filter string="Customer / Delivered" name="role_customer_sold" domain="[('vehicle_role', '=', 'customer_sold')]"/>
                 <filter string="Trade-In Vehicles" name="role_trade_in" domain="[('vehicle_role', '=', 'trade_in')]"/>
+                <filter string="Internal Fleet" name="role_internal_fleet" domain="[('vehicle_role', '=', 'internal_fleet')]"/>
             </xpath>
             <xpath expr="//group" position="inside">
                 <filter string="Parent Model" name="groupby_parent_model" context="{'group_by': 'parent_model_id'}"/>
@@ -207,6 +294,41 @@
                 <filter string="Category" name="groupby_category" context="{'group_by': 'category_id'}"/>
                 <filter string="Dealership Role" name="groupby_role" context="{'group_by': 'vehicle_role'}"/>
                 <filter string="Product Variant" name="groupby_product" context="{'group_by': 'product_id'}"/>
+            </xpath>
+        </field>
+    </record>
+
+    <record id="fleet_vehicle_view_kanban_automobile" model="ir.ui.view">
+        <field name="name">fleet.vehicle.kanban.inherit.automobile.sales</field>
+        <field name="model">fleet.vehicle</field>
+        <field name="inherit_id" ref="fleet.fleet_vehicle_view_kanban"/>
+        <field name="arch" type="xml">
+            <xpath expr="//kanban" position="attributes">
+                <attribute name="default_group_by">vehicle_role</attribute>
+            </xpath>
+            <xpath expr="//field[@name='tag_ids']" position="after">
+                <div class="d-flex flex-wrap gap-1 mt-1">
+                    <field name="vehicle_role" widget="badge"
+                           decoration-info="vehicle_role == 'showroom_stock'"
+                           decoration-warning="vehicle_role == 'demo_test_drive'"
+                           decoration-success="vehicle_role == 'customer_sold'"
+                           decoration-primary="vehicle_role == 'trade_in'"
+                           decoration-muted="vehicle_role == 'internal_fleet'"/>
+                    <field name="state_id" widget="badge"/>
+                </div>
+                <div class="small mt-1" t-if="record.customer_id.raw_value">
+                    <i class="fa fa-user me-1" title="Customer"/>
+                    <field name="customer_id"/>
+                </div>
+                <div class="small text-muted" t-if="record.vin_sn.raw_value">
+                    VIN: <field name="vin_sn"/>
+                </div>
+            </xpath>
+            <xpath expr="//div[@t-if='record.driver_id.raw_value']" position="attributes">
+                <attribute name="t-if">false</attribute>
+            </xpath>
+            <xpath expr="//t[@t-if='record.future_driver_id.raw_value']" position="attributes">
+                <attribute name="t-if">false</attribute>
             </xpath>
         </field>
     </record>
@@ -460,14 +582,30 @@
     <record id="action_automobile_fleet_vehicles" model="ir.actions.act_window">
         <field name="name">Vehicles (Fleet, Catalog &amp; Stock)</field>
         <field name="res_model">fleet.vehicle</field>
-        <field name="view_mode">kanban,list,form</field>
+        <field name="view_mode">kanban,list,form,pivot,activity</field>
         <field name="context">{'default_vehicle_role': 'showroom_stock'}</field>
+        <field name="help" type="html">
+            <p class="o_view_nocontent_smiling_face">
+                Add a Fleet Vehicle Unit
+            </p>
+            <p>
+                Manage showroom stock VINs, demo test-drive units, trade-in vehicles, and customer-delivered vehicles.
+            </p>
+        </field>
     </record>
 
     <record id="action_automobile_fleet_models" model="ir.actions.act_window">
         <field name="name">Vehicle Models</field>
         <field name="res_model">fleet.vehicle.model</field>
-        <field name="view_mode">list,form</field>
+        <field name="view_mode">list,kanban,form</field>
+        <field name="help" type="html">
+            <p class="o_view_nocontent_smiling_face">
+                Create a Vehicle Model or Variant
+            </p>
+            <p>
+                Define parent vehicle models, trim variants, ex-showroom pricing, safety features, and allowed customisations.
+            </p>
+        </field>
     </record>
 
     <!-- Dedicated Vehicle Types Views & Action (on fleet.vehicle.type) -->
@@ -508,14 +646,39 @@
         </field>
     </record>
 
+    <record id="automobile_vehicle_type_view_kanban" model="ir.ui.view">
+        <field name="name">fleet.vehicle.type.kanban</field>
+        <field name="model">fleet.vehicle.type</field>
+        <field name="arch" type="xml">
+            <kanban sample="1">
+                <templates>
+                    <t t-name="card">
+                        <field name="name" class="fw-bold"/>
+                        <field name="vehicle_type" class="text-muted"/>
+                        <div class="mt-1">Road Tax: <field name="road_tax_rate"/>%</div>
+                    </t>
+                </templates>
+            </kanban>
+        </field>
+    </record>
+
     <record id="action_automobile_vehicle_types" model="ir.actions.act_window">
         <field name="name">Vehicle Types</field>
         <field name="res_model">fleet.vehicle.type</field>
-        <field name="view_mode">list,form</field>
+        <field name="view_mode">list,kanban,form</field>
         <field name="context">{'default_vehicle_type': 'car'}</field>
         <field name="view_ids" eval="[(5, 0, 0),
             (0, 0, {'view_mode': 'list', 'view_id': ref('automobile_vehicle_type_view_tree')}),
+            (0, 0, {'view_mode': 'kanban', 'view_id': ref('automobile_vehicle_type_view_kanban')}),
             (0, 0, {'view_mode': 'form', 'view_id': ref('automobile_vehicle_type_view_form')})]"/>
+        <field name="help" type="html">
+            <p class="o_view_nocontent_smiling_face">
+                Create a Vehicle Type
+            </p>
+            <p>
+                Configure vehicle types, base layouts, road tax percentages, and airbag support.
+            </p>
+        </field>
     </record>
 
     <!-- Features (automobile.safety.feature) Views & Action -->
@@ -549,10 +712,33 @@
         </field>
     </record>
 
+    <record id="automobile_safety_feature_view_kanban" model="ir.ui.view">
+        <field name="name">automobile.safety.feature.kanban</field>
+        <field name="model">automobile.safety.feature</field>
+        <field name="arch" type="xml">
+            <kanban sample="1">
+                <templates>
+                    <t t-name="card">
+                        <field name="name" class="fw-bold"/>
+                        <field name="vehicle_type_ids" widget="many2many_tags"/>
+                    </t>
+                </templates>
+            </kanban>
+        </field>
+    </record>
+
     <record id="action_automobile_features" model="ir.actions.act_window">
         <field name="name">Features</field>
         <field name="res_model">automobile.safety.feature</field>
-        <field name="view_mode">list,form</field>
+        <field name="view_mode">list,kanban,form</field>
+        <field name="help" type="html">
+            <p class="o_view_nocontent_smiling_face">
+                Add a Vehicle Feature
+            </p>
+            <p>
+                Define safety and comfort features available for each vehicle type.
+            </p>
+        </field>
     </record>
 
     <!-- Airbag Types Views & Action -->
@@ -591,9 +777,32 @@
         </field>
     </record>
 
+    <record id="automobile_airbag_type_view_kanban" model="ir.ui.view">
+        <field name="name">automobile.airbag.type.kanban</field>
+        <field name="model">automobile.airbag.type</field>
+        <field name="arch" type="xml">
+            <kanban sample="1">
+                <templates>
+                    <t t-name="card">
+                        <field name="name" class="fw-bold"/>
+                        <field name="code" class="text-muted"/>
+                    </t>
+                </templates>
+            </kanban>
+        </field>
+    </record>
+
     <record id="action_automobile_airbag_types" model="ir.actions.act_window">
         <field name="name">Airbag Types</field>
         <field name="res_model">automobile.airbag.type</field>
-        <field name="view_mode">list,form</field>
+        <field name="view_mode">list,kanban,form</field>
+        <field name="help" type="html">
+            <p class="o_view_nocontent_smiling_face">
+                Add an Airbag Type
+            </p>
+            <p>
+                Define airbag configurations supported by vehicle models and fleet units.
+            </p>
+        </field>
     </record>
 </odoo>

@@ -15,11 +15,12 @@ class AutomobileSaleOrderReportWizard(models.TransientModel):
     _report_xmlid = 'automobile_sales.action_report_automobile_sale_order'
     _report_file_prefix = 'sale_order_report'
 
-    partner_id = fields.Many2one('res.partner', string='Customer')
+    partner_id = fields.Many2one('res.partner', string='Customer', help='Customer linked to this record.')
     user_id = fields.Many2one(
         'res.users',
         string='Salesperson',
         domain="[('share', '=', False)]",
+        help='Salesperson linked to this record.',
     )
     state = fields.Selection(
         selection=[
@@ -29,9 +30,11 @@ class AutomobileSaleOrderReportWizard(models.TransientModel):
             ('cancel', 'Cancelled'),
         ],
         string='Status',
+        help='Current selection for status.',
     )
 
     def _get_specific_filename_parts(self):
+        """Return specific filename parts."""
         parts = []
         if self.partner_id:
             parts.append(self.partner_id.name)
@@ -42,6 +45,7 @@ class AutomobileSaleOrderReportWizard(models.TransientModel):
         return parts
 
     def _get_sql_parts(self):
+        """Return sql parts."""
         lang = self._sql_lang()
         select_sql = """
             SELECT
@@ -93,6 +97,7 @@ class AutomobileSaleOrderReportWizard(models.TransientModel):
         return select_sql, from_sql, where_clauses, params, 'so.date_order DESC, so.id DESC', filters
 
     def _get_columns(self):
+        """Return columns."""
         return [
             {'label': _('Order Ref'), 'type': 'text', 'align': 'left'},
             {'label': _('Order Date'), 'type': 'date', 'align': 'center'},
@@ -108,6 +113,7 @@ class AutomobileSaleOrderReportWizard(models.TransientModel):
         ]
 
     def _build_rows_from_sql(self, sql_rows, currency):
+        """Internal helper to build rows from sql."""
         raw_rows = []
         display_rows = []
         tot_untaxed = 0.0

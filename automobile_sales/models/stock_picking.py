@@ -5,9 +5,12 @@ from odoo.exceptions import UserError
 
 
 class StockMove(models.Model):
+    """Automobile dealership extensions for stock.move."""
+
     _inherit = 'stock.move'
 
     def _action_assign(self, force_qty=False):
+        """Internal helper to action assign."""
         res = super()._action_assign(force_qty=force_qty)
         pickings = self.mapped('picking_id').filtered(
             lambda p: p.picking_type_code == 'outgoing' and p.sale_id and p.sale_id.is_automobile_order
@@ -18,38 +21,44 @@ class StockMove(models.Model):
 
 
 class StockPicking(models.Model):
+    """Automobile dealership extensions for stock.picking."""
+
     _inherit = 'stock.picking'
 
     is_automobile_delivery = fields.Boolean(
         compute='_compute_is_automobile_delivery',
         store=True,
+        help='Indicates whether is automobile delivery is enabled or active.',
     )
     is_vehicle_available = fields.Boolean(
         string='Vehicle Forecast Available',
         compute='_compute_is_vehicle_available',
+        help='Indicates whether vehicle forecast available is enabled or active.',
     )
     automobile_pdi_id = fields.Many2one(
         'automobile.pdi',
         related='sale_id.pdi_id',
         string='PDI Checklist',
+        help='PDI Checklist referenced from sale_id.pdi_id.',
     )
     automobile_rto_id = fields.Many2one(
         'automobile.rto.registration',
         related='sale_id.rto_id',
         string='RTO Registration',
+        help='RTO Registration referenced from sale_id.rto_id.',
     )
     automobile_insurance_policy_id = fields.Many2one(
         'automobile.insurance.policy',
         related='sale_id.insurance_policy_id',
         string='Insurance Policy',
     )
-    pdi_state = fields.Selection(related='sale_id.pdi_state', string='PDI Status')
+    pdi_state = fields.Selection(related='sale_id.pdi_state', string='PDI Status', help='PDI Status referenced from sale_id.pdi_state.')
     pdi_inspector_id = fields.Many2one(
         'res.users',
         related='automobile_pdi_id.inspector_id',
         string='PDI Quality Inspector',
+        help='PDI Quality Inspector referenced from automobile_pdi_id.inspector_id.',
     )
-    rto_state = fields.Selection(related='sale_id.rto_state', string='RTO Status')
     insurance_policy_state = fields.Selection(
         related='sale_id.insurance_policy_state',
         string='Insurance Status',
@@ -58,12 +67,15 @@ class StockPicking(models.Model):
         related='sale_id.is_customer_invoice_paid',
         string='Customer Payment Completed',
     )
+    rto_state = fields.Selection(related='sale_id.rto_state', string='RTO Status', help='RTO Status referenced from sale_id.rto_state.')
     can_process_delivery = fields.Boolean(
         string='Can Process Delivery',
         compute='_compute_can_process_delivery',
+        help='Indicates whether can process delivery is enabled or active.',
     )
 
     def _compute_can_process_delivery(self):
+        """Compute can process delivery."""
         for picking in self:
             if picking.is_automobile_delivery and picking.sale_id:
                 picking.can_process_delivery = picking.sale_id._is_user_delivery_authorized()
@@ -72,6 +84,7 @@ class StockPicking(models.Model):
 
     @api.depends('picking_type_code', 'sale_id.is_automobile_order')
     def _compute_is_automobile_delivery(self):
+        """Compute is automobile delivery."""
         for picking in self:
             picking.is_automobile_delivery = bool(
                 picking.picking_type_code == 'outgoing'
@@ -80,6 +93,7 @@ class StockPicking(models.Model):
             )
 
     def _is_vehicle_forecast_available(self):
+        """Internal helper to is vehicle forecast available."""
         self.ensure_one()
         is_auto = (
             self.picking_type_code == 'outgoing'
@@ -109,10 +123,12 @@ class StockPicking(models.Model):
         'move_ids.state', 'move_ids.product_uom_qty', 'move_ids.move_line_ids.quantity',
     )
     def _compute_is_vehicle_available(self):
+        """Compute is vehicle available."""
         for picking in self:
             picking.is_vehicle_available = picking._is_vehicle_forecast_available()
 
     def _check_and_create_automobile_pdi(self):
+        """Validate constraints on and create automobile pdi."""
         for picking in self:
             order = picking.sale_id
             if not order or picking.picking_type_code != 'outgoing' or picking.state == 'cancel' or not order.is_automobile_order:
@@ -121,16 +137,19 @@ class StockPicking(models.Model):
         return True
 
     def _action_confirm(self):
+        """Internal helper to action confirm."""
         res = super()._action_confirm()
         self.sudo()._check_and_create_automobile_pdi()
         return res
 
     def action_assign(self):
+        """Execute workflow action: assign."""
         res = super().action_assign()
         self.sudo()._check_and_create_automobile_pdi()
         return res
 
     def _action_done(self):
+        """Internal helper to action done."""
         res = super()._action_done()
         for receipt in self.filtered(
             lambda pk: pk.picking_type_code == 'incoming'
@@ -162,6 +181,7 @@ class StockPicking(models.Model):
             plate = receipt.purchase_id.automobile_license_plate_id
             if plate.state == 'ordered':
                 plate.sudo().with_context(skip_state_lock=True).write({'state': 'received'})
+                plate.sudo()._ensure_plate_fitment_repair_order()
                 msg = _(
                     'HSRP plates received via incoming receipt %s (PO: %s).',
                     receipt.name,
@@ -172,6 +192,7 @@ class StockPicking(models.Model):
         return res
 
     def action_create_pdi(self):
+        """Execute workflow action: create pdi."""
         self.ensure_one()
         if not self.is_automobile_delivery:
             raise UserError(_('PDI Checklists only apply to automobile customer delivery orders.'))
@@ -181,9 +202,11 @@ class StockPicking(models.Model):
         return self.action_open_pdi()
 
     def action_validate_automobile_delivery(self):
+        """Execute workflow action: validate automobile delivery."""
         return self.button_validate()
 
     def button_validate(self):
+        """Handle button validate."""
         auto_pickings = self.filtered('is_automobile_delivery')
         other_pickings = self - auto_pickings
         for picking in auto_pickings:
@@ -238,10 +261,12 @@ class StockPicking(models.Model):
         return res
 
     def action_open_pdi(self):
+        """Open window action for pdi."""
         self.ensure_one()
         return self.sale_id.with_context(open_active_pdi_form=True).action_open_pdi()
 
     def action_open_rto(self):
+        """Open window action for rto."""
         self.ensure_one()
         return self.sale_id.action_open_rto()
 

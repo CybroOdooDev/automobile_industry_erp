@@ -16,6 +16,8 @@ SERVICE_PRODUCT_DEFS = {
 
 
 class ResCompany(models.Model):
+    """Automobile dealership extensions for res.company."""
+
     _inherit = 'res.company'
 
     test_drive_km_limit = fields.Float(
@@ -28,45 +30,53 @@ class ResCompany(models.Model):
         string='Road Tax Service Product',
         domain="[('type', '=', 'service')]",
         default=lambda self: self.env.ref('automobile_sales.prod_service_road_tax', raise_if_not_found=False),
+        help='Road Tax Service Product linked to this record.',
     )
     automobile_insurance_product_id = fields.Many2one(
         'product.product',
         string='Vehicle Insurance Service Product',
         domain="[('type', '=', 'service')]",
         default=lambda self: self.env.ref('automobile_sales.prod_service_insurance', raise_if_not_found=False),
+        help='Vehicle Insurance Service Product linked to this record.',
     )
     automobile_rto_charge_product_id = fields.Many2one(
         'product.product',
         string='RTO Registration Fee Product',
         domain="[('type', '=', 'service')]",
         default=lambda self: self.env.ref('automobile_sales.prod_service_rto_fee', raise_if_not_found=False),
+        help='RTO Registration Fee Product linked to this record.',
     )
     automobile_fancy_number_product_id = fields.Many2one(
         'product.product',
         string='Fancy Number Fee Product',
         domain="[('type', '=', 'service')]",
         default=lambda self: self.env.ref('automobile_sales.prod_service_fancy_number', raise_if_not_found=False),
+        help='Fancy Number Fee Product linked to this record.',
     )
     automobile_hsrp_charge_product_id = fields.Many2one(
         'product.product',
         string='HSRP License Plate Charge Product',
         domain="[('type', '=', 'service')]",
         default=lambda self: self.env.ref('automobile_sales.prod_service_hsrp_charge', raise_if_not_found=False),
+        help='HSRP License Plate Charge Product linked to this record.',
     )
     automobile_trade_in_product_id = fields.Many2one(
         'product.product',
         string='Trade-In Deduction Product',
         domain="[('type', '=', 'service')]",
         default=lambda self: self.env.ref('automobile_sales.prod_service_trade_in', raise_if_not_found=False),
+        help='Trade-In Deduction Product linked to this record.',
     )
     automobile_hsrp_vendor_id = fields.Many2one(
         'res.partner',
         string='Default HSRP Vendor',
+        help='Default HSRP Vendor linked to this record.',
     )
     automobile_hsrp_product_id = fields.Many2one(
         'product.product',
         string='HSRP License Plate Product',
         domain="[('purchase_ok', '=', True)]",
+        help='HSRP License Plate Product linked to this record.',
     )
 
     def _get_automobile_service_product(self, key, create_if_missing=True):
@@ -119,6 +129,7 @@ class ResCompany(models.Model):
 
     @staticmethod
     def _sanitize_email_header(value):
+        """Internal helper to sanitize email header."""
         if not value or not isinstance(value, str):
             return value
         return re.sub(r'[\r\n]+', ' ', value).strip()

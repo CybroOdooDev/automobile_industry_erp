@@ -24,6 +24,7 @@
         'sale_management',
         'sale_stock',
         'purchase_stock',
+        'repair',
         'fleet',
         'hr',
         'calendar',
@@ -37,7 +38,6 @@
         'data/fleet_data.xml',
         'data/service_product_data.xml',
         'data/pdi_default_data.xml',
-        'data/demo_data.xml',
         'report/trade_in_report.xml',
         'report/automobile_report_actions.xml',
         'report/automobile_report_templates.xml',
@@ -47,6 +47,7 @@
         'views/insurance_portal_templates.xml',
         'views/test_drive_portal_templates.xml',
         'views/res_config_settings_views.xml',
+        'views/res_partner_views.xml',
         'views/fleet_vehicle_views.xml',
         'views/product_template_views.xml',
         'views/automobile_job_card_views.xml',
@@ -59,8 +60,10 @@
         'wizard/automobile_pdi_override_wizard_views.xml',
         'wizard/automobile_pdi_fail_wizard_views.xml',
         'wizard/automobile_quotation_reject_wizard_views.xml',
+        'wizard/automobile_trade_in_reject_wizard_views.xml',
         'wizard/sale_make_invoice_advance_views.xml',
         'wizard/automobile_insurance_reapply_wizard_views.xml',
+        'wizard/automobile_insurance_reject_wizard_views.xml',
         'wizard/automobile_sale_cancel_wizard_views.xml',
         'wizard/automobile_enquiry_report_wizard_views.xml',
         'wizard/automobile_job_card_report_wizard_views.xml',
@@ -76,6 +79,12 @@
         'views/automobile_pdi_line_views.xml',
         'views/automobile_sales_menus.xml',
 
+    ],
+    'demo': [
+        'data/demo_data.xml',
+        'demo/demo_users_and_partners.xml',
+        'demo/demo_catalog.xml',
+        'demo/demo_workflow.xml',
     ],
     'assets': {
         'web.assets_backend': [

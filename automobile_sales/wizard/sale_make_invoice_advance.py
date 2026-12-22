@@ -5,6 +5,8 @@ from odoo.exceptions import UserError
 
 
 class SaleAdvancePaymentInv(models.TransientModel):
+    """Automobile dealership extensions for sale.advance.payment.inv."""
+
     _inherit = 'sale.advance.payment.inv'
 
     automobile_clearance_pending = fields.Boolean(
@@ -64,5 +66,7 @@ class SaleAdvancePaymentInv(models.TransientModel):
                 ))
 
     def create_invoices(self):
+        """Handle create invoices."""
+        self.sale_order_ids._check_automobile_pdi_before_invoice()
         self._check_automobile_invoice_rules()
         return super().create_invoices()

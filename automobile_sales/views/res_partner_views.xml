@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="view_partner_form_automobile_insurance" model="ir.ui.view">
+        <field name="name">res.partner.form.automobile.insurance</field>
+        <field name="model">res.partner</field>
+        <field name="inherit_id" ref="base.view_partner_form"/>
+        <field name="arch" type="xml">
+            <xpath expr="//field[@name='category_id']" position="after">
+                <field name="is_insurance_company"/>
+            </xpath>
+            <xpath expr="//field[@name='child_ids']/form//field[@name='type']" position="attributes">
+                <attribute name="options">{
+                    'icon_mapping': {
+                        'contact': 'group',
+                        'invoice': 'description',
+                        'delivery': 'local_shipping',
+                        'other': 'deployed_code',
+                        'branch': 'store',
+                    },
+                }</attribute>
+            </xpath>
+        </field>
+    </record>
+
+    <record id="view_res_partner_filter_automobile_insurance" model="ir.ui.view">
+        <field name="name">res.partner.search.automobile.insurance</field>
+        <field name="model">res.partner</field>
+        <field name="inherit_id" ref="base.view_res_partner_filter"/>
+        <field name="arch" type="xml">
+            <xpath expr="//filter[@name='filter_vat_set']" position="after">
+                <filter string="Insurance Companies"
+                        name="filter_is_insurance_company"
+                        domain="[('is_insurance_company', '=', True)]"/>
+            </xpath>
+        </field>
+    </record>
+</odoo>

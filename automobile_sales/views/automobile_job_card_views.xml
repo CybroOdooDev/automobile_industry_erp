@@ -58,7 +58,7 @@
                     <field name="vehicle_product_id" invisible="1"/>
                     <field name="vehicle_type_model_id" invisible="1"/>
                     <field name="applicable_insurance_line_ids" invisible="1"/>
-                    <field name="trade_in_id" invisible="1"/>
+                    <field name="trade_in_id" invisible="1" force_save="1"/>
                     <div class="oe_button_box" name="button_box">
                         <button name="action_view_lead"
                                 type="object"
@@ -97,7 +97,7 @@
                     </div>
                     <group>
                         <group string="Customer &amp; Lead Details">
-                            <field name="partner_id" readonly="not is_editable"/>
+                            <field name="partner_id" readonly="(context.get('from_trade_in_record', False) and context.get('default_partner_id', False)) or not is_editable" force_save="1"/>
                             <field name="email_from" widget="email" readonly="not is_editable"/>
                             <field name="phone" widget="phone" readonly="not is_editable"/>
                             <field name="user_id" readonly="not is_editable"/>
@@ -206,16 +206,16 @@
                         <page string="Trade-In Details" name="trade_in">
                             <group>
                                 <group string="Trade-In Vehicle">
-                                    <field name="has_trade_in" readonly="trade_in_id or not is_editable"/>
-                                    <field name="trade_in_brand" invisible="not has_trade_in" readonly="trade_in_id or not is_editable"/>
-                                    <field name="trade_in_model" invisible="not has_trade_in" readonly="trade_in_id or not is_editable"/>
-                                    <field name="trade_in_year" invisible="not has_trade_in" readonly="trade_in_id or not is_editable" placeholder="YYYY"/>
+                                    <field name="has_trade_in" readonly="trade_in_id or context.get('from_trade_in_record', False) or not is_editable" force_save="1"/>
+                                    <field name="trade_in_brand_id" invisible="not has_trade_in" readonly="trade_in_id or context.get('from_trade_in_record', False) or not is_editable" force_save="1"/>
+                                    <field name="trade_in_model" invisible="not has_trade_in" readonly="trade_in_id or context.get('from_trade_in_record', False) or not is_editable" force_save="1"/>
+                                    <field name="trade_in_year" invisible="not has_trade_in" readonly="trade_in_id or context.get('from_trade_in_record', False) or not is_editable" force_save="1"/>
                                 </group>
                                 <group string="Valuation &amp; Inspection Schedule">
-                                    <field name="trade_in_expected_value" invisible="not has_trade_in" readonly="trade_in_id or not is_editable"/>
+                                    <field name="trade_in_expected_value" invisible="not has_trade_in" readonly="trade_in_id or context.get('from_trade_in_record', False) or not is_editable" force_save="1"/>
                                     <field name="trade_in_assessed_value" readonly="1" invisible="trade_in_count == 0"/>
-                                    <field name="trade_in_inspection_location" invisible="not has_trade_in" readonly="trade_in_id or not is_editable"/>
-                                    <field name="trade_in_inspection_datetime" invisible="not has_trade_in" readonly="trade_in_id or not is_editable"/>
+                                    <field name="trade_in_inspection_location" invisible="not has_trade_in" readonly="trade_in_id or context.get('from_trade_in_record', False) or not is_editable" force_save="1"/>
+                                    <field name="trade_in_inspection_datetime" invisible="not has_trade_in" readonly="trade_in_id or context.get('from_trade_in_record', False) or not is_editable" force_save="1"/>
                                 </group>
                             </group>
                         </page>
@@ -274,10 +274,87 @@
         </field>
     </record>
 
+    <record id="view_automobile_job_card_kanban" model="ir.ui.view">
+        <field name="name">automobile.job.card.kanban</field>
+        <field name="model">automobile.job.card</field>
+        <field name="arch" type="xml">
+            <kanban default_group_by="state" records_draggable="0" quick_create="false" sample="1">
+                <field name="state"/>
+                <field name="currency_id"/>
+                <progressbar field="state" colors='{"draft": "secondary", "negotiation": "info", "quoted": "primary", "done": "success", "cancelled": "danger"}'/>
+                <templates>
+                    <t t-name="card">
+                        <div class="d-flex justify-content-between align-items-center mb-1">
+                            <field name="name" class="fw-bold"/>
+                            <field name="state" widget="label_selection" options="{'classes': {'draft': 'secondary', 'negotiation': 'info', 'quoted': 'primary', 'done': 'success', 'cancelled': 'danger'}}"/>
+                        </div>
+                        <field name="partner_id" class="text-muted"/>
+                        <field name="fleet_model_id"/>
+                        <div class="d-flex justify-content-between align-items-center mt-2">
+                            <field name="estimated_net_total" widget="monetary" options="{'currency_field': 'currency_id'}"/>
+                            <field name="user_id" widget="many2one_avatar_user"/>
+                        </div>
+                    </t>
+                </templates>
+            </kanban>
+        </field>
+    </record>
+
+    <record id="view_automobile_job_card_pivot" model="ir.ui.view">
+        <field name="name">automobile.job.card.pivot</field>
+        <field name="model">automobile.job.card</field>
+        <field name="arch" type="xml">
+            <pivot string="Job Cards Analysis" sample="1">
+                <field name="state" type="col"/>
+                <field name="parent_fleet_model_id" type="row"/>
+                <field name="user_id" type="row"/>
+                <field name="customer_budget" type="measure"/>
+            </pivot>
+        </field>
+    </record>
+
+    <record id="view_automobile_job_card_graph" model="ir.ui.view">
+        <field name="name">automobile.job.card.graph</field>
+        <field name="model">automobile.job.card</field>
+        <field name="arch" type="xml">
+            <graph string="Job Cards by Status" type="bar" sample="1">
+                <field name="state"/>
+                <field name="parent_fleet_model_id"/>
+                <field name="customer_budget" type="measure"/>
+            </graph>
+        </field>
+    </record>
+
+    <record id="view_automobile_job_card_activity" model="ir.ui.view">
+        <field name="name">automobile.job.card.activity</field>
+        <field name="model">automobile.job.card</field>
+        <field name="arch" type="xml">
+            <activity string="Job Cards">
+                <templates>
+                    <div t-name="activity-box">
+                        <field name="user_id" widget="many2one_avatar_user"/>
+                        <div class="flex-grow-1">
+                            <field name="name" display="full" class="fw-bold"/>
+                            <field name="partner_id" muted="1" display="full"/>
+                        </div>
+                    </div>
+                </templates>
+            </activity>
+        </field>
+    </record>
+
     <record id="action_automobile_job_card" model="ir.actions.act_window">
         <field name="name">Vehicle Job Cards</field>
         <field name="res_model">automobile.job.card</field>
-        <field name="view_mode">list,form</field>
+        <field name="view_mode">list,kanban,form,pivot,graph,activity</field>
         <field name="search_view_id" ref="view_automobile_job_card_search"/>
+        <field name="help" type="html">
+            <p class="o_view_nocontent_smiling_face">
+                Create a Vehicle Job Card
+            </p>
+            <p>
+                Track customer vehicle preferences, accessories, discounts, insurance plans, and trade-in details before generating a quotation.
+            </p>
+        </field>
     </record>
 </odoo>

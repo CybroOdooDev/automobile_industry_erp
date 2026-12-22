@@ -5,6 +5,8 @@ from odoo.exceptions import UserError
 
 
 class AutomobileSaleCancelWizard(models.TransientModel):
+    """Sales Order Cancellation Reason Wizard model."""
+
     _name = 'automobile.sale.cancel.wizard'
     _description = 'Sales Order Cancellation Reason Wizard'
 
@@ -13,6 +15,7 @@ class AutomobileSaleCancelWizard(models.TransientModel):
         string='Sales Orders',
         required=True,
         readonly=True,
+        help='Related sales orders associated with this record.',
     )
     cancel_reason = fields.Text(
         string='Cancellation Reason',
@@ -21,6 +24,7 @@ class AutomobileSaleCancelWizard(models.TransientModel):
     )
 
     def action_confirm_cancel(self):
+        """Execute workflow action: confirm cancel."""
         self.ensure_one()
         reason = (self.cancel_reason or '').strip()
         if not reason:

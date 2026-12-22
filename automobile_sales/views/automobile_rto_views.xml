@@ -12,6 +12,12 @@
                             class="btn-primary"
                             groups="automobile_sales.group_rto_registration,automobile_sales.group_automobile_sales_manager"
                             invisible="state != 'draft' or not is_delivery_vehicle_in_stock or not is_insurance_ready"/>
+                    <button name="action_send_rto_ready_email"
+                            string="Send RTO Ready Email"
+                            type="object"
+                            class="btn-secondary"
+                            groups="automobile_sales.group_rto_registration,automobile_sales.group_automobile_sales_manager"
+                            invisible="state != 'draft'"/>
                     <button name="action_request_road_tax_payment"
                             string="Request Road Tax Payment"
                             type="object"
@@ -77,7 +83,7 @@
                      role="alert"
                      invisible="state != 'registered' or (rc_state == 'digital_issued' and plate_state == 'affixed')">
                     <strong>Completion Pending:</strong>
-                    Ensure the <strong>Digital RC</strong> is issued (RC Book) and the <strong>HSRP License Plate</strong> is affixed, then upload the RTO Application PDF to mark Completed.
+                    Ensure the <strong>Digital RC</strong> is issued (RC Book) and the <strong>HSRP License Plate</strong> is affixed to mark Completed.
                 </div>
                 <sheet>
                     <field name="is_editable" invisible="1"/>
@@ -85,6 +91,8 @@
                     <field name="has_active_rto" invisible="1"/>
                     <field name="is_delivery_vehicle_in_stock" invisible="1"/>
                     <field name="is_customer_invoice_paid" invisible="1"/>
+                    <field name="available_fleet_vehicle_ids" invisible="1"/>
+                    <field name="available_insurance_policy_ids" invisible="1"/>
                     <field name="insurance_policy_state" invisible="1"/>
                     <field name="is_insurance_ready" invisible="1"/>
                     <field name="license_plate_id" invisible="1"/>
@@ -112,10 +120,11 @@
                         <button name="action_view_road_tax_payment"
                                 type="object"
                                 class="oe_stat_button"
-                                icon="fa-credit-card"
+                                icon="credit_card"
                                 invisible="not road_tax_payment_id">
                             <div class="o_stat_info">
                                 <span class="o_stat_text">Road Tax Payment</span>
+                                <span class="o_stat_value"><field name="road_tax_payment_state" readonly="1"/></span>
                             </div>
                         </button>
                         <button name="action_open_fancy_number"
@@ -154,8 +163,17 @@
                     </div>
                     <group>
                         <group string="Registration &amp; Assignment">
-
-                            <field name="rto_user_id" widget="many2one_avatar_user" readonly="not is_editable"/>
+                            <field name="partner_id"
+                                   readonly="sale_order_id or not is_editable"
+                                   required="1"
+                                   force_save="1"/>
+                            <field name="fleet_vehicle_id"
+                                   domain="[('id', 'in', available_fleet_vehicle_ids)]"
+                                   readonly="not is_editable"
+                                   options="{'no_create': True, 'no_create_edit': True}"
+                                   force_save="1"/>
+                            <field name="parent_fleet_model_id" readonly="1"/>
+                            <field name="fleet_model_id" readonly="1"/>
                             <field name="rto_office"
                                    readonly="state not in ('draft', 'submitted', 'registration', 'registered')"
                                    required="state not in ('draft', 'cancelled')"
@@ -164,12 +182,12 @@
                                    readonly="state not in ('draft', 'submitted', 'registration', 'registered')"
                                    required="state not in ('draft', 'cancelled')"
                                    placeholder="Enter RTO Application Number..."/>
+                            <field name="rto_user_id" widget="many2one_avatar_user" readonly="not is_editable"/>
                             <field name="is_fancy_number" widget="boolean_toggle" readonly="not is_editable"/>
-                             <field name="sale_order_id"
-
-                                   domain="[('is_automobile_order', '=', True), ('state', '=', 'sale'), '|', ('rto_id', '=', False), ('rto_state', '=', 'cancelled')]"
+                            <field name="sale_order_id"
+                                   readonly="not is_editable"
+                                   domain="[('is_automobile_order', '=', True), ('state', '=', 'sale'), ('partner_id', '=?', partner_id), '|', ('rto_id', '=', False), ('rto_state', '=', 'cancelled')]"
                                    options="{'no_create': True, 'no_create_edit': True}"/>
-                            <field name="partner_id" readonly="sale_order_id or not is_editable"/>
                         </group>
                         <group string="Plate, Fee &amp; Application Documents">
                             <field name="perm_reg_no" readonly="not is_reg_no_editable" placeholder="e.g. KL-07-CD-1234"/>
@@ -184,6 +202,7 @@
                                    readonly="state not in ('draft', 'submitted', 'registration', 'registered')"
                                    required="state == 'completed'"/>
                             <field name="attachment_ids"
+                                   string="ID Proof"
                                    widget="many2many_binary"
                                    readonly="not is_editable"/>
                             <field name="company_id" groups="base.group_multi_company" readonly="id"/>
@@ -201,21 +220,12 @@
                                     <field name="road_tax_request_receipt_pdf"
                                            filename="road_tax_request_receipt_filename"
                                            readonly="state not in ('draft', 'submitted', 'payment_requested')"/>
-                                    <field name="road_tax_payment_state"
-                                           widget="badge"
-                                           decoration-info="road_tax_payment_state == 'requested'"
-                                           decoration-warning="road_tax_payment_state == 'payment_initiated'"
-                                           decoration-success="road_tax_payment_state == 'completed'"
-                                           readonly="1"/>
                                     <field name="road_tax_requested_by_id" readonly="1" invisible="not road_tax_requested_by_id"/>
-                                    <field name="road_tax_requested_date" readonly="1" invisible="not road_tax_requested_date"/>
+
                                 </group>
-                                <group string="Sales Manager Approval &amp; Paid Receipt">
-                                    <field name="road_tax_payment_id"
-                                           readonly="1"
-                                           invisible="not road_tax_payment_id"/>
+                                <group string="Paid Receipt">
+
                                     <field name="road_tax_approved_by_id" readonly="1" invisible="not road_tax_approved_by_id"/>
-                                    <field name="road_tax_approved_date" readonly="1" invisible="not road_tax_approved_date"/>
                                     <field name="road_tax_paid_receipt_filename" invisible="1"/>
                                     <field name="road_tax_paid_receipt_pdf"
                                            filename="road_tax_paid_receipt_filename"
@@ -230,20 +240,21 @@
                                     <field name="vehicle_product_id"
                                            readonly="sale_order_id or not is_editable"
                                            options="{'no_create': True, 'no_create_edit': True}"/>
-                                    <field name="fleet_vehicle_id"
-                                           domain="[('sale_order_id', '=', sale_order_id)]"
-                                           readonly="not is_editable"
-                                           options="{'no_create': True, 'no_create_edit': True}"/>
+                                    <field name="vin_sn" readonly="1"/>
+                                    <field name="license_plate" readonly="1"/>
                                 </group>
                                 <group string="Vehicle Insurance Details">
                                     <field name="insurance_policy_id"
-                                           domain="[('sale_order_id', '=', sale_order_id), ('state', '!=', 'cancelled')]"
+                                           domain="[('id', 'in', available_insurance_policy_ids)]"
                                            readonly="sale_order_id or not is_editable"
-                                           options="{'no_create': True, 'no_create_edit': True}"/>
+                                           options="{'no_create': True, 'no_create_edit': True}"
+                                           force_save="1"/>
                                     <field name="insurance_company_id"
-                                           readonly="insurance_policy_id or not is_editable"/>
+                                           readonly="insurance_policy_id or not is_editable"
+                                           force_save="1"/>
                                     <field name="insurance_policy_number"
                                            readonly="insurance_policy_id or not is_editable"
+                                           force_save="1"
                                            placeholder="Enter Insurance Policy Number..."/>
                                     <field name="insurance_policy_filename" invisible="1"/>
                                     <field name="insurance_policy_pdf"
@@ -252,13 +263,7 @@
                                 </group>
                             </group>
                         </page>
-                        <page string="Insurance Policy PDF" name="insurance_pdf_page" invisible="not insurance_policy_pdf">
-                            <field name="insurance_policy_pdf"
-                                   widget="pdf_viewer"
-                                   filename="insurance_policy_filename"
-                                   readonly="1"
-                                   nolabel="1"/>
-                        </page>
+
                         <page string="Government RC Document" name="rc_pdf_page" invisible="not rc_book_id">
                             <group>
                                 <group string="RC Details">
@@ -299,6 +304,8 @@
                 <field name="name"/>
                 <field name="sale_order_id"/>
                 <field name="partner_id"/>
+                <field name="parent_fleet_model_id" optional="hide"/>
+                <field name="fleet_model_id" optional="hide"/>
                 <field name="vehicle_product_id"/>
                 <field name="rto_user_id" widget="many2one_avatar_user" optional="show"/>
                 <field name="rto_office" optional="show"/>
@@ -358,10 +365,96 @@
         </field>
     </record>
 
+    <record id="view_automobile_rto_kanban" model="ir.ui.view">
+        <field name="name">automobile.rto.registration.kanban</field>
+        <field name="model">automobile.rto.registration</field>
+        <field name="arch" type="xml">
+            <kanban default_group_by="state" sample="1">
+                <field name="currency_id"/>
+                <templates>
+                    <t t-name="card">
+                        <div class="d-flex justify-content-between align-items-center mb-1">
+                            <field name="name" class="fw-bold"/>
+                            <field name="state" widget="label_selection" options="{'classes': {'draft': 'secondary', 'submitted': 'info', 'payment_requested': 'warning', 'payment_initiated': 'warning', 'registration': 'primary', 'registered': 'success', 'completed': 'success', 'cancelled': 'danger'}}"/>
+                        </div>
+                        <field name="partner_id"/>
+                        <field name="perm_reg_no" class="fw-bold text-primary"/>
+                        <div class="d-flex justify-content-between align-items-center mt-2">
+                            <field name="rto_office" class="text-muted"/>
+                            <field name="rto_user_id" widget="many2one_avatar_user"/>
+                        </div>
+                    </t>
+                </templates>
+            </kanban>
+        </field>
+    </record>
+
+    <record id="view_automobile_rto_calendar" model="ir.ui.view">
+        <field name="name">automobile.rto.registration.calendar</field>
+        <field name="model">automobile.rto.registration</field>
+        <field name="arch" type="xml">
+            <calendar string="RTO Registrations" date_start="registration_date" color="rto_user_id" mode="month" quick_create="0">
+                <field name="partner_id"/>
+                <field name="perm_reg_no"/>
+                <field name="state" filters="1"/>
+            </calendar>
+        </field>
+    </record>
+
+    <record id="view_automobile_rto_pivot" model="ir.ui.view">
+        <field name="name">automobile.rto.registration.pivot</field>
+        <field name="model">automobile.rto.registration</field>
+        <field name="arch" type="xml">
+            <pivot string="RTO Registrations Analysis" sample="1">
+                <field name="state" type="col"/>
+                <field name="rto_office" type="row"/>
+                <field name="road_tax_amount" type="measure"/>
+                <field name="rto_fee_paid" type="measure"/>
+            </pivot>
+        </field>
+    </record>
+
+    <record id="view_automobile_rto_graph" model="ir.ui.view">
+        <field name="name">automobile.rto.registration.graph</field>
+        <field name="model">automobile.rto.registration</field>
+        <field name="arch" type="xml">
+            <graph string="RTO Registrations by Status" type="bar" sample="1">
+                <field name="state"/>
+                <field name="road_tax_amount" type="measure"/>
+            </graph>
+        </field>
+    </record>
+
+    <record id="view_automobile_rto_activity" model="ir.ui.view">
+        <field name="name">automobile.rto.registration.activity</field>
+        <field name="model">automobile.rto.registration</field>
+        <field name="arch" type="xml">
+            <activity string="RTO Registrations">
+                <templates>
+                    <div t-name="activity-box">
+                        <field name="rto_user_id" widget="many2one_avatar_user"/>
+                        <div class="flex-grow-1">
+                            <field name="name" display="full" class="fw-bold"/>
+                            <field name="partner_id" muted="1" display="full"/>
+                        </div>
+                    </div>
+                </templates>
+            </activity>
+        </field>
+    </record>
+
     <record id="action_automobile_rto" model="ir.actions.act_window">
         <field name="name">RTO Registrations</field>
         <field name="res_model">automobile.rto.registration</field>
-        <field name="view_mode">list,form</field>
+        <field name="view_mode">list,kanban,form,calendar,pivot,graph,activity</field>
         <field name="search_view_id" ref="view_automobile_rto_search"/>
+        <field name="help" type="html">
+            <p class="o_view_nocontent_empty_folder">
+                No RTO Registrations yet
+            </p>
+            <p>
+                RTO registration records are created automatically once a vehicle passes PDI, its insurance policy is issued, and customer payment is completed.
+            </p>
+        </field>
     </record>
 </odoo>

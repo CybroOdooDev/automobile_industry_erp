@@ -484,10 +484,10 @@
             <div style="margin: 0px; padding: 0px; font-size: 13px;">
                 <p>Dear <strong t-out="object.partner_id.name or 'Customer'">Customer</strong>,
                 </p>
-                <p>We are pleased to inform you that your purchased vehicle for Sales Order
-                    <strong t-out="object.sale_order_id.name">S0001</strong>
-                    <t t-if="object.vehicle_product_id">(<strong t-out="object.vehicle_product_id.display_name"/>)
-                    </t>
+                <p>We are pleased to inform you that your vehicle<t t-if="object.sale_order_id"> for Sales Order
+                    <strong t-out="object.sale_order_id.name">S0001</strong></t>
+                    <t t-if="object.vehicle_product_id"> (<strong t-out="object.vehicle_product_id.display_name"/>)</t>
+                    <t t-elif="object.fleet_model_id"> (<strong t-out="object.fleet_model_id.display_name"/>)</t>
                     is now ready for <strong>RTO Registration</strong> (Reference: <strong t-out="object.name">
                         RTO/00001</strong>).
                 </p>
@@ -910,8 +910,7 @@
                 <p>Dear <strong t-out="(object.agent_id.name or object.insurance_company_id.name) or 'Insurance Partner'">Insurance Agent</strong>,</p>
                 <p>
                     A new <t t-out="(object.vehicle_type_model_id.display_name or 'vehicle').lower()"/> insurance policy for
-                    <t t-out="(object._get_insurance_type_label() or 'selected').lower()"/> plan. Please review the vehicle and policy details below for issuance
-                    (Attempt #<t t-out="object.attempt_number"/>):
+                    <t t-out="(object._get_insurance_type_label() or 'selected').lower()"/> plan. Please review the vehicle and policy details below for issuance :
                 </p>
                 <ul>
                     <li><strong>Policy Request Ref:</strong> <t t-out="object.name"/></li>
@@ -938,6 +937,43 @@
                     </a>
                 </p>
                 <p>Regards,
+                    <br/>
+                    <t t-out="object.company_id.name or 'Dealership'"/>
+                </p>
+            </div>
+        </field>
+    </record>
+
+    <!-- 13b. Auto Email to Customer When Vehicle Insurance Policy Is Issued -->
+    <record id="mail_template_insurance_issued_customer" model="mail.template">
+        <field name="name">Automobile: Vehicle Insurance Policy Issued (Customer)</field>
+        <field name="model_id" ref="automobile_sales.model_automobile_insurance_policy"/>
+        <field name="subject">{{ object.company_id.name }}: Your Vehicle Insurance Policy Has Been Issued ({{ object.policy_number or object.name }})</field>
+        <field name="email_from">{{ object.company_id.email_formatted or user.email_formatted or object.company_id.alias_domain_id.default_from_email or 'noreply@localhost.localdomain' }}</field>
+        <field name="partner_to">{{ object.partner_id.id }}</field>
+        <field name="body_html" type="html">
+            <div style="margin: 0px; padding: 0px; font-size: 13px;">
+                <p>Dear <strong t-out="object.partner_id.name or 'Valued Customer'">Customer</strong>,</p>
+                <p>
+                    We are pleased to inform you that your vehicle insurance policy
+                    <t t-if="object.sale_order_id">for Sales Order <strong t-out="object.sale_order_id.name"/></t>
+                    has been <strong>issued</strong>. Please find your policy details below:
+                </p>
+                <ul>
+                    <li><strong>Policy Reference:</strong> <t t-out="object.name"/></li>
+                    <li><strong>Policy Number:</strong> <t t-out="object.policy_number or '-'"/></li>
+                    <li><strong>Insurance Company:</strong> <t t-out="object.insurance_company_id.display_name or '-'"/></li>
+                    <li><strong>Selected Plan:</strong> <t t-out="object.insurance_line_id.name or '-'"/></li>
+                    <li t-if="object.insurance_type"><strong>Coverage Type:</strong> <t t-out="object._get_insurance_type_label()"/></li>
+                    <li><strong>Vehicle:</strong> <t t-out="object._get_vehicle_summary_label()"/></li>
+                    <li t-if="object.vin_sn"><strong>VIN / Chassis No.:</strong> <t t-out="object.vin_sn"/></li>
+                    <li t-if="object.license_plate"><strong>License Plate:</strong> <t t-out="object.license_plate"/></li>
+                    <li><strong>Duration:</strong> <t t-out="object.duration_years or '1'"/> Year(s)</li>
+                    <li><strong>Policy Start Date:</strong> <t t-out="object.start_date or '-'"/></li>
+                    <li><strong>Policy Expiry Date:</strong> <t t-out="object.expiry_date or '-'"/></li>
+                </ul>
+                <p t-if="object.policy_attachment_ids">Your issued insurance policy document is attached to this email for your records.</p>
+                <p>Best regards,
                     <br/>
                     <t t-out="object.company_id.name or 'Dealership'"/>
                 </p>

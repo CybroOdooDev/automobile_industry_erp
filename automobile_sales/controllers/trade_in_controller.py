@@ -7,7 +7,10 @@ from odoo.tools import consteq
 
 class AutomobileTradeInController(http.Controller):
 
+    """Automobiletradeincontroller component."""
+
     def _resolve_trade_in(self, trade_in_id, token):
+        """Internal helper to resolve trade in."""
         trade_in = request.env['automobile.trade.in'].sudo().browse(trade_in_id)
         if not trade_in.exists() or not token or not trade_in.access_token:
             return None
@@ -16,6 +19,7 @@ class AutomobileTradeInController(http.Controller):
         return trade_in
 
     def _render_invalid_link(self):
+        """Internal helper to render invalid link."""
         return request.render('automobile_sales.trade_in_portal_response', {
             'valid': False,
             'title': _('Invalid or Expired Link'),
@@ -23,6 +27,7 @@ class AutomobileTradeInController(http.Controller):
         })
 
     def _is_awaiting_customer_response(self, trade_in):
+        """Internal helper to is awaiting customer response."""
         return trade_in.state in ('passed', 'rejected') and not trade_in.customer_response_date
 
     @http.route([
@@ -30,13 +35,14 @@ class AutomobileTradeInController(http.Controller):
         '/automobile/trade_in/<int:trade_in_id>/accept/<string:token>',
     ], type='http', auth='public', website=True, sitemap=False, methods=['GET'])
     def trade_in_accept(self, trade_in_id, token=None, **kwargs):
+        """Handle trade in accept."""
         token = token or kwargs.get('token')
         trade_in = self._resolve_trade_in(trade_in_id, token)
         if not trade_in:
             return self._render_invalid_link()
         if self._is_awaiting_customer_response(trade_in):
             was_rejected = trade_in.state == 'rejected'
-            trade_in.action_customer_accept()
+            trade_in.with_context(from_customer_portal=True).action_customer_accept()
             if was_rejected:
                 title = _('Trade-In Rejection Acknowledged')
                 message = _(
@@ -71,6 +77,7 @@ class AutomobileTradeInController(http.Controller):
         '/automobile/trade_in/<int:trade_in_id>/reject/<string:token>',
     ], type='http', auth='public', website=True, sitemap=False, methods=['GET'])
     def trade_in_reject(self, trade_in_id, token=None, **kwargs):
+        """Handle trade in reject."""
         token = token or kwargs.get('token')
         trade_in = self._resolve_trade_in(trade_in_id, token)
         if not trade_in:
@@ -104,6 +111,7 @@ class AutomobileTradeInController(http.Controller):
         '/automobile/trade_in/<int:trade_in_id>/reject/<string:token>',
     ], type='http', auth='public', website=True, sitemap=False, methods=['POST'], csrf=True)
     def trade_in_reject_submit(self, trade_in_id, token=None, **kwargs):
+        """Handle trade in reject submit."""
         token = token or kwargs.get('token')
         trade_in = self._resolve_trade_in(trade_in_id, token)
         if not trade_in:
@@ -139,7 +147,7 @@ class AutomobileTradeInController(http.Controller):
                 'error_message': _('Please provide a reason for rejecting this Trade-In offer.'),
             })
 
-        trade_in.action_customer_reject(
+        trade_in.with_context(from_customer_portal=True).action_customer_reject(
             reason=rejection_reason,
             followup_action=followup_action,
             preferred_call_datetime=preferred_call_datetime or None,

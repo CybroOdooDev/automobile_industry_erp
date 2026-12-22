@@ -41,6 +41,8 @@ CHILD_DISPLAY_INFO_FIELDS = {
 }
 
 class FleetVehicleModelAttributeLine(models.Model):
+    """Vehicle Model Variant Attribute Line model."""
+
     _name = 'fleet.vehicle.model.attribute.line'
     _description = 'Vehicle Model Variant Attribute Line'
     _order = 'sequence, id'
@@ -51,13 +53,15 @@ class FleetVehicleModelAttributeLine(models.Model):
         required=True,
         ondelete='cascade',
         index=True,
+        help='Vehicle Model linked to this record.',
     )
-    sequence = fields.Integer(default=10)
+    sequence = fields.Integer(default=10, help='Sequence value recorded for this record.')
     attribute_id = fields.Many2one(
         'product.attribute',
         string='Attribute',
         required=True,
         ondelete='restrict',
+        help='Attribute linked to this record.',
     )
     value_ids = fields.Many2many(
         'product.attribute.value',
@@ -67,10 +71,12 @@ class FleetVehicleModelAttributeLine(models.Model):
         string='Attribute Values',
         domain="[('attribute_id', '=', attribute_id)]",
         required=True,
+        help='Related attribute values associated with this record.',
     )
 
     @api.constrains('model_id', 'attribute_id')
     def _check_unique_attribute_per_model(self):
+        """Validate constraints on unique attribute per model."""
         for line in self:
             dup = self.search([
                 ('id', '!=', line.id),
@@ -86,11 +92,14 @@ class FleetVehicleModelAttributeLine(models.Model):
 
     @api.onchange('attribute_id')
     def _onchange_attribute_id(self):
+        """Update dependent fields when attribute changes."""
         for line in self:
             line.value_ids = line.value_ids.filtered(lambda v: v.attribute_id == line.attribute_id)
 
 
 class FleetVehicleModel(models.Model):
+    """Automobile dealership extensions for fleet.vehicle.model."""
+
     _inherit = 'fleet.vehicle.model'
 
     vehicle_type_model_id = fields.Many2one(
@@ -108,6 +117,7 @@ class FleetVehicleModel(models.Model):
     supports_airbags = fields.Boolean(
         string='Supports Airbags',
         compute='_compute_supports_airbags',
+        help='Indicates whether supports airbags is enabled or active.',
     )
     parent_model = fields.Many2one(
         'fleet.vehicle.model',
@@ -122,15 +132,18 @@ class FleetVehicleModel(models.Model):
         'fleet.vehicle.model',
         'parent_model',
         string='Child Models',
+        help='Related child models associated with this record.',
     )
     child_model_count = fields.Integer(
         string='Child Models',
         compute='_compute_child_model_count',
+        help='Child Models value recorded for this record.',
     )
     currency_id = fields.Many2one(
         'res.currency',
         string='Currency',
         compute='_compute_currency_id',
+        help='Currency linked to this record.',
     )
     base_list_price = fields.Monetary(
         string='Base Ex-Showroom Price',
@@ -145,22 +158,26 @@ class FleetVehicleModel(models.Model):
         ondelete='set null',
         domain="[('is_vehicle', '=', True)]",
         tracking=True,
+        help='Sales Product linked to this record.',
     )
     attribute_line_ids = fields.One2many(
         'fleet.vehicle.model.attribute.line',
         'model_id',
         string='Variant Attributes',
         copy=True,
+        help='Related variant attributes associated with this record.',
     )
     product_variant_ids = fields.One2many(
         'product.product',
         'fleet_model_id',
         string='Vehicle Product Variants',
         readonly=False,
+        help='Related vehicle product variants associated with this record.',
     )
     product_variant_count = fields.Integer(
         string='Products',
         compute='_compute_product_variant_count',
+        help='Products value recorded for this record.',
     )
     qty_available = fields.Float(
         string='Quantity On Hand',
@@ -184,10 +201,12 @@ class FleetVehicleModel(models.Model):
         selection=[('diamant', 'Diamant'), ('trapez', 'Trapez'), ('wave', 'Wave')],
         string='Bike Frame Type',
         tracking=True,
+        help='Current selection for bike frame type.',
     )
     frame_size = fields.Float(
         string='Frame Size',
         tracking=True,
+        help='Frame Size value recorded for this record.',
     )
     fuel_capacity = fields.Float(
         string='Fuel Capacity (L)',
@@ -240,6 +259,7 @@ class FleetVehicleModel(models.Model):
 
     @api.model
     def _resolve_vehicle_type_model_by_code(self, code):
+        """Internal helper to resolve vehicle type model by code."""
         if not code:
             return self.env['fleet.vehicle.type']
         return self.env['fleet.vehicle.type'].sudo().search([
@@ -248,6 +268,7 @@ class FleetVehicleModel(models.Model):
 
     @api.model
     def _default_vehicle_type_model_id(self):
+        """Return default value for vehicle type model."""
         vtype = self.env.ref('automobile_sales.vehicle_type_car', raise_if_not_found=False)
         if vtype and vtype._name == 'fleet.vehicle.type':
             return vtype.id
@@ -256,6 +277,7 @@ class FleetVehicleModel(models.Model):
 
     @api.model
     def default_get(self, fields_list):
+        """Populate default field values from context and related records."""
         vals = super().default_get(fields_list)
         if 'vehicle_type_model_id' in fields_list and not vals.get('vehicle_type_model_id'):
             default_id = self._default_vehicle_type_model_id()
@@ -265,6 +287,7 @@ class FleetVehicleModel(models.Model):
 
     @api.model
     def _backfill_vehicle_type_models(self):
+        """Internal helper to backfill vehicle type models."""
         missing = self.sudo().search([
             ('vehicle_type_model_id', '=', False),
         ])
@@ -278,14 +301,17 @@ class FleetVehicleModel(models.Model):
         return True
 
     def init(self):
+        """Handle init."""
         self._backfill_vehicle_type_models()
 
     @api.depends('child_model_ids')
     def _compute_child_model_count(self):
+        """Compute child model count."""
         for model in self:
             model.child_model_count = len(model.child_model_ids)
 
     def _get_target_vehicle_stage_ids(self):
+        """Return target vehicle stage."""
         stage_xmlids = (
             'fleet.fleet_vehicle_state_registered',
             'automobile_sales.fleet_vehicle_state_reserved',
@@ -299,6 +325,7 @@ class FleetVehicleModel(models.Model):
         return ids
 
     def _get_model_vehicles_domain(self, stage_ids=None):
+        """Return model vehicles domain."""
         self.ensure_one()
         if stage_ids is None:
             stage_ids = self._get_target_vehicle_stage_ids()
@@ -311,6 +338,7 @@ class FleetVehicleModel(models.Model):
         return domain
 
     def _compute_vehicle_count(self):
+        """Compute vehicle count."""
         Vehicle = self.env['fleet.vehicle']
         stage_ids = self._get_target_vehicle_stage_ids()
         for model in self:
@@ -318,12 +346,14 @@ class FleetVehicleModel(models.Model):
 
     @api.depends('product_variant_ids', 'product_id')
     def _compute_product_variant_count(self):
+        """Compute product variant count."""
         for model in self:
             count = len(model.product_variant_ids)
             model.product_variant_count = count or (1 if model.product_id else 0)
 
     @api.depends('parent_model', 'product_id', 'product_id.qty_available', 'product_variant_ids.qty_available')
     def _compute_qty_available(self):
+        """Compute qty available."""
         for model in self:
             if not model.parent_model:
                 model.qty_available = 0.0
@@ -370,6 +400,7 @@ class FleetVehicleModel(models.Model):
         'color',
     )
     def _compute_display_name(self):
+        """Compute display name."""
         for record in self:
             if not record.parent_model:
                 name = record.name or ''
@@ -381,6 +412,7 @@ class FleetVehicleModel(models.Model):
 
     @api.model
     def _search_display_name(self, operator, value):
+        """Internal helper to search display name."""
         res = super()._search_display_name(operator, value)
         if res is NotImplemented:
             return NotImplemented
@@ -394,12 +426,14 @@ class FleetVehicleModel(models.Model):
 
     @api.depends('company_id')
     def _compute_currency_id(self):
+        """Compute currency."""
         default_currency = self.env.company.currency_id
         for model in self:
             model.currency_id = model.company_id.currency_id or default_currency
 
     @api.onchange('parent_model')
     def _onchange_parent_model(self):
+        """Update dependent fields when parent model changes."""
         for model in self:
             if model.parent_model:
                 model.brand_id = model.parent_model.brand_id
@@ -410,12 +444,14 @@ class FleetVehicleModel(models.Model):
 
     @api.depends('has_airbags', 'vehicle_type_model_id', 'vehicle_type_model_id.has_airbags')
     def _compute_supports_airbags(self):
+        """Compute supports airbags."""
         for model in self:
             vtype = model.vehicle_type_model_id
             model.supports_airbags = bool(vtype.has_airbags if vtype else model.has_airbags)
 
     @api.depends('airbag_type_ids', 'has_airbags', 'vehicle_type_model_id', 'vehicle_type_model_id.has_airbags')
     def _compute_airbag_count(self):
+        """Compute airbag count."""
         for model in self:
             vtype = model.vehicle_type_model_id
             supports = bool(vtype.has_airbags if vtype else model.has_airbags)
@@ -423,6 +459,7 @@ class FleetVehicleModel(models.Model):
 
     @api.onchange('has_airbags', 'vehicle_type_model_id')
     def _onchange_airbag_options(self):
+        """Update dependent fields when airbag options changes."""
         for model in self:
             if not model.supports_airbags:
                 model.has_airbags = False
@@ -432,6 +469,7 @@ class FleetVehicleModel(models.Model):
 
     @api.onchange('vehicle_type_model_id')
     def _onchange_vehicle_type_model_id(self):
+        """Update dependent fields when vehicle type model changes."""
         for model in self:
             if not model.vehicle_type_model_id:
                 continue
@@ -450,6 +488,7 @@ class FleetVehicleModel(models.Model):
 
     @api.constrains('vehicle_type_model_id', 'category_id')
     def _check_category_matches_vehicle_type(self):
+        """Validate constraints on category matches vehicle type."""
         for model in self:
             if (
                 model.vehicle_type_model_id
@@ -465,6 +504,7 @@ class FleetVehicleModel(models.Model):
 
     @api.constrains('vehicle_type_model_id', 'safety_feature_ids')
     def _check_features_match_vehicle_type(self):
+        """Validate constraints on features match vehicle type."""
         for model in self:
             if not model.vehicle_type_model_id or not model.safety_feature_ids:
                 continue
@@ -480,6 +520,7 @@ class FleetVehicleModel(models.Model):
 
     @api.onchange('category_id')
     def _onchange_category_id(self):
+        """Update dependent fields when category changes."""
         for model in self:
             if model.category_id:
                 if model.category_id.seats:
@@ -489,12 +530,14 @@ class FleetVehicleModel(models.Model):
 
     @api.onchange('customization_possible')
     def _onchange_customization_possible(self):
+        """Update dependent fields when customization possible changes."""
         for model in self:
             if not model.customization_possible:
                 model.possible_customization_ids = [Command.clear()]
 
     @api.constrains('parent_model')
     def _check_parent_model_hierarchy(self):
+        """Validate constraints on parent model hierarchy."""
         for model in self:
             if not model.parent_model:
                 continue
@@ -513,6 +556,7 @@ class FleetVehicleModel(models.Model):
 
     @api.constrains('fuel_capacity', 'airbag_count')
     def _check_non_negative_specs(self):
+        """Validate constraints on non negative specs."""
         for model in self:
             if model.fuel_capacity < 0:
                 raise ValidationError(_('Fuel Capacity cannot be negative.'))
@@ -525,6 +569,18 @@ class FleetVehicleModel(models.Model):
         if self.parent_model:
             return self._get_variant_fuel_color_name()
         return self.display_name or self.name
+
+    @api.model
+    def _demo_seed_stock_quantities(self, model_ids):
+        """Seed initial showroom warehouse stock quantities for demo vehicle models."""
+        company = self.env.company
+        vehicles = self.env['fleet.vehicle'].sudo().search([
+            ('model_id', 'in', model_ids),
+            ('vehicle_role', '=', 'showroom_stock'),
+        ])
+        for vehicle in vehicles:
+            vehicle._receive_into_showroom_stock(company)
+        return True
 
     def _get_default_vehicle_product(self):
         """Return an active vehicle product.product for a child model, creating/linking one if missing."""
@@ -633,6 +689,7 @@ class FleetVehicleModel(models.Model):
 
     @api.model_create_multi
     def create(self, vals_list):
+        """Create records with automobile dealership defaults and validations."""
         VehicleType = self.env['fleet.vehicle.type']
         for vals in vals_list:
             if vals.get('parent_model'):
@@ -680,6 +737,7 @@ class FleetVehicleModel(models.Model):
         return models_rec
 
     def write(self, vals):
+        """Update records while enforcing dealership workflow locks and syncs."""
         vals = dict(vals)
         if vals.get('parent_model'):
             parent = self.browse(vals['parent_model'])
@@ -734,6 +792,7 @@ class FleetVehicleModel(models.Model):
         return res
 
     def action_model_vehicle(self):
+        """Execute workflow action: model vehicle."""
         self.ensure_one()
         domain = self._get_model_vehicles_domain()
         return {
@@ -749,6 +808,7 @@ class FleetVehicleModel(models.Model):
         }
 
     def action_view_child_models(self):
+        """Open window action for child models."""
         self.ensure_one()
         return {
             'name': _('Child Models'),
@@ -767,10 +827,12 @@ class FleetVehicleModel(models.Model):
         }
 
     def action_sync_product_variants(self):
+        """Execute workflow action: sync product variants."""
         self._sync_model_variants(sync_removals=True)
         return True
 
     def action_view_product_quants(self):
+        """Open window action for product quants."""
         self.ensure_one()
         product = self._ensure_vehicle_product()
         if not product:
@@ -780,6 +842,7 @@ class FleetVehicleModel(models.Model):
         return self.action_view_product()
 
     def action_view_product(self):
+        """Open window action for product."""
         self.ensure_one()
         product = self._ensure_vehicle_product()
         variants = self.product_variant_ids or product

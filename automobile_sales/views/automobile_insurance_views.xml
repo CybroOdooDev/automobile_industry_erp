@@ -23,12 +23,18 @@
                 <sheet>
                     <widget name="web_ribbon" text="Archived" bg_color="text-bg-danger" invisible="active"/>
                     <div class="oe_title">
-                        <h1><field name="name" placeholder="Insurance Partner Name..."/></h1>
+                        <h1><field name="name" placeholder="Insurance Partner Name..." readonly="1"/></h1>
                     </div>
                     <group>
                         <group>
-                            <field name="insurance_company_id"/>
-                            <field name="agent_id"/>
+                            <field name="insurance_company_id"
+                                   context="{'default_is_insurance_company': True}"
+                                   domain="[('is_insurance_company', '=', True)]"/>
+                            <field name="agent_id"
+                                   context="{'default_parent_id': insurance_company_id}"
+                                   domain="[('parent_id', '=?', insurance_company_id)]"/>
+                            <field name="branch_id"
+                                   context="{'default_parent_id': insurance_company_id, 'default_type': 'branch'}"/>
                             <field name="branch_location"/>
                         </group>
                         <group>
@@ -91,9 +97,60 @@
         </field>
     </record>
 
+    <record id="view_automobile_vehicle_insurance_kanban" model="ir.ui.view">
+        <field name="name">automobile.vehicle.insurance.kanban</field>
+        <field name="model">automobile.vehicle.insurance</field>
+        <field name="arch" type="xml">
+            <kanban sample="1">
+                <field name="agent_id"/>
+                <field name="branch_id"/>
+                <templates>
+                    <t t-name="card">
+                        <field name="name" class="fw-bold"/>
+                        <div class="text-muted" invisible="not agent_name">
+                            <span>Agent: </span><field name="agent_name"/>
+                        </div>
+                        <div class="text-muted" invisible="not branch_address">
+                            <span>Branch: </span><field name="branch_address"/>
+                        </div>
+                        <div class="d-flex justify-content-end align-items-center mt-2">
+                            <span>Partnership: <field name="partnership_rate"/>%</span>
+                        </div>
+                    </t>
+                </templates>
+            </kanban>
+        </field>
+    </record>
+
+    <record id="view_automobile_vehicle_insurance_activity" model="ir.ui.view">
+        <field name="name">automobile.vehicle.insurance.activity</field>
+        <field name="model">automobile.vehicle.insurance</field>
+        <field name="arch" type="xml">
+            <activity string="Vehicle Insurance Partners">
+                <templates>
+                    <div t-name="activity-box">
+                        <div class="flex-grow-1">
+                            <field name="name" display="full" class="fw-bold"/>
+                            <field name="insurance_company_id" muted="1" display="full"/>
+                        </div>
+                    </div>
+                </templates>
+            </activity>
+        </field>
+    </record>
+
     <record id="action_automobile_vehicle_insurance" model="ir.actions.act_window">
         <field name="name">Vehicle Insurance</field>
         <field name="res_model">automobile.vehicle.insurance</field>
-        <field name="view_mode">list,form</field>
+        <field name="view_mode">list,kanban,form,activity</field>
+        <field name="search_view_id" ref="view_automobile_vehicle_insurance_search"/>
+        <field name="help" type="html">
+            <p class="o_view_nocontent_smiling_face">
+                Add an Insurance Partner &amp; Plans
+            </p>
+            <p>
+                Configure insurance companies, their agents, partnership rates, and vehicle-type insurance plans.
+            </p>
+        </field>
     </record>
 </odoo>
