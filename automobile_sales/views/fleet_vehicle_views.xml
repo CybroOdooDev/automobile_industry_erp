@@ -198,7 +198,7 @@
                             <field name="insurance_line_id" readonly="1"/>
                         </group>
                         <group string="Coverage &amp; Validity">
-                            <field name="insurance_type" readonly="1"/>
+                            <field name="insurance_coverage_type_id" readonly="1" options="{'no_open': True}"/>
                             <field name="insurance_duration_years" readonly="1"/>
                             <field name="insurance_start_date" readonly="1"/>
                             <field name="insurance_expiry_date" readonly="1"/>

@@ -1,0 +1,53 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <data noupdate="1">
+        <!-- Demo Insurance Plans -->
+        <record id="demo_ins_plan_hdfc_car_b2b" model="automobile.vehicle.insurance.line">
+            <field name="insurance_id" ref="demo_ins_partner_hdfc"/>
+            <field name="vehicle_type_id" ref="automobile_sales.vehicle_type_car"/>
+            <field name="insurance_type">bumper_to_bumper</field>
+            <field name="min_years">1</field>
+            <field name="rate_pct">3.2</field>
+        </record>
+
+        <record id="demo_ins_plan_hdfc_car_comp" model="automobile.vehicle.insurance.line">
+            <field name="insurance_id" ref="demo_ins_partner_hdfc"/>
+            <field name="vehicle_type_id" ref="automobile_sales.vehicle_type_car"/>
+            <field name="insurance_type">comprehensive</field>
+            <field name="min_years">1</field>
+            <field name="rate_pct">2.6</field>
+        </record>
+
+        <record id="demo_ins_plan_hdfc_bike_comp" model="automobile.vehicle.insurance.line">
+            <field name="insurance_id" ref="demo_ins_partner_hdfc"/>
+            <field name="vehicle_type_id" ref="automobile_sales.vehicle_type_bike"/>
+            <field name="insurance_type">comprehensive</field>
+            <field name="min_years">1</field>
+            <field name="rate_pct">2.2</field>
+        </record>
+
+        <record id="demo_ins_plan_icici_car_zdep" model="automobile.vehicle.insurance.line">
+            <field name="insurance_id" ref="demo_ins_partner_icici"/>
+            <field name="vehicle_type_id" ref="automobile_sales.vehicle_type_car"/>
+            <field name="insurance_type">zero_dep</field>
+            <field name="min_years">1</field>
+            <field name="rate_pct">3.8</field>
+        </record>
+
+        <record id="demo_ins_plan_icici_car_tp" model="automobile.vehicle.insurance.line">
+            <field name="insurance_id" ref="demo_ins_partner_icici"/>
+            <field name="vehicle_type_id" ref="automobile_sales.vehicle_type_car"/>
+            <field name="insurance_type">third_party</field>
+            <field name="min_years">3</field>
+            <field name="rate_pct">1.8</field>
+        </record>
+
+        <record id="demo_ins_plan_bajaj_car_comp" model="automobile.vehicle.insurance.line">
+            <field name="insurance_id" ref="demo_ins_partner_bajaj"/>
+            <field name="vehicle_type_id" ref="automobile_sales.vehicle_type_car"/>
+            <field name="insurance_type">comprehensive</field>
+            <field name="min_years">1</field>
+            <field name="rate_pct">2.75</field>
+        </record>
+    </data>
+</odoo>

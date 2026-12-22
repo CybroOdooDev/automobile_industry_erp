@@ -1,0 +1,69 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <data noupdate="1">
+        <!-- Demo Dealership Users -->
+        <record id="demo_user_salesperson" model="res.users">
+            <field name="name">Aarav Menon (Salesperson)</field>
+            <field name="login">auto_salesperson</field>
+            <field name="password">auto_salesperson</field>
+            <field name="email">aarav.sales@dealership.example.com</field>
+            <field name="group_ids" eval="[(6, 0, [ref('automobile_sales.group_automobile_salesperson')])]"/>
+        </record>
+
+        <record id="demo_user_sales_manager" model="res.users">
+            <field name="name">Meera Krishnan (Sales Manager)</field>
+            <field name="login">auto_sales_manager</field>
+            <field name="password">auto_sales_manager</field>
+            <field name="email">meera.manager@dealership.example.com</field>
+            <field name="group_ids" eval="[(6, 0, [ref('automobile_sales.group_automobile_sales_manager')])]"/>
+        </record>
+
+        <record id="demo_user_trade_employee" model="res.users">
+            <field name="name">Vikram Das (Trade Employee)</field>
+            <field name="login">auto_trade_employee</field>
+            <field name="password">auto_trade_employee</field>
+            <field name="email">vikram.trade@dealership.example.com</field>
+            <field name="group_ids" eval="[(6, 0, [ref('automobile_sales.group_trade_employee')])]"/>
+        </record>
+
+        <record id="demo_user_trade_inspector" model="res.users">
+            <field name="name">Neha Kapoor (Trade Inspector)</field>
+            <field name="login">auto_trade_inspector</field>
+            <field name="password">auto_trade_inspector</field>
+            <field name="email">neha.inspector@dealership.example.com</field>
+            <field name="group_ids" eval="[(6, 0, [ref('automobile_sales.group_trade_in_inspector')])]"/>
+        </record>
+
+        <record id="demo_user_quality_team" model="res.users">
+            <field name="name">Rohan Verma (Quality PDI)</field>
+            <field name="login">auto_quality_team</field>
+            <field name="password">auto_quality_team</field>
+            <field name="email">rohan.quality@dealership.example.com</field>
+            <field name="group_ids" eval="[(6, 0, [ref('automobile_sales.group_quality_team')])]"/>
+        </record>
+
+        <record id="demo_user_quality_inspector" model="res.users">
+            <field name="name">Ananya Rao (Quality Inspector)</field>
+            <field name="login">auto_quality_inspector</field>
+            <field name="password">auto_quality_inspector</field>
+            <field name="email">ananya.pdi@dealership.example.com</field>
+            <field name="group_ids" eval="[(6, 0, [ref('automobile_sales.group_quality_inspector')])]"/>
+        </record>
+
+        <record id="demo_user_rto_officer" model="res.users">
+            <field name="name">Karthik Nair (RTO Officer)</field>
+            <field name="login">auto_rto_officer</field>
+            <field name="password">auto_rto_officer</field>
+            <field name="email">karthik.rto@dealership.example.com</field>
+            <field name="group_ids" eval="[(6, 0, [ref('automobile_sales.group_rto_registration')])]"/>
+        </record>
+
+        <record id="demo_user_fleet_officer" model="res.users">
+            <field name="name">Siddharth Joshi (Fleet Officer)</field>
+            <field name="login">auto_fleet_officer</field>
+            <field name="password">auto_fleet_officer</field>
+            <field name="email">siddharth.fleet@dealership.example.com</field>
+            <field name="group_ids" eval="[(6, 0, [ref('automobile_sales.group_automobile_fleet_mrp')])]"/>
+        </record>
+    </data>
+</odoo>

@@ -1,0 +1,48 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<odoo>
+    <data noupdate="1">
+        <!-- Default Vehicle Safety Features -->
+        <record id="safety_feature_airbags" model="automobile.safety.feature">
+            <field name="name">Airbags</field>
+            <field name="color">1</field>
+            <field name="vehicle_type_ids" eval="[(6, 0, [ref('automobile_sales.vehicle_type_car')])]"/>
+        </record>
+        <record id="safety_feature_abs_ebd" model="automobile.safety.feature">
+            <field name="name">ABS with EBD</field>
+            <field name="color">2</field>
+            <field name="vehicle_type_ids"
+                   eval="[(6, 0, [ref('automobile_sales.vehicle_type_car'), ref('automobile_sales.vehicle_type_bike')])]"/>
+        </record>
+        <record id="safety_feature_esc" model="automobile.safety.feature">
+            <field name="name">Electronic Stability Control (ESC)</field>
+            <field name="color">3</field>
+            <field name="vehicle_type_ids" eval="[(6, 0, [ref('automobile_sales.vehicle_type_car')])]"/>
+        </record>
+        <record id="safety_feature_adas" model="automobile.safety.feature">
+            <field name="name">ADAS</field>
+            <field name="color">4</field>
+            <field name="vehicle_type_ids" eval="[(6, 0, [ref('automobile_sales.vehicle_type_car')])]"/>
+        </record>
+        <record id="safety_feature_hill_hold" model="automobile.safety.feature">
+            <field name="name">Hill Hold Assist</field>
+            <field name="color">5</field>
+            <field name="vehicle_type_ids" eval="[(6, 0, [ref('automobile_sales.vehicle_type_car')])]"/>
+        </record>
+        <record id="safety_feature_360_camera" model="automobile.safety.feature">
+            <field name="name">360° Camera</field>
+            <field name="color">6</field>
+            <field name="vehicle_type_ids" eval="[(6, 0, [ref('automobile_sales.vehicle_type_car')])]"/>
+        </record>
+        <record id="safety_feature_tpms" model="automobile.safety.feature">
+            <field name="name">TPMS (Tyre Pressure Monitoring)</field>
+            <field name="color">7</field>
+            <field name="vehicle_type_ids"
+                   eval="[(6, 0, [ref('automobile_sales.vehicle_type_car'), ref('automobile_sales.vehicle_type_bike')])]"/>
+        </record>
+        <record id="safety_feature_isofix" model="automobile.safety.feature">
+            <field name="name">ISOFIX Child Seat Mounts</field>
+            <field name="color">8</field>
+            <field name="vehicle_type_ids" eval="[(6, 0, [ref('automobile_sales.vehicle_type_car')])]"/>
+        </record>
+    </data>
+</odoo>

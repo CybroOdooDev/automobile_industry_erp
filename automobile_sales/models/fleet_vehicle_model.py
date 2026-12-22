@@ -287,21 +287,31 @@ class FleetVehicleModel(models.Model):
 
     @api.model
     def _backfill_vehicle_type_models(self):
-        """Internal helper to backfill vehicle type models."""
-        missing = self.sudo().search([
-            ('vehicle_type_model_id', '=', False),
-        ])
-        for rec in missing:
-            vtype = self._resolve_vehicle_type_model_by_code(rec.vehicle_type or 'car')
-            if vtype:
-                rec.with_context(skip_model_variant_sync=True).write({
-                    'vehicle_type_model_id': vtype.id,
-                    'has_airbags': vtype.has_airbags,
-                })
+        """Backfill vehicle_type_model_id and has_airbags safely via SQL during init."""
+        cr = self.env.cr
+        cr.execute("""
+            SELECT 1 FROM information_schema.tables
+            WHERE table_name = 'fleet_vehicle_type'
+        """)
+        if not cr.fetchone():
+            return True
+        cr.execute("""
+            UPDATE fleet_vehicle_model AS m
+               SET vehicle_type_model_id = vt.id,
+                   has_airbags = COALESCE(vt.has_airbags, FALSE)
+              FROM (
+                  SELECT DISTINCT ON (vehicle_type) id, vehicle_type, has_airbags
+                    FROM fleet_vehicle_type
+                   ORDER BY vehicle_type, id ASC
+              ) AS vt
+             WHERE m.vehicle_type_model_id IS NULL
+               AND vt.vehicle_type = COALESCE(m.vehicle_type, 'car')
+        """)
         return True
 
     def init(self):
         """Handle init."""
+        super().init()
         self._backfill_vehicle_type_models()
 
     @api.depends('child_model_ids')

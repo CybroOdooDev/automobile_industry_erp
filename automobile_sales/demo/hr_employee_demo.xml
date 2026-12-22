@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <data noupdate="1">
+        <!-- Demo Dealership Employees -->
+        <record id="demo_emp_salesperson" model="hr.employee">
+            <field name="name">Aarav Menon</field>
+            <field name="user_id" ref="demo_user_salesperson"/>
+            <field name="work_email">aarav.sales@dealership.example.com</field>
+            <field name="work_phone">+91-9800001001</field>
+        </record>
+
+        <record id="demo_emp_trade_employee" model="hr.employee">
+            <field name="name">Vikram Das</field>
+            <field name="user_id" ref="demo_user_trade_employee"/>
+            <field name="work_email">vikram.trade@dealership.example.com</field>
+            <field name="work_phone">+91-9800001002</field>
+        </record>
+
+        <record id="demo_emp_quality_team" model="hr.employee">
+            <field name="name">Rohan Verma</field>
+            <field name="user_id" ref="demo_user_quality_team"/>
+            <field name="work_email">rohan.quality@dealership.example.com</field>
+            <field name="work_phone">+91-9800001003</field>
+        </record>
+
+        <record id="demo_emp_rto_officer" model="hr.employee">
+            <field name="name">Karthik Nair</field>
+            <field name="user_id" ref="demo_user_rto_officer"/>
+            <field name="work_email">karthik.rto@dealership.example.com</field>
+            <field name="work_phone">+91-9800001004</field>
+        </record>
+    </data>
+</odoo>

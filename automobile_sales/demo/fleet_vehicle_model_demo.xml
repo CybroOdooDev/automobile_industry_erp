@@ -1,19 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <odoo>
     <data noupdate="1">
-        <!-- Demo Vehicle Brands -->
-        <record id="demo_brand_honda" model="fleet.vehicle.model.brand">
-            <field name="name">Honda</field>
-        </record>
-
-        <record id="demo_brand_hyundai" model="fleet.vehicle.model.brand">
-            <field name="name">Hyundai</field>
-        </record>
-
-        <record id="demo_brand_royal_enfield" model="fleet.vehicle.model.brand">
-            <field name="name">Royal Enfield</field>
-        </record>
-
         <!-- Demo Parent Vehicle Models -->
         <record id="demo_model_city_parent" model="fleet.vehicle.model">
             <field name="name">City</field>
@@ -116,91 +103,5 @@
             <field name="safety_feature_ids" eval="[(6, 0, [ref('automobile_sales.safety_feature_abs_ebd'), ref('automobile_sales.safety_feature_tpms')])]"/>
             <field name="customization_possible" eval="False"/>
         </record>
-
-        <!-- Demo Test Drive Fleet Units -->
-        <record id="demo_fleet_td_city_vx" model="fleet.vehicle">
-            <field name="parent_model_id" ref="demo_model_city_parent"/>
-            <field name="model_id" ref="demo_model_city_vx"/>
-            <field name="vehicle_role">demo_test_drive</field>
-            <field name="state_id" ref="automobile_sales.fleet_vehicle_state_demo"/>
-            <field name="vin_sn">MHRGM6850DEMO0001</field>
-            <field name="license_plate">KL-07-TD-0001</field>
-            <field name="odometer">1250.0</field>
-            <field name="color">Radiant Red</field>
-        </record>
-
-        <record id="demo_fleet_td_creta_sx" model="fleet.vehicle">
-            <field name="parent_model_id" ref="demo_model_creta_parent"/>
-            <field name="model_id" ref="demo_model_creta_sx"/>
-            <field name="vehicle_role">demo_test_drive</field>
-            <field name="state_id" ref="automobile_sales.fleet_vehicle_state_demo"/>
-            <field name="vin_sn">MALBM51BLDEMO0002</field>
-            <field name="license_plate">KL-07-TD-0002</field>
-            <field name="odometer">890.0</field>
-            <field name="color">Abyss Black</field>
-        </record>
-
-        <record id="demo_fleet_td_classic" model="fleet.vehicle">
-            <field name="parent_model_id" ref="demo_model_classic_parent"/>
-            <field name="model_id" ref="demo_model_classic_signals"/>
-            <field name="vehicle_role">demo_test_drive</field>
-            <field name="state_id" ref="automobile_sales.fleet_vehicle_state_demo"/>
-            <field name="vin_sn">ME3U3S5F0DEMO0003</field>
-            <field name="license_plate">KL-07-TD-0003</field>
-            <field name="odometer">420.0</field>
-            <field name="color">Marsh Grey</field>
-        </record>
-
-        <!-- Showroom Stock Fleet Units -->
-        <record id="demo_fleet_stock_city_vx" model="fleet.vehicle">
-            <field name="parent_model_id" ref="demo_model_city_parent"/>
-            <field name="model_id" ref="demo_model_city_vx"/>
-            <field name="vehicle_role">showroom_stock</field>
-            <field name="state_id" ref="automobile_sales.fleet_vehicle_state_showroom_stock"/>
-            <field name="vin_sn">MHRGM6850STK00001</field>
-            <field name="color">Radiant Red</field>
-        </record>
-
-        <record id="demo_fleet_stock_city_zx" model="fleet.vehicle">
-            <field name="parent_model_id" ref="demo_model_city_parent"/>
-            <field name="model_id" ref="demo_model_city_zx"/>
-            <field name="vehicle_role">showroom_stock</field>
-            <field name="state_id" ref="automobile_sales.fleet_vehicle_state_showroom_stock"/>
-            <field name="vin_sn">MHRGM6850STK00002</field>
-            <field name="color">Platinum White</field>
-        </record>
-
-        <record id="demo_fleet_stock_creta_sx" model="fleet.vehicle">
-            <field name="parent_model_id" ref="demo_model_creta_parent"/>
-            <field name="model_id" ref="demo_model_creta_sx"/>
-            <field name="vehicle_role">showroom_stock</field>
-            <field name="state_id" ref="automobile_sales.fleet_vehicle_state_showroom_stock"/>
-            <field name="vin_sn">MALBM51BLSTK00003</field>
-            <field name="color">Abyss Black</field>
-        </record>
-
-        <record id="demo_fleet_stock_classic" model="fleet.vehicle">
-            <field name="parent_model_id" ref="demo_model_classic_parent"/>
-            <field name="model_id" ref="demo_model_classic_signals"/>
-            <field name="vehicle_role">showroom_stock</field>
-            <field name="state_id" ref="automobile_sales.fleet_vehicle_state_showroom_stock"/>
-            <field name="vin_sn">ME3U3S5F0STK00004</field>
-            <field name="color">Marsh Grey</field>
-        </record>
-
-        <!-- Customer Purchased Vehicle (for testing manual Insurance Policy filtering) -->
-        <record id="demo_fleet_sold_sneha" model="fleet.vehicle">
-            <field name="parent_model_id" ref="demo_model_city_parent"/>
-            <field name="model_id" ref="demo_model_city_vx"/>
-            <field name="vehicle_role">customer_sold</field>
-            <field name="state_id" ref="automobile_sales.fleet_vehicle_state_delivered"/>
-            <field name="customer_id" ref="demo_customer_sneha"/>
-            <field name="vin_sn">MHRGM6850SOLD0001</field>
-            <field name="license_plate">KL-07-CD-4545</field>
-            <field name="color">Radiant Red</field>
-        </record>
-
-        <!-- Seed initial warehouse stock for demo vehicle models so full SO->PDI->Delivery flow works out of the box -->
-        <function model="fleet.vehicle.model" name="_demo_seed_stock_quantities" eval="[[ref('demo_model_city_vx'), ref('demo_model_city_zx'), ref('demo_model_creta_sx'), ref('demo_model_classic_signals')]]"/>
     </data>
 </odoo>

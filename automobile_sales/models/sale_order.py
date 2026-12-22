@@ -3,11 +3,11 @@
 from datetime import datetime, timedelta
 import uuid
 
+from markupsafe import Markup
 import pytz
 
 from odoo import Command, api, fields, models, _
 from odoo.exceptions import AccessError, UserError
-from odoo.tools import html_escape
 
 from .automobile_insurance import INSURANCE_DURATION_SELECTION
 
@@ -823,21 +823,28 @@ class SaleOrder(models.Model):
             self.partner_id.display_name or '-',
             self.name,
         )
-        activity_note = _(
-            '<p><strong>Customer Rejected Quotation — Follow-Up Call Scheduled</strong></p>'
+        activity_note = Markup(
+            '<p><strong>%s</strong></p>'
             '<ul>'
-            '<li><strong>Quotation:</strong> %s</li>'
-            '<li><strong>Customer:</strong> %s (%s)</li>'
-            '<li><strong>Salesperson:</strong> %s</li>'
-            '<li><strong>Vehicle:</strong> %s</li>'
-            '<li><strong>Rejection Reason:</strong> %s</li>'
-            '</ul>',
-            html_escape(self.name or '-'),
-            html_escape(self.partner_id.display_name or '-'),
-            html_escape(self.partner_id.phone or self.partner_id.email or '-'),
-            html_escape(salesperson.name or '-'),
-            html_escape(vehicle_label),
-            html_escape(reason),
+            '<li><strong>%s</strong> %s</li>'
+            '<li><strong>%s</strong> %s (%s)</li>'
+            '<li><strong>%s</strong> %s</li>'
+            '<li><strong>%s</strong> %s</li>'
+            '<li><strong>%s</strong> %s</li>'
+            '</ul>'
+        ) % (
+            _('Customer Rejected Quotation — Follow-Up Call Scheduled'),
+            _('Quotation:'),
+            self.name or '-',
+            _('Customer:'),
+            self.partner_id.display_name or '-',
+            self.partner_id.phone or self.partner_id.email or '-',
+            _('Salesperson:'),
+            salesperson.name or '-',
+            _('Vehicle:'),
+            vehicle_label,
+            _('Rejection Reason:'),
+            reason,
         )
         self.sudo().activity_schedule(
             act_type_xmlid='mail.mail_activity_data_call',
@@ -1665,8 +1672,8 @@ class SaleOrder(models.Model):
             })
         return vals
 
-    def _ensure_pdi_and_rto_records(self, picking=None):
-        """Ensure pdi and rto records exists and is synchronized."""
+    def _ensure_post_confirmation_records(self, picking=None):
+        """Ensure PDI, Insurance Policy, RTO Registration, and Delivery cross-links exist and are synchronized."""
         Pdi = self.env['automobile.pdi'].sudo()
         Rto = self.env['automobile.rto.registration'].sudo()
         for order in self:
@@ -1878,6 +1885,9 @@ class SaleOrder(models.Model):
                     or (order.job_card_id.user_id if order.job_card_id else False)
                     or self.env.user
                 )
+                contact_info = ' / '.join(
+                    part for part in (order.partner_id.phone, order.partner_id.email) if part
+                ) or '-'
                 primary_picking.sudo().activity_schedule(
                     act_type_xmlid='mail.mail_activity_data_call',
                     date_deadline=fields.Date.context_today(order),
@@ -1886,12 +1896,15 @@ class SaleOrder(models.Model):
                         order.partner_id.display_name or '-',
                         order.name,
                     ),
-                    note=_(
-                        '<p>Vehicle PDI, Insurance, RTO Registration, Road Tax, Number Plate fitment, and Full Customer Payment are complete.</p>'
-                        '<p>Contact customer <strong>%s</strong> (%s / %s) to coordinate handover and share remaining delivery details.</p>',
-                        html_escape(order.partner_id.display_name or '-'),
-                        html_escape(order.partner_id.phone or '-'),
-                        html_escape(order.partner_id.email or '-'),
+                    note=Markup(
+                        '<p>%s</p>'
+                        '<p>%s <strong>%s</strong> (%s) %s</p>'
+                    ) % (
+                        _('Vehicle PDI, Insurance, RTO Registration, Road Tax, Number Plate fitment, and Full Customer Payment are complete.'),
+                        _('Contact customer'),
+                        order.partner_id.display_name or '-',
+                        contact_info,
+                        _('to coordinate handover and share remaining delivery details.'),
                     ),
                     user_id=salesperson.id,
                 )

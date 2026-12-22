@@ -203,9 +203,17 @@ class AutomobileInsurancePolicy(models.Model):
         tracking=True,
         help='Agent contact associated with the chosen insurance company.',
     )
+    coverage_type_id = fields.Many2one(
+        'automobile.insurance.coverage.type',
+        related='insurance_line_id.coverage_type_id',
+        string='Coverage Type',
+        store=True,
+        readonly=True,
+        help='Coverage Type referenced from insurance_line_id.coverage_type_id.',
+    )
     insurance_type = fields.Selection(
         related='insurance_line_id.insurance_type',
-        string='Coverage Type',
+        string='Coverage Type (Legacy)',
         store=True,
         readonly=True,
         help='Coverage Type referenced from insurance_line_id.insurance_type.',
@@ -934,6 +942,8 @@ class AutomobileInsurancePolicy(models.Model):
     def _get_insurance_type_label(self):
         """Return insurance type label."""
         self.ensure_one()
+        if self.coverage_type_id:
+            return self.coverage_type_id.name or ''
         if not self.insurance_type:
             return ''
         sel = dict(self.insurance_line_id._fields['insurance_type']._description_selection(self.env))

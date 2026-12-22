@@ -368,9 +368,16 @@ class AutomobileJobCard(models.Model):
         readonly=True,
         help='Partnership Rate (%) referenced from insurance_line_id.partnership_rate.',
     )
+    coverage_type_id = fields.Many2one(
+        'automobile.insurance.coverage.type',
+        related='insurance_line_id.coverage_type_id',
+        string='Coverage Type',
+        readonly=True,
+        help='Coverage Type referenced from insurance_line_id.coverage_type_id.',
+    )
     insurance_type = fields.Selection(
         related='insurance_line_id.insurance_type',
-        string='Coverage Type',
+        string='Coverage Type (Legacy)',
         readonly=True,
         help='Coverage Type referenced from insurance_line_id.insurance_type.',
     )

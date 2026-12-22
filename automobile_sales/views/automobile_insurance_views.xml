@@ -48,7 +48,7 @@
                             <field name="line_ids">
                                 <list editable="bottom">
                                     <field name="vehicle_type_id" options="{'no_create': True}"/>
-                                    <field name="insurance_type"/>
+                                    <field name="coverage_type_id" required="1"/>
                                     <field name="min_years"/>
                                     <field name="rate_pct"/>
                                     <field name="name" optional="show"/>
@@ -87,11 +87,11 @@
                 <field name="name"/>
                 <field name="insurance_company_id"/>
                 <field name="vehicle_type_id"/>
-                <field name="insurance_type"/>
+                <field name="coverage_type_id"/>
                 <group>
                     <filter string="Insurance Company" name="group_insurance_company" context="{'group_by': 'insurance_company_id'}"/>
                     <filter string="Vehicle Type" name="group_vehicle_type" context="{'group_by': 'vehicle_type_id'}"/>
-                    <filter string="Coverage Type" name="group_insurance_type" context="{'group_by': 'insurance_type'}"/>
+                    <filter string="Coverage Type" name="group_coverage_type" context="{'group_by': 'coverage_type_id'}"/>
                 </group>
             </search>
         </field>
@@ -150,6 +150,58 @@
             </p>
             <p>
                 Configure insurance companies, their agents, partnership rates, and vehicle-type insurance plans.
+            </p>
+        </field>
+    </record>
+
+    <!-- Insurance Coverage Types Views & Action -->
+    <record id="view_automobile_insurance_coverage_type_list" model="ir.ui.view">
+        <field name="name">automobile.insurance.coverage.type.list</field>
+        <field name="model">automobile.insurance.coverage.type</field>
+        <field name="arch" type="xml">
+            <list string="Insurance Coverage Types">
+                <field name="sequence" widget="handle"/>
+                <field name="name"/>
+                <field name="code" optional="show"/>
+                <field name="description" optional="show"/>
+                <field name="active" optional="hide"/>
+            </list>
+        </field>
+    </record>
+
+    <record id="view_automobile_insurance_coverage_type_form" model="ir.ui.view">
+        <field name="name">automobile.insurance.coverage.type.form</field>
+        <field name="model">automobile.insurance.coverage.type</field>
+        <field name="arch" type="xml">
+            <form string="Insurance Coverage Type">
+                <sheet>
+                    <widget name="web_ribbon" text="Archived" bg_color="text-bg-danger" invisible="active"/>
+                    <group>
+                        <group>
+                            <field name="name"/>
+                            <field name="code"/>
+                            <field name="sequence"/>
+                            <field name="active" invisible="1"/>
+                        </group>
+                        <group>
+                            <field name="description" placeholder="Optional description of coverage benefits..."/>
+                        </group>
+                    </group>
+                </sheet>
+            </form>
+        </field>
+    </record>
+
+    <record id="action_automobile_insurance_coverage_type" model="ir.actions.act_window">
+        <field name="name">Insurance Coverage Types</field>
+        <field name="res_model">automobile.insurance.coverage.type</field>
+        <field name="view_mode">list,form</field>
+        <field name="help" type="html">
+            <p class="o_view_nocontent_smiling_face">
+                Add an Insurance Coverage Type
+            </p>
+            <p>
+                Configure coverage types (e.g. Bumper to Bumper, Comprehensive, Zero Depreciation, Third Party) available for vehicle insurance plans.
             </p>
         </field>
     </record>

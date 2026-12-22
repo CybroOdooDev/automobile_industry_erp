@@ -56,8 +56,8 @@ class AccountMove(models.Model):
             )._trigger_automobile_delivery_ready_after_payment()
         return res
 
-    def _trigger_automobile_rto_after_payment(self):
-        """Internal helper to trigger automobile rto after payment."""
+    def _trigger_automobile_delivery_ready_after_payment(self):
+        """Sync automobile delivery readiness once customer invoice payment is completed."""
         candidate_orders = self.mapped('invoice_line_ids.sale_line_ids.order_id')
         candidate_orders.invalidate_recordset(['is_customer_invoice_paid'])
         orders = candidate_orders.filtered(
@@ -69,6 +69,10 @@ class AccountMove(models.Model):
         )
         if orders:
             orders.sudo()._sync_automobile_delivery_readiness()
+
+    def _trigger_automobile_rto_after_payment(self):
+        """Backward-compatible alias for _trigger_automobile_delivery_ready_after_payment."""
+        return self._trigger_automobile_delivery_ready_after_payment()
 
 
 class AccountMoveLine(models.Model):
