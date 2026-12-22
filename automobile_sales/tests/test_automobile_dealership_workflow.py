@@ -575,6 +575,12 @@ class TestAutomobileDealershipWorkflow(TransactionCase):
 
         # Quality Team completes every line (status + mandatory photo), submits -> Quality Inspector passes
         pdi = order.pdi_id
+        pdi.sudo().write({'inspector_id': self.user_quality_insp.id})
+        pdi.with_user(self.user_quality_insp).write({
+            'quality_user_id': self.user_quality.id,
+            'inspection_deadline': fields.Datetime.now(),
+        })
+        pdi.with_user(self.user_quality_insp).action_assign_quality_employee()
         pdi.with_user(self.user_quality).action_start_inspection()
         sample_photo = base64.b64encode(b'valid-pdi-photo')
         for line in pdi.line_ids:
@@ -759,6 +765,12 @@ class TestAutomobileDealershipWorkflow(TransactionCase):
         self.assertFalse(order.rto_id)
 
         pdi = order.pdi_id
+        pdi.sudo().write({'inspector_id': self.user_quality_insp.id})
+        pdi.with_user(self.user_quality_insp).write({
+            'quality_user_id': self.user_quality.id,
+            'inspection_deadline': fields.Datetime.now(),
+        })
+        pdi.with_user(self.user_quality_insp).action_assign_quality_employee()
         pdi.with_user(self.user_quality).action_start_inspection()
         sample_photo = base64.b64encode(b'pdi-evidence')
         first_line = pdi.line_ids[:1]
@@ -896,6 +908,12 @@ class TestAutomobileDealershipWorkflow(TransactionCase):
         pdi1 = order.pdi_id
 
         # 4.2: Cannot submit with pending items or missing line photos
+        pdi1.sudo().write({'inspector_id': self.user_quality_insp.id})
+        pdi1.with_user(self.user_quality_insp).write({
+            'quality_user_id': self.user_quality.id,
+            'inspection_deadline': fields.Datetime.now(),
+        })
+        pdi1.with_user(self.user_quality_insp).action_assign_quality_employee()
         pdi1.with_user(self.user_quality).action_start_inspection()
         with self.assertRaises(UserError):
             pdi1.with_user(self.user_quality).action_submit_pdi()
@@ -932,6 +950,12 @@ class TestAutomobileDealershipWorkflow(TransactionCase):
         self.assertEqual(pdi1.state, 'failed')
 
         # 4.6: Fail Attempt #2 with Vendor Return (0 other stock -> creates Replacement PO, not treated as available)
+        pdi2.sudo().write({'inspector_id': self.user_quality_insp.id})
+        pdi2.with_user(self.user_quality_insp).write({
+            'quality_user_id': self.user_quality.id,
+            'inspection_deadline': fields.Datetime.now(),
+        })
+        pdi2.with_user(self.user_quality_insp).action_assign_quality_employee()
         pdi2.with_user(self.user_quality).action_start_inspection()
         for line in pdi2.line_ids:
             line.with_user(self.user_quality).write({
@@ -978,6 +1002,12 @@ class TestAutomobileDealershipWorkflow(TransactionCase):
             'inventory_quantity': current_qty + 2.0,
         }).action_apply_inventory()
 
+        pdi3.sudo().write({'inspector_id': self.user_quality_insp.id})
+        pdi3.with_user(self.user_quality_insp).write({
+            'quality_user_id': self.user_quality.id,
+            'inspection_deadline': fields.Datetime.now(),
+        })
+        pdi3.with_user(self.user_quality_insp).action_assign_quality_employee()
         pdi3.with_user(self.user_quality).action_start_inspection()
         for line in pdi3.line_ids:
             line.with_user(self.user_quality).write({
@@ -3247,6 +3277,273 @@ class TestAutomobileDealershipWorkflow(TransactionCase):
         self.assertEqual(policy_draft.fleet_model_id, variant_2)
         self.assertEqual(policy_draft.fleet_vehicle_id, sold_civic)
         self.assertNotIn(sold_city, policy_draft.available_fleet_vehicle_ids)
+
+    def test_18_pdi_new_banners_and_insurance_policy_blank_new(self):
+        """Verify PDI creation hides stock/employee warnings until saved and Insurance Policy New opens blank."""
+        pdi_arch = self.env['automobile.pdi'].with_user(self.user_quality_insp).get_view(
+            view_id=self.env.ref('automobile_sales.view_automobile_pdi_form').id,
+            view_type='form',
+        )['arch']
+        self.assertIn("not id or is_delivery_vehicle_in_stock or state in ('passed', 'failed')", pdi_arch)
+        self.assertIn("not id or employee_notified or state in ('passed', 'failed')", pdi_arch)
+        self.assertIn("not id or state != 'draft' or employee_notified", pdi_arch)
+
+        policy_arch = self.env['automobile.insurance.policy'].get_view(
+            view_id=self.env.ref('automobile_sales.automobile_insurance_policy_view_form').id,
+            view_type='form',
+        )['arch']
+        self.assertIn('invisible="not partner_id"', policy_arch)
+        self.assertNotIn('name="vehicle_product_id"', policy_arch)
+
+        sole_owner = self.env['res.partner'].create({
+            'name': 'Sole Demo Vehicle Owner',
+            'phone': '+91-9000011111',
+            'email': 'sole.owner@example.com',
+        })
+        veh_sold = self.env['fleet.vehicle'].sudo().create({
+            'parent_model_id': self.model_city_parent.id,
+            'model_id': self.model_city.id,
+            'vehicle_role': 'customer_sold',
+            'customer_id': sole_owner.id,
+            'vin_sn': 'VIN-SOLE-OWNER-1',
+        })
+        veh_assigned = self.env['fleet.vehicle'].sudo().create({
+            'parent_model_id': self.model_city_parent.id,
+            'model_id': self.model_city.id,
+            'vehicle_role': 'showroom_stock',
+            'customer_id': sole_owner.id,
+            'vin_sn': 'VIN-SOLE-OWNER-2',
+        })
+        spec = {
+            'partner_id': {},
+            'customer_phone': {},
+            'customer_email': {},
+            'sale_order_id': {},
+            'parent_fleet_model_id': {},
+            'fleet_model_id': {},
+            'fleet_vehicle_id': {},
+            'available_parent_model_ids': {},
+            'available_fleet_model_ids': {},
+            'available_fleet_vehicle_ids': {},
+            'ex_showroom_price': {},
+        }
+        initial = self.env['automobile.insurance.policy'].onchange({}, [], spec)['value']
+        self.assertFalse(initial.get('partner_id'))
+        self.assertFalse(initial.get('parent_fleet_model_id'))
+        self.assertFalse(initial.get('fleet_model_id'))
+        self.assertFalse(initial.get('fleet_vehicle_id'))
+        self.assertEqual(initial.get('ex_showroom_price', 0.0), 0.0)
+
+        policy_cust = self.env['automobile.insurance.policy'].new({'partner_id': sole_owner.id})
+        policy_cust._compute_available_customer_vehicles()
+        policy_cust._onchange_partner_id()
+        self.assertEqual(policy_cust.customer_phone, '+91-9000011111')
+        self.assertEqual(policy_cust.customer_email, 'sole.owner@example.com')
+        self.assertFalse(policy_cust.parent_fleet_model_id)
+        self.assertFalse(policy_cust.fleet_model_id)
+        self.assertFalse(policy_cust.fleet_vehicle_id)
+        self.assertEqual(policy_cust.ex_showroom_price, 0.0)
+        self.assertIn(veh_sold, policy_cust.available_fleet_vehicle_ids)
+        self.assertIn(veh_assigned, policy_cust.available_fleet_vehicle_ids)
+
+    def test_19_pdi_assigned_lock_manual_ui_duplicate_and_validation(self):
+        """Verify PDI assigned lock, form arrangement/auto-fill, duplicate prevention, start-gate, photo error, and post-submit rules."""
+        Pdi = self.env['automobile.pdi']
+        # 1. Verify form view arrangement (company, partner, variant, VIN, sale_order) and button rules
+        pdi_view = self.env.ref('automobile_sales.view_automobile_pdi_form')
+        raw_arch = pdi_view.arch_db
+        veh_group_arch = raw_arch[raw_arch.index('string="Vehicle &amp; Order"'):]
+        idx_company = veh_group_arch.index('name="company_id"')
+        idx_partner = veh_group_arch.index('name="partner_id"')
+        idx_variant = veh_group_arch.index('name="fleet_vehicle_id"')
+        idx_vin = veh_group_arch.index('name="vin_sn"')
+        idx_so = veh_group_arch.index('name="sale_order_id"')
+        self.assertTrue(idx_company < idx_partner < idx_variant < idx_vin < idx_so)
+        pdi_arch = Pdi.with_user(self.user_quality_insp).get_view(
+            view_id=pdi_view.id,
+            view_type='form',
+        )['arch']
+        self.assertIn("state != 'in_progress' or not is_delivery_vehicle_in_stock or not all_lines_checked", pdi_arch)
+        self.assertIn('invisible="state != \'submitted\'"', pdi_arch)
+        self.assertNotIn('action_open_latest_followup_pdi', pdi_arch)
+        self.assertNotIn('name="previous_pdi_ids"', pdi_arch)
+        self.assertNotIn('name="vehicle_product_id"', pdi_arch)
+        self.assertNotIn('name="fleet_model_id"', pdi_arch)
+        self.assertIn('name="page_checklist"', pdi_arch)
+        self.assertIn('name="page_related_pdis"', pdi_arch)
+        self.assertIn('name="related_pdi_ids"', pdi_arch)
+        # Non-inspector Quality Team user cannot access Related PDIs page
+        team_arch = Pdi.with_user(self.user_quality).get_view(
+            view_id=pdi_view.id,
+            view_type='form',
+        )['arch']
+        self.assertNotIn('name="page_related_pdis"', team_arch)
+        self.assertNotIn('name="related_pdi_ids"', team_arch)
+        # Customer and Vehicle Variant (fleet.vehicle) are editable in draft without SO, readonly when SO is set; vin_sn is readonly
+        for fname in ('partner_id', 'fleet_vehicle_id'):
+            self.assertIn(f'name="{fname}"', pdi_arch)
+            self.assertIn("readonly=\"state != 'draft' or bool(sale_order_id)\"", pdi_arch)
+        self.assertIn('name="vin_sn"', pdi_arch)
+        self.assertIn('name="sale_order_id" readonly="state != \'draft\'"', pdi_arch)
+
+        # 2. Setup customer, vehicle variant, VIN, and Sales Order
+        cust_pdi = self.env['res.partner'].create({'name': 'PDI Flow Customer', 'email': 'pdi.flow@example.com'})
+        other_cust = self.env['res.partner'].create({'name': 'Other PDI Customer'})
+        vin_1 = self.env['fleet.vehicle'].sudo().create({
+            'parent_model_id': self.model_city_parent.id,
+            'model_id': self.model_city.id,
+            'product_id': self.model_city.product_id.id,
+            'vehicle_role': 'customer_sold',
+            'customer_id': cust_pdi.id,
+            'company_id': self.company.id,
+            'vin_sn': 'VIN-PDI-FLOW-001',
+        })
+        other_model = self.env['fleet.vehicle.model'].sudo().create({
+            'name': 'City VX Manual',
+            'parent_model': self.model_city_parent.id,
+            'brand_id': self.brand.id,
+            'vehicle_type': 'car',
+            'base_list_price': 1400000.0,
+        })
+        other_vin = self.env['fleet.vehicle'].sudo().create({
+            'parent_model_id': self.model_city_parent.id,
+            'model_id': other_model.id,
+            'product_id': other_model.product_id.id,
+            'vehicle_role': 'customer_sold',
+            'customer_id': other_cust.id,
+            'company_id': self.company.id,
+            'vin_sn': 'VIN-PDI-OTHER-002',
+        })
+
+        # 2a. Customer-first UI flow: filters Vehicle Variant (fleet.vehicle) by customer & fills VIN Number
+        draft_cust = Pdi.with_user(self.user_quality_insp).new({'company_id': self.company.id})
+        draft_cust.partner_id = cust_pdi
+        draft_cust._compute_available_vehicle_options()
+        draft_cust._onchange_partner_id()
+        self.assertIn(vin_1.id, draft_cust.available_fleet_vehicle_ids._origin.ids)
+        self.assertNotIn(other_vin.id, draft_cust.available_fleet_vehicle_ids._origin.ids)
+        draft_cust.fleet_vehicle_id = vin_1
+        draft_cust._compute_available_vehicle_options()
+        draft_cust._onchange_fleet_vehicle_id()
+        self.assertEqual(draft_cust.vin_sn, 'VIN-PDI-FLOW-001')
+        self.assertEqual(draft_cust.fleet_model_id, self.model_city)
+
+        # 2b. Sales-Order-first UI flow: auto-fills company, customer, Vehicle Variant (fleet.vehicle), VIN Number
+        so = self.env['sale.order'].sudo().create({
+            'partner_id': cust_pdi.id,
+            'user_id': self.user_sales.id,
+            'company_id': self.company.id,
+            'parent_fleet_model_id': self.model_city_parent.id,
+            'fleet_model_id': self.model_city.id,
+            'vehicle_product_id': self.model_city.product_id.id,
+            'fleet_vehicle_id': vin_1.id,
+        })
+        draft_so = Pdi.with_user(self.user_quality_insp).new({})
+        draft_so.sale_order_id = so
+        draft_so._compute_available_vehicle_options()
+        draft_so._onchange_sale_order_id()
+        self.assertEqual(draft_so.company_id, so.company_id)
+        self.assertEqual(draft_so.partner_id, cust_pdi)
+        self.assertEqual(draft_so.fleet_vehicle_id, vin_1)
+        self.assertEqual(draft_so.vin_sn, 'VIN-PDI-FLOW-001')
+        self.assertEqual(draft_so.fleet_model_id, self.model_city)
+
+        # 3. Quality Inspector creates standalone PDI for vin_1 -> fleet_model_id & vehicle_product_id computed; NO inspector creation email sent; duplicate active PDI blocked
+        self.user_quality_insp.sudo().write({'email': 'pdi.insp.notify@example.com'})
+        pdi = Pdi.with_user(self.user_quality_insp).create({
+            'company_id': self.company.id,
+            'partner_id': cust_pdi.id,
+            'fleet_vehicle_id': vin_1.id,
+            'inspector_id': self.user_quality_insp.id,
+        })
+        self.assertEqual(pdi.vin_sn, 'VIN-PDI-FLOW-001')
+        self.assertEqual(pdi.fleet_model_id, self.model_city)
+        self.assertEqual(pdi.vehicle_product_id, self.model_city.product_id)
+        insp_mails = self.env['mail.mail'].sudo().search([
+            ('model', '=', 'automobile.pdi'),
+            ('res_id', '=', pdi.id),
+        ])
+        self.assertFalse(insp_mails, 'Inspector creating PDI directly should not send inspector creation email.')
+        self.assertEqual(pdi.state, 'draft')
+        with self.assertRaises(ValidationError) as ctx:
+            Pdi.with_user(self.user_quality_insp).create({
+                'company_id': self.company.id,
+                'fleet_vehicle_id': vin_1.id,
+                'inspector_id': self.user_quality_insp.id,
+            })
+        self.assertIn(pdi.name, str(ctx.exception))
+
+        # 4a. Cannot mark checklist items passed/failed in draft before Start Inspection
+        with self.assertRaises(UserError):
+            pdi.line_ids[:1].with_user(self.user_quality_insp).write({'status': 'passed'})
+
+        # 1. Assign & Notify changes state to 'assigned' and blocks updates even by Quality Inspector
+        pdi.with_user(self.user_quality_insp).write({
+            'quality_user_id': self.user_quality.id,
+            'inspection_deadline': fields.Datetime.now(),
+        })
+        pdi.with_user(self.user_quality_insp).action_assign_quality_employee()
+        self.assertEqual(pdi.state, 'assigned')
+        self.assertTrue(pdi.employee_notified)
+        self.assertFalse(pdi.is_editable)
+        with self.assertRaises(AccessError):
+            pdi.with_user(self.user_quality_insp).write({'notes': 'Should be blocked in assigned'})
+        with self.assertRaises(AccessError):
+            pdi.with_user(self.user_quality).write({'notes': 'Employee also blocked in assigned'})
+        with self.assertRaises(AccessError):
+            pdi.line_ids[:1].with_user(self.user_quality).write({'status': 'passed'})
+
+        # 4b. Start Inspection -> in_progress; Submit hidden until all checked; Photo ValidationError
+        pdi.with_user(self.user_quality).action_start_inspection()
+        self.assertEqual(pdi.state, 'in_progress')
+        self.assertFalse(pdi.all_lines_checked)
+
+        # 5a. Inspector cannot Mark Passed / Failed before submission
+        with self.assertRaises(UserError):
+            pdi.with_user(self.user_quality_insp).action_pass_pdi()
+        with self.assertRaises(UserError):
+            pdi.with_user(self.user_quality_insp).action_fail_pdi()
+
+        # Mark first line failed, rest passed, NO photo yet -> all_lines_checked=True, submit raises ValidationError
+        first_line = pdi.line_ids[:1]
+        first_line.with_user(self.user_quality).write({'status': 'failed', 'remarks': 'Scratch'})
+        pdi.line_ids[1:].with_user(self.user_quality).write({'status': 'passed'})
+        self.assertTrue(pdi.all_lines_checked)
+        with self.assertRaises(ValidationError) as photo_err:
+            pdi.with_user(self.user_quality).action_submit_pdi()
+        self.assertIn('Please ensure all checklist item have attach inspection photo', str(photo_err.exception))
+
+        # Attach photos and submit
+        sample_photo = base64.b64encode(b'pdi19-photo').decode()
+        for line in pdi.line_ids:
+            line.with_user(self.user_quality).write({'photo': sample_photo, 'photo_filename': f'{line.id}.jpg'})
+        pdi.with_user(self.user_quality).action_submit_pdi()
+        self.assertEqual(pdi.state, 'submitted')
+
+        # 5b. Failed checklist line status cannot be changed after submission or on Mark Passed override
+        with self.assertRaises(AccessError):
+            first_line.with_user(self.user_quality_insp).write({'status': 'passed'})
+        override_act = pdi.with_user(self.user_quality_insp).action_pass_pdi()
+        self.assertEqual(override_act.get('res_model'), 'automobile.pdi.override.wizard')
+        self.env['automobile.pdi.override.wizard'].with_user(self.user_quality_insp).create({
+            'pdi_id': pdi.id,
+            'override_reason': 'Minor cosmetic item accepted.',
+        }).action_confirm_override()
+        self.assertEqual(pdi.state, 'passed')
+        self.assertEqual(first_line.status, 'failed')
+
+        # 3b. Now that PDI is passed, a new PDI for vin_1 is allowed, links parent, cannot unlink, and opens internally
+        pdi_next = Pdi.with_user(self.user_quality_insp).create({
+            'company_id': self.company.id,
+            'fleet_vehicle_id': vin_1.id,
+            'inspector_id': self.user_quality_insp.id,
+        })
+        self.assertEqual(pdi_next.state, 'draft')
+        self.assertIn(pdi, pdi_next.previous_pdi_ids)
+        self.assertIn(pdi, pdi_next.related_pdi_ids)
+        self.assertIn(pdi_next, pdi.related_pdi_ids)
+        with self.assertRaises(UserError):
+            pdi_next.with_user(self.user_quality_insp).write({'previous_pdi_ids': [Command.unlink(pdi.id)]})
 
 
 @tagged('post_install', '-at_install')

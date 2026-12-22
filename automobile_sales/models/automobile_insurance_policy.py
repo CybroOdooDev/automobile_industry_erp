@@ -320,7 +320,7 @@ class AutomobileInsurancePolicy(models.Model):
         'fleet_model_id',
     )
     def _compute_available_customer_vehicles(self):
-        """Filter vehicle models, variants, and VINs to the customer's delivered vehicles or Sales Order."""
+        """Filter vehicle models, variants, and VINs to all vehicles belonging to the selected customer or Sales Order."""
         FleetVehicle = self.env['fleet.vehicle']
         for rec in self:
             if rec.sale_order_id:
@@ -352,27 +352,30 @@ class AutomobileInsurancePolicy(models.Model):
                 rec.available_fleet_model_ids = child_models
                 rec.available_fleet_vehicle_ids = vehicles
             else:
-                domain = [('vehicle_role', '=', 'customer_sold')]
-                if rec.partner_id:
-                    domain += [
-                        '|',
-                        ('customer_id', '=', rec.partner_id.id),
-                        ('sale_order_id.partner_id', '=', rec.partner_id.id),
-                    ]
-                delivered = FleetVehicle.search(domain)
-                parent_models = delivered.mapped('parent_model_id') | delivered.mapped('model_id.parent_model')
-                child_models = delivered.mapped('model_id')
+                if not rec.partner_id:
+                    rec.available_parent_model_ids = self.env['fleet.vehicle.model']
+                    rec.available_fleet_model_ids = self.env['fleet.vehicle.model']
+                    rec.available_fleet_vehicle_ids = FleetVehicle
+                    continue
+                domain = [
+                    '|',
+                    ('customer_id', '=', rec.partner_id.id),
+                    ('sale_order_id.partner_id', '=', rec.partner_id.id),
+                ]
+                customer_vehicles = FleetVehicle.search(domain)
+                parent_models = customer_vehicles.mapped('parent_model_id') | customer_vehicles.mapped('model_id.parent_model')
+                child_models = customer_vehicles.mapped('model_id')
                 if rec.parent_fleet_model_id:
                     child_models = child_models.filtered(lambda m: m.parent_model == rec.parent_fleet_model_id)
-                    delivered = delivered.filtered(
+                    customer_vehicles = customer_vehicles.filtered(
                         lambda v: v.parent_model_id == rec.parent_fleet_model_id
                         or v.model_id.parent_model == rec.parent_fleet_model_id
                     )
                 if rec.fleet_model_id:
-                    delivered = delivered.filtered(lambda v: v.model_id == rec.fleet_model_id)
+                    customer_vehicles = customer_vehicles.filtered(lambda v: v.model_id == rec.fleet_model_id)
                 rec.available_parent_model_ids = parent_models
                 rec.available_fleet_model_ids = child_models
-                rec.available_fleet_vehicle_ids = delivered
+                rec.available_fleet_vehicle_ids = customer_vehicles
 
     @api.depends(
         'sale_order_id.vehicle_product_id',
@@ -458,33 +461,50 @@ class AutomobileInsurancePolicy(models.Model):
             if order.insurance_amount or ins_line:
                 rec.customer_amount = order.insurance_amount or ins_line.price_unit
 
+    def _sync_manual_vehicle_details(self, vehicle):
+        """Sync model, variant, and ex-showroom price from a selected fleet vehicle."""
+        self.ensure_one()
+        if not vehicle:
+            return
+        if vehicle.model_id:
+            self.fleet_model_id = vehicle.model_id
+            if vehicle.parent_model_id or vehicle.model_id.parent_model:
+                self.parent_fleet_model_id = vehicle.parent_model_id or vehicle.model_id.parent_model
+        elif vehicle.parent_model_id:
+            self.parent_fleet_model_id = vehicle.parent_model_id
+        price = (
+            vehicle.model_id.base_list_price
+            if vehicle.model_id and vehicle.model_id.base_list_price > 0
+            else (
+                vehicle.product_id.lst_price
+                if vehicle.product_id and vehicle.product_id.lst_price > 0
+                else (vehicle.car_value or 0.0)
+            )
+        )
+        if price > 0:
+            self.ex_showroom_price = price
+
     @api.onchange('partner_id')
     def _onchange_partner_id(self):
-        """Filter and auto-select the customer's delivered model, variant, and VIN when creating manually."""
+        """Populate only customer basic details and reset selected vehicle fields on customer change."""
         for rec in self:
             if rec.sale_order_id:
                 continue
-            if rec.parent_fleet_model_id and rec.parent_fleet_model_id not in rec.available_parent_model_ids:
-                rec.parent_fleet_model_id = False
-            if rec.fleet_model_id and rec.fleet_model_id not in rec.available_fleet_model_ids:
-                rec.fleet_model_id = False
-            if rec.fleet_vehicle_id and rec.fleet_vehicle_id not in rec.available_fleet_vehicle_ids:
-                rec.fleet_vehicle_id = False
-            if not rec.fleet_vehicle_id and len(rec.available_fleet_vehicle_ids) == 1:
-                vehicle = rec.available_fleet_vehicle_ids[:1]
-                rec.fleet_vehicle_id = vehicle
-                rec.parent_fleet_model_id = vehicle.parent_model_id or vehicle.model_id.parent_model
-                rec.fleet_model_id = vehicle.model_id
-            elif not rec.parent_fleet_model_id and len(rec.available_parent_model_ids) == 1:
-                rec.parent_fleet_model_id = rec.available_parent_model_ids[:1]
-                if not rec.fleet_model_id and len(rec.available_fleet_model_ids) == 1:
-                    rec.fleet_model_id = rec.available_fleet_model_ids[:1]
+            rec.parent_fleet_model_id = False
+            rec.fleet_model_id = False
+            rec.fleet_vehicle_id = False
+            rec.ex_showroom_price = 0.0
 
     @api.onchange('parent_fleet_model_id')
     def _onchange_parent_fleet_model_id(self):
         """Filter variants and VINs when the Vehicle Model changes."""
         for rec in self:
             if rec.sale_order_id:
+                continue
+            if not rec.parent_fleet_model_id:
+                rec.fleet_model_id = False
+                if rec.fleet_vehicle_id and rec.fleet_vehicle_id not in rec.available_fleet_vehicle_ids:
+                    rec.fleet_vehicle_id = False
                 continue
             if rec.fleet_model_id and rec.fleet_model_id.parent_model != rec.parent_fleet_model_id:
                 rec.fleet_model_id = False
@@ -494,12 +514,20 @@ class AutomobileInsurancePolicy(models.Model):
                 rec.fleet_model_id = rec.available_fleet_model_ids[:1]
             if not rec.fleet_vehicle_id and len(rec.available_fleet_vehicle_ids) == 1:
                 rec.fleet_vehicle_id = rec.available_fleet_vehicle_ids[:1]
+            if rec.fleet_vehicle_id:
+                rec._sync_manual_vehicle_details(rec.fleet_vehicle_id)
+            elif rec.fleet_model_id and rec.fleet_model_id.base_list_price > 0:
+                rec.ex_showroom_price = rec.fleet_model_id.base_list_price
 
     @api.onchange('fleet_model_id')
     def _onchange_fleet_model_id(self):
         """Sync parent model, filter VINs, and update price when the Vehicle Variant changes."""
         for rec in self:
             if rec.sale_order_id:
+                continue
+            if not rec.fleet_model_id:
+                if rec.fleet_vehicle_id and rec.fleet_vehicle_id not in rec.available_fleet_vehicle_ids:
+                    rec.fleet_vehicle_id = False
                 continue
             if rec.fleet_model_id and rec.fleet_model_id.parent_model:
                 rec.parent_fleet_model_id = rec.fleet_model_id.parent_model
@@ -521,23 +549,7 @@ class AutomobileInsurancePolicy(models.Model):
                 owner = vehicle.customer_id or vehicle.sale_order_id.partner_id
                 if owner:
                     rec.partner_id = owner
-            if vehicle.model_id:
-                rec.fleet_model_id = vehicle.model_id
-                if vehicle.parent_model_id or vehicle.model_id.parent_model:
-                    rec.parent_fleet_model_id = vehicle.parent_model_id or vehicle.model_id.parent_model
-            elif vehicle.parent_model_id:
-                rec.parent_fleet_model_id = vehicle.parent_model_id
-            price = (
-                vehicle.model_id.base_list_price
-                if vehicle.model_id and vehicle.model_id.base_list_price > 0
-                else (
-                    vehicle.product_id.lst_price
-                    if vehicle.product_id and vehicle.product_id.lst_price > 0
-                    else (vehicle.car_value or 0.0)
-                )
-            )
-            if price > 0:
-                rec.ex_showroom_price = price
+            rec._sync_manual_vehicle_details(vehicle)
 
     @api.onchange('insurance_company_id')
     def _onchange_insurance_company_id(self):

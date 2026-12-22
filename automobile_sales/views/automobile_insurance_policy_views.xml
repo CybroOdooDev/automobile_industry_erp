@@ -179,21 +179,23 @@
                             <field name="customer_email" readonly="1"/>
                             <field name="user_id" readonly="state in ('issued', 'cancelled')"/>
                             <field name="parent_fleet_model_id"
+                                   invisible="not partner_id"
                                    readonly="state != 'draft' or bool(sale_order_id)"
                                    options="{'no_create': True}"
                                    force_save="1"/>
                             <field name="fleet_model_id"
+                                   invisible="not partner_id"
                                    readonly="state != 'draft' or bool(sale_order_id)"
                                    options="{'no_create': True}"
                                    force_save="1"/>
                             <field name="fleet_vehicle_id"
+                                   invisible="not partner_id"
                                    readonly="state in ('issued', 'cancelled')"
                                    force_save="1"/>
-                            <field name="vin_sn" readonly="1"/>
-                            <field name="license_plate" readonly="1"/>
-                            <field name="vehicle_product_id" readonly="1"/>
-                            <field name="vehicle_type_model_id" readonly="1"/>
-                            <field name="ex_showroom_price" readonly="state != 'draft' or bool(sale_order_id)" force_save="1" widget="monetary" options="{'currency_field': 'currency_id'}"/>
+                            <field name="vin_sn" readonly="1" invisible="not partner_id"/>
+                            <field name="license_plate" readonly="1" invisible="not partner_id"/>
+                            <field name="vehicle_type_model_id" readonly="1" invisible="not partner_id"/>
+                            <field name="ex_showroom_price" invisible="not partner_id" readonly="state != 'draft' or bool(sale_order_id)" force_save="1" widget="monetary" options="{'currency_field': 'currency_id'}"/>
                         </group>
                         <group string="Insurance Plan &amp; Payment">
                             <field name="attempt_number" readonly="1"/>

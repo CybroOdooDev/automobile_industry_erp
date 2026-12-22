@@ -4,6 +4,14 @@ from odoo import Command, api, fields, models, _
 from odoo.exceptions import AccessError, UserError, ValidationError
 
 
+_PDI_SYSTEM_WRITE_FIELDS = frozenset({
+    'message_main_attachment_id',
+    'message_follower_ids',
+    'message_ids',
+    'activity_ids',
+})
+
+
 class AutomobilePdi(models.Model):
     """Vehicle Pre-Delivery Inspection (PDI) model."""
 
@@ -32,8 +40,9 @@ class AutomobilePdi(models.Model):
     sale_order_id = fields.Many2one(
         'sale.order',
         string='Sales Order',
-        required=True,
+        required=False,
         ondelete='cascade',
+        domain="[('id', 'in', available_sale_order_ids)]",
         tracking=True,
         help='Sales Order linked to this record.',
     )
@@ -46,23 +55,53 @@ class AutomobilePdi(models.Model):
     )
     partner_id = fields.Many2one(
         'res.partner',
-        related='sale_order_id.partner_id',
         string='Customer',
-        store=True,
-        help='Customer referenced from sale_order_id.partner_id.',
+        index=True,
+        tracking=True,
+        help='Customer linked to this PDI record.',
     )
     fleet_vehicle_id = fields.Many2one(
         'fleet.vehicle',
-        string='Fleet Vehicle (VIN)',
+        string='Vehicle Variant',
+        domain="[('id', 'in', available_fleet_vehicle_ids)]",
         tracking=True,
-        help='Fleet Vehicle (VIN) linked to this record.',
+        help='Vehicle Variant (Fleet Vehicle) linked to this PDI record.',
+    )
+    vin_sn = fields.Char(
+        related='fleet_vehicle_id.vin_sn',
+        string='VIN Number',
+        store=True,
+        readonly=True,
+        help='VIN / Chassis Number referenced from the selected Fleet Vehicle.',
+    )
+    fleet_model_id = fields.Many2one(
+        'fleet.vehicle.model',
+        string='Vehicle Model',
+        compute='_compute_fleet_model_id',
+        store=True,
+        readonly=False,
+        tracking=True,
+        help='Vehicle Model resolved from Sales Order or Fleet Vehicle.',
     )
     vehicle_product_id = fields.Many2one(
         'product.product',
-        related='sale_order_id.vehicle_product_id',
-        string='Vehicle Variant',
+        string='Vehicle Product',
+        compute='_compute_vehicle_product_id',
         store=True,
-        help='Vehicle Variant referenced from sale_order_id.vehicle_product_id.',
+        readonly=True,
+        help='Vehicle Product resolved from Sales Order, Vehicle Model, or Fleet Vehicle.',
+    )
+    available_fleet_vehicle_ids = fields.Many2many(
+        'fleet.vehicle',
+        string='Available Fleet Vehicles',
+        compute='_compute_available_vehicle_options',
+        help='Fleet vehicles available based on selected customer or sales order.',
+    )
+    available_sale_order_ids = fields.Many2many(
+        'sale.order',
+        string='Available Sales Orders',
+        compute='_compute_available_vehicle_options',
+        help='Confirmed automobile sales orders available for selection.',
     )
     quality_user_id = fields.Many2one(
         'res.users',
@@ -106,6 +145,7 @@ class AutomobilePdi(models.Model):
     state = fields.Selection(
         selection=[
             ('draft', 'Draft'),
+            ('assigned','Assigned'),
             ('in_progress', 'In Progress'),
             ('submitted', 'Submitted to Quality Inspector'),
             ('passed', 'PDI Passed'),
@@ -177,6 +217,13 @@ class AutomobilePdi(models.Model):
         groups='automobile_sales.group_quality_inspector,automobile_sales.group_automobile_admin,base.group_system',
         help='Related re-pdi attempts associated with this record.',
     )
+    related_pdi_ids = fields.Many2many(
+        'automobile.pdi',
+        string='Related PDIs',
+        compute='_compute_related_pdi_ids',
+        groups='automobile_sales.group_quality_inspector,automobile_sales.group_automobile_admin,base.group_system',
+        help='All parent and follow-up PDI records linked to this inspection.',
+    )
     failure_disposition = fields.Selection(
         selection=[
             ('repair', 'Repair Vehicle'),
@@ -228,10 +275,15 @@ class AutomobilePdi(models.Model):
     )
     is_editable = fields.Boolean(compute='_compute_is_editable', help='Indicates whether is editable is enabled or active.')
     is_inspector_user = fields.Boolean(compute='_compute_is_editable', help='Indicates whether is inspector user is enabled or active.')
+    all_lines_checked = fields.Boolean(
+        compute='_compute_all_lines_checked',
+        string='All Checklist Items Checked',
+        help='True when all checklist items are marked Passed or Failed.',
+    )
     is_delivery_vehicle_in_stock = fields.Boolean(
-        related='sale_order_id.is_delivery_vehicle_in_stock',
+        compute='_compute_is_delivery_vehicle_in_stock',
         string='Delivery Vehicles On Hand',
-        help='Delivery Vehicles On Hand referenced from sale_order_id.is_delivery_vehicle_in_stock.',
+        help='Indicates whether the vehicle for this PDI is on hand in stock.',
     )
 
     @api.model
@@ -285,6 +337,15 @@ class AutomobilePdi(models.Model):
                 missing = self.sudo().search([('inspector_id', '=', False)])
                 if missing:
                     missing.with_context(skip_state_lock=True).write({'inspector_id': fallback.id})
+        missing_model = self.sudo().search([('fleet_model_id', '=', False)])
+        for rec in missing_model:
+            model = (
+                rec.sale_order_id.fleet_model_id
+                or rec.fleet_vehicle_id.model_id
+                or rec.vehicle_product_id.fleet_model_id
+            )
+            if model:
+                rec.with_context(skip_state_lock=True).write({'fleet_model_id': model.id})
 
     @api.depends('inspector_id', 'inspector_id.all_group_ids')
     def _compute_inspector_role(self):
@@ -313,12 +374,322 @@ class AutomobilePdi(models.Model):
     def _compute_is_editable(self):
         """Compute is editable."""
         is_inspector = self.env.user.has_group('automobile_sales.group_quality_inspector')
+        is_quality_team = self.env.user.has_group('automobile_sales.group_quality_team')
         for rec in self:
             rec.is_inspector_user = is_inspector
-            if rec.state in ('passed', 'failed'):
+            if rec.state in ('assigned', 'passed', 'failed'):
                 rec.is_editable = False
+            elif rec.state == 'submitted':
+                rec.is_editable = is_inspector
+            elif rec.state == 'in_progress':
+                rec.is_editable = is_inspector or rec.quality_user_id == self.env.user or is_quality_team
             else:
-                rec.is_editable = is_inspector or rec.state in ('draft', 'in_progress')
+                rec.is_editable = is_inspector
+
+    @api.depends('previous_pdi_ids', 'followup_pdi_ids')
+    def _compute_related_pdi_ids(self):
+        """Combine parent and follow-up PDI links for the Related PDIs tab."""
+        for rec in self:
+            rec.related_pdi_ids = rec.previous_pdi_ids | rec.followup_pdi_ids
+
+    @api.depends('line_ids', 'line_ids.status')
+    def _compute_all_lines_checked(self):
+        """Compute whether every checklist item has been marked Passed or Failed."""
+        for rec in self:
+            rec.all_lines_checked = bool(rec.line_ids) and all(
+                l.status in ('passed', 'failed') for l in rec.line_ids
+            )
+
+    @api.depends(
+        'sale_order_id.fleet_model_id',
+        'sale_order_id.vehicle_product_id.fleet_model_id',
+        'fleet_vehicle_id.model_id',
+        'fleet_vehicle_id.product_id.fleet_model_id',
+    )
+    def _compute_fleet_model_id(self):
+        """Resolve the fleet.vehicle.model from the Sales Order or Fleet Vehicle."""
+        for rec in self:
+            rec.fleet_model_id = (
+                rec.sale_order_id.fleet_model_id
+                or rec.sale_order_id.vehicle_product_id.fleet_model_id
+                or rec.fleet_vehicle_id.model_id
+                or rec.fleet_vehicle_id.product_id.fleet_model_id
+                or rec.fleet_model_id
+                or False
+            )
+
+    @api.depends(
+        'sale_order_id.vehicle_product_id',
+        'sale_order_id.order_line.product_id',
+        'fleet_model_id.product_id',
+        'fleet_vehicle_id.product_id',
+        'fleet_vehicle_id.model_id.product_id',
+    )
+    def _compute_vehicle_product_id(self):
+        """Resolve the vehicle product variant from the Sales Order, Vehicle Model, or Fleet Vehicle."""
+        for rec in self:
+            vehicle_line = rec.sale_order_id.order_line.filtered(
+                lambda l: l.automobile_line_type == 'vehicle' or l.product_id.is_vehicle
+            )[:1]
+            rec.vehicle_product_id = (
+                rec.sale_order_id.vehicle_product_id
+                or vehicle_line.product_id
+                or rec.fleet_vehicle_id.product_id
+                or rec.fleet_vehicle_id.model_id.product_id
+                or rec.fleet_model_id.product_id
+                or False
+            )
+
+    @api.depends(
+        'sale_order_id',
+        'sale_order_id.is_delivery_vehicle_in_stock',
+        'fleet_vehicle_id',
+        'fleet_vehicle_id.vehicle_role',
+        'fleet_vehicle_id.product_id',
+        'fleet_model_id',
+        'fleet_model_id.product_id',
+        'vehicle_product_id',
+        'company_id',
+    )
+    def _compute_is_delivery_vehicle_in_stock(self):
+        """Determine whether the vehicle for this PDI is available on hand."""
+        StockQuant = self.env['stock.quant'].sudo()
+        for rec in self:
+            if rec.sale_order_id:
+                rec.is_delivery_vehicle_in_stock = rec.sale_order_id.is_delivery_vehicle_in_stock
+                continue
+            if rec.fleet_vehicle_id and rec.fleet_vehicle_id.vehicle_role == 'customer_sold':
+                rec.is_delivery_vehicle_in_stock = True
+                continue
+            product = rec.vehicle_product_id or rec.fleet_vehicle_id.product_id or rec.fleet_model_id.product_id
+            if not product:
+                rec.is_delivery_vehicle_in_stock = False
+                continue
+            comp = rec.company_id or self.env.company
+            quants = StockQuant.search([
+                ('product_id', '=', product.id),
+                ('company_id', '=', comp.id),
+                ('location_id.usage', '=', 'internal'),
+            ])
+            available = sum(max(q.quantity - q.reserved_quantity, 0.0) for q in quants)
+            rec.is_delivery_vehicle_in_stock = available >= 1.0
+
+    @api.depends('company_id', 'partner_id', 'fleet_vehicle_id', 'sale_order_id')
+    def _compute_available_vehicle_options(self):
+        """Compute filtered Fleet Vehicles (Vehicle Variant) and Sales Orders for UI creation."""
+        FleetVehicle = self.env['fleet.vehicle']
+        SaleOrder = self.env['sale.order']
+        for rec in self:
+            comp = rec.company_id or self.env.company
+            so_domain = [
+                ('is_automobile_order', '=', True),
+                ('state', '=', 'sale'),
+                ('company_id', '=', comp.id),
+            ]
+            if rec.partner_id:
+                so_domain.append(('partner_id', '=', rec.partner_id.id))
+            orders = SaleOrder.search(so_domain)
+            if rec.fleet_vehicle_id:
+                fv = rec.fleet_vehicle_id
+                orders = orders.filtered(
+                    lambda o: o.fleet_vehicle_id == fv
+                    or o == fv.sale_order_id
+                    or (not o.fleet_vehicle_id and (
+                        (fv.model_id and o.fleet_model_id == fv.model_id)
+                        or (fv.product_id and o.vehicle_product_id == fv.product_id)
+                    ))
+                )
+                if fv.sale_order_id:
+                    orders = orders | fv.sale_order_id
+            rec.available_sale_order_ids = orders
+
+            if rec.sale_order_id:
+                order = rec.sale_order_id
+                vehicles = order.fleet_vehicle_id | FleetVehicle.search([('sale_order_id', '=', order.id)])
+                if not vehicles and (order.fleet_model_id or order.vehicle_product_id):
+                    fv_domain = [
+                        ('vehicle_role', 'in', ('showroom_stock', 'customer_sold')),
+                        ('company_id', 'in', [comp.id, False]),
+                    ]
+                    if order.fleet_model_id:
+                        fv_domain.append(('model_id', '=', order.fleet_model_id.id))
+                    else:
+                        fv_domain.append(('product_id', '=', order.vehicle_product_id.id))
+                    vehicles = FleetVehicle.search(fv_domain)
+                rec.available_fleet_vehicle_ids = vehicles
+            elif rec.partner_id:
+                rec.available_fleet_vehicle_ids = FleetVehicle.search([
+                    ('company_id', 'in', [comp.id, False]),
+                    '|',
+                    ('customer_id', '=', rec.partner_id.id),
+                    ('sale_order_id.partner_id', '=', rec.partner_id.id),
+                ])
+            else:
+                rec.available_fleet_vehicle_ids = FleetVehicle.search([
+                    ('vehicle_role', '!=', 'catalog_spec'),
+                    ('company_id', 'in', [comp.id, False]),
+                ])
+
+    def _find_active_duplicate_pdi(self):
+        """Return an active (non-passed/non-failed) PDI for the same vehicle or sales order if one exists."""
+        self.ensure_one()
+        Pdi = self.env['automobile.pdi'].sudo()
+        if self.fleet_vehicle_id:
+            domain = [
+                ('fleet_vehicle_id', '=', self.fleet_vehicle_id.id),
+                ('state', 'not in', ('passed', 'failed')),
+            ]
+            if self.id and isinstance(self.id, int):
+                domain.append(('id', '!=', self.id))
+            return Pdi.search(domain, limit=1)
+        if self.sale_order_id:
+            domain = [
+                ('sale_order_id', '=', self.sale_order_id.id),
+                ('state', 'not in', ('passed', 'failed')),
+            ]
+            if self.id and isinstance(self.id, int):
+                domain.append(('id', '!=', self.id))
+            return Pdi.search(domain, limit=1)
+        return Pdi
+
+    def _duplicate_warning_payload(self):
+        """Return an onchange warning dict if the selected vehicle already has an active PDI."""
+        self.ensure_one()
+        dup = self._find_active_duplicate_pdi()
+        if dup:
+            state_label = dict(self._fields['state']._description_selection(self.env)).get(dup.state, dup.state)
+            target_label = (
+                self.fleet_vehicle_id.display_name
+                if self.fleet_vehicle_id
+                else self.sale_order_id.display_name
+            )
+            return {
+                'warning': {
+                    'title': _('Duplicate Active PDI'),
+                    'message': _(
+                        'An active PDI record (%s) already exists for %s (Status: %s). '
+                        'Please complete or fail the existing PDI before creating a new one.',
+                        dup.name,
+                        target_label,
+                        state_label,
+                    ),
+                }
+            }
+        return {}
+
+    @api.onchange('company_id')
+    def _onchange_company_id(self):
+        """Reset dependent customer/order selections if company changes manually."""
+        for rec in self:
+            if rec.sale_order_id and rec.sale_order_id.company_id != rec.company_id:
+                rec.sale_order_id = False
+                rec.partner_id = False
+                rec.fleet_model_id = False
+                rec.fleet_vehicle_id = False
+                rec.picking_id = False
+
+    @api.onchange('partner_id')
+    def _onchange_partner_id(self):
+        """Filter vehicle variants (fleet.vehicle) for the customer and clear mismatched selections."""
+        for rec in self:
+            if rec.sale_order_id and rec.sale_order_id.partner_id != rec.partner_id:
+                rec.sale_order_id = False
+                rec.picking_id = False
+            if not rec.partner_id:
+                rec.fleet_vehicle_id = False
+                rec.sale_order_id = False
+                rec.picking_id = False
+                continue
+            if rec.fleet_vehicle_id and rec.fleet_vehicle_id._origin.id not in rec.available_fleet_vehicle_ids._origin.ids:
+                rec.fleet_vehicle_id = False
+
+    @api.onchange('fleet_vehicle_id')
+    def _onchange_fleet_vehicle_id(self):
+        """Auto-fill related customer, company, model, and sales order when Vehicle Variant (fleet.vehicle) is selected."""
+        for rec in self:
+            vehicle = rec.fleet_vehicle_id
+            if not vehicle:
+                continue
+            owner = vehicle.customer_id or vehicle.sale_order_id.partner_id
+            model = vehicle.model_id or vehicle.product_id.fleet_model_id
+            if vehicle.company_id:
+                rec.company_id = vehicle.company_id
+            if owner:
+                rec.partner_id = owner
+            if model:
+                rec.fleet_model_id = model
+            if vehicle.sale_order_id:
+                rec.sale_order_id = vehicle.sale_order_id
+                out_pick = vehicle.sale_order_id.picking_ids.filtered(
+                    lambda p: p.picking_type_code == 'outgoing' and p.state != 'cancel'
+                )[:1]
+                rec.picking_id = out_pick
+            return rec._duplicate_warning_payload()
+
+    @api.onchange('sale_order_id')
+    def _onchange_sale_order_id(self):
+        """Auto-fill company, customer, vehicle variant, and VIN from the chosen Sales Order."""
+        for rec in self:
+            order = rec.sale_order_id
+            if not order:
+                continue
+            rec.company_id = order.company_id
+            rec.partner_id = order.partner_id
+            vehicle_line = order.order_line.filtered(
+                lambda l: l.automobile_line_type == 'vehicle' or l.product_id.is_vehicle
+            )[:1]
+            rec.fleet_model_id = (
+                order.fleet_model_id
+                or order.vehicle_product_id.fleet_model_id
+                or vehicle_line.product_id.fleet_model_id
+                or False
+            )
+            if order.fleet_vehicle_id:
+                rec.fleet_vehicle_id = order.fleet_vehicle_id
+            elif rec.available_fleet_vehicle_ids:
+                rec.fleet_vehicle_id = rec.available_fleet_vehicle_ids._origin[:1]
+            else:
+                rec.fleet_vehicle_id = False
+            out_pick = order.picking_ids.filtered(
+                lambda p: p.picking_type_code == 'outgoing' and p.state != 'cancel'
+            )[:1]
+            rec.picking_id = out_pick
+            return rec._duplicate_warning_payload()
+
+    @api.constrains('sale_order_id', 'partner_id', 'fleet_model_id', 'vehicle_product_id', 'fleet_vehicle_id')
+    def _check_vehicle_or_order_present(self):
+        """Ensure every PDI references a Sales Order or a Customer Vehicle."""
+        for rec in self:
+            if (
+                not rec.sale_order_id
+                and not rec.fleet_vehicle_id
+                and not (rec.partner_id and (rec.fleet_model_id or rec.vehicle_product_id))
+            ):
+                raise ValidationError(_(
+                    'Please select a Sales Order or a Customer with a Vehicle Variant / Fleet Vehicle (VIN) for PDI %s.',
+                    rec.name,
+                ))
+
+    @api.constrains('fleet_vehicle_id', 'sale_order_id', 'state')
+    def _check_no_duplicate_active_pdi(self):
+        """Prevent creating or keeping multiple active (non-passed/non-failed) PDIs for the same vehicle."""
+        for rec in self:
+            if rec.state in ('passed', 'failed'):
+                continue
+            dup = rec._find_active_duplicate_pdi()
+            if dup:
+                state_label = dict(self._fields['state']._description_selection(self.env)).get(dup.state, dup.state)
+                target_label = (
+                    rec.fleet_vehicle_id.display_name
+                    if rec.fleet_vehicle_id
+                    else rec.sale_order_id.display_name
+                )
+                raise ValidationError(_(
+                    'Duplicate PDI not allowed: an active PDI (%s) already exists for %s (Status: %s).',
+                    dup.name,
+                    target_label,
+                    state_label,
+                ))
 
     def _notify_inspector_new_pdi(self):
         """Notify Quality Inspector via email + To-Do activity to assign an inspection employee."""
@@ -406,8 +777,67 @@ class AutomobilePdi(models.Model):
     def create(self, vals_list):
         """Create records with automobile dealership defaults and validations."""
         Templates = self.env['automobile.pdi.template'].sudo().search([('active', '=', True)])
+        SaleOrder = self.env['sale.order'].sudo()
+        FleetVehicle = self.env['fleet.vehicle'].sudo()
         default_inspector_id = False
         for vals in vals_list:
+            if vals.get('sale_order_id'):
+                order = SaleOrder.browse(vals['sale_order_id'])
+                if order.exists():
+                    vals.setdefault('company_id', order.company_id.id)
+                    if not vals.get('partner_id') and order.partner_id:
+                        vals['partner_id'] = order.partner_id.id
+                    if not vals.get('fleet_model_id'):
+                        vehicle_line = order.order_line.filtered(
+                            lambda l: l.automobile_line_type == 'vehicle' or l.product_id.is_vehicle
+                        )[:1]
+                        model = (
+                            order.fleet_model_id
+                            or order.vehicle_product_id.fleet_model_id
+                            or vehicle_line.product_id.fleet_model_id
+                        )
+                        if model:
+                            vals['fleet_model_id'] = model.id
+                    if not vals.get('fleet_vehicle_id') and order.fleet_vehicle_id:
+                        vals['fleet_vehicle_id'] = order.fleet_vehicle_id.id
+                    if not vals.get('picking_id'):
+                        out_pick = order.picking_ids.filtered(
+                            lambda p: p.picking_type_code == 'outgoing' and p.state != 'cancel'
+                        )[:1]
+                        if out_pick:
+                            vals['picking_id'] = out_pick.id
+            if vals.get('fleet_vehicle_id'):
+                vehicle = FleetVehicle.browse(vals['fleet_vehicle_id'])
+                if vehicle.exists():
+                    if not vals.get('company_id') and vehicle.company_id:
+                        vals['company_id'] = vehicle.company_id.id
+                    if not vals.get('partner_id'):
+                        owner = vehicle.customer_id or vehicle.sale_order_id.partner_id
+                        if owner:
+                            vals['partner_id'] = owner.id
+                    if not vals.get('fleet_model_id'):
+                        model = vehicle.model_id or vehicle.product_id.fleet_model_id
+                        if model:
+                            vals['fleet_model_id'] = model.id
+                    if not vals.get('sale_order_id') and vehicle.sale_order_id:
+                        vals['sale_order_id'] = vehicle.sale_order_id.id
+            if vals.get('vehicle_product_id') and not vals.get('fleet_model_id'):
+                prod = self.env['product.product'].sudo().browse(vals['vehicle_product_id'])
+                if prod.exists() and prod.fleet_model_id:
+                    vals['fleet_model_id'] = prod.fleet_model_id.id
+            vals.pop('vehicle_product_id', None)
+            if not vals.get('previous_pdi_ids'):
+                prior_domain = []
+                if vals.get('fleet_vehicle_id'):
+                    prior_domain = [('fleet_vehicle_id', '=', vals['fleet_vehicle_id'])]
+                elif vals.get('sale_order_id'):
+                    prior_domain = [('sale_order_id', '=', vals['sale_order_id'])]
+                if prior_domain:
+                    prior_pdis = self.env['automobile.pdi'].sudo().search(prior_domain)
+                    if prior_pdis:
+                        vals['previous_pdi_ids'] = [Command.set(prior_pdis.ids)]
+                        if not vals.get('attempt_number'):
+                            vals['attempt_number'] = max(prior_pdis.mapped('attempt_number') or [1]) + 1
             if not vals.get('name') or vals.get('name') == _('New'):
                 vals['name'] = self.env['ir.sequence'].next_by_code('automobile.pdi') or _('New')
             if not vals.get('inspector_id'):
@@ -420,17 +850,29 @@ class AutomobilePdi(models.Model):
                     for t in Templates
                 ]
         records = super().create(vals_list)
-        if not self.env.context.get('skip_inspector_new_notify'):
+        is_inspector_direct_create = (
+            not self.env.su
+            and self.env.user.has_group('automobile_sales.group_quality_inspector')
+        )
+        if not self.env.context.get('skip_inspector_new_notify') and not is_inspector_direct_create:
             records.filtered(lambda r: r.state == 'draft')._notify_inspector_new_pdi()
         return records
 
     def write(self, vals):
         """Update records while enforcing dealership workflow locks and syncs."""
         if not self.env.context.get('skip_state_lock') and not self.env.su:
-            if self.filtered(lambda p: p.state in ('passed', 'failed')):
-                raise AccessError(_(
-                    'Completed or Failed PDI inspection records are preserved for audit and cannot be modified.'
-                ))
+            non_system_fields = set(vals) - _PDI_SYSTEM_WRITE_FIELDS
+            if non_system_fields:
+                if self.filtered(lambda p: p.state in ('passed', 'failed')):
+                    raise AccessError(_(
+                        'Completed or Failed PDI inspection records are preserved for audit and cannot be modified.'
+                    ))
+                assigned_locked = self.filtered(lambda p: p.state == 'assigned')
+                if assigned_locked:
+                    raise AccessError(_(
+                        'PDI %s is in Assigned state and cannot be modified until inspection starts.',
+                        ', '.join(assigned_locked.mapped('name')),
+                    ))
             if not self.env.user.has_group('automobile_sales.group_quality_inspector'):
                 if 'quality_user_id' in vals or 'inspection_deadline' in vals:
                     raise AccessError(_(
@@ -451,8 +893,18 @@ class AutomobilePdi(models.Model):
                         'Create a Re-PDI attempt if reassignment is required.',
                         ', '.join(notified_locked.mapped('name')),
                     ))
+        check_rel_links = ('previous_pdi_ids' in vals or 'followup_pdi_ids' in vals) and not self.env.su
+        old_prev = {rec.id: set(rec.sudo().previous_pdi_ids.ids) for rec in self} if check_rel_links else {}
+        old_follow = {rec.id: set(rec.sudo().followup_pdi_ids.ids) for rec in self} if check_rel_links else {}
         old_employees = {rec.id: rec.quality_user_id for rec in self} if 'quality_user_id' in vals else {}
         res = super().write(vals)
+        if check_rel_links:
+            for rec in self:
+                if (
+                    not old_prev[rec.id].issubset(set(rec.sudo().previous_pdi_ids.ids))
+                    or not old_follow[rec.id].issubset(set(rec.sudo().followup_pdi_ids.ids))
+                ):
+                    raise UserError(_('Related PDI links cannot be unlinked from PDI %s.', rec.name))
         if 'quality_user_id' in vals and not self.env.context.get('skip_state_lock'):
             changed = self.filtered(lambda r: r.quality_user_id != old_employees.get(r.id))
             if changed:
@@ -469,9 +921,15 @@ class AutomobilePdi(models.Model):
         """Validate constraints on delivery vehicles in stock."""
         for rec in self:
             if not rec.is_delivery_vehicle_in_stock:
+                target_label = (
+                    rec.sale_order_id.name
+                    or rec.fleet_vehicle_id.display_name
+                    or rec.vehicle_product_id.display_name
+                    or '-'
+                )
                 raise UserError(_(
                     'All vehicles in the Delivery Order for %s must have on-hand stock before starting or submitting PDI %s.',
-                    rec.sale_order_id.name,
+                    target_label,
                     rec.name,
                 ))
 
@@ -480,14 +938,17 @@ class AutomobilePdi(models.Model):
         if not self.env.user.has_group('automobile_sales.group_quality_inspector'):
             raise AccessError(_('Only a Quality Inspector can assign and notify an Inspection Employee.'))
         for rec in self:
-            if rec.state not in ('draft', 'in_progress'):
-                raise UserError(_('Inspection Employee can only be assigned when PDI %s is Draft or In Progress.', rec.name))
+            if rec.state != 'draft':
+                raise UserError(_('Inspection Employee can only be assigned when PDI %s is in Draft state.', rec.name))
             if not rec.quality_user_id:
                 raise UserError(_('Please select an Assigned Inspection Employee on PDI %s before notifying.', rec.name))
             if not rec.inspection_deadline:
                 raise UserError(_('Please set an Inspection Deadline before assigning & notifying the employee on PDI %s.', rec.name))
             rec.sudo().activity_feedback(['mail.mail_activity_data_todo'])
-            rec.with_context(skip_state_lock=True).write({'employee_notified': True})
+            rec.with_context(skip_state_lock=True).write({
+                'state': 'assigned',
+                'employee_notified': True,
+            })
             rec._notify_assigned_quality_employee()
         return True
 
@@ -497,6 +958,8 @@ class AutomobilePdi(models.Model):
             raise AccessError(_('Only Quality Team members can start PDI inspection.'))
         self._check_delivery_vehicles_in_stock()
         for rec in self:
+            if rec.state != 'assigned':
+                raise UserError(_('PDI %s can only be started when in Assigned state.', rec.name))
             if not rec.quality_user_id:
                 raise UserError(_(
                     'Quality Inspector (%s) must assign an Inspection Employee before starting PDI %s.',
@@ -525,8 +988,8 @@ class AutomobilePdi(models.Model):
             raise AccessError(_('Only Quality Team members can submit PDI checklists.'))
         self._check_delivery_vehicles_in_stock()
         for rec in self:
-            if rec.state not in ('draft', 'in_progress'):
-                raise UserError(_('Only Draft or In Progress PDI checks can be submitted.'))
+            if rec.state != 'in_progress':
+                raise UserError(_('Only In Progress PDI checks can be submitted.'))
             if not rec.quality_user_id:
                 raise UserError(_(
                     'Quality Inspector (%s) must assign an Inspection Employee before submitting PDI %s.',
@@ -549,19 +1012,14 @@ class AutomobilePdi(models.Model):
                 raise UserError(_('Cannot submit PDI %s without checklist items.', rec.name))
             incomplete_lines = rec.line_ids.filtered(lambda l: l.status not in ('passed', 'failed'))
             if incomplete_lines:
-                raise UserError(_(
+                raise ValidationError(_(
                     'Every checklist item must be marked Passed or Failed before submitting %s. Pending: %s',
                     rec.name,
                     ', '.join(incomplete_lines.mapped('name')),
                 ))
             lines_with_photo = rec.line_ids.filtered('photo')
             if len(lines_with_photo) < len(rec.line_ids):
-                missing_photos = rec.line_ids - lines_with_photo
-                raise UserError(_(
-                    'Every checklist item requires a photo attachment before submitting %s. Missing photo on: %s',
-                    rec.name,
-                    ', '.join(missing_photos.mapped('name')),
-                ))
+                raise ValidationError(_('Please ensure all checklist item have attach inspection photo'))
             rec.with_context(skip_state_lock=True).write({
                 'state': 'submitted',
             })
@@ -617,11 +1075,6 @@ class AutomobilePdi(models.Model):
         """Internal helper to finalize pass pdi."""
         now = fields.Datetime.now()
         for rec in self:
-            pending_lines = rec.line_ids.filtered(lambda l: l.status == 'pending')
-            if pending_lines:
-                pending_lines.with_context(skip_state_lock=True).write({
-                    'status': 'passed',
-                })
             vals = {
                 'state': 'passed',
                 'inspector_id': self.env.user.id,
@@ -654,8 +1107,8 @@ class AutomobilePdi(models.Model):
         """Execute workflow action: pass pdi."""
         if not self.env.user.has_group('automobile_sales.group_quality_inspector'):
             raise AccessError(_('Only a Quality Inspector can mark PDI as Passed.'))
-        if any(r.state not in ('in_progress', 'submitted') for r in self):
-            raise UserError(_('Only In Progress or Submitted PDI inspections can be marked Passed.'))
+        if any(r.state != 'submitted' for r in self):
+            raise UserError(_('Only Submitted PDI inspections can be marked Passed.'))
         failed_pdis = self.filtered(lambda r: r.line_ids.filtered(lambda l: l.status == 'failed'))
         if failed_pdis:
             if len(self) > 1:
@@ -680,8 +1133,8 @@ class AutomobilePdi(models.Model):
         if not self.env.user.has_group('automobile_sales.group_quality_inspector'):
             raise AccessError(_('Only a Quality Inspector can mark PDI as Failed.'))
         self.ensure_one()
-        if self.state not in ('in_progress', 'submitted'):
-            raise UserError(_('Only In Progress or Submitted PDI inspections can be marked Failed.'))
+        if self.state != 'submitted':
+            raise UserError(_('Only Submitted PDI inspections can be marked Failed.'))
         return {
             'name': _('Failed PDI Disposition'),
             'type': 'ir.actions.act_window',
@@ -703,13 +1156,15 @@ class AutomobilePdi(models.Model):
         """Internal helper to create followup pdi."""
         self.ensure_one()
         order = self.sale_order_id
-        vehicle = order.sudo()._assign_or_create_fleet_unit()
+        vehicle = order.sudo()._assign_or_create_fleet_unit() if order else self.fleet_vehicle_id
         prev_chain_ids = (self.sudo().previous_pdi_ids | self).ids
         create_ctx = {'skip_inspector_new_notify': True} if auto_assign else {}
         new_pdi = self.env['automobile.pdi'].sudo().with_context(**create_ctx).create({
-            'sale_order_id': order.id,
+            'sale_order_id': order.id if order else False,
             'picking_id': self.picking_id.id if self.picking_id else False,
-            'company_id': order.company_id.id,
+            'company_id': (order.company_id if order else self.company_id).id,
+            'partner_id': (order.partner_id if order else self.partner_id).id or False,
+            'fleet_model_id': (order.fleet_model_id if order else self.fleet_model_id).id or False,
             'fleet_vehicle_id': vehicle.id if vehicle else False,
             'previous_pdi_ids': [Command.set(prev_chain_ids)],
             'attempt_number': (self.attempt_number or 1) + 1,
@@ -722,7 +1177,8 @@ class AutomobilePdi(models.Model):
             'inspection_deadline': re_pdi_deadline or False,
             'employee_notified': False,
         })
-        order.sudo().write({'pdi_id': new_pdi.id})
+        if order:
+            order.sudo().write({'pdi_id': new_pdi.id})
         msg = _(
             'New PDI Inspection (%s — Attempt #%s) created (%s) following failed %s.',
             new_pdi.name,
@@ -731,7 +1187,8 @@ class AutomobilePdi(models.Model):
             self.name,
         )
         new_pdi.message_post(body=msg)
-        order.sudo().message_post(body=msg)
+        if order:
+            order.sudo().message_post(body=msg)
         if self.picking_id:
             self.picking_id.sudo().message_post(body=msg)
         if auto_assign and new_pdi.quality_user_id and new_pdi.inspection_deadline:
@@ -847,8 +1304,8 @@ class AutomobilePdi(models.Model):
     ):
         """Internal helper to apply failure disposition."""
         self.ensure_one()
-        if self.state not in ('in_progress', 'submitted'):
-            raise UserError(_('Only In Progress or Submitted PDI inspections can be marked Failed.'))
+        if self.state != 'submitted':
+            raise UserError(_('Only Submitted PDI inspections can be marked Failed.'))
         now = fields.Datetime.now()
         vals = {
             'state': 'failed',
@@ -873,7 +1330,7 @@ class AutomobilePdi(models.Model):
                 'user_id': repair_user.id if repair_user else self.env.user.id,
                 'internal_notes': f'{reason}\n{repair_notes}'.strip(),
                 'automobile_pdi_id': self.id,
-                'automobile_sale_order_id': self.sale_order_id.id,
+                'automobile_sale_order_id': self.sale_order_id.id if self.sale_order_id else False,
             })
             repair.action_validate()
             vals['repair_order_id'] = repair.id
@@ -913,9 +1370,9 @@ class AutomobilePdi(models.Model):
                     raise UserError(_('Please select the Purchase Vendor so a Replacement Purchase Order can be created.'))
                 po = self.env['purchase.order'].sudo().with_company(self.company_id).create({
                     'partner_id': vendor.id,
-                    'origin': f'{self.name} / {self.sale_order_id.name}',
+                    'origin': f'{self.name} / {self.sale_order_id.name}' if self.sale_order_id else self.name,
                     'automobile_source_pdi_id': self.id,
-                    'automobile_sale_order_id': self.sale_order_id.id,
+                    'automobile_sale_order_id': self.sale_order_id.id if self.sale_order_id else False,
                     'order_line': [
                         Command.create({
                             'product_id': self.vehicle_product_id.id,
@@ -1018,17 +1475,7 @@ class AutomobilePdi(models.Model):
             'view_mode': 'form',
         }
 
-    def action_open_latest_followup_pdi(self):
-        """Open window action for latest followup pdi."""
-        self.ensure_one()
-        target = self.followup_pdi_ids.sorted('id', reverse=True)[:1]
-        return {
-            'name': _('Re-PDI Attempt'),
-            'type': 'ir.actions.act_window',
-            'res_model': 'automobile.pdi',
-            'res_id': target.id,
-            'view_mode': 'form',
-        }
+
 
 
 class AutomobilePdiLine(models.Model):
@@ -1064,20 +1511,27 @@ class AutomobilePdiLine(models.Model):
     photo_filename = fields.Char(string='Photo File Name', help='Photo File Name for this record.')
     remarks = fields.Char(string='Remarks', help='Remarks for this record.')
 
-    def _check_parent_lock(self, records=None):
+    def _check_parent_lock(self, records=None, vals=None):
         """Validate constraints on parent lock."""
         if self.env.context.get('skip_state_lock'):
             return
         recs = records if records is not None else self
         if any(l.pdi_id.state in ('passed', 'failed') for l in recs):
             raise AccessError(_('Completed or Failed PDI checklist items are preserved for audit and cannot be edited.'))
-        if not self.env.user.has_group('automobile_sales.group_quality_inspector'):
-            if any(l.pdi_id.state == 'submitted' for l in recs):
+        if any(l.pdi_id.state == 'assigned' for l in recs):
+            raise AccessError(_('Assigned PDI checklist items are locked until inspection starts.'))
+        if any(l.pdi_id.state == 'submitted' for l in recs):
+            if not self.env.user.has_group('automobile_sales.group_quality_inspector'):
                 raise AccessError(_('PDI checklist items cannot be edited after submission. Only a Quality Inspector can modify them.'))
+            if vals and 'status' in vals:
+                raise AccessError(_('Checklist item statuses cannot be modified after submission.'))
+        if vals and 'status' in vals and vals['status'] in ('passed', 'failed'):
+            if any(l.pdi_id.state != 'in_progress' for l in recs):
+                raise UserError(_('Checklist items can only be marked Passed or Failed after clicking Start Inspection.'))
 
     def write(self, vals):
         """Update records while enforcing dealership workflow locks and syncs."""
-        self._check_parent_lock()
+        self._check_parent_lock(vals=vals)
         vals = dict(vals)
         if 'status' in vals:
             if vals['status'] in ('passed', 'failed'):
@@ -1111,9 +1565,14 @@ class AutomobilePdiLine(models.Model):
                 item.setdefault('checked_date', now)
             prepared.append(item)
         lines = super().create(prepared)
-        if not self.env.context.get('skip_state_lock') and not self.env.user.has_group('automobile_sales.group_quality_inspector'):
-            if any(l.pdi_id.state in ('submitted', 'passed', 'failed') for l in lines):
-                raise AccessError(_('Cannot add checklist lines after PDI submission.'))
+        if not self.env.context.get('skip_state_lock'):
+            if any(l.pdi_id.state in ('assigned', 'passed', 'failed') for l in lines):
+                raise AccessError(_('Cannot add checklist lines when PDI is Assigned, Passed, or Failed.'))
+            if not self.env.user.has_group('automobile_sales.group_quality_inspector'):
+                if any(l.pdi_id.state == 'submitted' for l in lines):
+                    raise AccessError(_('Cannot add checklist lines after PDI submission.'))
+            if any(l.status in ('passed', 'failed') and l.pdi_id.state != 'in_progress' for l in lines):
+                raise UserError(_('Checklist items can only be marked Passed or Failed after clicking Start Inspection.'))
         return lines
 
     @api.ondelete(at_uninstall=False)
