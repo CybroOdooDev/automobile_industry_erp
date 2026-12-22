@@ -21,7 +21,8 @@
                 <field name="insurance_line_id" optional="hide"/>
                 <field name="duration_years"/>
                 <field name="customer_amount" widget="monetary" options="{'currency_field': 'currency_id'}"/>
-                <field name="payable_amount" widget="monetary" options="{'currency_field': 'currency_id'}" optional="show"/>
+                <field name="payable_amount" widget="monetary" options="{'currency_field': 'currency_id'}"
+                       optional="show"/>
                 <field name="payment_state" widget="badge" optional="show"/>
                 <field name="policy_number" optional="show"/>
                 <field name="expiry_date" optional="hide"/>
@@ -79,17 +80,23 @@
                             groups="automobile_sales.group_automobile_salesperson,automobile_sales.group_automobile_sales_manager"
                             invisible="state != 'requested'"/>
                     <button name="action_agent_accept"
-                            string="Mark Accepted"
+                            string="Agent Accept"
                             type="object"
                             class="btn-success"
-                            groups="automobile_sales.group_automobile_sales_manager"
+                            groups="automobile_sales.group_rto_registration,automobile_sales.group_automobile_admin,base.group_system"
+                            invisible="state != 'requested'"/>
+                    <button name="action_open_reject_wizard"
+                            string="Agent Reject"
+                            type="object"
+                            class="btn-danger"
+                            groups="automobile_sales.group_rto_registration,automobile_sales.group_automobile_admin,base.group_system"
                             invisible="state != 'requested'"/>
                     <button name="action_open_reapply_wizard"
                             string="Choose Another Plan / Re-Request"
                             type="object"
                             class="btn-primary"
                             groups="automobile_sales.group_automobile_salesperson,automobile_sales.group_automobile_sales_manager"
-                            invisible="state != 'rejected'"/>
+                            invisible="state != 'rejected' or has_reapplied_policy"/>
                     <button name="action_create_vendor_bill"
                             string="Create Vendor Bill"
                             type="object"
@@ -112,15 +119,18 @@
                 <div class="alert alert-danger mb-0" role="alert" invisible="state != 'rejected'">
                     <strong>Insurance Rejected by Agent:</strong>
                     <field name="rejection_reason" readonly="1" nolabel="1" class="d-inline ms-1"/>
-                    <div class="mt-1">An immediate Call activity has been scheduled with the customer. Call the customer, record needed changes, and click <strong>Choose Another Plan / Re-Request</strong>.</div>
+                    <div class="mt-1" invisible="has_reapplied_policy">An immediate Call activity has been scheduled with the customer. Call the
+                        customer, record needed changes, and click <strong>Choose Another Plan / Re-Request</strong>.
+                    </div>
                 </div>
                 <div class="alert alert-info mb-0" role="alert" invisible="state != 'requested'">
-                    <strong>Awaiting Insurance Agent Decision:</strong>
-                    Email sent on <field name="request_sent_date" readonly="1" nolabel="1" class="d-inline"/>.
+                    <strong>Awaiting Insurance Agent Decision:</strong>Email sent on<field name="request_sent_date" readonly="1" nolabel="1" class="d-inline"/>.
                 </div>
-                <div class="alert alert-warning mb-0" role="alert" invisible="state != 'issued' or not so_needs_revision_approval">
+                <div class="alert alert-warning mb-0" role="alert"
+                     invisible="state != 'issued' or not so_needs_revision_approval">
                     <strong>Sales Order Revision Approval Required:</strong>
-                    This issued policy updated the Sales Order insurance line. Sales Manager approval and Customer acceptance on the Sales Order are required before creating the customer invoice.
+                    This issued policy updated the Sales Order insurance line. Sales Manager approval and Customer
+                    acceptance on the Sales Order are required before creating the customer invoice.
                 </div>
                 <sheet>
                     <div class="oe_button_box" name="button_box">
@@ -131,7 +141,9 @@
                                 invisible="not sale_order_id">
                             <div class="o_stat_info">
                                 <span class="o_stat_text">Sales Order</span>
-                                <span class="o_stat_value"><field name="sale_order_id" readonly="1" options="{'no_open': True}"/></span>
+                                <span class="o_stat_value">
+                                    <field name="sale_order_id" readonly="1" options="{'no_open': True}"/>
+                                </span>
                             </div>
                         </button>
                         <button name="action_view_vendor_bill"
@@ -141,17 +153,17 @@
                                 invisible="not vendor_bill_id">
                             <div class="o_stat_info">
                                 <span class="o_stat_text">Vendor Bill</span>
-                                <span class="o_stat_value"><field name="payment_state" readonly="1"/></span>
+                                <span class="o_stat_value">
+                                    <field name="payment_state" readonly="1"/>
+                                </span>
                             </div>
                         </button>
                         <button name="action_view_previous_policy"
                                 type="object"
                                 class="oe_stat_button"
                                 icon="history"
-                                invisible="not previous_policy_id">
-                            <div class="o_stat_info">
-                                <span class="o_stat_text">Previous Attempt</span>
-                            </div>
+                                invisible="previous_attempt_count == 0">
+                            <field name="previous_attempt_count" widget="statinfo" string="Attempts"/>
                         </button>
                     </div>
                     <div class="oe_title">
@@ -160,88 +172,121 @@
                         </h1>
                     </div>
                     <group>
-                        <group string="Customer &amp; Vehicle">
+                        <group string="Customer, Order &amp; Vehicle">
                             <field name="currency_id" invisible="1"/>
                             <field name="so_needs_revision_approval" invisible="1"/>
+                            <field name="has_reapplied_policy" invisible="1"/>
+                            <field name="so_has_fleet_vehicle" invisible="1"/>
+                            <field name="so_has_user" invisible="1"/>
+                            <field name="so_has_insurance_company" invisible="1"/>
+                            <field name="so_has_agent" invisible="1"/>
+                            <field name="so_has_insurance_line" invisible="1"/>
+                            <field name="so_has_duration_years" invisible="1"/>
+                            <field name="so_has_ex_showroom_price" invisible="1"/>
+                            <field name="so_has_customer_amount" invisible="1"/>
+                            <field name="available_sale_order_ids" invisible="1"/>
                             <field name="available_parent_model_ids" invisible="1"/>
                             <field name="available_fleet_model_ids" invisible="1"/>
                             <field name="available_fleet_vehicle_ids" invisible="1"/>
-                            <field name="company_id" groups="base.group_multi_company" readonly="state != 'draft'"/>
-                            <field name="sale_order_id"
-                                   readonly="state != 'draft'"
-                                   domain="[('is_automobile_order', '=', True), ('state', '=', 'sale')]"
-                                   options="{'no_create': True}"/>
-                            <field name="job_card_id" readonly="1" invisible="not sale_order_id"/>
                             <field name="partner_id"
                                    readonly="state != 'draft' or bool(sale_order_id)"
                                    force_save="1"/>
                             <field name="customer_phone" readonly="1"/>
                             <field name="customer_email" readonly="1"/>
-                            <field name="user_id" readonly="state in ('issued', 'cancelled')"/>
+                            <field name="fleet_vehicle_id"
+                                   readonly="state in ('issued', 'cancelled') or so_has_fleet_vehicle"
+                                   force_save="1"/>
                             <field name="parent_fleet_model_id"
-                                   readonly="state != 'draft' or bool(sale_order_id)"
+                                   readonly="1"
                                    options="{'no_create': True}"
                                    force_save="1"/>
                             <field name="fleet_model_id"
-                                   readonly="state != 'draft' or bool(sale_order_id)"
+                                   readonly="1"
                                    options="{'no_create': True}"
                                    force_save="1"/>
-                            <field name="fleet_vehicle_id"
-                                   readonly="state in ('issued', 'cancelled')"
+                            <field name="vehicle_type_model_id"
+                                   readonly="1"
+                                   options="{'no_open': True}"
                                    force_save="1"/>
                             <field name="vin_sn" readonly="1"/>
                             <field name="license_plate" readonly="1"/>
-                            <field name="vehicle_product_id" readonly="1"/>
-                            <field name="vehicle_type_model_id" readonly="1"/>
-                            <field name="ex_showroom_price" readonly="state != 'draft' or bool(sale_order_id)" force_save="1" widget="monetary" options="{'currency_field': 'currency_id'}"/>
-                        </group>
-                        <group string="Insurance Plan &amp; Payment">
-                            <field name="attempt_number" readonly="1"/>
-                            <field name="insurance_company_id"
+
+                            <field name="user_id"
+                                   readonly="state in ('issued', 'cancelled') or so_has_user"
+                                   force_save="1"/>
+                            <field name="sale_order_id"
                                    readonly="state != 'draft'"
+                                   domain="[('id', 'in', available_sale_order_ids)]"
+                                   options="{'no_create': True}"/>
+
+                            <field name="company_id"
+                                   groups="base.group_multi_company"
+                                   readonly="state != 'draft' or bool(sale_order_id)"
+                                   force_save="1"/>
+                        </group>
+                        <group string="Insurance Plan &amp; Issuance">
+                            <field name="insurance_company_id"
+                                   readonly="state != 'draft' or so_has_insurance_company"
                                    context="{'default_is_insurance_company': True}"
                                    force_save="1"/>
                             <field name="agent_id"
-                                   readonly="state != 'draft'"
+                                   readonly="state != 'draft' or so_has_agent"
                                    context="{'default_parent_id': insurance_company_id}"
                                    force_save="1"/>
                             <field name="insurance_line_id"
-                                   readonly="state != 'draft'"
-                                   domain="[('insurance_company_id', '=?', insurance_company_id), ('vehicle_type_id', '=?', vehicle_type_model_id)]"/>
-                            <field name="insurance_type" readonly="1"/>
-                            <field name="duration_years" readonly="state != 'draft'"/>
-                            <field name="rate_pct" readonly="1"/>
-                            <field name="partnership_rate" readonly="1"/>
-                            <field name="customer_amount" readonly="state != 'draft'" widget="monetary" options="{'currency_field': 'currency_id'}"/>
-                            <field name="commission_amount" readonly="1" widget="monetary" options="{'currency_field': 'currency_id'}"/>
-                            <field name="payable_amount" readonly="1" widget="monetary" options="{'currency_field': 'currency_id'}"/>
-                            <field name="vendor_bill_id" readonly="1" invisible="not vendor_bill_id"/>
-                            <field name="payment_state" widget="badge" readonly="1" invisible="not vendor_bill_id"/>
+                                   readonly="state != 'draft' or so_has_insurance_line"
+                                   domain="[('insurance_company_id', '=?', insurance_company_id), ('vehicle_type_id', '=?', vehicle_type_model_id)]"
+                                   force_save="1"/>
+                            <field name="duration_years"
+                                   readonly="state != 'draft' or so_has_duration_years"
+                                   force_save="1"/>
+                            <field name="policy_number" readonly="state in ('issued', 'cancelled')"
+                                   placeholder="Enter Policy Number..."/>
+                            <field name="start_date" readonly="state in ('issued', 'cancelled')"/>
+                            <field name="expiry_date" readonly="state in ('issued', 'cancelled')"/>
+                            <field name="policy_attachment_ids" widget="many2many_binary"
+                                   readonly="state in ('issued', 'cancelled')"/>
                         </group>
                     </group>
                     <notebook>
-                        <page string="Policy Details &amp; Documents" name="page_policy_details">
+                        <page string="Insurance &amp; Payment Details" name="page_insurance_details">
                             <group>
-                                <group string="Policy Issuance">
-                                    <field name="policy_number" readonly="state in ('issued', 'cancelled')"/>
-                                    <field name="start_date" readonly="state in ('issued', 'cancelled')"/>
-                                    <field name="expiry_date" readonly="state in ('issued', 'cancelled')"/>
-                                    <field name="policy_attachment_ids" widget="many2many_binary" readonly="state in ('issued', 'cancelled')"/>
+                                <group string="Coverage &amp; Rates">
+                                    <field name="insurance_type" readonly="1"/>
+                                    <field name="rate_pct" readonly="1"/>
+                                    <field name="partnership_rate" readonly="1"/>
+                                    <field name="attempt_number" readonly="1"/>
                                 </group>
-                                <group string="Agent Response &amp; Changes">
-                                    <field name="request_sent_date" readonly="1"/>
-                                    <field name="agent_response_date" readonly="1"/>
-                                    <field name="rejection_reason" readonly="1" invisible="not rejection_reason"/>
-                                    <field name="changes_taken" readonly="state in ('issued', 'cancelled')"/>
-                                    <field name="notes" readonly="state in ('issued', 'cancelled')"/>
+                                <group string="Pricing &amp; Insurer Payment">
+                                    <field name="ex_showroom_price"
+                                           readonly="state != 'draft' or so_has_ex_showroom_price"
+                                           force_save="1"
+                                           widget="monetary"
+                                           options="{'currency_field': 'currency_id'}"/>
+                                    <field name="customer_amount"
+                                           readonly="state != 'draft' or so_has_customer_amount"
+                                           force_save="1"
+                                           widget="monetary"
+                                           options="{'currency_field': 'currency_id'}"/>
+                                    <field name="commission_amount"
+                                           readonly="1"
+                                           widget="monetary"
+                                           options="{'currency_field': 'currency_id'}"/>
+                                    <field name="payable_amount"
+                                           readonly="1"
+                                           widget="monetary"
+                                           options="{'currency_field': 'currency_id'}"/>
+                                    <field name="vendor_bill_id" readonly="1" invisible="not vendor_bill_id"/>
+                                    <field name="payment_state" widget="badge" readonly="1"
+                                           invisible="not vendor_bill_id"/>
                                 </group>
                             </group>
                         </page>
-                        <page string="Attempt History" name="page_history" invisible="not previous_policy_id and not reapplied_policy_ids">
-                            <group>
-                                <field name="previous_policy_id" readonly="1"/>
-                            </group>
-                            <field name="reapplied_policy_ids" readonly="1"/>
+                        <page string="Notes" name="page_note">
+                                <group string="Changes &amp; Notes">
+                                    <field name="changes_taken" readonly="state in ('issued', 'cancelled')"/>
+                                    <field name="notes" readonly="state in ('issued', 'cancelled')"/>
+                                </group>
                         </page>
                     </notebook>
                 </sheet>
@@ -256,18 +301,21 @@
         <field name="arch" type="xml">
             <kanban default_group_by="state" sample="1">
                 <field name="currency_id"/>
-                <progressbar field="state" colors='{"draft": "secondary", "requested": "info", "accepted": "primary", "issued": "success", "rejected": "danger", "cancelled": "danger"}'/>
+                <progressbar field="state"
+                             colors='{"draft": "secondary", "requested": "info", "accepted": "primary", "issued": "success", "rejected": "danger", "cancelled": "danger"}'/>
                 <templates>
                     <t t-name="card">
                         <div class="d-flex justify-content-between align-items-center mb-1">
                             <field name="name" class="fw-bold"/>
-                            <field name="state" widget="label_selection" options="{'classes': {'draft': 'secondary', 'requested': 'info', 'accepted': 'primary', 'issued': 'success', 'rejected': 'danger', 'cancelled': 'danger'}}"/>
+                            <field name="state" widget="label_selection"
+                                   options="{'classes': {'draft': 'secondary', 'requested': 'info', 'accepted': 'primary', 'issued': 'success', 'rejected': 'danger', 'cancelled': 'danger'}}"/>
                         </div>
                         <field name="partner_id"/>
                         <field name="insurance_company_id" class="text-muted"/>
                         <field name="fleet_vehicle_id" class="text-muted"/>
                         <div class="d-flex justify-content-between align-items-center mt-2">
-                            <field name="customer_amount" widget="monetary" options="{'currency_field': 'currency_id'}"/>
+                            <field name="customer_amount" widget="monetary"
+                                   options="{'currency_field': 'currency_id'}"/>
                             <field name="user_id" widget="many2one_avatar_user"/>
                         </div>
                     </t>
@@ -280,7 +328,8 @@
         <field name="name">automobile.insurance.policy.calendar</field>
         <field name="model">automobile.insurance.policy</field>
         <field name="arch" type="xml">
-            <calendar string="Insurance Policy Validity" date_start="start_date" date_stop="expiry_date" color="insurance_company_id" mode="month" quick_create="0">
+            <calendar string="Insurance Policy Validity" date_start="start_date" date_stop="expiry_date"
+                      color="insurance_company_id" mode="month" quick_create="0">
                 <field name="partner_id"/>
                 <field name="policy_number"/>
                 <field name="state" filters="1"/>
@@ -341,7 +390,8 @@
                 Create a Vehicle Insurance Policy
             </p>
             <p>
-                Track insurance requests from vehicle sales orders or issue policies directly for customers' purchased vehicles.
+                Track insurance requests from vehicle sales orders or issue policies directly for customers' purchased
+                vehicles.
             </p>
         </field>
     </record>

@@ -47,12 +47,25 @@ class StockPicking(models.Model):
         string='RTO Registration',
         help='RTO Registration referenced from sale_id.rto_id.',
     )
+    automobile_insurance_policy_id = fields.Many2one(
+        'automobile.insurance.policy',
+        related='sale_id.insurance_policy_id',
+        string='Insurance Policy',
+    )
     pdi_state = fields.Selection(related='sale_id.pdi_state', string='PDI Status', help='PDI Status referenced from sale_id.pdi_state.')
     pdi_inspector_id = fields.Many2one(
         'res.users',
         related='automobile_pdi_id.inspector_id',
         string='PDI Quality Inspector',
         help='PDI Quality Inspector referenced from automobile_pdi_id.inspector_id.',
+    )
+    insurance_policy_state = fields.Selection(
+        related='sale_id.insurance_policy_state',
+        string='Insurance Status',
+    )
+    is_customer_invoice_paid = fields.Boolean(
+        related='sale_id.is_customer_invoice_paid',
+        string='Customer Payment Completed',
     )
     rto_state = fields.Selection(related='sale_id.rto_state', string='RTO Status', help='RTO Status referenced from sale_id.rto_state.')
     can_process_delivery = fields.Boolean(
@@ -199,12 +212,27 @@ class StockPicking(models.Model):
         for picking in auto_pickings:
             order = picking.sale_id
             order._check_delivery_permission()
+            if order.needs_order_change_approval:
+                raise UserError(_(
+                    'Sales Order %s has pending Sales Manager / Customer revision approval and cannot be delivered yet.',
+                    order.name,
+                ))
             if not order.pdi_id or order.pdi_id.state != 'passed':
                 raise UserError(_('PDI Checklist must be marked PASSED before delivering %s.', order.name))
+            if not order.insurance_policy_id or order.insurance_policy_id.state != 'issued':
+                raise UserError(_('Vehicle Insurance Policy must be marked ISSUED before delivering %s.', order.name))
             if not order.rto_id or order.rto_id.state != 'completed':
                 raise UserError(_('RTO Registration must be marked COMPLETED before delivering %s.', order.name))
             if order.rto_id.plate_state != 'affixed':
                 raise UserError(_('HSRP License Plate must be AFFIXED on the vehicle before delivering %s.', order.name))
+            if order.rto_id.rc_state != 'digital_issued':
+                raise UserError(_('Digital RC must be ISSUED in RC Book before delivering %s.', order.name))
+            order.invalidate_recordset(['is_customer_invoice_paid'])
+            if not order.is_customer_invoice_paid:
+                raise UserError(_(
+                    'Sales Order %s must be fully paid by the customer before validating vehicle delivery.',
+                    order.name,
+                ))
 
         res = True
         if auto_pickings:
@@ -241,3 +269,7 @@ class StockPicking(models.Model):
         """Open window action for rto."""
         self.ensure_one()
         return self.sale_id.action_open_rto()
+
+    def action_open_insurance_policy(self):
+        self.ensure_one()
+        return self.sale_id.with_context(open_active_policy_form=True).action_open_insurance_policy()

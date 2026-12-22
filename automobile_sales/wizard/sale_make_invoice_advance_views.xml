@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="view_sale_advance_payment_inv_automobile" model="ir.ui.view">
+        <field name="name">sale.advance.payment.inv.form.inherit.automobile.sales</field>
+        <field name="model">sale.advance.payment.inv</field>
+        <field name="inherit_id" ref="sale.view_sale_advance_payment_inv"/>
+        <field name="arch" type="xml">
+            <xpath expr="//field[@name='display_draft_invoice_warning']" position="after">
+                <field name="automobile_clearance_pending" invisible="1"/>
+                <div class="alert alert-info pb-1" role="alert" invisible="not automobile_clearance_pending">
+                    <strong>Down Payment Only Mode:</strong>
+                    PDI, Insurance, and RTO Registration are not all completed yet. You may create a partial
+                    <strong>Down Payment</strong> invoice now; <strong>Regular (Final) Invoice</strong> and full
+                    customer payment require PDI (Passed), Insurance (Issued), and RTO (Completed).
+                </div>
+            </xpath>
+        </field>
+    </record>
+</odoo>

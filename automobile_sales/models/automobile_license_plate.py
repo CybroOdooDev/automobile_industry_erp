@@ -40,20 +40,24 @@ class AutomobileLicensePlate(models.Model):
     rto_id = fields.Many2one(
         'automobile.rto.registration',
         string='RTO Registration',
-        required=True,
+        required=False,
         copy=False,
         ondelete='cascade',
+        domain="[('state', '!=', 'cancelled'), ('license_plate_id', '=', False)]",
         index=True,
         tracking=True,
-        help='RTO Registration linked to this record.',
+        help='Optional RTO Registration linked to this License Plate.',
     )
     company_id = fields.Many2one(
         'res.company',
-        related='rto_id.company_id',
-        string='Company',
+        compute='_compute_from_rto',
         store=True,
+        readonly=False,
+        required=True,
+        default=lambda self: self.env.company,
+        string='Company',
         index=True,
-        help='Company referenced from rto_id.company_id.',
+        help='Company linked to this License Plate.',
     )
     currency_id = fields.Many2one(
         'res.currency',
@@ -70,24 +74,30 @@ class AutomobileLicensePlate(models.Model):
     )
     partner_id = fields.Many2one(
         'res.partner',
-        related='rto_id.partner_id',
+        compute='_compute_from_rto',
+        store=True,
+        readonly=False,
         string='Customer',
-        store=True,
-        help='Customer referenced from rto_id.partner_id.',
-    )
-    vehicle_product_id = fields.Many2one(
-        'product.product',
-        related='rto_id.vehicle_product_id',
-        string='Vehicle Variant',
-        store=True,
-        help='Vehicle Variant referenced from rto_id.vehicle_product_id.',
+        tracking=True,
+        help='Customer linked to this License Plate.',
     )
     fleet_vehicle_id = fields.Many2one(
         'fleet.vehicle',
-        related='rto_id.fleet_vehicle_id',
-        string='Fleet Vehicle (VIN)',
+        compute='_compute_from_rto',
         store=True,
-        help='Fleet Vehicle (VIN) referenced from rto_id.fleet_vehicle_id.',
+        readonly=False,
+        string='Fleet Vehicle (VIN)',
+        tracking=True,
+        help='Fleet Vehicle (VIN) linked to this License Plate.',
+    )
+    vehicle_product_id = fields.Many2one(
+        'product.product',
+        compute='_compute_vehicle_product_id',
+        store=True,
+        readonly=False,
+        string='Vehicle Variant',
+        tracking=True,
+        help='Vehicle Variant linked to this License Plate.',
     )
     rto_state = fields.Selection(
         related='rto_id.state',
@@ -96,15 +106,18 @@ class AutomobileLicensePlate(models.Model):
         help='RTO Status referenced from rto_id.state.',
     )
     plate_number = fields.Char(
-        related='rto_id.perm_reg_no',
-        string='Allotted Plate Number',
+        compute='_compute_from_rto',
         store=True,
-        help='Allotted Plate Number referenced from rto_id.perm_reg_no.',
+        readonly=False,
+        string='Allotted Plate Number',
+        tracking=True,
+        help='Allotted Plate Number for this License Plate.',
     )
     is_fancy_number = fields.Boolean(
         string='Fancy / Choice Number',
         compute='_compute_is_fancy_number',
         store=True,
+        readonly=False,
         help='Indicates whether fancy / choice number is enabled or active.',
     )
     fancy_status = fields.Selection(
@@ -189,25 +202,93 @@ class AutomobileLicensePlate(models.Model):
     notes = fields.Text(string='HSRP Notes', copy=False, tracking=True, help='HSRP Notes for this record.')
     is_editable = fields.Boolean(compute='_compute_is_editable', help='Indicates whether is editable is enabled or active.')
 
-    @api.depends('rto_id.is_fancy_number', 'rto_id.fancy_status')
+    @api.depends(
+        'rto_id',
+        'rto_id.company_id',
+        'rto_id.partner_id',
+        'rto_id.fleet_vehicle_id',
+        'rto_id.perm_reg_no',
+    )
+    def _compute_from_rto(self):
+        """Sync Company, Customer, Fleet Vehicle, and Plate No. from RTO when linked."""
+        for rec in self:
+            if rec.rto_id:
+                rec.company_id = rec.rto_id.company_id or rec.company_id or self.env.company
+                rec.partner_id = rec.rto_id.partner_id
+                rec.fleet_vehicle_id = rec.rto_id.fleet_vehicle_id
+                rec.plate_number = rec.rto_id.perm_reg_no
+            elif not rec.company_id:
+                rec.company_id = self.env.company
+
+    @api.depends(
+        'rto_id',
+        'rto_id.vehicle_product_id',
+        'fleet_vehicle_id',
+        'fleet_vehicle_id.product_id',
+        'fleet_vehicle_id.model_id.product_id',
+    )
+    def _compute_vehicle_product_id(self):
+        """Auto-fill Vehicle Variant from RTO or Fleet Vehicle while remaining editable for direct creation."""
+        for rec in self:
+            if rec.rto_id and rec.rto_id.vehicle_product_id:
+                rec.vehicle_product_id = rec.rto_id.vehicle_product_id
+            elif rec.fleet_vehicle_id and (rec.fleet_vehicle_id.product_id or rec.fleet_vehicle_id.model_id.product_id):
+                rec.vehicle_product_id = rec.fleet_vehicle_id.product_id or rec.fleet_vehicle_id.model_id.product_id
+
+    @api.onchange('rto_id')
+    def _onchange_rto_id(self):
+        """Populate details from selected RTO Registration."""
+        for rec in self:
+            if not rec.rto_id:
+                continue
+            rec.company_id = rec.rto_id.company_id or rec.company_id
+            rec.partner_id = rec.rto_id.partner_id
+            rec.fleet_vehicle_id = rec.rto_id.fleet_vehicle_id
+            rec.vehicle_product_id = rec.rto_id.vehicle_product_id
+            rec.plate_number = rec.rto_id.perm_reg_no
+            rec.is_fancy_number = bool(rec.rto_id.is_fancy_number and rec.rto_id.fancy_status == 'allotted')
+
+    @api.onchange('fleet_vehicle_id')
+    def _onchange_fleet_vehicle_id(self):
+        """Populate customer, vehicle variant, and plate number from Fleet Vehicle on direct creation."""
+        for rec in self:
+            vehicle = rec.fleet_vehicle_id
+            if not vehicle or rec.rto_id:
+                continue
+            if not rec.partner_id:
+                owner = vehicle.customer_id or vehicle.sale_order_id.partner_id
+                if owner:
+                    rec.partner_id = owner
+            prod = vehicle.product_id or vehicle.model_id.product_id
+            if prod:
+                rec.vehicle_product_id = prod
+            if vehicle.license_plate and not rec.plate_number:
+                rec.plate_number = vehicle.license_plate
+
+    @api.depends('rto_id', 'rto_id.is_fancy_number', 'rto_id.fancy_status')
     def _compute_is_fancy_number(self):
         """Compute is fancy number."""
         for rec in self:
-            rec.is_fancy_number = bool(rec.rto_id.is_fancy_number and rec.rto_id.fancy_status == 'allotted')
+            if rec.rto_id:
+                rec.is_fancy_number = bool(rec.rto_id.is_fancy_number and rec.rto_id.fancy_status == 'allotted')
 
+    @api.depends('state', 'rto_id', 'rto_state')
     def _compute_is_editable(self):
         """Compute is editable."""
         is_mgr = self.env.user.has_group('automobile_sales.group_automobile_sales_manager')
         is_rto = self.env.user.has_group('automobile_sales.group_rto_registration')
         for rec in self:
-            rec.is_editable = is_mgr or (
-                is_rto and rec.rto_state == 'registered' and rec.state != 'affixed'
-            )
+            if is_mgr:
+                rec.is_editable = True
+            elif is_rto and rec.state != 'affixed':
+                rec.is_editable = (not rec.rto_id) or (rec.rto_state in ('registered', 'completed'))
+            else:
+                rec.is_editable = False
 
     @staticmethod
     def _normalize_vals(vals):
         """Internal helper to normalize vals."""
-        for fname in ('hsrp_order_no', 'hsrp_front_laser_code', 'hsrp_rear_laser_code'):
+        for fname in ('plate_number', 'hsrp_order_no', 'hsrp_front_laser_code', 'hsrp_rear_laser_code'):
             if fname in vals and isinstance(vals[fname], str):
                 vals[fname] = vals[fname].strip().upper() or False
         return vals
@@ -309,6 +390,7 @@ class AutomobileLicensePlate(models.Model):
     def create(self, vals_list):
         """Create records with automobile dealership defaults and validations."""
         Rto = self.env['automobile.rto.registration'].sudo()
+        FleetVehicle = self.env['fleet.vehicle'].sudo()
         cleaned = []
         seen_orders = set()
         for vals in vals_list:
@@ -337,10 +419,36 @@ class AutomobileLicensePlate(models.Model):
                             existing.name,
                         ))
                     seen_orders.add(rto.sale_order_id.id)
+                vals.setdefault('company_id', rto.company_id.id)
+                if not vals.get('partner_id') and rto.partner_id:
+                    vals['partner_id'] = rto.partner_id.id
+                if not vals.get('fleet_vehicle_id') and rto.fleet_vehicle_id:
+                    vals['fleet_vehicle_id'] = rto.fleet_vehicle_id.id
+                if not vals.get('vehicle_product_id') and rto.vehicle_product_id:
+                    vals['vehicle_product_id'] = rto.vehicle_product_id.id
+                if not vals.get('plate_number') and rto.perm_reg_no:
+                    vals['plate_number'] = rto.perm_reg_no
+            elif vals.get('fleet_vehicle_id'):
+                vehicle = FleetVehicle.browse(vals['fleet_vehicle_id'])
+                if vehicle.exists():
+                    if not vals.get('partner_id'):
+                        owner = vehicle.customer_id or vehicle.sale_order_id.partner_id
+                        if owner:
+                            vals['partner_id'] = owner.id
+                    if not vals.get('vehicle_product_id'):
+                        prod = vehicle.product_id or vehicle.model_id.product_id
+                        if prod:
+                            vals['vehicle_product_id'] = prod.id
+                    if not vals.get('plate_number') and vehicle.license_plate:
+                        vals['plate_number'] = vehicle.license_plate
+            vals.setdefault('company_id', self.env.company.id)
             if not vals.get('name') or vals.get('name') == _('New'):
                 vals['name'] = self.env['ir.sequence'].next_by_code('automobile.license.plate') or _('New')
             cleaned.append(vals)
         records = super().create(cleaned)
+        for rec in records:
+            if rec.rto_id and not rec.rto_id.license_plate_id:
+                rec.rto_id.sudo().with_context(skip_state_lock=True).write({'license_plate_id': rec.id})
         records.filtered(
             lambda r: r.rto_state == 'registered' and r.plate_number
         ).sudo()._send_customer_plate_email()
@@ -355,6 +463,7 @@ class AutomobileLicensePlate(models.Model):
     def write(self, vals):
         """Update records while enforcing dealership workflow locks and syncs."""
         vals = self._normalize_vals(dict(vals))
+        old_rtos = {rec.id: rec.rto_id for rec in self} if 'rto_id' in vals else {}
         if (
             not self.env.context.get('skip_state_lock')
             and not self.env.su
@@ -363,14 +472,23 @@ class AutomobileLicensePlate(models.Model):
             written = set(vals.keys()) - _PLATE_SYSTEM_WRITE_FIELDS
             if written:
                 locked = self.filtered(
-                    lambda r: r.state == 'affixed' or r.rto_state not in ('registered', 'completed')
+                    lambda r: r.state == 'affixed'
+                    or (r.rto_id and r.rto_state not in ('registered', 'completed'))
                 )
                 if locked:
                     raise AccessError(_(
                         'License Plate %s is locked. Only a Sales Manager can modify affixed or unregistered plate records.',
                         ', '.join(locked.mapped('name')),
                     ))
-        return super().write(vals)
+        res = super().write(vals)
+        if 'rto_id' in vals:
+            for rec in self:
+                old_rto = old_rtos.get(rec.id)
+                if old_rto and old_rto != rec.rto_id and old_rto.license_plate_id == rec:
+                    old_rto.sudo().with_context(skip_state_lock=True).write({'license_plate_id': False})
+                if rec.rto_id and not rec.rto_id.license_plate_id:
+                    rec.rto_id.sudo().with_context(skip_state_lock=True).write({'license_plate_id': rec.id})
+        return res
 
     @api.ondelete(at_uninstall=False)
     def _unlink_not_ordered_only(self):
@@ -385,7 +503,7 @@ class AutomobileLicensePlate(models.Model):
         if not self.env.user.has_group('automobile_sales.group_rto_registration'):
             raise AccessError(_('Only Registration Group members can manage License Plate (HSRP) records.'))
         for rec in self:
-            if rec.rto_id.rto_user_id and rec.rto_id.rto_user_id != self.env.user:
+            if rec.rto_id and rec.rto_id.rto_user_id and rec.rto_id.rto_user_id != self.env.user:
                 raise AccessError(_(
                     'Only the assigned RTO Member (%s) or a Sales Manager can manage License Plate %s.',
                     rec.rto_id.rto_user_id.display_name,
@@ -405,7 +523,7 @@ class AutomobileLicensePlate(models.Model):
                     template,
                     rec.id,
                     recipient_partner=rec.partner_id,
-                    sender_user=rec.sale_order_id.user_id or self.env.user,
+                    sender_user=(rec.sale_order_id.user_id if rec.sale_order_id else False) or self.env.user,
                     force_send=False,
                 )
                 rec.with_context(skip_state_lock=True).write({'plate_allotted_email_sent': True})
@@ -416,7 +534,8 @@ class AutomobileLicensePlate(models.Model):
                     rec.partner_id.email,
                 )
                 rec.message_post(body=msg)
-                rec.rto_id.sudo().message_post(body=msg)
+                if rec.rto_id:
+                    rec.rto_id.sudo().message_post(body=msg)
 
     def action_order_plate(self):
         """Execute workflow action: order plate."""
@@ -424,8 +543,10 @@ class AutomobileLicensePlate(models.Model):
         today = fields.Date.context_today(self)
         PurchaseOrder = self.env['purchase.order'].sudo()
         for rec in self:
-            if rec.rto_state not in ('registered', 'completed') or not rec.plate_number:
+            if rec.rto_id and rec.rto_state not in ('registered', 'completed'):
                 raise UserError(_('RTO Registration must be Registered with a Permanent Number before ordering HSRP.'))
+            if not (rec.plate_number and rec.plate_number.strip()):
+                raise ValidationError(_('Please enter the Allotted Plate Number before ordering HSRP for %s.', rec.name))
             if rec.state != 'not_ordered':
                 raise UserError(_('HSRP has already been ordered for %s.', rec.name))
             vendor = rec.hsrp_vendor_id or rec.company_id.automobile_hsrp_vendor_id
@@ -446,7 +567,7 @@ class AutomobileLicensePlate(models.Model):
                     'partner_id': vendor.id,
                     'company_id': rec.company_id.id,
                     'origin': f'{rec.name} / {rec.plate_number}',
-                    'automobile_sale_order_id': rec.sale_order_id.id,
+                    'automobile_sale_order_id': rec.sale_order_id.id if rec.sale_order_id else False,
                     'automobile_license_plate_id': rec.id,
                     'order_line': [Command.create({
                         'product_id': product.id,
@@ -475,7 +596,8 @@ class AutomobileLicensePlate(models.Model):
                 rec.plate_number,
             )
             rec.message_post(body=msg)
-            rec.rto_id.sudo().message_post(body=msg)
+            if rec.rto_id:
+                rec.rto_id.sudo().message_post(body=msg)
         return True
 
     def _receive_hsrp_purchase_order(self):
@@ -557,7 +679,8 @@ class AutomobileLicensePlate(models.Model):
                 rec.plate_number or rec.name,
             )
             rec.message_post(body=msg)
-            rec.rto_id.sudo().message_post(body=msg)
+            if rec.rto_id:
+                rec.rto_id.sudo().message_post(body=msg)
         return True
 
     def action_receive_plate(self):
@@ -578,7 +701,8 @@ class AutomobileLicensePlate(models.Model):
             else:
                 msg = _('HSRP plates received at dealership for %s.', rec.plate_number)
             rec.message_post(body=msg)
-            rec.rto_id.sudo().message_post(body=msg)
+            if rec.rto_id:
+                rec.rto_id.sudo().message_post(body=msg)
         return True
 
     def action_affix_plate(self):
@@ -586,7 +710,7 @@ class AutomobileLicensePlate(models.Model):
         self._check_rto_group()
         today = fields.Date.context_today(self)
         for rec in self:
-            if rec.rto_state not in ('registered', 'completed'):
+            if rec.rto_id and rec.rto_state not in ('registered', 'completed'):
                 raise UserError(_('RTO Registration must be marked Registered before confirming HSRP fitment.'))
             if rec.state not in ('ordered', 'received'):
                 raise UserError(_('HSRP must be Ordered or Received before confirming fitment.'))
@@ -594,20 +718,28 @@ class AutomobileLicensePlate(models.Model):
                 'state': 'affixed',
                 'plate_affixed_date': rec.plate_affixed_date or today,
             })
+            if rec.fleet_vehicle_id and rec.plate_number and rec.fleet_vehicle_id.license_plate != rec.plate_number:
+                rec.fleet_vehicle_id.sudo().with_context(skip_fleet_product_sync=True).write({
+                    'license_plate': rec.plate_number,
+                })
             msg = _(
                 'HSRP affixed on vehicle %s (Front: %s, Rear: %s).',
                 rec.plate_number,
-                rec.hsrp_front_laser_code,
-                rec.hsrp_rear_laser_code,
+                rec.hsrp_front_laser_code or '-',
+                rec.hsrp_rear_laser_code or '-',
             )
             rec.message_post(body=msg)
-            rec.rto_id.sudo().message_post(body=msg)
-            rec.sale_order_id.sudo()._check_and_send_delivery_ready_email()
+            if rec.rto_id:
+                rec.rto_id.sudo().message_post(body=msg)
+            if rec.sale_order_id:
+                rec.sale_order_id.sudo()._check_and_send_delivery_ready_email()
         return True
 
     def action_view_purchase_order(self):
         """Open window action for purchase order."""
         self.ensure_one()
+        if not self.hsrp_po_id:
+            return False
         return {
             'name': _('HSRP Purchase Order'),
             'type': 'ir.actions.act_window',
@@ -619,6 +751,8 @@ class AutomobileLicensePlate(models.Model):
     def action_view_rto(self):
         """Open window action for rto."""
         self.ensure_one()
+        if not self.rto_id:
+            return False
         return {
             'name': _('RTO Registration'),
             'type': 'ir.actions.act_window',
@@ -627,20 +761,11 @@ class AutomobileLicensePlate(models.Model):
             'view_mode': 'form',
         }
 
-    def action_view_sale_order(self):
-        """Open window action for sale order."""
-        self.ensure_one()
-        return {
-            'name': _('Sales Order'),
-            'type': 'ir.actions.act_window',
-            'res_model': 'sale.order',
-            'res_id': self.sale_order_id.id,
-            'view_mode': 'form',
-        }
-
     def action_view_fleet_vehicle(self):
         """Open window action for fleet vehicle."""
         self.ensure_one()
+        if not self.fleet_vehicle_id:
+            return False
         return {
             'name': _('Fleet Vehicle'),
             'type': 'ir.actions.act_window',

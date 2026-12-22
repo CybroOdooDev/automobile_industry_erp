@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="view_automobile_insurance_reject_wizard_form" model="ir.ui.view">
+        <field name="name">automobile.insurance.reject.wizard.form</field>
+        <field name="model">automobile.insurance.reject.wizard</field>
+        <field name="arch" type="xml">
+            <form string="Record Insurance Agent Rejection">
+                <div class="alert alert-danger mb-3" role="alert">
+                    Record the insurance agent's rejection reason for this request. An immediate follow-up call activity will be scheduled for the salesperson.
+                </div>
+                <group>
+                    <field name="policy_id" readonly="1" force_save="1"/>
+                    <field name="rejection_reason" placeholder="Enter agent's rejection reason..."/>
+                </group>
+                <footer>
+                    <button name="action_confirm_reject"
+                            string="Confirm Agent Rejection"
+                            type="object"
+                            class="btn-danger"/>
+                    <button string="Cancel" class="btn-secondary" special="cancel"/>
+                </footer>
+            </form>
+        </field>
+    </record>
+</odoo>

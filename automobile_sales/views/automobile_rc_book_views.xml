@@ -10,24 +10,24 @@
                             string="Mark Digital RC Issued"
                             type="object"
                             class="btn-success"
-                            groups="automobile_sales.group_rto_registration"
-                            invisible="state != 'pending' or rto_state not in ('registered', 'completed')"/>
+                            groups="automobile_sales.group_rto_registration,automobile_sales.group_automobile_sales_manager"
+                            invisible="state != 'pending' or (rto_id and rto_state not in ('registered', 'completed'))"/>
                     <field name="state" widget="statusbar" statusbar_visible="pending,digital_issued"/>
                 </header>
+                <div class="alert alert-warning mb-0"
+                     role="alert"
+                     invisible="plate_number or state == 'digital_issued'">
+                    <strong>Allotted Plate Number Missing:</strong>
+                    No allotted plate number has been added yet. Complete the RTO registration or enter the <strong>Registration / Plate No.</strong> before issuing Digital RC.
+                </div>
                 <sheet>
                     <field name="is_editable" invisible="1"/>
                     <field name="rto_state" invisible="1"/>
                     <div class="oe_button_box" name="button_box">
-                        <button name="action_view_rto" type="object" class="oe_stat_button" icon="assignment">
+                        <button name="action_view_rto" type="object" class="oe_stat_button" icon="assignment" invisible="not rto_id">
                             <div class="o_stat_info">
                                 <span class="o_stat_text">RTO Registration</span>
                                 <span class="o_stat_value"><field name="rto_id" readonly="1" options="{'no_open': True}"/></span>
-                            </div>
-                        </button>
-                        <button name="action_view_sale_order" type="object" class="oe_stat_button" icon="show_chart" invisible="not sale_order_id">
-                            <div class="o_stat_info">
-                                <span class="o_stat_text">Sales Order</span>
-                                <span class="o_stat_value"><field name="sale_order_id" readonly="1" options="{'no_open': True}"/></span>
                             </div>
                         </button>
                         <button name="action_view_fleet_vehicle" type="object" class="oe_stat_button" icon="directions_car" invisible="not fleet_vehicle_id">
@@ -42,13 +42,24 @@
                     </div>
                     <group>
                         <group string="Vehicle &amp; Customer">
-                            <field name="company_id" groups="base.group_multi_company" readonly="1"/>
-                            <field name="rto_id" readonly="1"/>
-                            <field name="sale_order_id" readonly="1"/>
-                            <field name="partner_id" readonly="1"/>
-                            <field name="vehicle_product_id" readonly="1"/>
-                            <field name="fleet_vehicle_id" readonly="1"/>
-                            <field name="plate_number" readonly="1"/>
+                            <field name="company_id" groups="base.group_multi_company"
+                                   readonly="not is_editable or bool(rto_id)"
+                                   force_save="1"/>
+                            <field name="rto_id"
+                                   readonly="not is_editable or bool(id and rto_id)"
+                                   options="{'no_create': True}"/>
+                            <field name="partner_id"
+                                   readonly="not is_editable or bool(rto_id)"
+                                   force_save="1"/>
+                            <field name="fleet_vehicle_id"
+                                   readonly="not is_editable or bool(rto_id)"
+                                   force_save="1"/>
+                            <field name="vehicle_product_id"
+                                   readonly="not is_editable or bool(rto_id)"
+                                   force_save="1"/>
+                            <field name="plate_number"
+                                   readonly="not is_editable or bool(rto_id)"
+                                   force_save="1"/>
                         </group>
                         <group string="RC Certificate Details">
                             <field name="rc_number" readonly="not is_editable" placeholder="Auto-filled from plate number or enter RC No."/>
@@ -56,8 +67,7 @@
                             <field name="rc_valid_upto" readonly="not is_editable"/>
                             <field name="rc_digital_copy"
                                    filename="rc_digital_filename"
-                                   readonly="not is_editable"
-                                   required="state == 'digital_issued'"/>
+                                   readonly="not is_editable"/>
                             <field name="rc_digital_filename" invisible="1"/>
                         </group>
                     </group>
@@ -76,9 +86,9 @@
         <field name="arch" type="xml">
             <list string="RC Books">
                 <field name="name"/>
-                <field name="rto_id"/>
-                <field name="sale_order_id"/>
+                <field name="rto_id" optional="show"/>
                 <field name="partner_id"/>
+                <field name="fleet_vehicle_id" optional="show"/>
                 <field name="plate_number"/>
                 <field name="rc_number"/>
                 <field name="rc_issue_date" optional="show"/>
@@ -97,8 +107,8 @@
             <search string="Search RC Books">
                 <field name="name"/>
                 <field name="rto_id"/>
-                <field name="sale_order_id"/>
                 <field name="partner_id"/>
+                <field name="fleet_vehicle_id"/>
                 <field name="plate_number"/>
                 <field name="rc_number"/>
                 <filter string="Pending" name="pending" domain="[('state', '=', 'pending')]"/>

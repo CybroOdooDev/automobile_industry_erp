@@ -30,6 +30,18 @@
                             class="btn-danger"
                             groups="automobile_sales.group_trade_in_inspector"
                             invisible="state != 'submitted'"/>
+                    <button name="action_customer_accept"
+                            string="Customer Accept"
+                            type="object"
+                            class="btn-success"
+                            groups="automobile_sales.group_trade_in_inspector,automobile_sales.group_automobile_salesperson,automobile_sales.group_automobile_sales_manager"
+                            invisible="state not in ('passed', 'rejected') or customer_response_date"/>
+                    <button name="action_record_customer_reject"
+                            string="Customer Reject"
+                            type="object"
+                            class="btn-danger"
+                            groups="automobile_sales.group_trade_in_inspector,automobile_sales.group_automobile_salesperson,automobile_sales.group_automobile_sales_manager"
+                            invisible="state not in ('passed', 'rejected') or customer_response_date"/>
                     <button name="action_apply_to_sale_order"
                             string="Apply Credit to Quotation"
                             type="object"
@@ -43,9 +55,22 @@
                             invisible="state in ('applied', 'cancelled')"/>
                     <field name="state" widget="statusbar" statusbar_visible="draft,pending_inspection,submitted,passed,customer_accepted,applied"/>
                 </header>
+                <div class="alert alert-info mb-0" role="alert" invisible="state != 'passed' or customer_response_date">
+                    <strong>Awaiting Customer Response:</strong>
+                    Trade-In valuation offer has been emailed to the customer. You can also record the customer's decision directly using <strong>Customer Accept</strong> or <strong>Customer Reject</strong>.
+                </div>
+                <div class="alert alert-success mb-0" role="alert" invisible="state != 'customer_accepted'">
+                    <strong>Customer Accepted Trade-In Offer:</strong>
+                    The Trade-In Fleet Vehicle has been created in the Trade-In Yard and the credit is ready to apply to the Quotation.
+                </div>
+                <div class="alert alert-danger mb-0" role="alert" invisible="state != 'customer_rejected'">
+                    <strong>Trade-In Offer Rejected by Customer:</strong>
+                    <field name="customer_rejection_reason" readonly="1" nolabel="1" class="d-inline ms-1"/>
+                </div>
                 <sheet>
                     <field name="is_editable" invisible="1"/>
-                    <field name="sale_order_id" invisible="1"/>
+                    <field name="currency_id" invisible="1"/>
+                    <field name="customer_response_date" invisible="1"/>
                     <div class="oe_button_box" name="button_box">
                         <button name="action_view_job_card"
                                 type="object"
@@ -54,6 +79,7 @@
                                 invisible="not job_card_id">
                             <div class="o_stat_info">
                                 <span class="o_stat_text">Job Card</span>
+                                <span class="o_stat_value"><field name="job_card_id" readonly="1" options="{'no_open': True}"/></span>
                             </div>
                         </button>
                         <button name="action_view_sale_order"
@@ -63,6 +89,17 @@
                                 invisible="not sale_order_id">
                             <div class="o_stat_info">
                                 <span class="o_stat_text">Sales Order</span>
+                                <span class="o_stat_value"><field name="sale_order_id" readonly="1" options="{'no_open': True}"/></span>
+                            </div>
+                        </button>
+                        <button name="action_view_fleet_vehicle"
+                                type="object"
+                                class="oe_stat_button"
+                                icon="directions_car"
+                                invisible="not fleet_vehicle_id">
+                            <div class="o_stat_info">
+                                <span class="o_stat_text">Fleet Vehicle</span>
+                                <span class="o_stat_value"><field name="fleet_vehicle_id" readonly="1" options="{'no_open': True}"/></span>
                             </div>
                         </button>
                         <button name="action_view_reexaminations"
@@ -78,45 +115,63 @@
                     </div>
                     <group>
                         <group string="Customer &amp; Inspection Schedule">
-                            <field name="currency_id" invisible="1"/>
-                            <field name="company_id" groups="base.group_multi_company" readonly="not is_editable"/>
-                            <field name="job_card_id" readonly="not is_editable"/>
-                            <field name="partner_id" readonly="not is_editable"/>
-                            <field name="trade_employee_id" readonly="not is_editable"/>
-                            <field name="inspection_location" readonly="state!='draft'"/>
-                            <field name="inspection_datetime" readonly="state!='draft'"/>
-                            <field name="inspector_id" groups="automobile_sales.group_trade_in_inspector" readonly="not is_editable"/>
-                            <field name="attempt_number" readonly="1" invisible="attempt_number &lt;= 1"/>
-                            <field name="previous_trade_in_ids" widget="many2many_tags" readonly="1" invisible="not previous_trade_in_ids"/>
+                            <field name="partner_id" readonly="state != 'draft' or not is_editable"/>
+                            <field name="job_card_id"
+                                   domain="[('partner_id', '=', partner_id), ('state', 'not in', ('done', 'cancelled'))]"
+                                   options="{'no_quick_create': True}"
+                                   context="{
+                                       'default_partner_id': partner_id,
+                                       'default_company_id': company_id,
+                                       'default_has_trade_in': True,
+                                       'default_trade_in_id': id,
+                                       'default_trade_in_brand_id': brand_id,
+                                       'default_trade_in_model': trade_in_model,
+                                       'default_trade_in_year': vehicle_year,
+                                       'default_trade_in_expected_value': expected_value,
+                                       'default_trade_in_inspection_location': inspection_location,
+                                       'default_trade_in_inspection_datetime': inspection_datetime,
+                                       'from_trade_in_record': True,
+                                   }"
+                                   readonly="state in ('applied', 'cancelled')"
+                                   placeholder="Select customer's Job Card..."/>
+                            <field name="trade_employee_id" widget="many2one_avatar_user" readonly="state != 'draft' or not is_editable"/>
+                            <field name="inspector_id" widget="many2one_avatar_user" groups="automobile_sales.group_trade_in_inspector" readonly="state != 'draft' or not is_editable"/>
+                            <field name="inspection_location" readonly="state != 'draft' or not is_editable" placeholder="Showroom / Customer Address..."/>
+                            <field name="inspection_datetime" readonly="state != 'draft' or not is_editable"/>
+                            <field name="company_id" groups="base.group_multi_company" readonly="state != 'draft' or not is_editable"/>
                         </group>
                         <group string="Vehicle Details &amp; Valuation">
-                            <field name="fleet_vehicle_id" readonly="1" invisible="not fleet_vehicle_id"/>
-                            <field name="trade_in_brand" readonly="not is_editable"/>
-                            <field name="trade_in_model" readonly="not is_editable"/>
-                            <field name="vehicle_year" readonly="not is_editable" placeholder="YYYY"/>
-                            <field name="registration_number" readonly="not is_editable"/>
-                            <field name="vin_number" readonly="not is_editable"/>
-                            <field name="odometer_km" readonly="not is_editable"/>
-                            <field name="expected_value" readonly="not is_editable"/>
-                            <field name="assessed_value" groups="automobile_sales.group_trade_in_inspector,automobile_sales.group_trade_employee" readonly="not is_editable"/>
-                            <field name="customer_response_date" readonly="1" invisible="not customer_response_date"/>
+                            <field name="brand_id" required="1"  readonly="state not in ('draft', 'pending_inspection') or not is_editable"/>
+                            <field name="trade_in_model" required="1"  readonly="state not in ('draft', 'pending_inspection') or not is_editable" placeholder="e.g. Baleno Alpha"/>
+                            <field name="vehicle_year" required="1"  readonly="state not in ('draft', 'pending_inspection') or not is_editable"/>
+                            <field name="registration_number" required="1" readonly="state not in ('draft', 'pending_inspection') or not is_editable" placeholder="e.g. KL-07-AB-1234"/>
+                            <field name="vin_number" required="state == 'pending_inspection'" readonly="state not in ('draft', 'pending_inspection') or not is_editable" placeholder="VIN / Chassis No."/>
+                            <field name="odometer_km" required="state == 'pending_inspection'" readonly="state not in ('draft', 'pending_inspection') or not is_editable"/>
+                            <field name="expected_value" widget="monetary" options="{'currency_field': 'currency_id'}" readonly="state != 'draft' or not is_editable"/>
+                            <field name="assessed_value" widget="monetary" options="{'currency_field': 'currency_id'}" groups="automobile_sales.group_trade_in_inspector,automobile_sales.group_trade_employee" required="state in ('pending_inspection', 'submitted')" readonly="state not in ('pending_inspection', 'submitted') or not is_editable"/>
                         </group>
                     </group>
-                    <group string="Inspection Evidence &amp; Remarks">
-                        <field name="attachment_ids" widget="many2many_binary" readonly="not is_editable"/>
-                        <field name="employee_notes" readonly="not is_editable"/>
-                        <field name="inspector_remarks" groups="automobile_sales.group_trade_in_inspector" readonly="not is_editable"/>
-                    </group>
-                    <group string="Customer Response &amp; Follow-Up"
-                           invisible="state not in ('customer_accepted', 'customer_rejected', 'applied') and not customer_rejection_reason">
-                        <group>
-                            <field name="customer_followup_action" readonly="1" invisible="state != 'customer_rejected'"/>
-                            <field name="extra_trade_in_call_event_id" readonly="1" invisible="not extra_trade_in_call_event_id"/>
-                        </group>
-                        <group>
-                            <field name="customer_rejection_reason" readonly="1" invisible="not customer_rejection_reason"/>
-                        </group>
-                    </group>
+                    <notebook>
+                        <page string="Inspection Evidence &amp; Remarks" name="page_evidence">
+                            <group>
+                                <group string="Documents &amp; Photos">
+                                    <field name="attachment_ids" widget="many2many_binary" readonly="state not in ('draft', 'pending_inspection') or not is_editable"/>
+                                </group>
+                                <group string="Notes &amp; Remarks">
+                                    <field name="employee_notes" readonly="state not in ('draft', 'pending_inspection') or not is_editable" placeholder="Enter inspection findings and vehicle condition..."/>
+                                    <field name="inspector_remarks" groups="automobile_sales.group_trade_in_inspector" readonly="state != 'submitted' or not is_editable" placeholder="Enter inspector approval or rejection remarks..."/>
+                                </group>
+                            </group>
+                        </page>
+                        <page string="Attempt History"
+                              name="page_history"
+                              invisible="attempt_number &lt;= 1 and not previous_trade_in_ids">
+                            <group>
+                                <field name="attempt_number" readonly="1"/>
+                                <field name="previous_trade_in_ids" widget="many2many_tags" readonly="1"/>
+                            </group>
+                        </page>
+                    </notebook>
                 </sheet>
                 <chatter/>
             </form>
@@ -128,19 +183,25 @@
         <field name="model">automobile.trade.in</field>
         <field name="arch" type="xml">
             <list string="Trade-In Evaluations">
+                <field name="currency_id" column_invisible="True"/>
                 <field name="name"/>
                 <field name="job_card_id" optional="show"/>
                 <field name="partner_id"/>
-                <field name="trade_in_brand"/>
+                <field name="brand_id"/>
                 <field name="trade_in_model"/>
                 <field name="vehicle_year"/>
-                <field name="inspection_location"/>
-                <field name="inspection_datetime"/>
-                <field name="trade_employee_id"/>
+                <field name="inspection_location" optional="show"/>
+                <field name="inspection_datetime" optional="show"/>
+                <field name="trade_employee_id" widget="many2one_avatar_user"/>
                 <field name="attempt_number" optional="hide"/>
-                <field name="assessed_value"/>
-                <field name="customer_followup_action" optional="show"/>
-                <field name="state" widget="badge"/>
+                <field name="assessed_value" widget="monetary" options="{'currency_field': 'currency_id'}"/>
+                <field name="customer_followup_action" optional="hide"/>
+                <field name="state" widget="badge"
+                       decoration-info="state in ('pending_inspection', 'submitted')"
+                       decoration-primary="state == 'passed'"
+                       decoration-success="state in ('customer_accepted', 'applied')"
+                       decoration-danger="state in ('rejected', 'customer_rejected')"
+                       decoration-muted="state == 'cancelled'"/>
             </list>
         </field>
     </record>
@@ -153,7 +214,7 @@
                 <field name="name"/>
                 <field name="job_card_id"/>
                 <field name="partner_id"/>
-                <field name="trade_in_brand"/>
+                <field name="brand_id"/>
                 <field name="trade_in_model"/>
                 <field name="registration_number"/>
                 <field name="vin_number"/>
@@ -184,7 +245,7 @@
                         </div>
                         <field name="partner_id"/>
                         <div class="text-muted">
-                            <field name="trade_in_brand"/> <field name="trade_in_model"/> (<field name="vehicle_year"/>)
+                            <field name="brand_id"/> <field name="trade_in_model"/> (<field name="vehicle_year"/>)
                         </div>
                         <div class="d-flex justify-content-between align-items-center mt-2">
                             <field name="assessed_value" widget="monetary" options="{'currency_field': 'currency_id'}"/>
@@ -202,7 +263,7 @@
         <field name="arch" type="xml">
             <calendar string="Trade-In Inspections" date_start="inspection_datetime" color="trade_employee_id" mode="month" quick_create="0">
                 <field name="partner_id"/>
-                <field name="trade_in_brand"/>
+                <field name="brand_id"/>
                 <field name="trade_in_model"/>
                 <field name="state" filters="1"/>
             </calendar>
@@ -215,7 +276,7 @@
         <field name="arch" type="xml">
             <pivot string="Trade-In Valuations Analysis" sample="1">
                 <field name="state" type="col"/>
-                <field name="trade_in_brand" type="row"/>
+                <field name="brand_id" type="row"/>
                 <field name="expected_value" type="measure"/>
                 <field name="assessed_value" type="measure"/>
             </pivot>
