@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <data noupdate="1">
+        <!-- Demo Vehicle Brands -->
+        <record id="demo_brand_honda" model="fleet.vehicle.model.brand">
+            <field name="name">Honda</field>
+        </record>
+
+        <record id="demo_brand_hyundai" model="fleet.vehicle.model.brand">
+            <field name="name">Hyundai</field>
+        </record>
+
+        <record id="demo_brand_royal_enfield" model="fleet.vehicle.model.brand">
+            <field name="name">Royal Enfield</field>
+        </record>
+    </data>
+</odoo>

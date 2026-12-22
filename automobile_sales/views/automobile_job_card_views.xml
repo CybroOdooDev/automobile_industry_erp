@@ -165,7 +165,7 @@
                                     <field name="insurance_company_id" readonly="1"/>
                                     <field name="insurance_agent_id" readonly="1"/>
                                     <field name="insurance_branch_location" readonly="1"/>
-                                    <field name="insurance_type" readonly="1"/>
+                                    <field name="coverage_type_id" readonly="1" options="{'no_open': True}"/>
                                     <field name="insurance_min_years" readonly="1"/>
                                     <field name="insurance_rate_pct" readonly="1"/>
                                     <field name="insurance_partnership_rate" readonly="1"/>
@@ -187,7 +187,7 @@
                                    invisible="not applicable_insurance_line_ids">
                                 <list default_group_by="insurance_company_id" create="false" edit="false" delete="false">
                                     <field name="insurance_company_id"/>
-                                    <field name="insurance_type"/>
+                                    <field name="coverage_type_id"/>
                                     <field name="rate_pct"/>
                                     <field name="min_years"/>
                                     <field name="partnership_rate" optional="show"/>

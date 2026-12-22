@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <data noupdate="1">
+        <!-- Default Insurance Coverage Types -->
+        <record id="insurance_coverage_bumper_to_bumper" model="automobile.insurance.coverage.type">
+            <field name="name">Bumper to Bumper</field>
+            <field name="code">bumper_to_bumper</field>
+            <field name="sequence">10</field>
+        </record>
+        <record id="insurance_coverage_comprehensive" model="automobile.insurance.coverage.type">
+            <field name="name">Comprehensive</field>
+            <field name="code">comprehensive</field>
+            <field name="sequence">20</field>
+        </record>
+        <record id="insurance_coverage_third_party" model="automobile.insurance.coverage.type">
+            <field name="name">Third Party</field>
+            <field name="code">third_party</field>
+            <field name="sequence">30</field>
+        </record>
+        <record id="insurance_coverage_zero_dep" model="automobile.insurance.coverage.type">
+            <field name="name">Zero Depreciation</field>
+            <field name="code">zero_dep</field>
+            <field name="sequence">40</field>
+        </record>
+        <record id="insurance_coverage_own_damage" model="automobile.insurance.coverage.type">
+            <field name="name">Own Damage</field>
+            <field name="code">own_damage</field>
+            <field name="sequence">50</field>
+        </record>
+    </data>
+    <function model="automobile.vehicle.insurance.line" name="_backfill_coverage_types"/>
+</odoo>

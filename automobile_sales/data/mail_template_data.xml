@@ -964,7 +964,7 @@
                     <li><strong>Policy Number:</strong> <t t-out="object.policy_number or '-'"/></li>
                     <li><strong>Insurance Company:</strong> <t t-out="object.insurance_company_id.display_name or '-'"/></li>
                     <li><strong>Selected Plan:</strong> <t t-out="object.insurance_line_id.name or '-'"/></li>
-                    <li t-if="object.insurance_type"><strong>Coverage Type:</strong> <t t-out="object._get_insurance_type_label()"/></li>
+                    <li t-if="object.coverage_type_id or object.insurance_type"><strong>Coverage Type:</strong> <t t-out="object._get_insurance_type_label()"/></li>
                     <li><strong>Vehicle:</strong> <t t-out="object._get_vehicle_summary_label()"/></li>
                     <li t-if="object.vin_sn"><strong>VIN / Chassis No.:</strong> <t t-out="object.vin_sn"/></li>
                     <li t-if="object.license_plate"><strong>License Plate:</strong> <t t-out="object.license_plate"/></li>

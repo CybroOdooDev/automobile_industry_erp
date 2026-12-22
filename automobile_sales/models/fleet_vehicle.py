@@ -258,9 +258,17 @@ class FleetVehicle(models.Model):
         readonly=True,
         help='Insurance Plan referenced from insurance_policy_id.insurance_line_id.',
     )
+    insurance_coverage_type_id = fields.Many2one(
+        'automobile.insurance.coverage.type',
+        related='insurance_policy_id.coverage_type_id',
+        string='Coverage Type',
+        store=True,
+        readonly=True,
+        help='Coverage Type referenced from insurance_policy_id.coverage_type_id.',
+    )
     insurance_type = fields.Selection(
         related='insurance_policy_id.insurance_type',
-        string='Coverage Type',
+        string='Coverage Type (Legacy)',
         store=True,
         readonly=True,
         help='Coverage Type referenced from insurance_policy_id.insurance_type.',

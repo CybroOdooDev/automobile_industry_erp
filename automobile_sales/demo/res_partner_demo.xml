@@ -1,0 +1,130 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <data noupdate="1">
+        <!-- Demo Customers -->
+        <record id="demo_customer_arjun" model="res.partner">
+            <field name="name">Arjun Mehta</field>
+            <field name="email">arjun.mehta@customer.example.com</field>
+            <field name="phone">+91-9811122334</field>
+            <field name="street">42 MG Road</field>
+            <field name="city">Kochi</field>
+            <field name="customer_rank">1</field>
+        </record>
+
+        <record id="demo_customer_priya" model="res.partner">
+            <field name="name">Priya Nair</field>
+            <field name="email">priya.nair@customer.example.com</field>
+            <field name="phone">+91-9822233445</field>
+            <field name="street">18 Marine Drive</field>
+            <field name="city">Kochi</field>
+            <field name="customer_rank">1</field>
+        </record>
+
+        <record id="demo_customer_rahul" model="res.partner">
+            <field name="name">Rahul Sharma</field>
+            <field name="email">rahul.sharma@customer.example.com</field>
+            <field name="phone">+91-9833344556</field>
+            <field name="street">105 Indiranagar</field>
+            <field name="city">Bengaluru</field>
+            <field name="customer_rank">1</field>
+        </record>
+
+        <record id="demo_customer_sneha" model="res.partner">
+            <field name="name">Sneha Iyer</field>
+            <field name="email">sneha.iyer@customer.example.com</field>
+            <field name="phone">+91-9844455667</field>
+            <field name="street">77 Anna Salai</field>
+            <field name="city">Chennai</field>
+            <field name="customer_rank">1</field>
+        </record>
+
+        <!-- Demo Vendors (OEM & HSRP) -->
+        <record id="demo_vendor_oem" model="res.partner">
+            <field name="name">Apex Motors OEM Distributors</field>
+            <field name="is_company" eval="True"/>
+            <field name="email">dispatch@apexmotors.example.com</field>
+            <field name="phone">+91-8040001100</field>
+            <field name="city">Chennai</field>
+            <field name="supplier_rank">1</field>
+        </record>
+
+        <record id="demo_vendor_hsrp" model="res.partner">
+            <field name="name">Rosmerta HSRP Solutions Pvt Ltd</field>
+            <field name="is_company" eval="True"/>
+            <field name="email">orders@rosmerta-hsrp.example.com</field>
+            <field name="phone">+91-8040002200</field>
+            <field name="city">Kochi</field>
+            <field name="supplier_rank">1</field>
+        </record>
+
+        <!-- Demo Insurance Companies, Branches & Agents -->
+        <record id="demo_ins_co_hdfc" model="res.partner">
+            <field name="name">HDFC ERGO General Insurance Ltd</field>
+            <field name="is_company" eval="True"/>
+            <field name="is_insurance_company" eval="True"/>
+            <field name="email">motor.underwriting@hdfcergo.example.com</field>
+            <field name="phone">+91-2261582000</field>
+            <field name="city">Mumbai</field>
+        </record>
+
+        <record id="demo_ins_agent_hdfc_1" model="res.partner">
+            <field name="name">Rajesh Kulkarni (HDFC ERGO Agent)</field>
+            <field name="parent_id" ref="demo_ins_co_hdfc"/>
+            <field name="is_company" eval="False"/>
+            <field name="email">rajesh.kulkarni@hdfcergo.example.com</field>
+            <field name="phone">+91-9890011223</field>
+        </record>
+
+        <record id="demo_ins_agent_hdfc_2" model="res.partner">
+            <field name="name">Divya Menon (HDFC ERGO Senior Agent)</field>
+            <field name="parent_id" ref="demo_ins_co_hdfc"/>
+            <field name="is_company" eval="False"/>
+            <field name="email">divya.menon@hdfcergo.example.com</field>
+            <field name="phone">+91-9890011224</field>
+        </record>
+
+        <record id="demo_ins_branch_hdfc_kochi" model="res.partner">
+            <field name="name">Kochi Regional Branch</field>
+            <field name="parent_id" ref="demo_ins_co_hdfc"/>
+            <field name="type">branch</field>
+            <field name="is_company" eval="False"/>
+            <field name="street">MG Road, Ernakulam</field>
+            <field name="city">Kochi</field>
+            <field name="zip">682016</field>
+        </record>
+
+        <record id="demo_ins_co_icici" model="res.partner">
+            <field name="name">ICICI Lombard Motor Insurance</field>
+            <field name="is_company" eval="True"/>
+            <field name="is_insurance_company" eval="True"/>
+            <field name="email">auto.policies@icicilombard.example.com</field>
+            <field name="phone">+91-2261961100</field>
+            <field name="city">Mumbai</field>
+        </record>
+
+        <record id="demo_ins_agent_icici_1" model="res.partner">
+            <field name="name">Suresh Babu (ICICI Lombard Agent)</field>
+            <field name="parent_id" ref="demo_ins_co_icici"/>
+            <field name="is_company" eval="False"/>
+            <field name="email">suresh.babu@icicilombard.example.com</field>
+            <field name="phone">+91-9890022334</field>
+        </record>
+
+        <record id="demo_ins_co_bajaj" model="res.partner">
+            <field name="name">Bajaj Allianz General Insurance</field>
+            <field name="is_company" eval="True"/>
+            <field name="is_insurance_company" eval="True"/>
+            <field name="email">motor.desk@bajajallianz.example.com</field>
+            <field name="phone">+91-2066026666</field>
+            <field name="city">Pune</field>
+        </record>
+
+        <record id="demo_ins_agent_bajaj_1" model="res.partner">
+            <field name="name">Kavitha Pillai (Bajaj Allianz Agent)</field>
+            <field name="parent_id" ref="demo_ins_co_bajaj"/>
+            <field name="is_company" eval="False"/>
+            <field name="email">kavitha.pillai@bajajallianz.example.com</field>
+            <field name="phone">+91-9890033445</field>
+        </record>
+    </data>
+</odoo>

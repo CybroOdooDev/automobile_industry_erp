@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+
+<odoo>
+     <data noupdate="1">
+        <!-- Dealership Fleet States -->
+        <record id="fleet_vehicle_state_showroom_stock" model="fleet.vehicle.state">
+            <field name="name">In Showroom Stock</field>
+            <field name="sequence">1</field>
+        </record>
+
+        <record id="fleet_vehicle_state_demo" model="fleet.vehicle.state">
+            <field name="name">Demo Test Drive</field>
+            <field name="sequence">2</field>
+        </record>
+
+        <record id="fleet_vehicle_state_reserved" model="fleet.vehicle.state">
+            <field name="name">Reserved for Order</field>
+            <field name="sequence">3</field>
+        </record>
+
+        <record id="fleet_vehicle_state_trade_in" model="fleet.vehicle.state">
+            <field name="name">Trade-In Yard</field>
+            <field name="sequence">4</field>
+        </record>
+
+        <record id="fleet_vehicle_state_delivered" model="fleet.vehicle.state">
+            <field name="name">Sold / Delivered</field>
+            <field name="sequence">9</field>
+            <field name="fold" eval="True"/>
+        </record>
+    </data>
+
+</odoo>

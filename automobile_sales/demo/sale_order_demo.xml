@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <data noupdate="1">
+        <!-- Demo Quotation from Rahul's Job Card -->
+        <function model="automobile.job.card" name="action_create_quotation" eval="[[ref('demo_jc_rahul')]]"/>
+
+        <!-- Demo Confirmed Sales Order (auto-generates PDI, Insurance Policy, RTO & Delivery Order) -->
+        <record id="demo_so_confirmed" model="sale.order">
+            <field name="partner_id" ref="demo_customer_arjun"/>
+            <field name="job_card_id" ref="demo_jc_confirmed"/>
+            <field name="user_id" ref="demo_user_salesperson"/>
+            <field name="parent_fleet_model_id" ref="demo_model_city_parent"/>
+            <field name="fleet_model_id" ref="demo_model_city_vx"/>
+            <field name="insurance_line_id" ref="demo_ins_plan_hdfc_car_comp"/>
+            <field name="customer_insurance_years">1</field>
+            <field name="insurance_amount">37700.0</field>
+        </record>
+
+        <function model="sale.order" name="action_build_automobile_lines" eval="[[ref('demo_so_confirmed')]]"/>
+        <record id="demo_so_confirmed" model="sale.order">
+            <field name="manager_approval_state">approved</field>
+            <field name="customer_approval_state">accepted</field>
+        </record>
+        <function model="sale.order" name="action_confirm" eval="[[ref('demo_so_confirmed')]]"/>
+    </data>
+</odoo>

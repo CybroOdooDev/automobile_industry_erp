@@ -19,6 +19,44 @@ INSURANCE_COVERAGE_SELECTION = [
     ('own_damage', 'Own Damage'),
 ]
 
+_INSURANCE_COVERAGE_KEYS = frozenset(key for key, _label in INSURANCE_COVERAGE_SELECTION)
+
+
+class AutomobileInsuranceCoverageType(models.Model):
+    """Configurable Vehicle Insurance Coverage Type model."""
+
+    _name = 'automobile.insurance.coverage.type'
+    _description = 'Insurance Coverage Type'
+    _order = 'sequence, name'
+
+    name = fields.Char(string='Coverage Type', required=True, translate=True, help='Display name of the insurance coverage type.')
+    code = fields.Char(string='Code', help='Optional technical code for this coverage type.')
+    sequence = fields.Integer(default=10, help='Display order.')
+    description = fields.Text(string='Description', help='Optional details about what this coverage type includes.')
+    active = fields.Boolean(default=True, help='Indicates whether this coverage type is active.')
+
+    def _load_records_create(self, vals_list):
+        """Reuse existing coverage type records if a matching code or name already exists in DB."""
+        res_ids = []
+        CoverageType = self.sudo().with_context(active_test=False)
+        for vals in vals_list:
+            existing = CoverageType
+            code = vals.get('code')
+            name = vals.get('name')
+            if code:
+                existing = CoverageType.search([('code', '=', code)], limit=1)
+            if not existing and name:
+                existing = CoverageType.search([('name', '=', name)], limit=1)
+                if not existing and self.env.lang != 'en_US':
+                    existing = CoverageType.with_context(lang='en_US').search([('name', '=', name)], limit=1)
+            if existing:
+                existing.write(vals)
+                res_ids.append(existing.id)
+            else:
+                created = super(AutomobileInsuranceCoverageType, self)._load_records_create([vals])
+                res_ids.append(created.id)
+        return self.browse(res_ids)
+
 
 class AutomobileVehicleInsurance(models.Model):
     """Vehicle Insurance Partner & Plans model."""
@@ -206,12 +244,17 @@ class AutomobileVehicleInsuranceLine(models.Model):
         required=True,
         help='Vehicle Type linked to this record.',
     )
+    coverage_type_id = fields.Many2one(
+        'automobile.insurance.coverage.type',
+        string='Coverage Type',
+        help='Insurance coverage type configured under Insurance Coverage Types.',
+    )
     insurance_type = fields.Selection(
         selection=INSURANCE_COVERAGE_SELECTION,
-        string='Coverage Type',
-        required=True,
+        string='Coverage Type (Legacy)',
+        required=False,
         default='bumper_to_bumper',
-        help='Current selection for coverage type.',
+        help='Legacy selection key synchronized with Coverage Type.',
     )
     min_years = fields.Selection(
         selection=INSURANCE_DURATION_SELECTION,
@@ -228,13 +271,78 @@ class AutomobileVehicleInsuranceLine(models.Model):
     )
     active = fields.Boolean(default=True, help='Indicates whether active is enabled or active.')
 
-    @api.depends('insurance_company_id.name', 'insurance_type', 'rate_pct', 'min_years')
+    @api.model
+    def _resolve_coverage_type_for_code(self, code):
+        """Find the automobile.insurance.coverage.type record matching a legacy selection key."""
+        if not code:
+            return self.env['automobile.insurance.coverage.type']
+        return self.env['automobile.insurance.coverage.type'].sudo().with_context(active_test=False).search(
+            [('code', '=', code)], limit=1
+        )
+
+    @api.model
+    def _backfill_coverage_types(self):
+        """Backfill coverage_type_id on existing insurance plan lines from legacy insurance_type."""
+        lines = self.sudo().with_context(active_test=False).search([
+            ('coverage_type_id', '=', False),
+            ('insurance_type', '!=', False),
+        ])
+        for line in lines:
+            cov = self._resolve_coverage_type_for_code(line.insurance_type)
+            if cov:
+                line.write({'coverage_type_id': cov.id})
+        return True
+
+    @api.onchange('coverage_type_id')
+    def _onchange_coverage_type_id(self):
+        """Sync legacy insurance_type selection key from selected Coverage Type."""
+        for line in self:
+            if line.coverage_type_id and line.coverage_type_id.code in _INSURANCE_COVERAGE_KEYS:
+                line.insurance_type = line.coverage_type_id.code
+            elif line.coverage_type_id:
+                line.insurance_type = False
+
+    @api.model_create_multi
+    def create(self, vals_list):
+        """Sync coverage_type_id and insurance_type automatically on creation."""
+        CoverageType = self.env['automobile.insurance.coverage.type'].sudo()
+        cleaned = []
+        for vals in vals_list:
+            vals = dict(vals)
+            if vals.get('coverage_type_id') and 'insurance_type' not in vals:
+                cov = CoverageType.browse(vals['coverage_type_id'])
+                vals['insurance_type'] = cov.code if cov.exists() and cov.code in _INSURANCE_COVERAGE_KEYS else False
+            elif not vals.get('coverage_type_id'):
+                code = vals.get('insurance_type') or 'bumper_to_bumper'
+                cov = self._resolve_coverage_type_for_code(code)
+                if cov:
+                    vals['coverage_type_id'] = cov.id
+            cleaned.append(vals)
+        return super().create(cleaned)
+
+    def write(self, vals):
+        """Keep coverage_type_id and insurance_type synchronized on write."""
+        vals = dict(vals)
+        if 'coverage_type_id' in vals and 'insurance_type' not in vals:
+            cov = (
+                self.env['automobile.insurance.coverage.type'].sudo().browse(vals['coverage_type_id'])
+                if vals.get('coverage_type_id')
+                else self.env['automobile.insurance.coverage.type']
+            )
+            vals['insurance_type'] = cov.code if cov.exists() and cov.code in _INSURANCE_COVERAGE_KEYS else False
+        elif 'insurance_type' in vals and 'coverage_type_id' not in vals:
+            cov = self._resolve_coverage_type_for_code(vals.get('insurance_type'))
+            if cov:
+                vals['coverage_type_id'] = cov.id
+        return super().write(vals)
+
+    @api.depends('insurance_company_id.name', 'coverage_type_id.name', 'insurance_type', 'rate_pct', 'min_years')
     def _compute_name(self):
         """Compute name."""
         cov_labels = dict(self._fields['insurance_type']._description_selection(self.env))
         for line in self:
             company = line.insurance_company_id.name or _('Insurance')
-            cov = cov_labels.get(line.insurance_type, line.insurance_type or '')
+            cov = line.coverage_type_id.name or cov_labels.get(line.insurance_type, line.insurance_type or '')
             yrs = line.min_years or '1'
             line.name = f'{company} - {cov} ({line.rate_pct:g}% | Min {yrs} Yr)'
 
