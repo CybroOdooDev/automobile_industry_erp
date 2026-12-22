@@ -1,0 +1,49 @@
+# -*- coding: utf-8 -*-
+
+from odoo import fields, models, _
+from odoo.exceptions import UserError
+
+
+class AutomobileTradeInRejectWizard(models.TransientModel):
+    _name = 'automobile.trade.in.reject.wizard'
+    _description = 'Record Customer Trade-In Rejection Wizard'
+
+    trade_in_id = fields.Many2one(
+        'automobile.trade.in',
+        string='Trade-In Evaluation',
+        required=True,
+        readonly=True,
+        ondelete='cascade',
+    )
+    rejection_reason = fields.Text(
+        string='Customer Rejection Reason',
+        required=True,
+        help='Explain why the customer rejected the Trade-In valuation offer.',
+    )
+    followup_action = fields.Selection(
+        selection=[
+            ('none', 'No Follow-Up'),
+            ('re_examine', 'Re-Examine Same Vehicle'),
+            ('extra_trade_in', 'Schedule Extra Trade-In Consultation Call'),
+        ],
+        string='Customer Follow-Up Request',
+        default='none',
+        required=True,
+    )
+    preferred_call_datetime = fields.Datetime(
+        string='Preferred Call Date & Time',
+        help='Optional preferred date and time for the Extra Trade-In consultation call.',
+    )
+
+    def action_confirm_reject(self):
+        self.ensure_one()
+        self.trade_in_id._check_customer_decision_recorder_permission()
+        reason = (self.rejection_reason or '').strip()
+        if not reason:
+            raise UserError(_('Please enter a reason for recording the customer rejection.'))
+        self.trade_in_id.action_customer_reject(
+            reason=reason,
+            followup_action=self.followup_action or 'none',
+            preferred_call_datetime=self.preferred_call_datetime or None,
+        )
+        return {'type': 'ir.actions.act_window_close'}

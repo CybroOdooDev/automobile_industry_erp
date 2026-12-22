@@ -232,6 +232,10 @@ class SaleOrder(models.Model):
         compute_sudo=True,
         help='Indicates whether customer invoice paid is enabled or active.',
     )
+    is_operational_clearance_done = fields.Boolean(
+        string='PDI, Insurance & RTO Completed',
+        compute='_compute_is_operational_clearance_done',
+    )
     delivery_call_activity_scheduled = fields.Boolean(
         string='Delivery Call Activity Scheduled',
         copy=False,
@@ -344,6 +348,61 @@ class SaleOrder(models.Model):
         for order in self:
             order.is_delivery_vehicle_in_stock = order._is_delivery_vehicle_in_stock()
 
+    def _get_net_customer_paid_amount(self):
+        """Return total customer payment collected on posted invoices (handling paid, in_payment, partial, and refunds)."""
+        self.ensure_one()
+        order_sudo = self.sudo()
+        posted_invoices = order_sudo.invoice_ids.filtered(
+            lambda m: m.move_type == 'out_invoice' and m.state == 'posted'
+        )
+        posted_refunds = order_sudo.invoice_ids.filtered(
+            lambda m: m.move_type == 'out_refund' and m.state == 'posted'
+        )
+        paid_total = 0.0
+        for inv in posted_invoices:
+            if inv.payment_state in ('in_payment', 'paid'):
+                paid_total += inv.amount_total
+            else:
+                paid_total += max((inv.amount_total or 0.0) - (inv.amount_residual or 0.0), 0.0)
+        refund_total = sum(posted_refunds.mapped('amount_total'))
+        return paid_total - refund_total
+
+    def _get_automobile_pre_payment_blockers(self):
+        """Return human-readable list of operational clearance items required before Final Invoice / Full Payment / Delivery."""
+        self.ensure_one()
+        blockers = []
+        if not self.is_automobile_order:
+            return blockers
+        if not self.pdi_id or self.pdi_id.state != 'passed':
+            blockers.append(_('Vehicle PDI Checklist must be marked Passed'))
+        if not self.insurance_policy_id or self.insurance_policy_id.state != 'issued':
+            blockers.append(_('Vehicle Insurance Policy must be marked Issued'))
+        if not self.rto_id or self.rto_id.state != 'completed':
+            blockers.append(_('RTO Registration must be marked Completed'))
+        else:
+            if self.rto_id.plate_state != 'affixed':
+                blockers.append(_('HSRP License Plate must be Affixed on the vehicle'))
+            if self.rto_id.rc_state != 'digital_issued':
+                blockers.append(_('Digital RC must be Issued in RC Book'))
+        return blockers
+
+    @api.depends(
+        'is_automobile_order',
+        'pdi_id',
+        'pdi_id.state',
+        'insurance_policy_id',
+        'insurance_policy_id.state',
+        'rto_id',
+        'rto_id.state',
+        'rto_id.plate_state',
+        'rto_id.rc_state',
+    )
+    def _compute_is_operational_clearance_done(self):
+        for order in self:
+            order.is_operational_clearance_done = bool(
+                order.is_automobile_order and not order._get_automobile_pre_payment_blockers()
+            )
+
     @api.depends(
         'invoice_ids.state',
         'invoice_ids.move_type',
@@ -357,14 +416,11 @@ class SaleOrder(models.Model):
         """Compute is customer invoice paid."""
         for order in self:
             order_sudo = order.sudo()
-            draft_invoices = order_sudo.invoice_ids.filtered(
-                lambda m: m.move_type == 'out_invoice' and m.state == 'draft'
+            draft_moves = order_sudo.invoice_ids.filtered(
+                lambda m: m.move_type in ('out_invoice', 'out_refund') and m.state == 'draft'
             )
             posted_invoices = order_sudo.invoice_ids.filtered(
                 lambda m: m.move_type == 'out_invoice' and m.state == 'posted'
-            )
-            posted_refunds = order_sudo.invoice_ids.filtered(
-                lambda m: m.move_type == 'out_refund' and m.state == 'posted'
             )
             paid_invoices = posted_invoices.filtered(
                 lambda m: m.payment_state in ('in_payment', 'paid')
@@ -372,10 +428,10 @@ class SaleOrder(models.Model):
             unpaid_invoices = posted_invoices.filtered(
                 lambda m: m.payment_state not in ('in_payment', 'paid')
             )
-            net_paid_total = sum(paid_invoices.mapped('amount_total')) - sum(posted_refunds.mapped('amount_total'))
+            net_paid_total = order_sudo._get_net_customer_paid_amount()
             order.is_customer_invoice_paid = bool(
                 paid_invoices
-                and not draft_invoices
+                and not draft_moves
                 and not unpaid_invoices
                 and net_paid_total >= max(order_sudo.amount_total or 0.0, 0.0) - 0.01
             )
@@ -452,6 +508,18 @@ class SaleOrder(models.Model):
             or self.env.user.has_group('automobile_sales.group_automobile_sales_manager')
         ):
             raise AccessError(_('Only a Sales Manager can approve or reject a quotation approval request.'))
+
+    def _check_customer_decision_recorder_permission(self):
+        if not (
+            self.env.su
+            or self.env.user.has_group('automobile_sales.group_automobile_salesperson')
+            or self.env.user.has_group('automobile_sales.group_automobile_sales_manager')
+            or self.env.user.has_group('automobile_sales.group_automobile_admin')
+            or self.env.user.has_group('base.group_system')
+        ):
+            raise AccessError(_(
+                'Only a Showroom Salesperson, Sales Manager, or Administrator can record a customer decision on a Sales Order.'
+            ))
 
     def _get_sales_manager_emails(self):
         """Return sales manager emails."""
@@ -625,6 +693,7 @@ class SaleOrder(models.Model):
             'target': 'new',
             'context': {
                 'default_sale_order_id': self.id,
+                'default_rejection_type': 'manager',
             },
         }
 
@@ -661,6 +730,8 @@ class SaleOrder(models.Model):
 
     def action_customer_accept_quotation(self):
         """Execute workflow action: customer accept quotation."""
+        self._check_customer_decision_recorder_permission()
+        from_portal = bool(self.env.context.get('from_customer_portal'))
         for order in self:
             if order.state not in ('draft', 'sent', 'sale'):
                 raise UserError(_('Order %s is not open for customer acceptance.', order.name))
@@ -671,11 +742,41 @@ class SaleOrder(models.Model):
                 'customer_response_date': fields.Datetime.now(),
                 'customer_rejection_reason': False,
             })
+            recorder_note = '' if (from_portal or self.env.su) else _(' (recorded by %s)', self.env.user.name)
             if order.state == 'sale':
-                order.message_post(body=_('Customer accepted revised Sales Order %s. Customer invoice creation is now enabled.', order.name))
+                order.message_post(body=_(
+                    'Customer accepted revised Sales Order %s%s. Order revision approval is complete.',
+                    order.name,
+                    recorder_note,
+                ))
             else:
-                order.message_post(body=_('Customer accepted Quotation %s. Ready for order confirmation.', order.name))
+                order.message_post(body=_(
+                    'Customer accepted Quotation %s%s. Ready for order confirmation.',
+                    order.name,
+                    recorder_note,
+                ))
         return True
+
+    def action_record_customer_reject(self):
+        self.ensure_one()
+        self._check_customer_decision_recorder_permission()
+        if not self.is_automobile_order:
+            raise UserError(_('This action is only available for automobile orders.'))
+        if self.state not in ('draft', 'sent', 'sale'):
+            raise UserError(_('Order %s is not open for customer rejection.', self.name))
+        if self.manager_approval_state != 'approved' or self.customer_approval_state != 'pending':
+            raise UserError(_('Order %s is not awaiting customer response.', self.name))
+        return {
+            'name': _('Record Customer Rejection (Revised Order)') if self.state == 'sale' else _('Record Customer Rejection'),
+            'type': 'ir.actions.act_window',
+            'res_model': 'automobile.quotation.reject.wizard',
+            'view_mode': 'form',
+            'target': 'new',
+            'context': {
+                'default_sale_order_id': self.id,
+                'default_rejection_type': 'customer',
+            },
+        }
 
     def _parse_followup_call_datetime(self, raw_value, salesperson=None):
         """Parse optional customer-preferred call datetime (naive UTC for Odoo storage)."""
@@ -768,9 +869,12 @@ class SaleOrder(models.Model):
 
     def action_customer_reject_quotation(self, reason='', preferred_call_datetime=None):
         """Execute workflow action: customer reject quotation."""
+        self._check_customer_decision_recorder_permission()
         reason = (reason or '').strip()
         if not reason:
             raise UserError(_('Please provide a reason for rejecting this order.'))
+        from_portal = bool(self.env.context.get('from_customer_portal'))
+        recorder_note = '' if (from_portal or self.env.su) else _(' (recorded by %s)', self.env.user.name)
         for order in self:
             if order.state not in ('draft', 'sent', 'sale'):
                 raise UserError(_('Order %s is not open for customer rejection.', order.name))
@@ -791,9 +895,10 @@ class SaleOrder(models.Model):
             doc_label = _('Revised Sales Order') if order.state == 'sale' else _('Quotation')
             order.message_post(
                 body=_(
-                    'Customer rejected %s %s. Reason: %s. Please rework and request Sales Manager approval again.',
+                    'Customer rejected %s %s%s. Reason: %s. Please rework and request Sales Manager approval again.',
                     doc_label,
                     order.name,
+                    recorder_note,
                     reason,
                 )
             )
@@ -912,19 +1017,9 @@ class SaleOrder(models.Model):
                     })
         return res
 
-    def _check_automobile_pdi_before_invoice(self):
+    def _check_automobile_approval_before_invoice(self):
         """Validate constraints on automobile pdi before invoice."""
         for order in self.filtered('is_automobile_order'):
-            if not order.pdi_id or order.pdi_id.state != 'passed':
-                raise UserError(_(
-                    'Customer invoice cannot be created for %s until the Vehicle PDI Checklist is marked Passed.',
-                    order.name,
-                ))
-            if not order.insurance_policy_id or order.insurance_policy_id.state != 'issued':
-                raise UserError(_(
-                    'Customer invoice cannot be created for %s until the Vehicle Insurance Policy is marked Issued.',
-                    order.name,
-                ))
             if order.manager_approval_state != 'approved':
                 raise UserError(_(
                     'Customer invoice cannot be created for %s because the order lines were updated and require Sales Manager approval.',
@@ -936,9 +1031,23 @@ class SaleOrder(models.Model):
                     order.name,
                 ))
 
+    def _check_automobile_completion_before_final_invoice(self):
+        self._check_automobile_approval_before_invoice()
+        for order in self.filtered('is_automobile_order'):
+            blockers = order._get_automobile_pre_payment_blockers()
+            if blockers:
+                raise UserError(_(
+                    'Final / Regular customer invoice cannot be created for %s until PDI, Insurance, and RTO are completed:\n- %s\n\nYou may create a partial Down Payment invoice in the meantime.',
+                    order.name,
+                    '\n- '.join(blockers),
+                ))
+
+    def _check_automobile_pdi_before_invoice(self):
+        return self._check_automobile_completion_before_final_invoice()
+
     def _create_invoices(self, *args, **kwargs):
         """Internal helper to create invoices."""
-        self._check_automobile_pdi_before_invoice()
+        self._check_automobile_completion_before_final_invoice()
         return super()._create_invoices(*args, **kwargs)
 
     def action_quotation_send(self):
@@ -1556,9 +1665,10 @@ class SaleOrder(models.Model):
             })
         return vals
 
-    def _ensure_pdi_and_rto_records(self, picking=None):
-        """Ensure pdi and rto records exists and is synchronized."""
+    def _ensure_post_confirmation_records(self, picking=None):
+        """Ensure PDI, Insurance Policy, and RTO records exist and are synchronized."""
         Pdi = self.env['automobile.pdi'].sudo()
+        Rto = self.env['automobile.rto.registration'].sudo()
         for order in self:
             if not order.is_automobile_order or order.state != 'sale':
                 continue
@@ -1566,6 +1676,10 @@ class SaleOrder(models.Model):
                 lambda p: p.picking_type_code == 'outgoing' and p.state != 'cancel'
             )[:1]
             vehicle = order.sudo()._assign_or_create_fleet_unit()
+
+            created_items = []
+
+            # 1. PDI Checklist
             pdi = order.pdi_id
             if not pdi:
                 default_insp = Pdi._resolve_default_inspector()
@@ -1577,6 +1691,7 @@ class SaleOrder(models.Model):
                     'inspector_id': default_insp.id,
                 })
                 order.sudo().write({'pdi_id': pdi.id})
+                created_items.append(_('PDI Checklist (%s)', pdi.name))
             else:
                 updates = {}
                 if out_picking and not pdi.picking_id:
@@ -1585,51 +1700,59 @@ class SaleOrder(models.Model):
                     updates['fleet_vehicle_id'] = vehicle.id
                 if updates:
                     pdi.with_context(skip_state_lock=True).write(updates)
-            if out_picking and not out_picking.automobile_pdi_id:
-                out_picking.sudo().write({'automobile_pdi_id': pdi.id})
 
+            # 2. Insurance Policy
+            had_policy = bool(order.insurance_policy_id)
+            if order.insurance_line_id:
+                order.sudo()._ensure_insurance_policy_request()
+                if not had_policy and order.insurance_policy_id:
+                    created_items.append(_('Insurance Policy (%s)', order.insurance_policy_id.name))
+
+            # 3. RTO Registration (created in Draft immediately; no full payment required)
             rto = order.rto_id
-            if rto:
-                if vehicle and not rto.fleet_vehicle_id:
-                    rto.with_context(skip_state_lock=True).write({'fleet_vehicle_id': vehicle.id})
-                if out_picking and not out_picking.automobile_rto_id:
-                    out_picking.sudo().write({'automobile_rto_id': rto.id})
+            if not rto or rto.state == 'cancelled':
+                existing_active_rto = Rto.search([
+                    ('sale_order_id', '=', order.id),
+                    ('state', '!=', 'cancelled'),
+                ], limit=1)
+                if existing_active_rto:
+                    rto = existing_active_rto
+                else:
+                    rto = Rto.create(order._prepare_rto_vals(vehicle=vehicle))
+                    created_items.append(_('RTO Registration (%s)', rto.name))
+                order.sudo().write({'rto_id': rto.id})
+                rto.sudo()._notify_assigned_rto_member()
+            elif vehicle and not rto.fleet_vehicle_id:
+                rto.with_context(skip_state_lock=True).write({'fleet_vehicle_id': vehicle.id})
+
+            # 4. Cross-link Delivery Order (stock.picking)
+            if out_picking:
+                picking_updates = {}
+                if pdi and not out_picking.automobile_pdi_id:
+                    picking_updates['automobile_pdi_id'] = pdi.id
+                if rto and not out_picking.automobile_rto_id:
+                    picking_updates['automobile_rto_id'] = rto.id
+                if picking_updates:
+                    out_picking.sudo().write(picking_updates)
+                if created_items:
+                    created_items.append(_('Delivery Order (%s)', out_picking.name))
+
+            if created_items:
+                order.sudo().message_post(body=_(
+                    'Post-confirmation records initialized: %s. Down Payment invoicing is enabled; complete PDI, Insurance, and RTO before Final Invoice / Full Payment and Vehicle Delivery.',
+                    ', '.join(created_items),
+                ))
         return True
+
+    def _ensure_pdi_and_rto_records(self, picking=None):
+        return self._ensure_post_confirmation_records(picking=picking)
 
     def _ensure_rto_record_after_payment(self):
-        """Ensure rto record after payment exists and is synchronized."""
-        Rto = self.env['automobile.rto.registration'].sudo()
-        for order in self:
-            if not order.is_automobile_order or order.state != 'sale':
-                continue
-            if not order.pdi_id or order.pdi_id.state != 'passed':
-                continue
-            if not order.insurance_policy_id or order.insurance_policy_id.state != 'issued':
-                continue
-            if not order.is_customer_invoice_paid:
-                continue
-            if order.rto_id and order.rto_id.state != 'cancelled':
-                continue
-            vehicle = order.fleet_vehicle_id or order.sudo()._assign_or_create_fleet_unit()
-            rto = Rto.create(order._prepare_rto_vals(vehicle=vehicle))
-            order.sudo().write({'rto_id': rto.id})
-            out_picking = order.picking_ids.filtered(
-                lambda p: p.picking_type_code == 'outgoing' and p.state != 'cancel'
-            )[:1]
-            if out_picking and not out_picking.automobile_rto_id:
-                out_picking.sudo().write({'automobile_rto_id': rto.id})
-            rto.sudo()._notify_assigned_rto_member()
-            order.sudo().message_post(body=_(
-                'Customer payment completed (Insurance Policy %s issued). RTO Registration (%s) created and assigned to %s.',
-                order.insurance_policy_id.policy_number or order.insurance_policy_id.name,
-                rto.name,
-                rto.rto_user_id.display_name if rto.rto_user_id else _('RTO Registration Team'),
-            ))
-        return True
+        return self._ensure_post_confirmation_records()
 
     def _ensure_rto_record_after_insurance(self):
         """Ensure rto record after insurance exists and is synchronized."""
-        return self._ensure_rto_record_after_payment()
+        return self._ensure_post_confirmation_records()
 
     def _ensure_insurance_policy_request(self):
         """Ensure insurance policy request exists and is synchronized."""
@@ -1676,7 +1799,7 @@ class SaleOrder(models.Model):
                 job_card.sudo().message_post(
                     body=_('Job Card confirmed and marked as Done upon confirmation of Sales Order %s.', order.name)
                 )
-        self.sudo()._ensure_pdi_and_rto_records()
+        self.sudo()._ensure_post_confirmation_records()
         return res
 
     def _assign_or_create_fleet_unit(self):
@@ -1715,14 +1838,12 @@ class SaleOrder(models.Model):
             self.fleet_vehicle_id = vehicle.id
         return vehicle
 
-    def _create_automobile_delivery_order(self):
-        """Internal helper to create automobile delivery order."""
+    def _sync_automobile_delivery_readiness(self):
+        """Ensure Delivery Order is linked/assigned and send readiness notifications once PDI, Insurance, RTO, and Full Payment are all complete."""
         for order in self:
             if not order.is_automobile_order or order.state != 'sale':
                 continue
-            if not order.pdi_id or order.pdi_id.state != 'passed':
-                continue
-            if not order.rto_id or order.rto_id.state != 'completed' or order.rto_id.plate_state != 'affixed':
+            if order.needs_order_change_approval or order._get_automobile_pre_payment_blockers():
                 continue
             out_pickings = order.picking_ids.filtered(
                 lambda p: p.picking_type_code == 'outgoing' and p.state != 'cancel'
@@ -1744,8 +1865,46 @@ class SaleOrder(models.Model):
                     if picking.state == 'draft':
                         picking.sudo().action_confirm()
                     picking.sudo().action_assign()
+                    target_lot = order.fleet_vehicle_id.lot_id if order.fleet_vehicle_id else False
+                    if target_lot:
+                        veh_prod = order.fleet_vehicle_id.product_id or order.vehicle_product_id
+                        veh_move = picking.move_ids.filtered(
+                            lambda m: m.product_id == veh_prod and m.state not in ('done', 'cancel')
+                        )[:1]
+                        if veh_move and target_lot.product_id == veh_move.product_id:
+                            if target_lot not in veh_move.move_line_ids.mapped('lot_id'):
+                                Quant = self.env['stock.quant'].sudo()
+                                avail = Quant._get_available_quantity(
+                                    veh_move.product_id,
+                                    veh_move.location_id,
+                                    lot_id=target_lot,
+                                )
+                                if avail >= 1.0:
+                                    veh_move.sudo()._do_unreserve()
+                                    Quant._update_reserved_quantity(
+                                        veh_move.product_id,
+                                        veh_move.location_id,
+                                        1.0,
+                                        lot_id=target_lot,
+                                    )
+                                    self.env['stock.move.line'].sudo().create({
+                                        'move_id': veh_move.id,
+                                        'picking_id': picking.id,
+                                        'product_id': veh_move.product_id.id,
+                                        'product_uom_id': veh_move.product_uom.id,
+                                        'location_id': veh_move.location_id.id,
+                                        'location_dest_id': veh_move.location_dest_id.id,
+                                        'lot_id': target_lot.id,
+                                        'chassis_number': target_lot.chassis_number,
+                                        'engine_number': target_lot.engine_number,
+                                        'quantity': 1.0,
+                                        'company_id': picking.company_id.id,
+                                    })
             if out_pickings and order.pdi_id and not order.pdi_id.picking_id:
                 order.pdi_id.sudo().with_context(skip_state_lock=True).write({'picking_id': out_pickings[:1].id})
+            order.invalidate_recordset(['is_customer_invoice_paid'])
+            if not order.is_customer_invoice_paid:
+                continue
             order.sudo()._check_and_send_delivery_ready_email()
             primary_picking = out_pickings[:1]
             if primary_picking and not order.delivery_call_activity_scheduled:
@@ -1763,7 +1922,7 @@ class SaleOrder(models.Model):
                         order.name,
                     ),
                     note=_(
-                        '<p>Vehicle PDI, Insurance, RTO Registration, Road Tax, and Number Plate fitment are complete.</p>'
+                        '<p>Vehicle PDI, Insurance, RTO Registration, Road Tax, Number Plate fitment, and Full Customer Payment are complete.</p>'
                         '<p>Contact customer <strong>%s</strong> (%s / %s) to coordinate handover and share remaining delivery details.</p>',
                         html_escape(order.partner_id.display_name or '-'),
                         html_escape(order.partner_id.phone or '-'),
@@ -1774,6 +1933,9 @@ class SaleOrder(models.Model):
                 order.sudo().write({'delivery_call_activity_scheduled': True})
         return True
 
+    def _create_automobile_delivery_order(self):
+        return self._sync_automobile_delivery_readiness()
+
     def _check_and_send_delivery_ready_email(self):
         """Validate constraints on and send delivery ready email."""
         template = self.env.ref('automobile_sales.mail_template_delivery_ready', raise_if_not_found=False)
@@ -1781,9 +1943,9 @@ class SaleOrder(models.Model):
             if order.delivery_ready_email_sent:
                 continue
             if (
-                order.pdi_id and order.pdi_id.state == 'passed'
-                and order.rto_id and order.rto_id.state == 'completed'
-                and order.rto_id.plate_state == 'affixed'
+                not order.needs_order_change_approval
+                and not order._get_automobile_pre_payment_blockers()
+                and order.is_customer_invoice_paid
                 and order.picking_ids.filtered(lambda p: p.picking_type_code == 'outgoing' and p.state != 'cancel')
             ):
                 if template and order.partner_id.email:
@@ -1805,7 +1967,9 @@ class SaleOrder(models.Model):
                         extra_email_values=extra or None,
                     )
                 order.delivery_ready_email_sent = True
-                order.message_post(body=_('PDI, Insurance, RTO Registration, HSRP License Plate, and Road Tax are complete. Delivery Order created and customer delivery readiness email sent.'))
+                order.message_post(body=_(
+                    'PDI, Insurance, RTO Registration, HSRP License Plate, Road Tax, and Full Customer Payment are complete. Customer delivery readiness email sent.'
+                ))
 
     def action_view_job_card(self):
         """Open window action for job card."""

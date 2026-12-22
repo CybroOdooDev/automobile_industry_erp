@@ -110,7 +110,7 @@ class TestAutomobileDealershipWorkflow(TransactionCase):
         reg.action_create_payments()
         return invoices
 
-    def _issue_order_insurance_policy(self, order, policy_number='POL-AUTO-001'):
+    def _issue_order_insurance_policy(self, order, policy_number='POL-AUTO-001', pay_invoice=False):
         self._ensure_order_insurance_line(order)
         if not order.insurance_policy_id:
             order.sudo()._ensure_insurance_policy_request()
@@ -128,9 +128,22 @@ class TestAutomobileDealershipWorkflow(TransactionCase):
                 policy_number=policy_number,
                 attachment_ids=[doc.id],
             )
-        if not order.is_customer_invoice_paid:
+            if order.needs_order_change_approval:
+                order.with_user(self.user_sales).action_request_manager_approval()
+                order.with_user(self.user_sales_mgr).action_manager_approve()
+                order.with_user(self.user_sales).action_customer_accept_quotation()
+        if pay_invoice and not order.is_customer_invoice_paid:
             self._create_and_pay_customer_invoice(order)
         return policy
+
+    def _create_rto_id_proof(self, rto=None, name='customer_id_proof.pdf'):
+        return self.env['ir.attachment'].sudo().create({
+            'name': name,
+            'raw': b'%PDF-1.4\n% Customer ID Proof',
+            'mimetype': 'application/pdf',
+            'res_model': 'automobile.rto.registration',
+            'res_id': rto.id if rto else 0,
+        })
 
     def _advance_rto_payment_to_registration(self, rto, amount=45000.0):
         paid_pdf = base64.b64encode(b'%PDF-1.4\n% Road Tax Paid Receipt').decode()
@@ -162,7 +175,7 @@ class TestAutomobileDealershipWorkflow(TransactionCase):
 
         vx = self.env['fleet.vehicle'].with_user(self.user_fleet).create({
             'model_id': self.model_city.id,
-            'vehicle_role': 'catalog_spec',
+            'vehicle_role': 'showroom_stock',
             'fuel_type': 'gasoline',
             'transmission': 'manual',
             'color': 'White',
@@ -170,7 +183,7 @@ class TestAutomobileDealershipWorkflow(TransactionCase):
         })
         zx = self.env['fleet.vehicle'].create({
             'model_id': self.model_city.id,
-            'vehicle_role': 'catalog_spec',
+            'vehicle_role': 'showroom_stock',
             'fuel_type': 'gasoline',
             'transmission': 'automatic',
             'color': 'Gray',
@@ -254,7 +267,7 @@ class TestAutomobileDealershipWorkflow(TransactionCase):
         """Won Lead becomes read-only & auto-creates Job Card; Job Card handles Trade-In, Customisation & Discount -> Quotation -> MO & PDI/RTO."""
         zx_spec = self.env['fleet.vehicle'].create({
             'model_id': self.model_city.id,
-            'vehicle_role': 'catalog_spec',
+            'vehicle_role': 'showroom_stock',
             'fuel_type': 'gasoline',
             'transmission': 'automatic',
             'color': 'Pearl',
@@ -379,6 +392,7 @@ class TestAutomobileDealershipWorkflow(TransactionCase):
         trade_in.with_user(self.user_trade_insp).write({
             'trade_employee_id': self.user_trade_emp.id,
             'inspection_location': 'Showroom Bay 2',
+            'registration_number': 'KL-07-AB-1234',
         })
         trade_in.with_user(self.user_trade_insp).action_send_for_inspection()
         with self.assertRaises(UserError):
@@ -391,6 +405,7 @@ class TestAutomobileDealershipWorkflow(TransactionCase):
         trade_in.with_user(self.user_trade_emp).write({
             'odometer_km': 42000.0,
             'vin_number': 'OLD-VIN-123',
+            'assessed_value': 270000.0,
             'attachment_ids': [Command.set([att.id])],
         })
         trade_in.with_user(self.user_trade_emp).action_submit_inspection()
@@ -575,12 +590,6 @@ class TestAutomobileDealershipWorkflow(TransactionCase):
 
         # Quality Team completes every line (status + mandatory photo), submits -> Quality Inspector passes
         pdi = order.pdi_id
-        pdi.sudo().write({'inspector_id': self.user_quality_insp.id})
-        pdi.with_user(self.user_quality_insp).write({
-            'quality_user_id': self.user_quality.id,
-            'inspection_deadline': fields.Datetime.now(),
-        })
-        pdi.with_user(self.user_quality_insp).action_assign_quality_employee()
         pdi.with_user(self.user_quality).action_start_inspection()
         sample_photo = base64.b64encode(b'valid-pdi-photo')
         for line in pdi.line_ids:
@@ -595,8 +604,8 @@ class TestAutomobileDealershipWorkflow(TransactionCase):
         pdi.with_user(self.user_quality_insp).write({'notes': 'Inspector checked & verified'})
         pdi.with_user(self.user_quality_insp).action_pass_pdi()
         self.assertEqual(pdi.state, 'passed')
-        self.assertIn('repair', dict(pdi._fields['failure_disposition'].selection))
-        self.assertIn('repair', dict(self.env['automobile.pdi.fail.wizard']._fields['disposition'].selection))
+        self.assertNotIn('repair', dict(pdi._fields['failure_disposition'].selection))
+        self.assertNotIn('repair', dict(self.env['automobile.pdi.fail.wizard']._fields['disposition'].selection))
         self.assertFalse(order.rto_id)
 
         # Customer Invoice creation + Payment -> creates Insurance Policy; Policy Issue -> creates RTO & notifies assigned RTO
@@ -616,11 +625,13 @@ class TestAutomobileDealershipWorkflow(TransactionCase):
         ], order='id desc', limit=1)
         self.assertTrue(rto_mail)
         self.assertIn(rto.name, rto_mail.subject or '')
+        id_proof_zz = self._create_rto_id_proof(rto, 'id_proof_zz.pdf')
         rto.with_user(self.user_rto).write({
             'rto_office': 'Ernakulam RTO',
             'application_no': 'APP-ZZ-9999',
             'rto_application_pdf': base64.b64encode(b'%PDF-1.4\n% RTO Application').decode(),
             'rto_application_filename': 'rto_app_zz.pdf',
+            'attachment_ids': [Command.link(id_proof_zz.id)],
         })
         rto.with_user(self.user_rto).action_submit_rto()
         self.assertEqual(rto.state, 'submitted')
@@ -728,7 +739,7 @@ class TestAutomobileDealershipWorkflow(TransactionCase):
         """PDI records checked_by & checked_date, requires override reason popup on failed checks, emails customer, and gates delivery to Admin/Sales Manager/SO Owner."""
         zx_spec = self.env['fleet.vehicle'].create({
             'model_id': self.model_city.id,
-            'vehicle_role': 'catalog_spec',
+            'vehicle_role': 'showroom_stock',
             'fuel_type': 'gasoline',
             'transmission': 'automatic',
             'color': 'Blue',
@@ -740,12 +751,7 @@ class TestAutomobileDealershipWorkflow(TransactionCase):
             'product_id': zx_spec.product_id.id,
             'vin_sn': 'VIN-DEL-001',
         })
-        warehouse = self.env['stock.warehouse'].search([('company_id', '=', self.company.id)], limit=1)
-        self.env['stock.quant'].sudo().with_context(inventory_mode=True).create({
-            'product_id': zx_spec.product_id.id,
-            'location_id': warehouse.lot_stock_id.id,
-            'inventory_quantity': 1.0,
-        }).action_apply_inventory()
+        vin_unit._receive_into_showroom_stock(self.company)
 
         order = self.env['sale.order'].with_user(self.user_sales).create({
             'partner_id': self.customer.id,
@@ -758,21 +764,19 @@ class TestAutomobileDealershipWorkflow(TransactionCase):
         order.with_user(self.user_sales_mgr).action_manager_approve()
         order.action_customer_accept_quotation()
         order.action_confirm()
-        self.assertFalse(order.picking_ids)
+        self.assertTrue(order.picking_ids)
         self.assertTrue(order.is_delivery_vehicle_in_stock)
         self.assertTrue(order.pdi_id)
-        self.assertFalse(order.insurance_policy_id)
-        self.assertFalse(order.rto_id)
+        self.assertTrue(order.rto_id)
 
         pdi = order.pdi_id
-        pdi.sudo().write({'inspector_id': self.user_quality_insp.id})
         pdi.with_user(self.user_quality_insp).write({
             'quality_user_id': self.user_quality.id,
             'inspection_deadline': fields.Datetime.now(),
         })
         pdi.with_user(self.user_quality_insp).action_assign_quality_employee()
         pdi.with_user(self.user_quality).action_start_inspection()
-        sample_photo = base64.b64encode(b'pdi-evidence')
+        sample_photo = base64.b64encode(b'pdi-evidence').decode()
         first_line = pdi.line_ids[:1]
         first_line.with_user(self.user_quality).write({
             'status': 'failed',
@@ -790,7 +794,7 @@ class TestAutomobileDealershipWorkflow(TransactionCase):
         self.assertTrue(first_line.checked_date)
         pdi.with_user(self.user_quality).action_submit_pdi()
 
-        # Invoice creation blocked before PDI passes
+        # Final invoice creation blocked before PDI, Insurance, and RTO complete
         with self.assertRaises(UserError):
             order._create_invoices()
 
@@ -809,18 +813,20 @@ class TestAutomobileDealershipWorkflow(TransactionCase):
         self.assertTrue(pdi.override_date)
         self.assertEqual(first_line.status, 'failed')
         self.assertTrue(pdi.pdi_result_email_sent)
-        self.assertFalse(order.rto_id)
+        self.assertTrue(order.rto_id)
 
-        # Create & Pay Invoice -> Insurance Policy -> Issue Policy -> creates RTO
+        # Issue Insurance Policy -> RTO can proceed before full payment
         self._issue_order_insurance_policy(order, policy_number='POL-AA-1234')
         self.assertTrue(order.rto_id)
 
-        # Complete RTO registration; delivery created only after Road Tax & Completed stage
+        # Complete RTO registration
+        id_proof_aa = self._create_rto_id_proof(order.rto_id, 'id_proof_aa.pdf')
         order.rto_id.with_user(self.user_rto).write({
             'rto_office': 'Ernakulam RTO',
             'application_no': 'APP-AA-1234',
             'rto_application_pdf': base64.b64encode(b'%PDF-1.4 rto-aa-app').decode(),
             'rto_application_filename': 'rto_aa_app.pdf',
+            'attachment_ids': [Command.link(id_proof_aa.id)],
         })
         order.rto_id.with_user(self.user_rto).action_submit_rto()
         self._advance_rto_payment_to_registration(order.rto_id, amount=12000.0)
@@ -835,9 +841,8 @@ class TestAutomobileDealershipWorkflow(TransactionCase):
         })
         order.rto_id.rc_book_id.with_user(self.user_rto).action_rc_digital_issued()
         self.assertEqual(order.rto_id.rc_state, 'digital_issued')
-        self.assertFalse(order.picking_ids)
 
-        # Affix HSRP plate via linked License Plate record & PO -> Completed -> Delivery created
+        # Affix HSRP plate via linked License Plate record & PO -> Completed
         hsrp_vendor = self.env['res.partner'].create({'name': 'Rosmerta HSRP AA'})
         plate_rec = order.rto_id.license_plate_id
         plate_rec.with_user(self.user_rto).write({'hsrp_vendor_id': hsrp_vendor.id})
@@ -857,6 +862,13 @@ class TestAutomobileDealershipWorkflow(TransactionCase):
         self.assertEqual(picking.automobile_rto_id, order.rto_id)
         picking.move_ids.write({'quantity': 1.0})
 
+        # Delivery blocked before full customer payment
+        with self.assertRaises(UserError):
+            picking.with_user(self.user_sales).button_validate()
+
+        # Complete full payment -> unlocks delivery
+        self._create_and_pay_customer_invoice(order)
+
         # Non-authorized users cannot validate delivery
         with self.assertRaises(AccessError):
             picking.with_user(self.user_sales_2).button_validate()
@@ -869,10 +881,10 @@ class TestAutomobileDealershipWorkflow(TransactionCase):
         self.assertEqual(picking.state, 'done')
 
     def test_06_pdi_photo_gate_repair_loop_and_vendor_return_replacement(self):
-        """Enforce mandatory per-line photo, Repair repeat loop, Vendor Return without/with replacement PO & fresh PDI."""
+        """Enforce mandatory per-line photo, Re-PDI loop (no Repair option), Vendor Return without/with replacement PO & fresh PDI."""
         zx_spec = self.env['fleet.vehicle'].create({
             'model_id': self.model_city.id,
-            'vehicle_role': 'catalog_spec',
+            'vehicle_role': 'showroom_stock',
             'variant_trim': 'ZX',
             'fuel_type': 'gasoline',
             'transmission': 'automatic',
@@ -908,12 +920,6 @@ class TestAutomobileDealershipWorkflow(TransactionCase):
         pdi1 = order.pdi_id
 
         # 4.2: Cannot submit with pending items or missing line photos
-        pdi1.sudo().write({'inspector_id': self.user_quality_insp.id})
-        pdi1.with_user(self.user_quality_insp).write({
-            'quality_user_id': self.user_quality.id,
-            'inspection_deadline': fields.Datetime.now(),
-        })
-        pdi1.with_user(self.user_quality_insp).action_assign_quality_employee()
         pdi1.with_user(self.user_quality).action_start_inspection()
         with self.assertRaises(UserError):
             pdi1.with_user(self.user_quality).action_submit_pdi()
@@ -926,23 +932,21 @@ class TestAutomobileDealershipWorkflow(TransactionCase):
             line.with_user(self.user_quality).write({'photo': sample_photo, 'photo_filename': f'{line.id}.jpg'})
         pdi1.with_user(self.user_quality).action_submit_pdi()
 
-        # 4.4 + 4.5: Fail with Repair -> creates Repair Order -> completion creates Attempt #2 PDI
+        # 4.4: Fail with Re-PDI (no Repair option) -> creates Attempt #2 PDI
         fail_act = pdi1.with_user(self.user_quality_insp).action_fail_pdi()
         self.assertEqual(fail_act.get('res_model'), 'automobile.pdi.fail.wizard')
         FailWiz = self.env['automobile.pdi.fail.wizard']
-        self.assertIn('repair', dict(FailWiz._fields['disposition'].selection))
+        self.assertNotIn('repair', dict(FailWiz._fields['disposition'].selection))
         fail_wiz1 = FailWiz.with_user(self.user_quality_insp).create({
             'pdi_id': pdi1.id,
-            'disposition': 'repair',
+            'disposition': 're_pdi',
             'failure_reason': 'Scratch on front bumper',
-            'repair_user_id': self.user_quality.id,
+            're_pdi_employee_mode': 'same',
+            're_pdi_user_id': self.user_quality.id,
         })
         fail_wiz1.action_confirm_fail()
         self.assertEqual(pdi1.state, 'failed')
-        self.assertEqual(pdi1.failure_disposition, 'repair')
-        self.assertTrue(pdi1.repair_order_id)
-
-        pdi1.repair_order_id.sudo().action_repair_done()
+        self.assertEqual(pdi1.failure_disposition, 're_pdi')
         pdi2 = order.pdi_id
         self.assertNotEqual(pdi2, pdi1)
         self.assertEqual(pdi2.previous_pdi_id, pdi1)
@@ -950,12 +954,6 @@ class TestAutomobileDealershipWorkflow(TransactionCase):
         self.assertEqual(pdi1.state, 'failed')
 
         # 4.6: Fail Attempt #2 with Vendor Return (0 other stock -> creates Replacement PO, not treated as available)
-        pdi2.sudo().write({'inspector_id': self.user_quality_insp.id})
-        pdi2.with_user(self.user_quality_insp).write({
-            'quality_user_id': self.user_quality.id,
-            'inspection_deadline': fields.Datetime.now(),
-        })
-        pdi2.with_user(self.user_quality_insp).action_assign_quality_employee()
         pdi2.with_user(self.user_quality).action_start_inspection()
         for line in pdi2.line_ids:
             line.with_user(self.user_quality).write({
@@ -1002,12 +1000,6 @@ class TestAutomobileDealershipWorkflow(TransactionCase):
             'inventory_quantity': current_qty + 2.0,
         }).action_apply_inventory()
 
-        pdi3.sudo().write({'inspector_id': self.user_quality_insp.id})
-        pdi3.with_user(self.user_quality_insp).write({
-            'quality_user_id': self.user_quality.id,
-            'inspection_deadline': fields.Datetime.now(),
-        })
-        pdi3.with_user(self.user_quality_insp).action_assign_quality_employee()
         pdi3.with_user(self.user_quality).action_start_inspection()
         for line in pdi3.line_ids:
             line.with_user(self.user_quality).write({
@@ -1052,6 +1044,7 @@ class TestAutomobileDealershipWorkflow(TransactionCase):
         ti1 = job_card.trade_in_id
         ti1.with_user(self.user_trade_insp).write({
             'trade_employee_id': self.user_trade_emp.id,
+            'registration_number': 'KL-07-CD-5678',
         })
         ti1.with_user(self.user_trade_insp).action_send_for_inspection()
 
@@ -1066,6 +1059,8 @@ class TestAutomobileDealershipWorkflow(TransactionCase):
 
         ti1.with_user(self.user_trade_emp).write({
             'odometer_km': 32000.0,
+            'vin_number': 'HYUNDAI-VIN-001',
+            'assessed_value': 400000.0,
             'attachment_ids': [Command.create({
                 'name': 'inspection.png',
                 'raw': b'fake-png',
@@ -1112,6 +1107,7 @@ class TestAutomobileDealershipWorkflow(TransactionCase):
 
         # Complete Attempt #2 and choose Option 3: Request Extra Trade-In -> Call Activity + Calendar Event
         ti2.with_user(self.user_trade_emp).write({
+            'assessed_value': 415000.0,
             'attachment_ids': [Command.create({
                 'name': 'reexam.png',
                 'raw': b'fake-reexam-png',
@@ -1306,12 +1302,17 @@ class TestAutomobileDealershipWorkflow(TransactionCase):
             'partner_id': self.customer.id,
             'trade_in_brand': 'BMW',
             'trade_in_model': 'M4',
+            'vehicle_year': '2022',
+            'registration_number': 'KL-01-BM-0004',
             'trade_employee_id': self.user_trade_emp.id,
             'inspector_id': self.user_trade_insp.id,
             'expected_value': 4500000.0,
         })
         ti.with_user(self.user_trade_insp).action_send_for_inspection()
         ti.with_user(self.user_trade_emp).write({
+            'vin_number': 'BMW-M4-VIN-0004',
+            'odometer_km': 15000.0,
+            'assessed_value': 4000000.0,
             'attachment_ids': [Command.create({
                 'name': 'm4_check.png',
                 'raw': b'fake-png',
@@ -1419,7 +1420,7 @@ class TestAutomobileDealershipWorkflow(TransactionCase):
         self.assertEqual(set(veh_car.airbag_type_ids.ids), {airbag_front.id, airbag_curtain.id})
         self.assertIn(feat_car_only, veh_car.safety_feature_ids)
 
-        # 3. fleet.vehicle.model smart button opens Kanban filtered to Registered, Reserved, Demo
+        # 3. fleet.vehicle.model smart button opens Kanban filtered to Showroom Stock, Registered, Reserved, Demo
         state_reg = self.env.ref('fleet.fleet_vehicle_state_registered')
         state_res = self.env.ref('automobile_sales.fleet_vehicle_state_reserved')
         state_demo = self.env.ref('automobile_sales.fleet_vehicle_state_demo')
@@ -1436,20 +1437,20 @@ class TestAutomobileDealershipWorkflow(TransactionCase):
         v_demo = self.env['fleet.vehicle'].create({'model_id': child_car.id, 'state_id': state_demo.id, 'vehicle_role': 'demo_test_drive'})
         v_sold = self.env['fleet.vehicle'].create({'model_id': child_car.id, 'state_id': state_sold.id, 'vehicle_role': 'customer_sold'})
 
-        self.assertEqual(parent_car.vehicle_count, 3)
-        self.assertEqual(child_car.vehicle_count, 2)
+        self.assertEqual(parent_car.vehicle_count, 4)
+        self.assertEqual(child_car.vehicle_count, 3)
         self.assertEqual(child_car_2.vehicle_count, 1)
 
         parent_act = parent_car.action_model_vehicle()
         self.assertEqual(parent_act['view_mode'], 'kanban,list,form')
         parent_vehicles = self.env['fleet.vehicle'].search(parent_act['domain'])
-        self.assertEqual(set(parent_vehicles.ids), {v_reg.id, v_res.id, v_demo.id})
+        self.assertEqual(set(parent_vehicles.ids), {veh_car.id, v_reg.id, v_res.id, v_demo.id})
         self.assertNotIn(v_sold, parent_vehicles)
 
         child_act = child_car.action_model_vehicle()
         self.assertEqual(child_act['view_mode'], 'kanban,list,form')
         child_vehicles = self.env['fleet.vehicle'].search(child_act['domain'])
-        self.assertEqual(set(child_vehicles.ids), {v_reg.id, v_demo.id})
+        self.assertEqual(set(child_vehicles.ids), {veh_car.id, v_reg.id, v_demo.id})
         self.assertNotIn(v_res, child_vehicles)
 
         # Even with 0 matching vehicles, smart button opens Kanban rather than a blank form
@@ -1713,8 +1714,10 @@ class TestAutomobileDealershipWorkflow(TransactionCase):
         order.with_user(self.user_sales_mgr).action_manager_approve()
         order.sudo().write({'customer_approval_state': 'accepted'})
         order.with_user(self.user_sales).action_confirm()
-        self.assertFalse(order.insurance_policy_id)
+        self.assertTrue(order.insurance_policy_id)
         self.assertTrue(order.pdi_id)
+        self.assertTrue(order.rto_id)
+        self.assertTrue(order.picking_ids)
         with self.assertRaises(UserError):
             order._create_invoices()
 
@@ -1900,12 +1903,35 @@ class TestAutomobileDealershipWorkflow(TransactionCase):
         self.assertFalse(order.needs_order_change_approval)
         self.assertFalse(policy_3.so_needs_revision_approval)
 
-        # RTO is still NOT created and cannot be created before full customer payment
-        self.assertFalse(order.rto_id)
-        with self.assertRaises(UserError):
-            self.env['automobile.rto.registration'].sudo().create({'sale_order_id': order.id})
+        # RTO is already created in draft; complete RTO before final invoice & full payment
+        self.assertTrue(order.rto_id)
+        rto = order.rto_id
+        id_proof_10 = self._create_rto_id_proof(rto, 'id_proof_10.pdf')
+        rto.sudo().write({
+            'rto_user_id': self.user_rto.id,
+            'rto_office': 'Ernakulam',
+            'application_no': 'APP-INS-10',
+            'rto_application_pdf': base64.b64encode(b'%PDF-1.4\n% RTO App 10').decode(),
+            'rto_application_filename': 'app_10.pdf',
+            'attachment_ids': [Command.link(id_proof_10.id)],
+            'perm_reg_no': 'KL-07-IN-1010',
+        })
+        rto.with_user(self.user_rto).action_submit_rto()
+        self._advance_rto_payment_to_registration(rto, amount=50000.0)
+        rto.with_user(self.user_rto).action_mark_registered()
+        rto.rc_book_id.with_user(self.user_rto).write({
+            'rc_digital_copy': base64.b64encode(b'%PDF-1.4\n% RC 10').decode(),
+            'rc_digital_filename': 'rc_10.pdf',
+        })
+        rto.rc_book_id.with_user(self.user_rto).action_rc_digital_issued()
+        hsrp_v = self.env['res.partner'].create({'name': 'HSRP Vendor 10'})
+        rto.license_plate_id.with_user(self.user_rto).write({'hsrp_vendor_id': hsrp_v.id})
+        rto.license_plate_id.with_user(self.user_rto).action_order_plate()
+        rto.license_plate_id.with_user(self.user_rto).action_receive_plate()
+        rto.license_plate_id.with_user(self.user_rto).action_affix_plate()
+        rto.with_user(self.user_rto).action_complete_rto()
 
-        # Now invoice creation succeeds with the updated insurance line & full payment creates RTO
+        # Now final invoice creation succeeds with the updated insurance line & full payment succeeds
         invoices = self._create_and_pay_customer_invoice(order)
         self.assertIn(invoices.payment_state, ('in_payment', 'paid'))
         self.assertTrue(order.is_customer_invoice_paid)
@@ -2031,7 +2057,7 @@ class TestAutomobileDealershipWorkflow(TransactionCase):
         self.assertEqual(lead_ni.lost_reason_id.name, 'Not Interested')
 
     def test_12_license_plate_receive_repair_auto_affix(self):
-        """Receiving HSRP plates creates & confirms a Repair Order; completing the repair auto-runs action_affix_plate(), and removed settings are gone."""
+        """Receiving HSRP plates and clicking Affixed on Vehicle updates plate state directly without repair module, and removed settings are gone."""
         # 1. Verify Fleet & Variant Synchronization fields removed from Configuration Settings
         SettingsModel = self.env['res.config.settings']
         for removed_field in (
@@ -2064,17 +2090,12 @@ class TestAutomobileDealershipWorkflow(TransactionCase):
             'color': 'Red',
             'base_list_price': 1100000.0,
         })
-        self.env['fleet.vehicle'].with_user(self.user_fleet).create({
+        stock_unit_12 = self.env['fleet.vehicle'].with_user(self.user_fleet).create({
             'model_id': child_car.id,
             'vehicle_role': 'showroom_stock',
             'vin_sn': 'VIN-LP-1212',
         })
-        warehouse = self.env['stock.warehouse'].search([('company_id', '=', self.company.id)], limit=1)
-        self.env['stock.quant'].sudo().with_context(inventory_mode=True).create({
-            'product_id': child_car.product_id.id,
-            'location_id': warehouse.lot_stock_id.id,
-            'inventory_quantity': 1.0,
-        }).action_apply_inventory()
+        stock_unit_12._receive_into_showroom_stock(self.company)
 
         hsrp_vendor = self.env['res.partner'].create({'name': 'Plate Vendor Test12'})
         ins_co = self.env['res.partner'].create({'name': 'Test12 Insurer'})
@@ -2101,10 +2122,11 @@ class TestAutomobileDealershipWorkflow(TransactionCase):
         order.with_user(self.user_sales_mgr).action_manager_approve()
         order.sudo().write({'customer_approval_state': 'accepted', 'rto_user_id': self.user_rto.id})
         order.with_user(self.user_sales).action_confirm()
-        self.assertFalse(order.picking_ids)
-        self.assertFalse(order.insurance_policy_id)
+        self.assertTrue(order.picking_ids)
+        self.assertTrue(order.insurance_policy_id)
+        self.assertTrue(order.rto_id)
 
-        # Pass PDI -> Create & Pay Invoice -> Issue Insurance -> creates RTO
+        # Pass PDI & Issue Insurance -> complete RTO before full payment
         pdi = order.pdi_id
         pdi.sudo().write({'inspector_id': self.user_quality_insp.id})
         pdi.with_user(self.user_quality_insp).write({
@@ -2126,11 +2148,13 @@ class TestAutomobileDealershipWorkflow(TransactionCase):
 
         # Complete RTO & RC so License Plate record is created
         rto = order.rto_id
+        id_proof_12 = self._create_rto_id_proof(rto, 'id_proof_12.pdf')
         rto.with_user(self.user_rto).write({
             'rto_office': 'Ernakulam',
             'application_no': 'APP-LP-12',
             'rto_application_pdf': base64.b64encode(b'%PDF-1.4 rto-app-12').decode(),
             'rto_application_filename': 'app_lp_12.pdf',
+            'attachment_ids': [Command.link(id_proof_12.id)],
             'perm_reg_no': 'KL-07-LP-1212',
         })
         rto.with_user(self.user_rto).action_submit_rto()
@@ -2148,29 +2172,21 @@ class TestAutomobileDealershipWorkflow(TransactionCase):
         plate.with_user(self.user_rto).write({'hsrp_vendor_id': hsrp_vendor.id, 'hsrp_unit_cost': 1100.0})
         plate.with_user(self.user_rto).action_order_plate()
         self.assertEqual(plate.state, 'ordered')
-        self.assertFalse(plate.repair_order_id)
 
-        # 3. Receive plate -> auto-creates & confirms Repair Order
+        # 3. Receive plate -> ready for direct Affixed on Vehicle action
         plate.with_user(self.user_rto).action_receive_plate()
         self.assertEqual(plate.state, 'received')
-        repair = plate.repair_order_id
-        self.assertTrue(repair)
-        self.assertEqual(repair.state, 'confirmed')
-        self.assertEqual(repair.automobile_license_plate_id, plate)
-        repair_act = plate.with_user(self.user_rto).action_view_repair_order()
-        self.assertEqual(repair_act['res_model'], 'repair.order')
-        self.assertEqual(repair_act['res_id'], repair.id)
 
-        # 4. Completing Repair Order automatically triggers action_affix_plate()
-        repair.sudo().action_repair_end()
-        self.assertEqual(repair.state, 'done')
+        # 4. Clicking Affixed on Vehicle directly transitions plate state to affixed
+        plate.with_user(self.user_rto).action_affix_plate()
         self.assertEqual(plate.state, 'affixed')
         self.assertEqual(rto.plate_state, 'affixed')
         self.assertTrue(plate.plate_affixed_date)
 
-        # 5. Complete RTO -> creates Delivery Order & validates cleanly
+        # 5. Complete RTO -> Complete Full Payment -> Delivery validates cleanly
         rto.with_user(self.user_rto).action_complete_rto()
         self.assertEqual(rto.state, 'completed')
+        self._create_and_pay_customer_invoice(order)
         picking = order.picking_ids.filtered(lambda p: p.picking_type_code == 'outgoing')[:1]
         self.assertTrue(picking)
         picking.with_user(self.user_sales).button_validate()
@@ -2190,7 +2206,7 @@ class TestAutomobileDealershipWorkflow(TransactionCase):
         })
         spec = self.env['fleet.vehicle'].create({
             'model_id': child_city.id,
-            'vehicle_role': 'catalog_spec',
+            'vehicle_role': 'showroom_stock',
             'fuel_type': 'gasoline',
             'transmission': 'automatic',
             'color': 'Pearl White',
@@ -2239,13 +2255,16 @@ class TestAutomobileDealershipWorkflow(TransactionCase):
         order.with_user(self.user_sales).write({'rto_user_id': self.user_rto.id})
         order.with_user(self.user_sales).action_confirm()
 
-        # RTO MUST NOT be created before PDI passes and Insurance is issued (neither automatically nor manually)
-        self.assertFalse(order.rto_id)
-        self.assertFalse(order.picking_ids)
+        # All 4 records (PDI, Insurance, RTO, Delivery) are created immediately upon SO confirmation
+        self.assertTrue(order.pdi_id)
+        self.assertTrue(order.insurance_policy_id)
+        self.assertTrue(order.rto_id)
+        self.assertTrue(order.picking_ids)
+        # RTO submission is still blocked until Insurance Policy is Issued
         with self.assertRaises(UserError):
-            self.env['automobile.rto.registration'].sudo().create({'sale_order_id': order.id})
+            order.rto_id.with_user(self.user_rto).action_submit_rto()
 
-        # Pass PDI -> still no RTO until Customer Invoice Paid + Insurance Policy Issued
+        # Pass PDI & Issue Insurance -> RTO can be submitted before full payment
         pdi = order.pdi_id
         self.assertTrue(pdi)
         pdi.sudo().write({'inspector_id': self.user_quality_insp.id})
@@ -2264,11 +2283,6 @@ class TestAutomobileDealershipWorkflow(TransactionCase):
             })
         pdi.with_user(self.user_quality).action_submit_pdi()
         pdi.with_user(self.user_quality_insp).action_pass_pdi()
-        self.assertFalse(order.rto_id)
-        with self.assertRaises(UserError):
-            self.env['automobile.rto.registration'].sudo().create({'sale_order_id': order.id})
-
-        # Create & Pay Invoice -> Issue Insurance -> RTO created automatically
         self._issue_order_insurance_policy(order, policy_number='POL-FANCY-0007')
 
         rto = order.rto_id
@@ -2326,11 +2340,13 @@ class TestAutomobileDealershipWorkflow(TransactionCase):
         with self.assertRaises(UserError):
             rto.with_user(self.user_rto).action_open_rc_book()
 
+        id_proof_0007 = self._create_rto_id_proof(rto, 'id_proof_0007.pdf')
         rto.with_user(self.user_rto).write({
             'rto_office': 'Ernakulam RTO',
             'application_no': 'APP-FANCY-0007',
             'rto_application_pdf': base64.b64encode(b'%PDF-1.4 rto-application-0007').decode(),
             'rto_application_filename': 'rto_app_0007.pdf',
+            'attachment_ids': [Command.link(id_proof_0007.id)],
             'rto_fee_paid': 15500.0,
         })
         fancy_rec.with_user(self.user_rto).write({
@@ -2380,22 +2396,15 @@ class TestAutomobileDealershipWorkflow(TransactionCase):
         rto.with_user(self.user_rto).write({'perm_reg_no': 'KL-07-CD-0007', 'notes': 'Registration with fancy plate'})
         self.assertEqual(rto.notes, 'Registration with fancy plate')
 
-        # Already-invoiced RTO & Fancy Number SO lines keep their invoiced price_unit
+        # RTO & Fancy Number fees sync onto uninvoiced SO lines automatically
         rto_so_line = order.order_line.filtered(lambda l: l.automobile_line_type == 'rto_charge')[:1]
         fancy_so_line = order.order_line.filtered(lambda l: l.automobile_line_type == 'fancy_number')[:1]
         self.assertTrue(rto_so_line)
-        self.assertEqual(rto_so_line.price_unit, 12000.0)
+        self.assertEqual(rto_so_line.price_unit, 15500.0)
         self.assertTrue(fancy_so_line)
         self.assertEqual(fancy_so_line.price_unit, 25000.0)
 
-        # Dealership-paid fancy number fee adds a new SO line that must also be invoiced & paid before registering RTO
-        with self.assertRaises(UserError):
-            rto.with_user(self.user_rto).action_mark_registered()
-        self._create_and_pay_customer_invoice(order)
-        order.invalidate_recordset(['is_customer_invoice_paid'])
-        self.assertTrue(order.is_customer_invoice_paid)
-
-        # 4. Mark Registered -> locks perm_reg_no, creates License Plate + RC Book + sends email
+        # 4. Mark Registered proceeds before full payment -> locks perm_reg_no, creates License Plate + RC Book + sends email
         rto.with_user(self.user_rto).action_mark_registered()
         self.assertEqual(rto.state, 'registered')
         self.assertTrue(rto.license_plate_id)
@@ -2457,8 +2466,8 @@ class TestAutomobileDealershipWorkflow(TransactionCase):
         ], order='id desc', limit=1)
         self.assertTrue(allotted_mail)
 
-        # 6. Delivery stays deferred until HSRP plate is affixed & RTO Completed; PO creation, price sync & auto-receive work cleanly
-        self.assertFalse(order.picking_ids)
+        # 6. Delivery exists already (created on SO confirm) but validation stays blocked until HSRP affixed, RTO Completed, and Full Payment
+        self.assertTrue(order.picking_ids)
 
         with self.assertRaises(UserError):
             plate_rec.with_user(self.user_rto).action_order_plate()
@@ -2493,12 +2502,6 @@ class TestAutomobileDealershipWorkflow(TransactionCase):
         plate_rec.with_user(self.user_rto).action_receive_plate()
         self.assertEqual(plate_rec.state, 'received')
         self.assertEqual(po_receipt.state, 'done')
-        self.assertTrue(plate_rec.repair_order_id)
-        self.assertEqual(plate_rec.repair_order_id.state, 'confirmed')
-        self.assertEqual(plate_rec.repair_order_id.automobile_license_plate_id, plate_rec)
-        repair_act = plate_rec.with_user(self.user_rto).action_view_repair_order()
-        self.assertEqual(repair_act['res_model'], 'repair.order')
-        self.assertEqual(repair_act['res_id'], plate_rec.repair_order_id.id)
         po_line = plate_rec.hsrp_po_id.sudo().order_line.filtered(lambda l: not l.display_type)[:1]
         self.assertEqual(po_line.qty_received, 1.0)
         self.assertEqual(plate_rec.hsrp_po_id.sudo().receipt_status, 'full')
@@ -2514,25 +2517,28 @@ class TestAutomobileDealershipWorkflow(TransactionCase):
             'hsrp_rear_laser_code': 'IN-R-0007B',
             'plate_fitment_photo': 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=',
         })
-        # Completing the Plate Fitment Repair Order automatically runs action_affix_plate()
-        plate_rec.repair_order_id.sudo().action_repair_end()
-        self.assertEqual(plate_rec.repair_order_id.state, 'done')
+        # Direct Affixed on Vehicle action runs action_affix_plate()
+        plate_rec.with_user(self.user_rto).action_affix_plate()
         self.assertEqual(plate_rec.state, 'affixed')
         self.assertEqual(rto.plate_state, 'affixed')
-        self.assertFalse(order.picking_ids)
 
         with self.assertRaises(AccessError):
             plate_rec.with_user(self.user_rto).write({'notes': 'Tamper'})
 
-        # HSRP Affixed + Digital RC -> RTO Completed -> creates Delivery Order & Delivery Ready Email
+        # HSRP Affixed + Digital RC -> RTO Completed -> Full Payment -> Delivery Ready Email & Delivery validates cleanly
         rto.with_user(self.user_rto).action_complete_rto()
         self.assertEqual(rto.state, 'completed')
+        self.assertFalse(order.delivery_ready_email_sent)
+
+        self._create_and_pay_customer_invoice(order)
+        order.invalidate_recordset(['is_customer_invoice_paid'])
+        self.assertTrue(order.is_customer_invoice_paid)
         self.assertTrue(order.delivery_ready_email_sent)
 
         picking = order.picking_ids.filtered(lambda p: p.picking_type_code == 'outgoing')[:1]
         self.assertTrue(picking)
         picking.move_ids.write({'quantity': 1.0})
-        # Delivery Order validates cleanly (PDI Passed + RC Issued + RTO Completed + HSRP Affixed)
+        # Delivery Order validates cleanly (PDI Passed + Insurance Issued + RC Issued + RTO Completed + HSRP Affixed + Full Payment)
         picking.with_user(self.user_sales).button_validate()
         self.assertEqual(picking.state, 'done')
 
@@ -2594,13 +2600,13 @@ class TestAutomobileDealershipWorkflow(TransactionCase):
         order.action_customer_accept_quotation()
         order.with_user(self.user_sales).action_confirm()
 
-        # 1. On confirm: ONLY PDI checklist is created (no Delivery, no Insurance, no RTO)
+        # 1. On confirm: ALL 4 records (PDI, Insurance, RTO, Delivery) are created immediately
         self.assertTrue(order.pdi_id)
-        self.assertFalse(order.picking_ids)
-        self.assertFalse(order.insurance_policy_id)
-        self.assertFalse(order.rto_id)
+        self.assertTrue(order.picking_ids)
+        self.assertTrue(order.insurance_policy_id)
+        self.assertTrue(order.rto_id)
 
-        # 2. Invoice creation blocked before PDI passes (both direct and via Create Invoice wizard)
+        # 2. Final/Regular invoice creation is blocked before PDI/Insurance/RTO complete, while partial Down Payment succeeds
         with self.assertRaises(UserError):
             order.sudo()._create_invoices()
         adv_wiz = self.env['sale.advance.payment.inv'].with_context(
@@ -2609,6 +2615,20 @@ class TestAutomobileDealershipWorkflow(TransactionCase):
         ).sudo().create({'advance_payment_method': 'delivered'})
         with self.assertRaises(UserError):
             adv_wiz.create_invoices()
+        dp_wiz = self.env['sale.advance.payment.inv'].with_context(
+            active_model='sale.order',
+            active_ids=[order.id],
+        ).sudo().create({'advance_payment_method': 'percentage', 'amount': 20.0})
+        dp_wiz.create_invoices()
+        dp_inv = order.invoice_ids.filtered(lambda m: m.move_type == 'out_invoice')[:1]
+        self.assertTrue(dp_inv)
+        dp_inv.sudo().action_post()
+        self.env['account.payment.register'].with_context(
+            active_model='account.move',
+            active_ids=dp_inv.ids,
+        ).sudo().create({}).action_create_payments()
+        order.invalidate_recordset(['is_customer_invoice_paid'])
+        self.assertFalse(order.is_customer_invoice_paid)
 
         # Pass PDI
         pdi = order.pdi_id
@@ -2629,18 +2649,17 @@ class TestAutomobileDealershipWorkflow(TransactionCase):
         pdi.with_user(self.user_quality).action_submit_pdi()
         pdi.with_user(self.user_quality_insp).action_pass_pdi()
         self.assertEqual(pdi.state, 'passed')
-        self.assertIn('repair', dict(pdi._fields['failure_disposition'].selection))
-        self.assertIn('repair', dict(self.env['automobile.pdi.fail.wizard']._fields['disposition'].selection))
+        self.assertNotIn('repair', dict(pdi._fields['failure_disposition'].selection))
+        self.assertNotIn('repair', dict(self.env['automobile.pdi.fail.wizard']._fields['disposition'].selection))
         policy = order.insurance_policy_id
         self.assertTrue(policy)
         self.assertEqual(policy.state, 'requested')
-        self.assertFalse(order.rto_id)
 
-        # 3. Invoice creation remains blocked while Insurance is not yet Issued
+        # 3. Final invoice remains blocked while Insurance and RTO are incomplete
         with self.assertRaises(UserError):
             order.sudo()._create_invoices()
 
-        # 4. Issuing Insurance Policy unlocks invoice creation (RTO still waits for full payment)
+        # 4. Issuing Insurance Policy enables RTO submission (no full payment needed for RTO)
         policy_doc = self.env['ir.attachment'].sudo().create({
             'name': 'shield_policy_1313.pdf',
             'raw': b'%PDF-1.4\n% Shield Policy Certificate',
@@ -2653,30 +2672,6 @@ class TestAutomobileDealershipWorkflow(TransactionCase):
             attachment_ids=[policy_doc.id],
         )
         self.assertEqual(policy.state, 'issued')
-        self.assertFalse(order.rto_id)
-        with self.assertRaises(UserError):
-            self.env['automobile.rto.registration'].sudo().create({'sale_order_id': order.id})
-
-        # 5. Partial payment does not create RTO; full customer payment creates RTO assigned to SO rto_user_id
-        invoices = order.sudo()._create_invoices()
-        invoices.sudo().action_post()
-        partial_reg = self.env['account.payment.register'].with_context(
-            active_model='account.move',
-            active_ids=invoices.ids,
-        ).sudo().create({'amount': 1000.0})
-        partial_reg.action_create_payments()
-        order.invalidate_recordset(['is_customer_invoice_paid'])
-        self.assertFalse(order.is_customer_invoice_paid)
-        self.assertFalse(order.rto_id)
-
-        final_reg = self.env['account.payment.register'].with_context(
-            active_model='account.move',
-            active_ids=invoices.ids,
-        ).sudo().create({})
-        final_reg.action_create_payments()
-        order.invalidate_recordset(['is_customer_invoice_paid'])
-        self.assertIn(invoices.payment_state, ('in_payment', 'paid'))
-        self.assertTrue(order.is_customer_invoice_paid)
 
         rto = order.rto_id
         self.assertTrue(rto)
@@ -2694,11 +2689,34 @@ class TestAutomobileDealershipWorkflow(TransactionCase):
         self.assertTrue(assigned_mail)
         self.assertTrue(rto.activity_ids.filtered(lambda a: a.user_id == self.user_rto))
 
-        # 5. Non-assigned RTO member cannot edit/submit; assigned RTO submits -> Payment Request -> Sales Mgr Approves & Pays -> Receipt -> Registration
+        # 5. Non-assigned RTO member cannot edit/submit; RTO Office & Application No. required to submit
         with self.assertRaises(AccessError):
             rto.with_user(user_rto_other).write({'application_no': 'UNAUTH'})
         with self.assertRaises(AccessError):
             rto.with_user(user_rto_other).action_submit_rto()
+
+        # Submitting without RTO Office / Application Number / Application PDF / ID Proof raises UserError
+        with self.assertRaises(UserError):
+            rto.with_user(self.user_rto).action_submit_rto()
+        rto.with_user(self.user_rto).write({'rto_office': 'Ernakulam'})
+        with self.assertRaises(UserError):
+            rto.with_user(self.user_rto).action_submit_rto()
+        rto.with_user(self.user_rto).write({'application_no': 'APP-1313'})
+        with self.assertRaises(UserError):
+            rto.with_user(self.user_rto).action_submit_rto()
+        with self.assertRaises(ValidationError):
+            rto.with_user(self.user_rto).write({
+                'rto_application_pdf': base64.b64encode(b'not-a-pdf').decode(),
+                'rto_application_filename': 'bad.txt',
+            })
+        rto.with_user(self.user_rto).write({
+            'rto_application_pdf': base64.b64encode(b'%PDF-1.4\n% RTO Application 1313').decode(),
+            'rto_application_filename': 'rto_app_1313.pdf',
+        })
+        with self.assertRaises(UserError):
+            rto.with_user(self.user_rto).action_submit_rto()
+        id_proof_1313 = self._create_rto_id_proof(rto, 'id_proof_1313.pdf')
+        rto.with_user(self.user_rto).write({'attachment_ids': [Command.link(id_proof_1313.id)]})
 
         rto.with_user(self.user_rto).action_submit_rto()
         self.assertEqual(rto.state, 'submitted')
@@ -2755,12 +2773,9 @@ class TestAutomobileDealershipWorkflow(TransactionCase):
             'rc_digital_filename': 'rc_1313.pdf',
         })
         rto.rc_book_id.with_user(self.user_rto).action_rc_digital_issued()
-        self.assertFalse(order.picking_ids)
 
-        # 7. Completing RTO requires RTO details (Office, Application No.) and valid RTO Application PDF
-        with self.assertRaises(UserError):
-            rto.with_user(self.user_rto).action_complete_rto()
-        rto.with_user(self.user_rto).write({'rto_office': 'Ernakulam', 'application_no': 'APP-1313'})
+        # 7. Completing RTO still validates RTO Application PDF
+        rto.with_user(self.user_rto).write({'rto_application_pdf': False, 'rto_application_filename': False})
         with self.assertRaises(UserError):
             rto.with_user(self.user_rto).action_complete_rto()
         with self.assertRaises(ValidationError):
@@ -2776,11 +2791,31 @@ class TestAutomobileDealershipWorkflow(TransactionCase):
         self.assertEqual(rto.state, 'completed')
         self.assertEqual(rto.road_tax_payment_state, 'completed')
 
-        # 8. Delivery Order created + Delivery Ready email sent (with Insurance PDF) + Call Activity scheduled on Delivery
+        # 8. Delivery still blocked until full customer payment is completed
         picking = order.picking_ids.filtered(lambda p: p.picking_type_code == 'outgoing')[:1]
         self.assertTrue(picking)
         self.assertEqual(picking.automobile_pdi_id, pdi)
         self.assertEqual(picking.automobile_rto_id, rto)
+        self.assertEqual(picking.automobile_insurance_policy_id, policy)
+        picking.move_ids.write({'quantity': 1.0})
+        with self.assertRaises(UserError):
+            picking.with_user(self.user_sales).button_validate()
+
+        # 9. Create Final Regular Invoice (deducting 20% down payment) & Complete Full Payment -> Delivery Ready email + Call Activity
+        final_wiz = self.env['sale.advance.payment.inv'].with_context(
+            active_model='sale.order',
+            active_ids=[order.id],
+        ).sudo().create({'advance_payment_method': 'delivered', 'deduct_down_payments': True})
+        final_wiz.create_invoices()
+        final_inv = order.invoice_ids.filtered(lambda m: m.move_type == 'out_invoice' and m.state == 'draft')[:1]
+        self.assertTrue(final_inv)
+        final_inv.sudo().action_post()
+        self.env['account.payment.register'].with_context(
+            active_model='account.move',
+            active_ids=final_inv.ids,
+        ).sudo().create({}).action_create_payments()
+        order.invalidate_recordset(['is_customer_invoice_paid'])
+        self.assertTrue(order.is_customer_invoice_paid)
         self.assertTrue(order.delivery_ready_email_sent)
         ready_mail = self.env['mail.mail'].sudo().search([
             ('model', '=', 'sale.order'),
@@ -2796,7 +2831,6 @@ class TestAutomobileDealershipWorkflow(TransactionCase):
         self.assertTrue(del_call)
         self.assertEqual(del_call.user_id, self.user_sales)
 
-        picking.move_ids.write({'quantity': 1.0})
         picking.with_user(self.user_sales).button_validate()
         self.assertEqual(picking.state, 'done')
 
@@ -2816,26 +2850,26 @@ class TestAutomobileDealershipWorkflow(TransactionCase):
             'base_list_price': 4500000.0,
         })
 
-        # 1. Auto-created product for child model is always stored by unique serial number
+        # 1. Auto-created product for child model is always stored by unique serial & engine number
         prod = child_model.product_id
         self.assertTrue(prod)
         self.assertTrue(prod.is_vehicle)
         self.assertTrue(prod.is_storable)
         self.assertEqual(prod.tracking, 'serial')
-        self.assertEqual(prod.store_by, 'serial')
+        self.assertEqual(prod.store_by, 'serial_engine')
 
-        # Attempting to change store_by / tracking / is_storable on product or template always keeps serial
+        # Attempting to change store_by / tracking / is_storable on product or template always keeps serial_engine
         prod.write({'store_by': 'quantity'})
-        self.assertEqual(prod.store_by, 'serial')
+        self.assertEqual(prod.store_by, 'serial_engine')
         self.assertEqual(prod.tracking, 'serial')
         self.assertTrue(prod.is_storable)
 
         prod.write({'tracking': 'lot'})
-        self.assertEqual(prod.store_by, 'serial')
+        self.assertEqual(prod.store_by, 'serial_engine')
         self.assertEqual(prod.tracking, 'serial')
 
         prod.product_tmpl_id.write({'store_by': 'untracked'})
-        self.assertEqual(prod.store_by, 'serial')
+        self.assertEqual(prod.store_by, 'serial_engine')
         self.assertEqual(prod.tracking, 'serial')
         self.assertTrue(prod.is_storable)
 
@@ -3052,498 +3086,1555 @@ class TestAutomobileDealershipWorkflow(TransactionCase):
         with self.assertRaises(UserError):
             order._create_invoices()
 
-        # Manager approves + Customer accepts -> invoice succeeds
+        # Manager approves + Customer accepts -> complete RTO -> final invoice succeeds
         order.with_user(self.user_sales).action_request_manager_approval()
         order.with_user(self.user_sales_mgr).action_manager_approve()
-        order.action_customer_accept_quotation()
+        order.with_user(self.user_sales).action_customer_accept_quotation()
         self.assertFalse(order.needs_order_change_approval)
+
+        rto = order.rto_id
+        self.assertTrue(rto)
+        id_proof_21 = self._create_rto_id_proof(rto, 'id_proof_21.pdf')
+        rto.sudo().write({
+            'rto_user_id': self.user_rto.id,
+            'rto_office': 'Ernakulam',
+            'application_no': 'APP-REV-21',
+            'rto_application_pdf': base64.b64encode(b'%PDF-1.4\n% RTO 21').decode(),
+            'rto_application_filename': 'app_21.pdf',
+            'attachment_ids': [Command.link(id_proof_21.id)],
+            'perm_reg_no': 'KL-07-RV-2121',
+        })
+        rto.with_user(self.user_rto).action_submit_rto()
+        self._advance_rto_payment_to_registration(rto, amount=40000.0)
+        rto.with_user(self.user_rto).action_mark_registered()
+        rto.rc_book_id.with_user(self.user_rto).write({
+            'rc_digital_copy': base64.b64encode(b'%PDF-1.4\n% RC 21').decode(),
+            'rc_digital_filename': 'rc_21.pdf',
+        })
+        rto.rc_book_id.with_user(self.user_rto).action_rc_digital_issued()
+        hsrp_v21 = self.env['res.partner'].create({'name': 'HSRP Vendor 21'})
+        rto.license_plate_id.with_user(self.user_rto).write({'hsrp_vendor_id': hsrp_v21.id})
+        rto.license_plate_id.with_user(self.user_rto).action_order_plate()
+        rto.license_plate_id.with_user(self.user_rto).action_receive_plate()
+        rto.license_plate_id.with_user(self.user_rto).action_affix_plate()
+        rto.with_user(self.user_rto).action_complete_rto()
 
         invoices = self._create_and_pay_customer_invoice(order)
         self.assertIn(invoices.payment_state, ('in_payment', 'paid'))
         self.assertTrue(order.is_customer_invoice_paid)
         self.assertTrue(order.rto_id)
 
-    def test_16_job_card_contact_compute_insurance_company_flag_and_manual_policy(self):
-        """Verify Job Card email/phone compute overwrite, is_insurance_company/agent filtering, manual insurance policy vehicle filtering, and action help/views."""
-        # 1. Job Card email & phone compute always overwrites when customer changes
-        cust_a = self.env['res.partner'].create({
-            'name': 'Cust Alpha',
-            'email': 'alpha@example.com',
-            'phone': '+91-9000011111',
-        })
-        cust_b = self.env['res.partner'].create({
-            'name': 'Cust Beta',
-            'email': 'beta@example.com',
-            'phone': '+91-9000022222',
-        })
-        jc = self.env['automobile.job.card'].with_user(self.user_sales).create({
-            'partner_id': cust_a.id,
-        })
-        self.assertEqual(jc.email_from, 'alpha@example.com')
-        self.assertEqual(jc.phone, '+91-9000011111')
-        jc.with_user(self.user_sales).write({'partner_id': cust_b.id})
-        self.assertEqual(jc.email_from, 'beta@example.com')
-        self.assertEqual(jc.phone, '+91-9000022222')
-
-        # 2. Insurance Company boolean on res.partner + Agent filtering
-        ins_co = self.env['res.partner'].create({
-            'name': 'Star Motor Insurance',
-            'is_company': True,
-            'is_insurance_company': True,
-            'email': 'star@ins.example.com',
-        })
-        agent_star = self.env['res.partner'].create({
-            'name': 'Star Agent',
-            'parent_id': ins_co.id,
-            'email': 'agent@star.example.com',
-        })
-        other_co = self.env['res.partner'].create({
-            'name': 'Other Non-Insurer Partner',
-            'is_company': True,
-            'is_insurance_company': False,
-        })
+    def test_22_customer_buttons_eager_records_down_payment_insurance_change_and_delivery_gate(self):
+        """Salesperson/Manager Customer Accept & Reject buttons -> Eager PDI/Insurance/RTO/Delivery -> Down Payment -> Insurance Change -> Revision Approval -> RTO -> Final Invoice -> Full Payment -> Delivery."""
         vtype_car = self.env.ref('automobile_sales.vehicle_type_car')
-        ins_partner = self.env['automobile.vehicle.insurance'].sudo().create({
-            'insurance_company_id': ins_co.id,
-            'agent_id': agent_star.id,
+        parent_car = self.env['fleet.vehicle.model'].with_user(self.user_fleet).create({
+            'name': 'Creta',
+            'brand_id': self.brand.id,
+            'vehicle_type_model_id': vtype_car.id,
+        })
+        child_car = self.env['fleet.vehicle.model'].with_user(self.user_fleet).create({
+            'name': 'SX(O)',
+            'parent_model': parent_car.id,
+            'model_year': str(fields.Date.today().year),
+            'default_fuel_type': 'gasoline',
+            'color': 'White',
+            'base_list_price': 1000000.0,
+        })
+        stock_unit = self.env['fleet.vehicle'].with_user(self.user_fleet).create({
+            'model_id': child_car.id,
+            'vehicle_role': 'showroom_stock',
+            'vin_sn': 'VIN-DP-2222',
+        })
+        stock_unit._receive_into_showroom_stock(self.company)
+
+        ins_co_a = self.env['res.partner'].create({'name': 'Insurer Alpha 22', 'email': 'alpha22@example.com'})
+        ins_co_b = self.env['res.partner'].create({'name': 'Insurer Beta 22', 'email': 'beta22@example.com'})
+        ins_a = self.env['automobile.vehicle.insurance'].sudo().create({
+            'insurance_company_id': ins_co_a.id,
             'line_ids': [Command.create({
                 'vehicle_type_id': vtype_car.id,
                 'insurance_type': 'comprehensive',
                 'min_years': '1',
-                'rate_pct': 3.0,
+                'rate_pct': 2.0,
             })],
         })
-        self.assertIn(ins_co, self.env['res.partner'].search([('is_insurance_company', '=', True)]))
-        self.assertNotIn(other_co, self.env['res.partner'].search([('is_insurance_company', '=', True)]))
+        ins_b = self.env['automobile.vehicle.insurance'].sudo().create({
+            'insurance_company_id': ins_co_b.id,
+            'line_ids': [Command.create({
+                'vehicle_type_id': vtype_car.id,
+                'insurance_type': 'zero_dep',
+                'min_years': '1',
+                'rate_pct': 3.5,
+            })],
+        })
+        plan_a = ins_a.line_ids[:1]
+        plan_b = ins_b.line_ids[:1]
 
-        # 3. Manual Insurance Policy: sale_order_id optional, partner_id & fleet_vehicle_id required, customer vehicle filter
-        Policy = self.env['automobile.insurance.policy'].sudo()
-        self.assertFalse(Policy._fields['sale_order_id'].required)
-        self.assertTrue(Policy._fields['partner_id'].required)
-        self.assertTrue(Policy._fields['fleet_vehicle_id'].required)
-
-        sold_a = self.env['fleet.vehicle'].sudo().create({
-            'model_id': self.model_city.id,
-            'vehicle_role': 'customer_sold',
-            'customer_id': cust_a.id,
-            'vin_sn': 'VIN-SOLD-A-16',
-        })
-        sold_b = self.env['fleet.vehicle'].sudo().create({
-            'model_id': self.model_city.id,
-            'vehicle_role': 'customer_sold',
-            'customer_id': cust_b.id,
-            'vin_sn': 'VIN-SOLD-B-16',
-        })
-        manual_policy = Policy.create({
-            'partner_id': cust_a.id,
-            'fleet_vehicle_id': sold_a.id,
-            'insurance_line_id': ins_partner.line_ids[:1].id,
-            'duration_years': '1',
-            'ex_showroom_price': 1000000.0,
-            'customer_amount': 30000.0,
-        })
-        self.assertFalse(manual_policy.sale_order_id)
-        self.assertEqual(manual_policy.insurance_company_id, ins_co)
-        self.assertEqual(manual_policy.agent_id, agent_star)
-        self.assertIn(sold_a, manual_policy.available_fleet_vehicle_ids)
-        self.assertNotIn(sold_b, manual_policy.available_fleet_vehicle_ids)
-
-        # 4. Actions have non-empty help messages and extra view modes
-        for xmlid in (
-            'automobile_sales.action_automobile_job_card',
-            'automobile_sales.action_automobile_test_drives',
-            'automobile_sales.action_automobile_trade_in',
-            'automobile_sales.action_automobile_pdi',
-            'automobile_sales.action_automobile_insurance_policies',
-            'automobile_sales.action_automobile_rto',
-            'automobile_sales.action_automobile_fancy_number',
-            'automobile_sales.action_automobile_license_plate',
-            'automobile_sales.action_automobile_rc_book',
-            'automobile_sales.action_automobile_vehicle_insurance',
-        ):
-            act = self.env.ref(xmlid)
-            self.assertTrue(act.help, f'Action {xmlid} should have an empty-state help message')
-            self.assertIn('kanban', act.view_mode, f'Action {xmlid} should include kanban view')
-
-    def test_17_kanban_stages_branch_address_insurance_card_and_policy_filters(self):
-        """Verify expanded Kanban state stages with folded Cancelled, disabled drag-drop, Branch Address contact type, Insurance Kanban fields, and delivered VIN filtering."""
-        # 1. Test Drive & Job Card Kanban stages expand all states and fold Cancelled
-        td_groups = self.env['automobile.test.drive'].with_context(read_group_expand=True).formatted_read_group(
-            [], ['state'], ['__count']
-        )
-        self.assertEqual(
-            [g['state'] for g in td_groups],
-            ['draft', 'scheduled', 'done', 'not_interested', 'cancelled'],
-        )
-        self.assertTrue(next(g for g in td_groups if g['state'] == 'cancelled').get('__fold'))
-        self.assertFalse(next(g for g in td_groups if g['state'] == 'draft').get('__fold'))
-
-        jc_groups = self.env['automobile.job.card'].with_context(read_group_expand=True).formatted_read_group(
-            [], ['state'], ['__count']
-        )
-        self.assertEqual(
-            [g['state'] for g in jc_groups],
-            ['draft', 'negotiation', 'quoted', 'done', 'cancelled'],
-        )
-        self.assertTrue(next(g for g in jc_groups if g['state'] == 'cancelled').get('__fold'))
-        self.assertFalse(next(g for g in jc_groups if g['state'] == 'draft').get('__fold'))
-
-        td_kanban_arch = self.env['automobile.test.drive'].get_view(
-            view_id=self.env.ref('automobile_sales.view_automobile_test_drive_kanban').id,
-            view_type='kanban',
-        )['arch']
-        jc_kanban_arch = self.env['automobile.job.card'].get_view(
-            view_id=self.env.ref('automobile_sales.view_automobile_job_card_kanban').id,
-            view_type='kanban',
-        )['arch']
-        self.assertIn('records_draggable="0"', td_kanban_arch)
-        self.assertIn('records_draggable="0"', jc_kanban_arch)
-
-        # 2. res.partner Branch Address type & Insurance Kanban card fields
-        ins_co = self.env['res.partner'].create({
-            'name': 'Branch Insurer Ltd',
-            'is_company': True,
-            'is_insurance_company': True,
-        })
-        agent = self.env['res.partner'].create({
-            'name': 'Kiran Agent',
-            'parent_id': ins_co.id,
-        })
-        branch = self.env['res.partner'].create({
-            'name': 'Calicut Branch',
-            'parent_id': ins_co.id,
-            'type': 'branch',
-            'street': 'Mavoor Road',
-            'city': 'Kozhikode',
-        })
-        self.assertEqual(branch.type_address_label, 'Branch Address')
-        partner_arch = self.env['res.partner'].get_view(view_type='form')['arch']
-        self.assertIn("'branch': 'store'", partner_arch)
-
-        ins_partner = self.env['automobile.vehicle.insurance'].sudo().create({
-            'insurance_company_id': ins_co.id,
-            'agent_id': agent.id,
-            'branch_id': branch.id,
-            'partnership_rate': 14.5,
-        })
-        self.assertEqual(ins_partner.agent_name, 'Kiran Agent')
-        self.assertIn('Kozhikode', ins_partner.branch_address or '')
-        ins_kanban_arch = self.env['automobile.vehicle.insurance'].get_view(
-            view_id=self.env.ref('automobile_sales.view_automobile_vehicle_insurance_kanban').id,
-            view_type='kanban',
-        )['arch']
-        self.assertIn('agent_name', ins_kanban_arch)
-        self.assertIn('branch_address', ins_kanban_arch)
-        self.assertIn('partnership_rate', ins_kanban_arch)
-
-        # 3. Insurance Policy delivered vehicle model/variant & VIN filtering
-        cust = self.env['res.partner'].create({'name': 'Delivered Owner'})
-        parent_2 = self.env['fleet.vehicle.model'].create({
-            'name': 'Civic',
-            'brand_id': self.brand.id,
-            'vehicle_type': 'car',
-        })
-        variant_2 = self.env['fleet.vehicle.model'].create({
-            'name': 'Civic ZX',
-            'parent_model': parent_2.id,
-            'brand_id': self.brand.id,
-            'vehicle_type': 'car',
-            'base_list_price': 2100000.0,
-        })
-        sold_city = self.env['fleet.vehicle'].sudo().create({
-            'parent_model_id': self.model_city_parent.id,
-            'model_id': self.model_city.id,
-            'vehicle_role': 'customer_sold',
-            'customer_id': cust.id,
-            'vin_sn': 'VIN-DELIV-CITY-1',
-        })
-        sold_civic = self.env['fleet.vehicle'].sudo().create({
-            'parent_model_id': parent_2.id,
-            'model_id': variant_2.id,
-            'vehicle_role': 'customer_sold',
-            'customer_id': cust.id,
-            'vin_sn': 'VIN-DELIV-CIVIC-1',
-        })
-        policy_draft = self.env['automobile.insurance.policy'].new({
-            'partner_id': cust.id,
-        })
-        policy_draft._compute_available_customer_vehicles()
-        self.assertEqual(
-            policy_draft.available_parent_model_ids,
-            self.model_city_parent | parent_2,
-        )
-        policy_draft.parent_fleet_model_id = parent_2
-        policy_draft._onchange_parent_fleet_model_id()
-        self.assertEqual(policy_draft.fleet_model_id, variant_2)
-        self.assertEqual(policy_draft.fleet_vehicle_id, sold_civic)
-        self.assertNotIn(sold_city, policy_draft.available_fleet_vehicle_ids)
-
-    def test_18_pdi_new_banners_and_insurance_policy_blank_new(self):
-        """Verify PDI creation hides stock/employee warnings until saved and Insurance Policy New opens blank."""
-        pdi_arch = self.env['automobile.pdi'].with_user(self.user_quality_insp).get_view(
-            view_id=self.env.ref('automobile_sales.view_automobile_pdi_form').id,
-            view_type='form',
-        )['arch']
-        self.assertIn("not id or is_delivery_vehicle_in_stock or state in ('passed', 'failed')", pdi_arch)
-        self.assertIn("not id or employee_notified or state in ('passed', 'failed')", pdi_arch)
-        self.assertIn("not id or state != 'draft' or employee_notified", pdi_arch)
-
-        policy_arch = self.env['automobile.insurance.policy'].get_view(
-            view_id=self.env.ref('automobile_sales.automobile_insurance_policy_view_form').id,
-            view_type='form',
-        )['arch']
-        self.assertIn('invisible="not partner_id"', policy_arch)
-        self.assertNotIn('name="vehicle_product_id"', policy_arch)
-
-        sole_owner = self.env['res.partner'].create({
-            'name': 'Sole Demo Vehicle Owner',
-            'phone': '+91-9000011111',
-            'email': 'sole.owner@example.com',
-        })
-        veh_sold = self.env['fleet.vehicle'].sudo().create({
-            'parent_model_id': self.model_city_parent.id,
-            'model_id': self.model_city.id,
-            'vehicle_role': 'customer_sold',
-            'customer_id': sole_owner.id,
-            'vin_sn': 'VIN-SOLE-OWNER-1',
-        })
-        veh_assigned = self.env['fleet.vehicle'].sudo().create({
-            'parent_model_id': self.model_city_parent.id,
-            'model_id': self.model_city.id,
-            'vehicle_role': 'showroom_stock',
-            'customer_id': sole_owner.id,
-            'vin_sn': 'VIN-SOLE-OWNER-2',
-        })
-        spec = {
-            'partner_id': {},
-            'customer_phone': {},
-            'customer_email': {},
-            'sale_order_id': {},
-            'parent_fleet_model_id': {},
-            'fleet_model_id': {},
-            'fleet_vehicle_id': {},
-            'available_parent_model_ids': {},
-            'available_fleet_model_ids': {},
-            'available_fleet_vehicle_ids': {},
-            'ex_showroom_price': {},
-        }
-        initial = self.env['automobile.insurance.policy'].onchange({}, [], spec)['value']
-        self.assertFalse(initial.get('partner_id'))
-        self.assertFalse(initial.get('parent_fleet_model_id'))
-        self.assertFalse(initial.get('fleet_model_id'))
-        self.assertFalse(initial.get('fleet_vehicle_id'))
-        self.assertEqual(initial.get('ex_showroom_price', 0.0), 0.0)
-
-        policy_cust = self.env['automobile.insurance.policy'].new({'partner_id': sole_owner.id})
-        policy_cust._compute_available_customer_vehicles()
-        policy_cust._onchange_partner_id()
-        self.assertEqual(policy_cust.customer_phone, '+91-9000011111')
-        self.assertEqual(policy_cust.customer_email, 'sole.owner@example.com')
-        self.assertFalse(policy_cust.parent_fleet_model_id)
-        self.assertFalse(policy_cust.fleet_model_id)
-        self.assertFalse(policy_cust.fleet_vehicle_id)
-        self.assertEqual(policy_cust.ex_showroom_price, 0.0)
-        self.assertIn(veh_sold, policy_cust.available_fleet_vehicle_ids)
-        self.assertIn(veh_assigned, policy_cust.available_fleet_vehicle_ids)
-
-    def test_19_pdi_assigned_lock_manual_ui_duplicate_and_validation(self):
-        """Verify PDI assigned lock, form arrangement/auto-fill, duplicate prevention, start-gate, photo error, and post-submit rules."""
-        Pdi = self.env['automobile.pdi']
-        # 1. Verify form view arrangement (company, partner, variant, VIN, sale_order) and button rules
-        pdi_view = self.env.ref('automobile_sales.view_automobile_pdi_form')
-        raw_arch = pdi_view.arch_db
-        veh_group_arch = raw_arch[raw_arch.index('string="Vehicle &amp; Order"'):]
-        idx_company = veh_group_arch.index('name="company_id"')
-        idx_partner = veh_group_arch.index('name="partner_id"')
-        idx_variant = veh_group_arch.index('name="fleet_vehicle_id"')
-        idx_vin = veh_group_arch.index('name="vin_sn"')
-        idx_so = veh_group_arch.index('name="sale_order_id"')
-        self.assertTrue(idx_company < idx_partner < idx_variant < idx_vin < idx_so)
-        pdi_arch = Pdi.with_user(self.user_quality_insp).get_view(
-            view_id=pdi_view.id,
-            view_type='form',
-        )['arch']
-        self.assertIn("state != 'in_progress' or not is_delivery_vehicle_in_stock or not all_lines_checked", pdi_arch)
-        self.assertIn('invisible="state != \'submitted\'"', pdi_arch)
-        self.assertNotIn('action_open_latest_followup_pdi', pdi_arch)
-        self.assertNotIn('name="previous_pdi_ids"', pdi_arch)
-        self.assertNotIn('name="vehicle_product_id"', pdi_arch)
-        self.assertNotIn('name="fleet_model_id"', pdi_arch)
-        self.assertIn('name="page_checklist"', pdi_arch)
-        self.assertIn('name="page_related_pdis"', pdi_arch)
-        self.assertIn('name="related_pdi_ids"', pdi_arch)
-        # Non-inspector Quality Team user cannot access Related PDIs page
-        team_arch = Pdi.with_user(self.user_quality).get_view(
-            view_id=pdi_view.id,
-            view_type='form',
-        )['arch']
-        self.assertNotIn('name="page_related_pdis"', team_arch)
-        self.assertNotIn('name="related_pdi_ids"', team_arch)
-        # Customer and Vehicle Variant (fleet.vehicle) are editable in draft without SO, readonly when SO is set; vin_sn is readonly
-        for fname in ('partner_id', 'fleet_vehicle_id'):
-            self.assertIn(f'name="{fname}"', pdi_arch)
-            self.assertIn("readonly=\"state != 'draft' or bool(sale_order_id)\"", pdi_arch)
-        self.assertIn('name="vin_sn"', pdi_arch)
-        self.assertIn('name="sale_order_id" readonly="state != \'draft\'"', pdi_arch)
-
-        # 2. Setup customer, vehicle variant, VIN, and Sales Order
-        cust_pdi = self.env['res.partner'].create({'name': 'PDI Flow Customer', 'email': 'pdi.flow@example.com'})
-        other_cust = self.env['res.partner'].create({'name': 'Other PDI Customer'})
-        vin_1 = self.env['fleet.vehicle'].sudo().create({
-            'parent_model_id': self.model_city_parent.id,
-            'model_id': self.model_city.id,
-            'product_id': self.model_city.product_id.id,
-            'vehicle_role': 'customer_sold',
-            'customer_id': cust_pdi.id,
-            'company_id': self.company.id,
-            'vin_sn': 'VIN-PDI-FLOW-001',
-        })
-        other_model = self.env['fleet.vehicle.model'].sudo().create({
-            'name': 'City VX Manual',
-            'parent_model': self.model_city_parent.id,
-            'brand_id': self.brand.id,
-            'vehicle_type': 'car',
-            'base_list_price': 1400000.0,
-        })
-        other_vin = self.env['fleet.vehicle'].sudo().create({
-            'parent_model_id': self.model_city_parent.id,
-            'model_id': other_model.id,
-            'product_id': other_model.product_id.id,
-            'vehicle_role': 'customer_sold',
-            'customer_id': other_cust.id,
-            'company_id': self.company.id,
-            'vin_sn': 'VIN-PDI-OTHER-002',
-        })
-
-        # 2a. Customer-first UI flow: filters Vehicle Variant (fleet.vehicle) by customer & fills VIN Number
-        draft_cust = Pdi.with_user(self.user_quality_insp).new({'company_id': self.company.id})
-        draft_cust.partner_id = cust_pdi
-        draft_cust._compute_available_vehicle_options()
-        draft_cust._onchange_partner_id()
-        self.assertIn(vin_1.id, draft_cust.available_fleet_vehicle_ids._origin.ids)
-        self.assertNotIn(other_vin.id, draft_cust.available_fleet_vehicle_ids._origin.ids)
-        draft_cust.fleet_vehicle_id = vin_1
-        draft_cust._compute_available_vehicle_options()
-        draft_cust._onchange_fleet_vehicle_id()
-        self.assertEqual(draft_cust.vin_sn, 'VIN-PDI-FLOW-001')
-        self.assertEqual(draft_cust.fleet_model_id, self.model_city)
-
-        # 2b. Sales-Order-first UI flow: auto-fills company, customer, Vehicle Variant (fleet.vehicle), VIN Number
-        so = self.env['sale.order'].sudo().create({
-            'partner_id': cust_pdi.id,
+        jc = self.env['automobile.job.card'].with_user(self.user_sales).create({
+            'partner_id': self.customer.id,
             'user_id': self.user_sales.id,
-            'company_id': self.company.id,
-            'parent_fleet_model_id': self.model_city_parent.id,
-            'fleet_model_id': self.model_city.id,
-            'vehicle_product_id': self.model_city.product_id.id,
-            'fleet_vehicle_id': vin_1.id,
+            'parent_fleet_model_id': parent_car.id,
+            'fleet_model_id': child_car.id,
+            'customer_insurance_years': '1',
+            'insurance_line_id': plan_a.id,
         })
-        draft_so = Pdi.with_user(self.user_quality_insp).new({})
-        draft_so.sale_order_id = so
-        draft_so._compute_available_vehicle_options()
-        draft_so._onchange_sale_order_id()
-        self.assertEqual(draft_so.company_id, so.company_id)
-        self.assertEqual(draft_so.partner_id, cust_pdi)
-        self.assertEqual(draft_so.fleet_vehicle_id, vin_1)
-        self.assertEqual(draft_so.vin_sn, 'VIN-PDI-FLOW-001')
-        self.assertEqual(draft_so.fleet_model_id, self.model_city)
+        jc.with_user(self.user_sales).action_start_negotiation()
+        order = self.env['sale.order'].browse(jc.with_user(self.user_sales).action_create_quotation()['res_id'])
+        order.with_user(self.user_sales).write({'rto_user_id': self.user_rto.id})
 
-        # 3. Quality Inspector creates standalone PDI for vin_1 -> fleet_model_id & vehicle_product_id computed; NO inspector creation email sent; duplicate active PDI blocked
-        self.user_quality_insp.sudo().write({'email': 'pdi.insp.notify@example.com'})
-        pdi = Pdi.with_user(self.user_quality_insp).create({
-            'company_id': self.company.id,
-            'partner_id': cust_pdi.id,
-            'fleet_vehicle_id': vin_1.id,
-            'inspector_id': self.user_quality_insp.id,
+        # 1. Manager approves -> Non-sales user cannot record customer decision
+        order.with_user(self.user_sales).action_request_manager_approval()
+        order.with_user(self.user_sales_mgr).action_manager_approve()
+        with self.assertRaises(AccessError):
+            order.with_user(self.user_quality).action_customer_accept_quotation()
+        with self.assertRaises(AccessError):
+            order.with_user(self.user_rto).action_record_customer_reject()
+
+        # 2. Salesperson clicks Customer Reject button -> opens wizard -> records rejection + schedules follow-up call
+        rej_act = order.with_user(self.user_sales).action_record_customer_reject()
+        self.assertEqual(rej_act['res_model'], 'automobile.quotation.reject.wizard')
+        self.assertEqual(rej_act['context'].get('default_rejection_type'), 'customer')
+        rej_wiz = self.env['automobile.quotation.reject.wizard'].with_user(self.user_sales).create({
+            'sale_order_id': order.id,
+            'rejection_type': 'customer',
+            'rejection_reason': 'Customer wants to review color and payment schedule.',
         })
-        self.assertEqual(pdi.vin_sn, 'VIN-PDI-FLOW-001')
-        self.assertEqual(pdi.fleet_model_id, self.model_city)
-        self.assertEqual(pdi.vehicle_product_id, self.model_city.product_id)
-        insp_mails = self.env['mail.mail'].sudo().search([
-            ('model', '=', 'automobile.pdi'),
-            ('res_id', '=', pdi.id),
-        ])
-        self.assertFalse(insp_mails, 'Inspector creating PDI directly should not send inspector creation email.')
-        self.assertEqual(pdi.state, 'draft')
-        with self.assertRaises(ValidationError) as ctx:
-            Pdi.with_user(self.user_quality_insp).create({
-                'company_id': self.company.id,
-                'fleet_vehicle_id': vin_1.id,
-                'inspector_id': self.user_quality_insp.id,
-            })
-        self.assertIn(pdi.name, str(ctx.exception))
+        rej_wiz.action_confirm_reject()
+        self.assertEqual(order.customer_approval_state, 'rejected')
+        self.assertEqual(order.manager_approval_state, 'draft')
 
-        # 4a. Cannot mark checklist items passed/failed in draft before Start Inspection
+        # 3. Re-approve -> Sales Manager records Customer Accept -> Confirm SO -> ALL 4 records created immediately
+        order.with_user(self.user_sales).action_request_manager_approval()
+        order.with_user(self.user_sales_mgr).action_manager_approve()
+        order.with_user(self.user_sales_mgr).action_customer_accept_quotation()
+        self.assertEqual(order.customer_approval_state, 'accepted')
+
+        order.with_user(self.user_sales).action_confirm()
+        self.assertTrue(order.pdi_id)
+        self.assertTrue(order.insurance_policy_id)
+        self.assertTrue(order.rto_id)
+        picking = order.picking_ids.filtered(lambda p: p.picking_type_code == 'outgoing')[:1]
+        self.assertTrue(picking)
+        self.assertEqual(picking.automobile_pdi_id, order.pdi_id)
+        self.assertEqual(picking.automobile_rto_id, order.rto_id)
+        self.assertEqual(picking.automobile_insurance_policy_id, order.insurance_policy_id)
+
+        # 4. Down payment (20%) allowed BEFORE PDI/Insurance/RTO pass; Regular invoice and 100% down payment BLOCKED
         with self.assertRaises(UserError):
-            pdi.line_ids[:1].with_user(self.user_quality_insp).write({'status': 'passed'})
+            self.env['sale.advance.payment.inv'].with_context(
+                active_model='sale.order',
+                active_ids=[order.id],
+            ).sudo().create({'advance_payment_method': 'delivered'}).create_invoices()
 
-        # 1. Assign & Notify changes state to 'assigned' and blocks updates even by Quality Inspector
+        with self.assertRaises(UserError):
+            self.env['sale.advance.payment.inv'].with_context(
+                active_model='sale.order',
+                active_ids=[order.id],
+            ).sudo().create({'advance_payment_method': 'percentage', 'amount': 100.0}).create_invoices()
+
+        dp_wiz = self.env['sale.advance.payment.inv'].with_context(
+            active_model='sale.order',
+            active_ids=[order.id],
+        ).sudo().create({'advance_payment_method': 'percentage', 'amount': 20.0})
+        self.assertTrue(dp_wiz.automobile_clearance_pending)
+        dp_wiz.create_invoices()
+        dp_inv = order.invoice_ids.filtered(lambda m: m.move_type == 'out_invoice')[:1]
+        dp_inv.sudo().action_post()
+        self.env['account.payment.register'].with_context(
+            active_model='account.move',
+            active_ids=dp_inv.ids,
+        ).sudo().create({}).action_create_payments()
+        order.invalidate_recordset(['is_customer_invoice_paid'])
+        self.assertIn(dp_inv.payment_state, ('in_payment', 'paid'))
+        self.assertFalse(order.is_customer_invoice_paid)
+        dp_paid_amount = dp_inv.amount_total
+
+        # Second down payment trying to reach >= 100% before clearance is also blocked
+        with self.assertRaises(UserError):
+            self.env['sale.advance.payment.inv'].with_context(
+                active_model='sale.order',
+                active_ids=[order.id],
+            ).sudo().create({'advance_payment_method': 'percentage', 'amount': 80.0}).create_invoices()
+
+        # 5. Customer changes Insurance Plan AFTER Down Payment paid (Plan A 20k -> Plan B 35k)
+        policy_1 = order.insurance_policy_id
+        self.assertEqual(policy_1.customer_amount, 20000.0)
+        change_wiz = self.env['automobile.insurance.reapply.wizard'].with_user(self.user_sales).create({
+            'policy_id': policy_1.id,
+            'reapply_mode': 'new_company',
+            'customer_insurance_years': '1',
+            'insurance_line_id': plan_b.id,
+            'changes_taken': 'Customer upgraded to Zero Dep after down payment.',
+        })
+        self.assertTrue(change_wiz.can_update_so_line)
+        change_wiz.action_confirm_reapply()
+        self.assertEqual(policy_1.state, 'cancelled')
+        policy_2 = order.insurance_policy_id
+        self.assertEqual(policy_2.customer_amount, 35000.0)
+
+        policy_doc = self.env['ir.attachment'].sudo().create({
+            'name': 'beta22_policy.pdf',
+            'raw': b'%PDF-1.4\n% Beta Policy 22',
+            'mimetype': 'application/pdf',
+            'res_model': 'automobile.insurance.policy',
+            'res_id': policy_2.id,
+        })
+        policy_2.sudo().action_agent_accept_and_issue(
+            policy_number='BETA-22-999',
+            attachment_ids=[policy_doc.id],
+        )
+        # SO insurance line updated automatically (was uninvoiced) & revision approval triggered
+        ins_line = order.order_line.filtered(lambda l: l.automobile_line_type == 'insurance')[:1]
+        self.assertEqual(ins_line.price_unit, 35000.0)
+        self.assertTrue(order.needs_order_change_approval)
+
+        # RTO submission is blocked while revised SO awaits Manager + Customer approval
+        with self.assertRaises(UserError):
+            order.rto_id.with_user(self.user_rto).action_submit_rto()
+
+        # Approve revised SO via Salesperson Customer Accept button
+        order.with_user(self.user_sales).action_request_manager_approval()
+        order.with_user(self.user_sales_mgr).action_manager_approve()
+        order.with_user(self.user_sales).action_customer_accept_quotation()
+        self.assertFalse(order.needs_order_change_approval)
+
+        # 6. Complete PDI and RTO BEFORE full customer payment
+        pdi = order.pdi_id
+        pdi.sudo().write({'inspector_id': self.user_quality_insp.id})
         pdi.with_user(self.user_quality_insp).write({
             'quality_user_id': self.user_quality.id,
             'inspection_deadline': fields.Datetime.now(),
         })
         pdi.with_user(self.user_quality_insp).action_assign_quality_employee()
-        self.assertEqual(pdi.state, 'assigned')
-        self.assertTrue(pdi.employee_notified)
-        self.assertFalse(pdi.is_editable)
-        with self.assertRaises(AccessError):
-            pdi.with_user(self.user_quality_insp).write({'notes': 'Should be blocked in assigned'})
-        with self.assertRaises(AccessError):
-            pdi.with_user(self.user_quality).write({'notes': 'Employee also blocked in assigned'})
-        with self.assertRaises(AccessError):
-            pdi.line_ids[:1].with_user(self.user_quality).write({'status': 'passed'})
-
-        # 4b. Start Inspection -> in_progress; Submit hidden until all checked; Photo ValidationError
         pdi.with_user(self.user_quality).action_start_inspection()
-        self.assertEqual(pdi.state, 'in_progress')
-        self.assertFalse(pdi.all_lines_checked)
-
-        # 5a. Inspector cannot Mark Passed / Failed before submission
-        with self.assertRaises(UserError):
-            pdi.with_user(self.user_quality_insp).action_pass_pdi()
-        with self.assertRaises(UserError):
-            pdi.with_user(self.user_quality_insp).action_fail_pdi()
-
-        # Mark first line failed, rest passed, NO photo yet -> all_lines_checked=True, submit raises ValidationError
-        first_line = pdi.line_ids[:1]
-        first_line.with_user(self.user_quality).write({'status': 'failed', 'remarks': 'Scratch'})
-        pdi.line_ids[1:].with_user(self.user_quality).write({'status': 'passed'})
-        self.assertTrue(pdi.all_lines_checked)
-        with self.assertRaises(ValidationError) as photo_err:
-            pdi.with_user(self.user_quality).action_submit_pdi()
-        self.assertIn('Please ensure all checklist item have attach inspection photo', str(photo_err.exception))
-
-        # Attach photos and submit
-        sample_photo = base64.b64encode(b'pdi19-photo').decode()
+        photo = base64.b64encode(b'pdi22-photo').decode()
         for line in pdi.line_ids:
-            line.with_user(self.user_quality).write({'photo': sample_photo, 'photo_filename': f'{line.id}.jpg'})
+            line.with_user(self.user_quality).write({
+                'status': 'passed',
+                'photo': photo,
+                'photo_filename': f'pdi22_{line.id}.jpg',
+            })
         pdi.with_user(self.user_quality).action_submit_pdi()
-        self.assertEqual(pdi.state, 'submitted')
-
-        # 5b. Failed checklist line status cannot be changed after submission or on Mark Passed override
-        with self.assertRaises(AccessError):
-            first_line.with_user(self.user_quality_insp).write({'status': 'passed'})
-        override_act = pdi.with_user(self.user_quality_insp).action_pass_pdi()
-        self.assertEqual(override_act.get('res_model'), 'automobile.pdi.override.wizard')
-        self.env['automobile.pdi.override.wizard'].with_user(self.user_quality_insp).create({
-            'pdi_id': pdi.id,
-            'override_reason': 'Minor cosmetic item accepted.',
-        }).action_confirm_override()
+        pdi.with_user(self.user_quality_insp).action_pass_pdi()
         self.assertEqual(pdi.state, 'passed')
-        self.assertEqual(first_line.status, 'failed')
 
-        # 3b. Now that PDI is passed, a new PDI for vin_1 is allowed, links parent, cannot unlink, and opens internally
-        pdi_next = Pdi.with_user(self.user_quality_insp).create({
-            'company_id': self.company.id,
-            'fleet_vehicle_id': vin_1.id,
-            'inspector_id': self.user_quality_insp.id,
+        rto = order.rto_id
+        self.assertEqual(rto.insurance_policy_id, policy_2)
+        self.assertEqual(rto.insurance_policy_number, 'BETA-22-999')
+        id_proof_22 = self._create_rto_id_proof(rto, 'id_proof_22.pdf')
+        rto.with_user(self.user_rto).write({
+            'rto_office': 'Ernakulam',
+            'application_no': 'APP-DP-22',
+            'rto_application_pdf': base64.b64encode(b'%PDF-1.4\n% RTO App 22').decode(),
+            'rto_application_filename': 'app_22.pdf',
+            'attachment_ids': [Command.link(id_proof_22.id)],
+            'perm_reg_no': 'KL-07-DP-2222',
         })
-        self.assertEqual(pdi_next.state, 'draft')
-        self.assertIn(pdi, pdi_next.previous_pdi_ids)
-        self.assertIn(pdi, pdi_next.related_pdi_ids)
-        self.assertIn(pdi_next, pdi.related_pdi_ids)
+        rto.with_user(self.user_rto).action_submit_rto()
+        self._advance_rto_payment_to_registration(rto, amount=80000.0)
+        rto.with_user(self.user_rto).action_mark_registered()
+        rto.rc_book_id.with_user(self.user_rto).write({
+            'rc_digital_copy': base64.b64encode(b'%PDF-1.4\n% RC 22').decode(),
+            'rc_digital_filename': 'rc_22.pdf',
+        })
+        rto.rc_book_id.with_user(self.user_rto).action_rc_digital_issued()
+        hsrp_v = self.env['res.partner'].create({'name': 'HSRP Vendor 22'})
+        rto.license_plate_id.with_user(self.user_rto).write({'hsrp_vendor_id': hsrp_v.id})
+        rto.license_plate_id.with_user(self.user_rto).action_order_plate()
+        rto.license_plate_id.with_user(self.user_rto).action_receive_plate()
+        rto.license_plate_id.with_user(self.user_rto).action_affix_plate()
+        rto.with_user(self.user_rto).action_complete_rto()
+        self.assertEqual(rto.state, 'completed')
+        self.assertTrue(order.is_operational_clearance_done)
+
+        # 7. Delivery STILL blocked before full customer payment!
+        picking.move_ids.write({'quantity': 1.0})
         with self.assertRaises(UserError):
-            pdi_next.with_user(self.user_quality_insp).write({'previous_pdi_ids': [Command.unlink(pdi.id)]})
+            picking.with_user(self.user_sales).button_validate()
+
+        # 8. Create Regular Final Invoice (deducting down payment) -> pay remaining balance -> Delivery succeeds!
+        final_wiz = self.env['sale.advance.payment.inv'].with_context(
+            active_model='sale.order',
+            active_ids=[order.id],
+        ).sudo().create({'advance_payment_method': 'delivered', 'deduct_down_payments': True})
+        self.assertFalse(final_wiz.automobile_clearance_pending)
+        final_wiz.create_invoices()
+        final_inv = order.invoice_ids.filtered(lambda m: m.move_type == 'out_invoice' and m.state == 'draft')[:1]
+        self.assertTrue(final_inv)
+        self.assertAlmostEqual(dp_paid_amount + final_inv.amount_total, order.amount_total, places=2)
+        final_inv.sudo().action_post()
+        self.env['account.payment.register'].with_context(
+            active_model='account.move',
+            active_ids=final_inv.ids,
+        ).sudo().create({}).action_create_payments()
+
+        order.invalidate_recordset(['is_customer_invoice_paid'])
+        self.assertTrue(order.is_customer_invoice_paid)
+        self.assertTrue(order.delivery_ready_email_sent)
+
+        picking.with_user(self.user_sales).button_validate()
+        self.assertEqual(picking.state, 'done')
+        self.assertEqual(order.fleet_vehicle_id.vehicle_role, 'customer_sold')
+        self.assertEqual(order.fleet_vehicle_id.license_plate, 'KL-07-DP-2222')
+
+    def test_23_rto_customer_fleet_models_insurance_history_and_draft_requirements(self):
+        """RTO filters Fleet Vehicles by Customer, shows Parent Model, Variant & Insurance History, and requires Draft fields & ID Proof."""
+        Rto = self.env['automobile.rto.registration']
+        self.assertEqual(Rto._fields['attachment_ids'].string, 'ID Proof')
+        self.assertFalse(Rto._fields['insurance_policy_number'].readonly)
+
+        customer_a = self.env['res.partner'].create({'name': 'RTO Customer Alpha', 'email': 'alpha@rto.example.com'})
+        customer_b = self.env['res.partner'].create({'name': 'RTO Customer Beta', 'email': 'beta@rto.example.com'})
+
+        brand_23 = self.env['fleet.vehicle.model.brand'].sudo().create({'name': 'RtoBrand23'})
+        vtype_car = self.env.ref('automobile_sales.vehicle_type_car')
+        parent_m1 = self.env['fleet.vehicle.model'].sudo().create({
+            'name': 'RtoParentOne',
+            'brand_id': brand_23.id,
+            'vehicle_type_model_id': vtype_car.id,
+        })
+        variant_m1 = self.env['fleet.vehicle.model'].sudo().create({
+            'name': 'RtoVariantOne',
+            'parent_model': parent_m1.id,
+            'model_year': str(fields.Date.today().year),
+            'default_fuel_type': 'gasoline',
+            'color': 'Silver',
+            'base_list_price': 900000.0,
+        })
+        parent_m2 = self.env['fleet.vehicle.model'].sudo().create({
+            'name': 'RtoParentTwo',
+            'brand_id': brand_23.id,
+            'vehicle_type_model_id': vtype_car.id,
+        })
+        variant_m2 = self.env['fleet.vehicle.model'].sudo().create({
+            'name': 'RtoVariantTwo',
+            'parent_model': parent_m2.id,
+            'model_year': str(fields.Date.today().year),
+            'default_fuel_type': 'diesel',
+            'color': 'Black',
+            'base_list_price': 1100000.0,
+        })
+
+        veh_a1 = self.env['fleet.vehicle'].sudo().create({
+            'parent_model_id': parent_m1.id,
+            'model_id': variant_m1.id,
+            'customer_id': customer_a.id,
+            'vehicle_role': 'customer_sold',
+            'vin_sn': 'VIN-RTO-23-A1',
+        })
+        veh_a2 = self.env['fleet.vehicle'].sudo().create({
+            'parent_model_id': parent_m2.id,
+            'model_id': variant_m2.id,
+            'customer_id': customer_a.id,
+            'vehicle_role': 'customer_sold',
+            'vin_sn': 'VIN-RTO-23-A2',
+        })
+        so_a_no_rto = self.env['sale.order'].sudo().create({
+            'partner_id': customer_a.id,
+        })
+        veh_a_so_no_rto = self.env['fleet.vehicle'].sudo().create({
+            'parent_model_id': parent_m1.id,
+            'model_id': variant_m1.id,
+            'customer_id': customer_a.id,
+            'sale_order_id': so_a_no_rto.id,
+            'vehicle_role': 'customer_sold',
+            'vin_sn': 'VIN-RTO-23-A-SONORTO',
+        })
+        so_a_with_rto = self.env['sale.order'].sudo().create({
+            'partner_id': customer_a.id,
+        })
+        existing_so_rto = Rto.sudo().create({
+            'partner_id': customer_a.id,
+            'sale_order_id': so_a_with_rto.id,
+        })
+        so_a_with_rto.sudo().write({'rto_id': existing_so_rto.id})
+        veh_a_so_with_rto = self.env['fleet.vehicle'].sudo().create({
+            'parent_model_id': parent_m1.id,
+            'model_id': variant_m1.id,
+            'customer_id': customer_a.id,
+            'sale_order_id': so_a_with_rto.id,
+            'vehicle_role': 'customer_sold',
+            'vin_sn': 'VIN-RTO-23-A-SORTO',
+        })
+        so_a_cancelled_rto = self.env['sale.order'].sudo().create({
+            'partner_id': customer_a.id,
+        })
+        cancelled_so_rto = Rto.sudo().create({
+            'partner_id': customer_a.id,
+            'sale_order_id': so_a_cancelled_rto.id,
+            'state': 'cancelled',
+        })
+        so_a_cancelled_rto.sudo().write({'rto_id': cancelled_so_rto.id})
+        veh_a_so_cancelled_rto = self.env['fleet.vehicle'].sudo().create({
+            'parent_model_id': parent_m1.id,
+            'model_id': variant_m1.id,
+            'customer_id': customer_a.id,
+            'sale_order_id': so_a_cancelled_rto.id,
+            'vehicle_role': 'customer_sold',
+            'vin_sn': 'VIN-RTO-23-A-SOCANCEL',
+        })
+        trade_in_a = self.env['automobile.trade.in'].sudo().create({
+            'partner_id': customer_a.id,
+            'trade_in_brand': 'Honda',
+            'trade_in_model': 'Old City',
+        })
+        veh_a_trade_in = self.env['fleet.vehicle'].sudo().create({
+            'parent_model_id': parent_m1.id,
+            'model_id': variant_m1.id,
+            'customer_id': customer_a.id,
+            'trade_in_id': trade_in_a.id,
+            'vehicle_role': 'trade_in',
+            'vin_sn': 'VIN-RTO-23-A-TI',
+        })
+        veh_b1 = self.env['fleet.vehicle'].sudo().create({
+            'parent_model_id': parent_m1.id,
+            'model_id': variant_m1.id,
+            'customer_id': customer_b.id,
+            'vehicle_role': 'customer_sold',
+            'vin_sn': 'VIN-RTO-23-B1',
+        })
+
+        ins_co = self.env['res.partner'].sudo().create({
+            'name': 'RTO Test Insurer 23',
+            'email': 'ins23@example.com',
+            'is_insurance_company': True,
+        })
+        ins_cfg = self.env['automobile.vehicle.insurance'].sudo().create({
+            'insurance_company_id': ins_co.id,
+            'line_ids': [Command.create({
+                'name': 'Comprehensive 23',
+                'vehicle_type_id': vtype_car.id,
+                'insurance_type': 'comprehensive',
+                'rate_pct': 3.5,
+                'partnership_rate': 10.0,
+            })],
+        })
+        ins_line = ins_cfg.line_ids[:1]
+
+        pol_old = self.env['automobile.insurance.policy'].sudo().create({
+            'partner_id': customer_a.id,
+            'fleet_vehicle_id': veh_a1.id,
+            'insurance_line_id': ins_line.id,
+            'customer_amount': 31500.0,
+            'state': 'rejected',
+        })
+        pol_issued = self.env['automobile.insurance.policy'].sudo().create({
+            'partner_id': customer_a.id,
+            'fleet_vehicle_id': veh_a1.id,
+            'insurance_line_id': ins_line.id,
+            'customer_amount': 31500.0,
+            'policy_number': 'POL-RTO-23-A1',
+            'state': 'issued',
+        })
+        veh_a1.sudo().write({'insurance_policy_id': pol_issued.id})
+        pol_b = self.env['automobile.insurance.policy'].sudo().create({
+            'partner_id': customer_b.id,
+            'fleet_vehicle_id': veh_b1.id,
+            'insurance_line_id': ins_line.id,
+            'customer_amount': 31500.0,
+            'policy_number': 'POL-RTO-23-B1',
+            'state': 'issued',
+        })
+        veh_b1.sudo().write({'insurance_policy_id': pol_b.id})
+
+        # 1. Saving Draft with only Customer does NOT auto-send email; Fleet Vehicles require trade_in_id=False and sale_order_id.rto_id=False
+        rto = Rto.with_user(self.user_rto).create({
+            'partner_id': customer_a.id,
+        })
+        self.assertFalse(rto.rto_ready_email_sent)
+        self.assertFalse(self.env['mail.mail'].sudo().search([
+            ('model', '=', 'automobile.rto.registration'),
+            ('res_id', '=', rto.id),
+        ]))
+        self.assertEqual(rto.available_fleet_vehicle_ids, veh_a1 | veh_a2 | veh_a_so_no_rto | veh_a_so_cancelled_rto)
+        self.assertNotIn(veh_a_so_with_rto, rto.available_fleet_vehicle_ids)
+        self.assertNotIn(veh_a_trade_in, rto.available_fleet_vehicle_ids)
+        self.assertNotIn(veh_b1, rto.available_fleet_vehicle_ids)
+        self.assertNotIn(self.demo_car, rto.available_fleet_vehicle_ids)
+        self.assertEqual(rto.insurance_history_ids, pol_issued | pol_old)
+
+        # Manual Send RTO Ready Email button works in Draft stage
+        rto.with_user(self.user_rto).action_send_rto_ready_email()
+        self.assertTrue(rto.rto_ready_email_sent)
+        self.assertTrue(self.env['mail.mail'].sudo().search([
+            ('model', '=', 'automobile.rto.registration'),
+            ('res_id', '=', rto.id),
+        ]))
+
+        # Submitting with only Customer raises ValidationError listing missing Draft fields
+        with self.assertRaises(ValidationError) as cm:
+            rto.with_user(self.user_rto).action_submit_rto()
+        err_msg = str(cm.exception)
+        for expected_label in (
+            'Fleet Vehicle (VIN)',
+            'Parent Model',
+            'Vehicle Variant',
+            'RTO Office',
+            'RTO Application Number',
+            'RTO Application (PDF)',
+            'ID Proof',
+        ):
+            self.assertIn(expected_label, err_msg)
+
+        # 2. Selecting Fleet Vehicle computes Parent Model, Variant, Product, Insurance Policy & Vehicle History
+        #    and updates fleet_vehicle.rto_id so it is no longer selectable on other RTOs
+        rto.with_user(self.user_rto).write({'fleet_vehicle_id': veh_a1.id})
+        self.assertEqual(veh_a1.rto_id, rto)
+        self.assertEqual(veh_a1.rto_state, 'draft')
+        other_rto_draft = Rto.with_user(self.user_rto).new({'partner_id': customer_a.id})
+        self.assertNotIn(veh_a1, other_rto_draft.available_fleet_vehicle_ids._origin)
+        self.assertEqual(rto.parent_fleet_model_id, parent_m1)
+        self.assertEqual(rto.fleet_model_id, variant_m1)
+        self.assertEqual(rto.vehicle_product_id, variant_m1.product_id)
+        self.assertEqual(rto.vin_sn, 'VIN-RTO-23-A1')
+        self.assertEqual(rto.insurance_policy_id, pol_issued)
+        self.assertEqual(rto.insurance_policy_number, 'POL-RTO-23-A1')
+        self.assertEqual(rto.insurance_history_ids, pol_issued | pol_old)
+
+        # Switching to veh_a2 updates Parent Model & Variant, frees veh_a1.rto_id, links veh_a2.rto_id, and clears veh_a1's insurance history
+        rto.with_user(self.user_rto).write({'fleet_vehicle_id': veh_a2.id})
+        self.assertFalse(veh_a1.rto_id)
+        self.assertEqual(veh_a2.rto_id, rto)
+        self.assertEqual(rto.parent_fleet_model_id, parent_m2)
+        self.assertEqual(rto.fleet_model_id, variant_m2)
+        self.assertFalse(rto.insurance_history_ids)
+
+        # Switch back to veh_a1 and verify ValidationError until PDF & ID Proof are provided
+        rto.with_user(self.user_rto).write({
+            'fleet_vehicle_id': veh_a1.id,
+            'insurance_policy_id': pol_issued.id,
+            'rto_office': 'Ernakulam RTO',
+            'application_no': 'APP-RTO-23',
+        })
+        with self.assertRaises(ValidationError):
+            rto.with_user(self.user_rto).action_submit_rto()
+        rto.with_user(self.user_rto).write({
+            'rto_application_pdf': base64.b64encode(b'%PDF-1.4\n% RTO App 23').decode(),
+            'rto_application_filename': 'rto_app_23.pdf',
+        })
+        # Still missing ID Proof
+        with self.assertRaises(ValidationError):
+            rto.with_user(self.user_rto).action_submit_rto()
+        id_proof_23 = self._create_rto_id_proof(rto, 'aadhaar_23.pdf')
+        rto.with_user(self.user_rto).write({'attachment_ids': [Command.link(id_proof_23.id)]})
+        rto.with_user(self.user_rto).action_submit_rto()
+        self.assertEqual(rto.state, 'submitted')
+
+        # Send RTO Ready Email button cannot be triggered outside Draft stage
+        with self.assertRaises(UserError):
+            rto.with_user(self.user_rto).action_send_rto_ready_email()
+
+        # 3. Single-vehicle Customer onchange auto-selects Fleet Vehicle, Parent Model, Variant & Insurance
+        draft_b = Rto.with_user(self.user_rto).new({'partner_id': customer_b.id})
+        draft_b._onchange_partner_id()
+        self.assertEqual(draft_b.fleet_vehicle_id._origin, veh_b1)
+        self.assertEqual(draft_b.parent_fleet_model_id._origin, parent_m1)
+        self.assertEqual(draft_b.fleet_model_id._origin, variant_m1)
+        self.assertEqual(draft_b.insurance_policy_id._origin, pol_b)
+        self.assertEqual(draft_b.insurance_history_ids._origin, pol_b)
+
+        # 3b. Only Issued policies are selectable; selecting Insurance Policy without Fleet Vehicle auto-fills Fleet & details
+        draft_from_ins = Rto.with_user(self.user_rto).new({'partner_id': customer_a.id})
+        self.assertEqual(draft_from_ins.available_insurance_policy_ids._origin, pol_issued)
+        self.assertNotIn(pol_old, draft_from_ins.available_insurance_policy_ids._origin)
+        draft_from_ins.insurance_policy_id = pol_issued
+        draft_from_ins._onchange_insurance_policy_id()
+        self.assertEqual(draft_from_ins.fleet_vehicle_id._origin, veh_a1)
+        self.assertEqual(draft_from_ins.parent_fleet_model_id._origin, parent_m1)
+        self.assertEqual(draft_from_ins.fleet_model_id._origin, variant_m1)
+        self.assertEqual(draft_from_ins.vehicle_product_id._origin, variant_m1.product_id)
+        self.assertEqual(draft_from_ins.insurance_company_id._origin, ins_co)
+        self.assertEqual(draft_from_ins.insurance_policy_number, 'POL-RTO-23-A1')
+
+        # 4. Form view renders cleanly with Draft email button, Parent Model, Variant, ID Proof & Road Tax Payment smart button
+        form_view = Rto.with_user(self.user_rto).get_view(view_type='form')
+        arch = form_view['arch']
+        self.assertIn('name="action_send_rto_ready_email"', arch)
+        self.assertIn('invisible="state != \'draft\'"', arch)
+        self.assertIn('name="parent_fleet_model_id"', arch)
+        self.assertIn('name="fleet_model_id"', arch)
+        self.assertIn('string="ID Proof"', arch)
+        self.assertIn('icon="credit_card"', arch)
+        self.assertNotIn('icon="fa-credit-card"', arch)
+        self.assertIn('name="road_tax_payment_state" readonly="1"', arch)
+
+        # 5. Road Tax Request & Approval activities render HTML cleanly without (-) or escaped tags
+        rto.sudo().write({'rto_user_id': self.user_rto.id})
+        rto.with_user(self.user_rto).write({
+            'road_tax_amount': 12500.0,
+            'road_tax_request_receipt_pdf': base64.b64encode(b'%PDF-1.4\n% Tax Req 23').decode(),
+            'road_tax_request_receipt_filename': 'tax_req_23.pdf',
+        })
+        rto.with_user(self.user_rto).action_request_road_tax_payment()
+        req_act = rto.activity_ids.filtered(lambda a: 'Approve & Pay Road Tax' in (a.summary or ''))[:1]
+        self.assertTrue(req_act)
+        self.assertNotIn('(-)', req_act.summary or '')
+        self.assertIn(customer_a.name, req_act.summary or '')
+        self.assertIn('<strong>', req_act.note or '')
+        self.assertNotIn('&lt;p&gt;', req_act.note or '')
+        self.assertNotIn('&lt;strong&gt;', req_act.note or '')
+
+        rto.with_user(self.user_sales_mgr).action_approve_and_initiate_road_tax_payment()
+        app_act = rto.activity_ids.filtered(lambda a: 'Upload Road Tax Receipt & Start Registration' in (a.summary or ''))[:1]
+        self.assertTrue(app_act)
+        self.assertIn('<strong>', app_act.note or '')
+        self.assertNotIn('&lt;p&gt;', app_act.note or '')
+        self.assertNotIn('&lt;strong&gt;', app_act.note or '')
+
+        # 6. Fleet Vehicle shows linked RTO data, and cancelling + creating a new RTO updates fleet_vehicle.rto_id
+        veh_a1.invalidate_recordset()
+        self.assertEqual(veh_a1.rto_id, rto)
+        self.assertEqual(veh_a1.rto_office, 'Ernakulam RTO')
+        self.assertEqual(veh_a1.rto_application_no, 'APP-RTO-23')
+        self.assertEqual(veh_a1.rto_state, 'payment_initiated')
+        veh_rto_act = veh_a1.with_user(self.user_fleet).action_view_rto()
+        self.assertEqual(veh_rto_act['res_model'], 'automobile.rto.registration')
+        self.assertEqual(veh_rto_act['res_id'], rto.id)
+        fleet_rto_arch = self.env['fleet.vehicle'].with_user(self.user_fleet).get_view(view_type='form')['arch']
+        self.assertIn('name="page_rto"', fleet_rto_arch)
+        self.assertIn('name="action_view_rto"', fleet_rto_arch)
+        self.assertIn('name="rto_id"', fleet_rto_arch)
+
+        # Cancel RTO -> veh_a1 becomes selectable again; creating a new RTO updates veh_a1.rto_id
+        rto.with_user(self.user_sales_mgr).action_cancel()
+        self.assertEqual(veh_a1.rto_state, 'cancelled')
+        avail_after_cancel = Rto.with_user(self.user_rto).new({'partner_id': customer_a.id})
+        self.assertIn(veh_a1, avail_after_cancel.available_fleet_vehicle_ids._origin)
+        new_rto_act = rto.with_user(self.user_rto).action_create_new_rto()
+        new_rto = Rto.browse(new_rto_act['res_id'])
+        self.assertEqual(veh_a1.rto_id, new_rto)
+        self.assertEqual(veh_a1.rto_state, 'draft')
+        self.assertTrue(rto.has_active_rto)
+        avail_after_new = Rto.with_user(self.user_rto).new({'partner_id': customer_a.id})
+        self.assertNotIn(veh_a1, avail_after_new.available_fleet_vehicle_ids._origin)
+
+        # 7. Standalone RC Book (created directly without RTO) allows editing all fields, omits sale_order_id, and requires all fields except notes before RC Issued
+        RcBook = self.env['automobile.rc.book'].with_user(self.user_rto)
+        rc_arch = RcBook.get_view(view_type='form')['arch']
+        self.assertNotIn('name="sale_order_id"', rc_arch)
+        self.assertIn('Allotted Plate Number Missing:', rc_arch)
+        rc_list_arch = RcBook.get_view(view_type='list')['arch']
+        self.assertNotIn('name="sale_order_id"', rc_list_arch)
+
+        rc_direct = RcBook.create({})
+        self.assertTrue(rc_direct.is_editable)
+        self.assertEqual(rc_direct.state, 'pending')
+        with self.assertRaises(ValidationError) as rc_cm:
+            rc_direct.action_rc_digital_issued()
+        rc_err = str(rc_cm.exception)
+        for expected_field in (
+            'Customer',
+            'Vehicle Variant',
+            'Fleet Vehicle (VIN)',
+            'Registration / Plate No.',
+            'RC Number',
+            'RC Issue Date',
+            'RC Valid Upto',
+            'RC Document (PDF)',
+        ):
+            self.assertIn(expected_field, rc_err)
+
+        today_rc = fields.Date.context_today(rc_direct)
+        rc_direct.write({
+            'partner_id': customer_a.id,
+            'fleet_vehicle_id': veh_a2.id,
+            'vehicle_product_id': variant_m2.product_id.id,
+            'plate_number': 'KL-07-RC-2300',
+            'rc_number': 'RC-KL07-2300',
+            'rc_issue_date': today_rc,
+            'rc_valid_upto': fields.Date.add(today_rc, years=15),
+            'rc_digital_copy': base64.b64encode(b'%PDF-1.4\n% Direct RC 23').decode(),
+            'rc_digital_filename': 'direct_rc_23.pdf',
+        })
+        # Notes is intentionally empty; issuing should succeed
+        self.assertFalse(rc_direct.notes)
+        rc_direct.action_rc_digital_issued()
+        self.assertEqual(rc_direct.state, 'digital_issued')
+        self.assertFalse(rc_direct.is_editable)
+
+        # 8. Standalone License Plate (HSRP) omits sale_order_id and allows editing all fields & full workflow directly
+        LicensePlate = self.env['automobile.license.plate'].with_user(self.user_rto)
+        lp_arch = LicensePlate.get_view(view_type='form')['arch']
+        self.assertNotIn('name="sale_order_id"', lp_arch)
+        self.assertNotIn('name="is_fancy_number"', lp_arch)
+        self.assertIn('Allotted Plate Number Missing:', lp_arch)
+        self.assertIn("invisible=\"state != 'not_ordered' or not plate_number or (rto_id and rto_state not in ('registered', 'completed'))\"", lp_arch)
+        self.assertIn('readonly="not is_editable or state != \'not_ordered\'"', lp_arch)
+        lp_list_arch = LicensePlate.get_view(view_type='list')['arch']
+        self.assertNotIn('name="sale_order_id"', lp_list_arch)
+
+        hsrp_vendor_23 = self.env['res.partner'].sudo().create({'name': 'Direct HSRP Vendor 23'})
+        lp_direct = LicensePlate.create({})
+        self.assertTrue(lp_direct.is_editable)
+        self.assertEqual(lp_direct.state, 'not_ordered')
+        lp_direct.write({
+            'partner_id': customer_a.id,
+            'fleet_vehicle_id': veh_a2.id,
+            'vehicle_product_id': variant_m2.product_id.id,
+            'plate_number': 'KL-07-LP-2300',
+            'is_fancy_number': True,
+            'hsrp_vendor_id': hsrp_vendor_23.id,
+            'hsrp_unit_cost': 950.0,
+        })
+        lp_direct.action_order_plate()
+        self.assertEqual(lp_direct.state, 'ordered')
+        self.assertTrue(lp_direct.hsrp_po_id)
+        lp_direct.action_receive_plate()
+        self.assertEqual(lp_direct.state, 'received')
+        lp_direct.action_affix_plate()
+        self.assertEqual(lp_direct.state, 'affixed')
+        self.assertEqual(veh_a2.license_plate, 'KL-07-LP-2300')
+        self.assertFalse(lp_direct.is_editable)
+
+    def test_24_insurance_policy_customer_sale_orders_and_non_trade_in_fleet(self):
+        """Insurance Policy filters Sales Orders (policy false/cancelled) and Fleet Vehicles (trade_in_id=False) from Customer."""
+        Policy = self.env['automobile.insurance.policy']
+        customer_a = self.env['res.partner'].create({'name': 'Ins Customer A', 'email': 'insa@example.com'})
+        customer_b = self.env['res.partner'].create({'name': 'Ins Customer B', 'email': 'insb@example.com'})
+
+        vtype_car = self.env.ref('automobile_sales.vehicle_type_car')
+        brand_24 = self.env['fleet.vehicle.model.brand'].sudo().create({'name': 'InsBrand24'})
+        parent_m = self.env['fleet.vehicle.model'].sudo().create({
+            'name': 'InsParent24',
+            'brand_id': brand_24.id,
+            'vehicle_type_model_id': vtype_car.id,
+        })
+        variant_m = self.env['fleet.vehicle.model'].sudo().create({
+            'name': 'InsVariant24',
+            'parent_model': parent_m.id,
+            'model_year': str(fields.Date.today().year),
+            'default_fuel_type': 'gasoline',
+            'color': 'White',
+            'base_list_price': 850000.0,
+        })
+
+        ins_co = self.env['res.partner'].sudo().create({
+            'name': 'Insurer 24',
+            'email': 'ins24@example.com',
+            'is_insurance_company': True,
+        })
+        ins_cfg = self.env['automobile.vehicle.insurance'].sudo().create({
+            'insurance_company_id': ins_co.id,
+            'line_ids': [Command.create({
+                'name': 'Plan 24',
+                'vehicle_type_id': vtype_car.id,
+                'insurance_type': 'comprehensive',
+                'rate_pct': 3.0,
+                'partnership_rate': 10.0,
+            })],
+        })
+        ins_line = ins_cfg.line_ids[:1]
+
+        veh_a = self.env['fleet.vehicle'].sudo().create({
+            'parent_model_id': parent_m.id,
+            'model_id': variant_m.id,
+            'customer_id': customer_a.id,
+            'vehicle_role': 'customer_sold',
+            'vin_sn': 'VIN-INS-24-A',
+        })
+        veh_a_rejected_pol = self.env['fleet.vehicle'].sudo().create({
+            'parent_model_id': parent_m.id,
+            'model_id': variant_m.id,
+            'customer_id': customer_a.id,
+            'vehicle_role': 'customer_sold',
+            'vin_sn': 'VIN-INS-24-A-REJ',
+        })
+        pol_veh_rejected = Policy.sudo().create({
+            'partner_id': customer_a.id,
+            'fleet_vehicle_id': veh_a_rejected_pol.id,
+            'insurance_line_id': ins_line.id,
+            'state': 'rejected',
+        })
+        veh_a_rejected_pol.sudo().write({'insurance_policy_id': pol_veh_rejected.id})
+        veh_a_issued_pol = self.env['fleet.vehicle'].sudo().create({
+            'parent_model_id': parent_m.id,
+            'model_id': variant_m.id,
+            'customer_id': customer_a.id,
+            'vehicle_role': 'customer_sold',
+            'vin_sn': 'VIN-INS-24-A-ISS',
+        })
+        pol_veh_issued = Policy.sudo().create({
+            'partner_id': customer_a.id,
+            'fleet_vehicle_id': veh_a_issued_pol.id,
+            'insurance_line_id': ins_line.id,
+            'state': 'issued',
+        })
+        veh_a_issued_pol.sudo().write({'insurance_policy_id': pol_veh_issued.id})
+        trade_in_a = self.env['automobile.trade.in'].sudo().create({
+            'partner_id': customer_a.id,
+            'trade_in_brand': 'Honda',
+            'trade_in_model': 'TradeIn24',
+        })
+        veh_a_trade_in = self.env['fleet.vehicle'].sudo().create({
+            'parent_model_id': parent_m.id,
+            'model_id': variant_m.id,
+            'customer_id': customer_a.id,
+            'trade_in_id': trade_in_a.id,
+            'vehicle_role': 'trade_in',
+            'vin_sn': 'VIN-INS-24-TI',
+        })
+        veh_b = self.env['fleet.vehicle'].sudo().create({
+            'parent_model_id': parent_m.id,
+            'model_id': variant_m.id,
+            'customer_id': customer_b.id,
+            'vehicle_role': 'customer_sold',
+            'vin_sn': 'VIN-INS-24-B',
+        })
+
+        so_no_pol = self.env['sale.order'].sudo().create({
+            'partner_id': customer_a.id,
+            'user_id': self.user_sales.id,
+            'parent_fleet_model_id': parent_m.id,
+            'fleet_model_id': variant_m.id,
+        })
+        so_no_pol.sudo().write({'state': 'sale'})
+        so_cancelled_pol = self.env['sale.order'].sudo().create({
+            'partner_id': customer_a.id,
+            'user_id': self.user_sales.id,
+            'parent_fleet_model_id': parent_m.id,
+            'fleet_model_id': variant_m.id,
+        })
+        so_cancelled_pol.sudo().write({'state': 'sale'})
+        pol_cancelled = Policy.sudo().create({
+            'partner_id': customer_a.id,
+            'sale_order_id': so_cancelled_pol.id,
+            'fleet_vehicle_id': veh_a.id,
+            'insurance_line_id': ins_line.id,
+            'state': 'cancelled',
+        })
+        so_cancelled_pol.sudo().write({'insurance_policy_id': pol_cancelled.id})
+
+        so_active_pol = self.env['sale.order'].sudo().create({
+            'partner_id': customer_a.id,
+            'user_id': self.user_sales.id,
+            'parent_fleet_model_id': parent_m.id,
+            'fleet_model_id': variant_m.id,
+        })
+        so_active_pol.sudo().write({'state': 'sale'})
+        pol_active = Policy.sudo().create({
+            'partner_id': customer_a.id,
+            'sale_order_id': so_active_pol.id,
+            'fleet_vehicle_id': veh_a_issued_pol.id,
+            'insurance_line_id': ins_line.id,
+            'state': 'issued',
+        })
+        so_active_pol.sudo().write({'insurance_policy_id': pol_active.id})
+
+        so_other_cust = self.env['sale.order'].sudo().create({
+            'partner_id': customer_b.id,
+            'user_id': self.user_sales.id,
+            'parent_fleet_model_id': parent_m.id,
+            'fleet_model_id': variant_m.id,
+        })
+        so_other_cust.sudo().write({'state': 'sale'})
+
+        # Unsaved onchange policy for customer_a filters Sales Orders & non-trade-in Fleet Vehicles
+        draft_pol = Policy.with_user(self.user_sales).new({'partner_id': customer_a.id})
+        draft_pol._onchange_partner_id()
+        self.assertEqual(draft_pol.available_sale_order_ids._origin, so_no_pol | so_cancelled_pol)
+        self.assertNotIn(so_active_pol, draft_pol.available_sale_order_ids._origin)
+        self.assertNotIn(so_other_cust, draft_pol.available_sale_order_ids._origin)
+        self.assertEqual(draft_pol.available_fleet_vehicle_ids._origin, veh_a | veh_a_rejected_pol)
+        self.assertNotIn(veh_a_issued_pol, draft_pol.available_fleet_vehicle_ids._origin)
+        self.assertNotIn(veh_a_trade_in, draft_pol.available_fleet_vehicle_ids._origin)
+        self.assertNotIn(veh_b, draft_pol.available_fleet_vehicle_ids._origin)
+        self.assertNotIn(self.demo_car, draft_pol.available_fleet_vehicle_ids._origin)
+
+        # Form view renders cleanly with Customer before Sales Order in main group and available_sale_order_ids domain
+        form_view = Policy.with_user(self.user_sales).get_view(view_type='form')
+        arch = form_view['arch']
+        self.assertIn('name="available_sale_order_ids"', arch)
+        for related_field in (
+            'name="customer_phone"',
+            'name="customer_email"',
+            'name="vehicle_type_model_id"',
+            'name="vin_sn"',
+            'name="license_plate"',
+        ):
+            self.assertIn(related_field, arch)
+        main_section = arch[arch.index('name="available_sale_order_ids"'):]
+        self.assertLess(main_section.index('name="partner_id"'), main_section.index('name="sale_order_id"'))
+
+        # Draft policy can be saved with only Customer, and requesting requires all 7 fields with ValidationError
+        incomplete_pol = Policy.with_user(self.user_sales).create({
+            'partner_id': customer_a.id,
+            'duration_years': False,
+        })
+        with self.assertRaises(ValidationError) as cm:
+            incomplete_pol.with_user(self.user_sales).action_send_to_agent()
+        err_msg = str(cm.exception)
+        for expected_label in (
+            'Vehicle Model',
+            'Vehicle Variant',
+            'Fleet Vehicle (VIN)',
+            'Insurance Company',
+            'Insurance Agent',
+            'Selected Insurance Plan',
+            'Insurance Duration (Years)',
+        ):
+            self.assertIn(expected_label, err_msg)
+
+        ins_agent = self.env['res.partner'].sudo().create({
+            'name': 'Agent 24',
+            'parent_id': ins_co.id,
+            'email': 'agent24@example.com',
+        })
+        incomplete_pol.with_user(self.user_sales).write({
+            'parent_fleet_model_id': parent_m.id,
+            'fleet_model_id': variant_m.id,
+            'fleet_vehicle_id': veh_a.id,
+            'insurance_company_id': ins_co.id,
+            'agent_id': ins_agent.id,
+            'insurance_line_id': ins_line.id,
+            'duration_years': '1',
+        })
+        incomplete_pol.with_user(self.user_sales).action_send_to_agent()
+        self.assertEqual(incomplete_pol.state, 'requested')
+        # Creating/linking insurance updates fleet_vehicle.insurance_policy_id and removes it from other policies' available list
+        self.assertEqual(veh_a.insurance_policy_id, incomplete_pol)
+        check_avail = Policy.with_user(self.user_sales).new({'partner_id': customer_a.id})
+        self.assertNotIn(veh_a, check_avail.available_fleet_vehicle_ids._origin)
+        self.assertIn(veh_a_rejected_pol, check_avail.available_fleet_vehicle_ids._origin)
+
+        # Selecting Fleet Vehicle auto-computes Vehicle Model & Vehicle Variant; selecting Sales Order auto-fills & locks SO fields
+        ins_cfg.sudo().write({'agent_id': ins_agent.id})
+        so_no_pol.sudo().write({
+            'fleet_vehicle_id': veh_a_rejected_pol.id,
+            'insurance_line_id': ins_line.id,
+            'customer_insurance_years': '3',
+            'insurance_amount': 76500.0,
+        })
+        so_pol = Policy.with_user(self.user_sales).new({'partner_id': customer_a.id, 'sale_order_id': so_no_pol.id})
+        so_pol._onchange_sale_order_id()
+        self.assertEqual(so_pol.fleet_vehicle_id._origin, veh_a_rejected_pol)
+        self.assertEqual(so_pol.parent_fleet_model_id._origin, parent_m)
+        self.assertEqual(so_pol.fleet_model_id._origin, variant_m)
+        self.assertEqual(so_pol.insurance_line_id._origin, ins_line)
+        self.assertEqual(so_pol.insurance_company_id._origin, ins_co)
+        self.assertEqual(so_pol.agent_id._origin, ins_agent)
+        self.assertEqual(so_pol.duration_years, '3')
+        self.assertEqual(so_pol.customer_amount, 76500.0)
+        self.assertTrue(so_pol.so_has_fleet_vehicle)
+        self.assertTrue(so_pol.so_has_insurance_line)
+        self.assertTrue(so_pol.so_has_insurance_company)
+        self.assertTrue(so_pol.so_has_agent)
+        self.assertTrue(so_pol.so_has_duration_years)
+        self.assertTrue(so_pol.so_has_customer_amount)
+
+        # Switching Fleet Vehicle directly on a manual policy auto-updates Vehicle Model & Variant and replaces rejected policy on fleet
+        manual_pol = Policy.with_user(self.user_sales).create({
+            'partner_id': customer_a.id,
+            'fleet_vehicle_id': veh_a_rejected_pol.id,
+        })
+        self.assertEqual(manual_pol.parent_fleet_model_id, parent_m)
+        self.assertEqual(manual_pol.fleet_model_id, variant_m)
+        self.assertEqual(veh_a_rejected_pol.insurance_policy_id, manual_pol)
+        check_avail_after_manual = Policy.with_user(self.user_sales).new({'partner_id': customer_a.id})
+        self.assertNotIn(veh_a_rejected_pol, check_avail_after_manual.available_fleet_vehicle_ids._origin)
+
+        # Agent Accept / Reject buttons in Requested state are restricted to Admin & RTO group
+        with self.assertRaises(AccessError):
+            incomplete_pol.with_user(self.user_sales).action_agent_accept()
+        with self.assertRaises(AccessError):
+            incomplete_pol.with_user(self.user_sales).action_open_reject_wizard()
+        with self.assertRaises(AccessError):
+            incomplete_pol.with_user(self.user_sales).action_agent_reject('Unauthorized')
+
+        sales_arch = Policy.with_user(self.user_sales).get_view(view_type='form')['arch']
+        self.assertNotIn('name="action_agent_accept"', sales_arch)
+        self.assertNotIn('name="action_open_reject_wizard"', sales_arch)
+
+        rto_arch = Policy.with_user(self.user_rto).get_view(view_type='form')['arch']
+        self.assertIn('name="action_agent_accept"', rto_arch)
+        self.assertIn('name="action_open_reject_wizard"', rto_arch)
+
+        # RTO user can reject via wizard and accept requested policies
+        rej_act = incomplete_pol.with_user(self.user_rto).action_open_reject_wizard()
+        self.assertEqual(rej_act['res_model'], 'automobile.insurance.reject.wizard')
+        rej_wiz = self.env['automobile.insurance.reject.wizard'].with_user(self.user_rto).create({
+            'policy_id': incomplete_pol.id,
+            'rejection_reason': 'High risk zone - rejected by agent',
+        })
+        rej_wiz.action_confirm_reject()
+        self.assertEqual(incomplete_pol.state, 'rejected')
+        self.assertEqual(incomplete_pol.rejection_reason, 'High risk zone - rejected by agent')
+        rej_act_rec = incomplete_pol.activity_ids[:1]
+        self.assertTrue(rej_act_rec)
+        self.assertIn('<strong>Insurance Inquiry Rejected', rej_act_rec.note or '')
+        self.assertNotIn('&lt;p&gt;', rej_act_rec.note or '')
+        self.assertNotIn('&lt;strong&gt;', rej_act_rec.note or '')
+
+        # Reapply wizard defaults to same_company, shows insurance_company_id & agent_id, hides sale_order/vehicle_type/previous_company
+        ReapplyWiz = self.env['automobile.insurance.reapply.wizard'].with_user(self.user_sales)
+        reapply_defaults = ReapplyWiz.with_context(default_policy_id=incomplete_pol.id).default_get([
+            'policy_id', 'reapply_mode', 'insurance_company_id', 'agent_id', 'customer_insurance_years',
+        ])
+        self.assertEqual(reapply_defaults.get('reapply_mode'), 'same_company')
+        self.assertEqual(reapply_defaults.get('insurance_company_id'), ins_co.id)
+        self.assertEqual(reapply_defaults.get('agent_id'), ins_agent.id)
+        reapply_arch = ReapplyWiz.get_view(view_type='form')['arch']
+        self.assertIn('name="insurance_company_id"', reapply_arch)
+        self.assertIn('name="agent_id"', reapply_arch)
+        self.assertNotIn('name="sale_order_id"', reapply_arch)
+        self.assertNotIn('name="vehicle_type_model_id"', reapply_arch)
+        self.assertIn('name="previous_insurance_company_id" invisible="1"', reapply_arch)
+
+        # Before choosing a new plan, Choose Another Plan button is eligible; afterwards it hides on the rejected policy
+        self.assertFalse(incomplete_pol.has_reapplied_policy)
+        reapply_wiz = ReapplyWiz.create({
+            'policy_id': incomplete_pol.id,
+            'insurance_company_id': ins_co.id,
+            'agent_id': ins_agent.id,
+            'insurance_line_id': ins_line.id,
+            'customer_insurance_years': '1',
+            'changes_taken': 'Updated documents and re-requested with same insurer.',
+        })
+        reapply_act_2 = reapply_wiz.action_confirm_reapply()
+        attempt_2 = Policy.browse(reapply_act_2['res_id'])
+        self.assertTrue(incomplete_pol.has_reapplied_policy)
+        # Re-requesting after rejection updates fleet_vehicle.insurance_policy_id to the new policy
+        self.assertEqual(veh_a.insurance_policy_id, attempt_2)
+        with self.assertRaises(UserError):
+            incomplete_pol.with_user(self.user_sales).action_open_reapply_wizard()
+        self.assertIn('invisible="state != \'rejected\' or has_reapplied_policy"', sales_arch)
+
+        # Reject attempt 2 and create attempt 3 -> Previous Attempts smart button opens all related attempts as a list
+        attempt_2.with_user(self.user_rto).action_agent_reject('Need revised plan on attempt 2')
+        reapply_wiz_3 = ReapplyWiz.create({
+            'policy_id': attempt_2.id,
+            'insurance_company_id': ins_co.id,
+            'agent_id': ins_agent.id,
+            'insurance_line_id': ins_line.id,
+            'customer_insurance_years': '1',
+            'changes_taken': 'Third attempt with updated details.',
+        })
+        reapply_act_3 = reapply_wiz_3.action_confirm_reapply()
+        attempt_3 = Policy.browse(reapply_act_3['res_id'])
+        self.assertEqual(veh_a.insurance_policy_id, attempt_3)
+        self.assertEqual(attempt_3.previous_attempt_count, 2)
+        prev_act_3 = attempt_3.with_user(self.user_sales).action_view_previous_policy()
+        self.assertEqual(prev_act_3['view_mode'], 'list,form')
+        self.assertEqual(
+            set(self.env['automobile.insurance.policy'].search(prev_act_3['domain']).ids),
+            {incomplete_pol.id, attempt_2.id},
+        )
+        self.assertEqual(incomplete_pol.previous_attempt_count, 2)
+        prev_act_1 = incomplete_pol.with_user(self.user_sales).action_view_previous_policy()
+        self.assertEqual(prev_act_1['view_mode'], 'list,form')
+        self.assertEqual(
+            set(self.env['automobile.insurance.policy'].search(prev_act_1['domain']).ids),
+            {attempt_2.id, attempt_3.id},
+        )
+
+        # RTO user can also mark a requested policy accepted directly
+        manual_pol.with_user(self.user_sales).write({
+            'insurance_company_id': ins_co.id,
+            'agent_id': ins_agent.id,
+            'insurance_line_id': ins_line.id,
+            'duration_years': '1',
+        })
+        manual_pol.with_user(self.user_sales).action_send_to_agent()
+        self.assertEqual(manual_pol.state, 'requested')
+        manual_pol.with_user(self.user_rto).action_agent_accept()
+        self.assertEqual(manual_pol.state, 'accepted')
+
+        # Standalone policy (without sale_order_id) can be marked Issued cleanly without singleton errors
+        standalone_doc = self.env['ir.attachment'].sudo().create({
+            'name': 'standalone_policy_24.pdf',
+            'raw': b'%PDF-1.4\n% Standalone Policy 24',
+            'mimetype': 'application/pdf',
+            'res_model': 'automobile.insurance.policy',
+            'res_id': manual_pol.id,
+        })
+        today = fields.Date.context_today(manual_pol)
+        manual_pol.with_user(self.user_sales).write({
+            'policy_number': 'POL-STANDALONE-24',
+            'start_date': today,
+            'expiry_date': fields.Date.add(today, years=1),
+            'policy_attachment_ids': [Command.link(standalone_doc.id)],
+        })
+        manual_pol.with_user(self.user_sales).action_mark_issued()
+        self.assertEqual(manual_pol.state, 'issued')
+        self.assertEqual(manual_pol.fleet_vehicle_id.insurance_policy_id, manual_pol)
+        issued_mail = self.env['mail.mail'].sudo().search([
+            ('model', '=', 'automobile.insurance.policy'),
+            ('res_id', '=', manual_pol.id),
+            ('email_to', 'ilike', customer_a.email),
+        ], order='id desc', limit=1)
+        self.assertTrue(issued_mail)
+        self.assertIn('POL-STANDALONE-24', issued_mail.subject or '')
+        self.assertIn(standalone_doc, issued_mail.attachment_ids)
+
+        # Duplicating an insurance policy copies ONLY customer, salesperson, insurance company, agent, plan, and duration
+        alt_agent = self.env['res.partner'].sudo().create({
+            'name': 'Alt Agent 24',
+            'parent_id': ins_co.id,
+            'email': 'alt_agent24@example.com',
+        })
+        manual_pol.sudo().write({
+            'sale_order_id': so_no_pol.id,
+            'agent_id': alt_agent.id,
+            'duration_years': '3',
+            'ex_showroom_price': 850000.0,
+            'customer_amount': 76500.0,
+            'attempt_number': 2,
+            'previous_policy_id': incomplete_pol.id,
+            'rejection_reason': 'Old rejection reason',
+            'changes_taken': 'Old call notes',
+            'notes': 'Old internal notes',
+        })
+        dup_pol = manual_pol.with_user(self.user_sales).copy()
+        self.assertNotEqual(dup_pol.name, manual_pol.name)
+        self.assertNotEqual(dup_pol.access_token, manual_pol.access_token)
+        # Copied fields
+        self.assertEqual(dup_pol.partner_id, manual_pol.partner_id)
+        self.assertEqual(dup_pol.user_id, manual_pol.user_id)
+        self.assertEqual(dup_pol.insurance_company_id, ins_co)
+        self.assertEqual(dup_pol.agent_id, alt_agent)
+        self.assertEqual(dup_pol.insurance_line_id, ins_line)
+        self.assertEqual(dup_pol.duration_years, '3')
+        # Non-copied fields reset/empty
+        self.assertEqual(dup_pol.state, 'draft')
+        self.assertEqual(dup_pol.attempt_number, 1)
+        self.assertFalse(dup_pol.sale_order_id)
+        self.assertFalse(dup_pol.fleet_vehicle_id)
+        self.assertFalse(dup_pol.parent_fleet_model_id)
+        self.assertFalse(dup_pol.fleet_model_id)
+        self.assertEqual(dup_pol.ex_showroom_price, 0.0)
+        self.assertEqual(dup_pol.customer_amount, 0.0)
+        self.assertFalse(dup_pol.policy_number)
+        self.assertFalse(dup_pol.start_date)
+        self.assertFalse(dup_pol.expiry_date)
+        self.assertFalse(dup_pol.policy_attachment_ids)
+        self.assertFalse(dup_pol.previous_policy_id)
+        self.assertFalse(dup_pol.request_sent_date)
+        self.assertFalse(dup_pol.agent_response_date)
+        self.assertFalse(dup_pol.rejection_reason)
+        self.assertFalse(dup_pol.changes_taken)
+        self.assertFalse(dup_pol.notes)
+        self.assertFalse(dup_pol.vendor_bill_id)
+
+        # Issued insurance data is updated on and shown on the Fleet Vehicle
+        veh_a_rejected_pol.invalidate_recordset()
+        self.assertEqual(veh_a_rejected_pol.insurance_policy_id, manual_pol)
+        self.assertEqual(veh_a_rejected_pol.insurance_policy_state, 'issued')
+        self.assertEqual(veh_a_rejected_pol.insurance_company_id, ins_co)
+        self.assertEqual(veh_a_rejected_pol.insurance_agent_id, alt_agent)
+        self.assertEqual(veh_a_rejected_pol.insurance_line_id, ins_line)
+        self.assertEqual(veh_a_rejected_pol.insurance_type, ins_line.insurance_type)
+        self.assertEqual(veh_a_rejected_pol.insurance_duration_years, '3')
+        self.assertEqual(veh_a_rejected_pol.insurance_policy_number, 'POL-STANDALONE-24')
+        self.assertEqual(veh_a_rejected_pol.insurance_start_date, today)
+        self.assertEqual(veh_a_rejected_pol.insurance_expiry_date, fields.Date.add(today, years=1))
+        self.assertEqual(veh_a_rejected_pol.insurance_customer_amount, 76500.0)
+        self.assertIn(standalone_doc, veh_a_rejected_pol.insurance_attachment_ids)
+        self.assertIn(manual_pol, veh_a_rejected_pol.issued_insurance_policy_ids)
+        self.assertEqual(veh_a_rejected_pol.issued_insurance_count, 1)
+        veh_ins_act = veh_a_rejected_pol.with_user(self.user_fleet).action_view_insurance_policy()
+        self.assertEqual(veh_ins_act['res_model'], 'automobile.insurance.policy')
+        self.assertEqual(veh_ins_act['res_id'], manual_pol.id)
+        fleet_arch = self.env['fleet.vehicle'].with_user(self.user_fleet).get_view(view_type='form')['arch']
+        self.assertIn('name="page_insurance"', fleet_arch)
+        self.assertIn('name="action_view_insurance_policy"', fleet_arch)
+        self.assertIn('name="insurance_company_id"', fleet_arch)
+        self.assertIn('name="insurance_attachment_ids"', fleet_arch)
+
+        # Insurance policy records can ONLY be deleted in Draft state
+        for non_draft_pol in (manual_pol, incomplete_pol, pol_cancelled, attempt_3):
+            self.assertNotEqual(non_draft_pol.state, 'draft')
+            with self.assertRaises(UserError):
+                non_draft_pol.sudo().unlink()
+        dup_pol_id = dup_pol.id
+        dup_pol.sudo().unlink()
+        self.assertFalse(Policy.sudo().browse(dup_pol_id).exists())
+
+    def test_25_vehicle_serial_engine_vendors_and_showroom_stock(self):
+        """Test serial_engine tracking, model vendor pricing sync, PO receipt engine/chassis capture, and on-hand stock showroom vehicle creation."""
+        brand = self.env['fleet.vehicle.model.brand'].create({'name': 'SkodaTest25'})
+        parent_m = self.env['fleet.vehicle.model'].create({
+            'name': 'KushaqT25',
+            'brand_id': brand.id,
+            'vehicle_type': 'car',
+        })
+        child_m = self.env['fleet.vehicle.model'].create({
+            'name': 'Monte Carlo 1.5 TSI',
+            'parent_model': parent_m.id,
+            'default_fuel_type': 'gasoline',
+            'color': 'Tornado Red',
+            'base_list_price': 1850000.0,
+        })
+        prod = child_m.product_id
+        self.assertTrue(prod)
+        self.assertEqual(prod.tracking, 'serial')
+        self.assertEqual(prod.store_by, 'serial_engine')
+        self.assertIn(('serial_engine', 'By Unique Chassis & Engine No.'), prod.product_tmpl_id._fields['store_by'].selection)
+
+        # Direct fleet.vehicle without pre-existing product also syncs to serial_engine
+        child_m2 = self.env['fleet.vehicle.model'].with_context(skip_model_variant_sync=True).create({
+            'name': 'Style 1.0 TSI',
+            'parent_model': parent_m.id,
+            'default_fuel_type': 'gasoline',
+            'color': 'Silver',
+            'base_list_price': 1450000.0,
+        })
+        veh_direct = self.env['fleet.vehicle'].create({
+            'model_id': child_m2.id,
+            'vin_sn': 'CHS-DIRECT-T25',
+            'engine_number': 'ENG-DIRECT-T25',
+            'vehicle_role': 'showroom_stock',
+        })
+        self.assertTrue(veh_direct.product_id)
+        self.assertEqual(veh_direct.product_id.store_by, 'serial_engine')
+        self.assertEqual(veh_direct.product_id.tracking, 'serial')
+
+        # 1. Model Vendors page syncs cost_price to product.supplierinfo and model.vendors
+        vendor_1 = self.env['res.partner'].create({
+            'name': 'Skoda Plant Distributors',
+            'is_company': True,
+        })
+        vendor_2 = self.env['res.partner'].create({
+            'name': 'Alternate Plant Supply',
+            'is_company': True,
+        })
+        vline_1 = self.env['fleet.vehicle.model.vendor'].create({
+            'model_id': child_m.id,
+            'partner_id': vendor_1.id,
+            'cost_price': 1520000.0,
+            'delay': 5,
+        })
+        vline_2 = self.env['fleet.vehicle.model.vendor'].create({
+            'model_id': child_m.id,
+            'partner_id': vendor_2.id,
+            'cost_price': 1560000.0,
+            'delay': 7,
+        })
+        self.assertEqual(vline_1.supplierinfo_id.product_tmpl_id, prod.product_tmpl_id)
+        self.assertEqual(vline_1.supplierinfo_id.price, 1520000.0)
+        self.assertIn(vendor_1, child_m.vendors)
+        self.assertIn(vendor_2, child_m.vendors)
+
+        vline_1.write({'cost_price': 1545000.0})
+        self.assertEqual(vline_1.supplierinfo_id.price, 1545000.0)
+
+        # Removing vendor line unlinks synced supplierinfo & removes vendor
+        sup_2_id = vline_2.supplierinfo_id.id
+        vline_2.unlink()
+        self.assertFalse(self.env['product.supplierinfo'].sudo().browse(sup_2_id).exists())
+        self.assertNotIn(vendor_2, child_m.vendors)
+
+        # 2. Purchase Order picks up vendor price; Receipt enforces unique Chassis & Engine No.
+        po = self.env['purchase.order'].create({
+            'partner_id': vendor_1.id,
+            'order_line': [(0, 0, {
+                'product_id': prod.id,
+                'product_qty': 1.0,
+            })],
+        })
+        self.assertEqual(po.order_line[0].price_unit, 1545000.0)
+        po.button_confirm()
+        receipt = po.picking_ids[:1]
+        self.assertTrue(receipt)
+
+        # Missing engine_number on receipt -> UserError
+        receipt.move_ids.write({'quantity': 1.0})
+        for ml in receipt.move_line_ids:
+            ml.write({'chassis_number': 'CHS-T25-001', 'engine_number': False, 'quantity': 1.0})
+        with self.assertRaises(UserError):
+            receipt.button_validate()
+
+        # Providing both unique Chassis No. & Engine No. -> previews combined Serial & creates unregistered showroom_stock vehicle
+        receipt.move_line_ids.write({
+            'chassis_number': 'CHS-T25-001',
+            'engine_number': 'ENG-T25-001',
+            'quantity': 1.0,
+        })
+        self.assertEqual(receipt.move_line_ids[:1].lot_name, 'CHS-T25-001 / ENG-T25-001')
+        receipt.button_validate()
+        self.assertEqual(receipt.state, 'done')
+
+        lot_1 = self.env['stock.lot'].search([('chassis_number', '=', 'CHS-T25-001'), ('product_id', '=', prod.id)], limit=1)
+        self.assertTrue(lot_1)
+        self.assertEqual(lot_1.name, 'CHS-T25-001 / ENG-T25-001')
+        self.assertEqual(lot_1.chassis_number, 'CHS-T25-001')
+        self.assertEqual(lot_1.engine_number, 'ENG-T25-001')
+
+        showroom_state = self.env.ref('automobile_sales.fleet_vehicle_state_showroom_stock')
+        veh_1 = self.env['fleet.vehicle'].search([('lot_id', '=', lot_1.id)], limit=1)
+        self.assertTrue(veh_1)
+        self.assertEqual(veh_1.vin_sn, 'CHS-T25-001')
+        self.assertEqual(veh_1.engine_number, 'ENG-T25-001')
+        self.assertFalse(veh_1.license_plate)
+        self.assertEqual(veh_1.vehicle_role, 'showroom_stock')
+        self.assertEqual(veh_1.state_id, showroom_state)
+        self.assertEqual(veh_1.model_id, child_m)
+
+        # Duplicate Engine No. in another receipt is blocked
+        po_dup = self.env['purchase.order'].create({
+            'partner_id': vendor_1.id,
+            'order_line': [(0, 0, {
+                'product_id': prod.id,
+                'product_qty': 1.0,
+                'price_unit': 1545000.0,
+            })],
+        })
+        po_dup.button_confirm()
+        receipt_dup = po_dup.picking_ids[:1]
+        receipt_dup.move_ids.write({'quantity': 1.0})
+        receipt_dup.move_line_ids.write({
+            'chassis_number': 'CHS-T25-002',
+            'engine_number': 'ENG-T25-001',
+            'quantity': 1.0,
+        })
+        with self.assertRaises(UserError):
+            receipt_dup.button_validate()
+
+        # 3. Child Model On-Hand Stock tab lists quants & creates/opens Showroom Stock vehicles
+        child_m.invalidate_recordset(['stock_quant_ids', 'qty_available'])
+        self.assertEqual(child_m.qty_available, 1.0)
+        q1 = child_m.stock_quant_ids.filtered(lambda q: q.lot_id == lot_1)[:1]
+        self.assertTrue(q1)
+        self.assertEqual(q1.chassis_number, 'CHS-T25-001')
+        self.assertEqual(q1.engine_number, 'ENG-T25-001')
+        self.assertEqual(q1.fleet_vehicle_id, veh_1)
+
+        # Calling action_create_showroom_vehicle on an existing lot opens veh_1 without duplicating
+        open_act = q1.action_create_showroom_vehicle()
+        self.assertEqual(open_act['res_model'], 'fleet.vehicle')
+        self.assertEqual(open_act['res_id'], veh_1.id)
+
+        # Seed a second unit directly via combined serial lot and create via On-Hand Stock row button
+        warehouse = self.env['stock.warehouse'].search([('company_id', '=', self.env.company.id)], limit=1)
+        lot_2 = self.env['stock.lot'].create({
+            'chassis_number': 'CHS-T25-002',
+            'engine_number': 'ENG-T25-002',
+            'product_id': prod.id,
+            'company_id': self.env.company.id,
+        })
+        self.assertEqual(lot_2.name, 'CHS-T25-002 / ENG-T25-002')
+        self.env['stock.quant'].with_context(inventory_mode=True).create({
+            'product_id': prod.id,
+            'location_id': warehouse.lot_stock_id.id,
+            'lot_id': lot_2.id,
+            'inventory_quantity': 1.0,
+        }).action_apply_inventory()
+
+        child_m.invalidate_recordset(['stock_quant_ids', 'qty_available'])
+        q2 = child_m.stock_quant_ids.filtered(lambda q: q.lot_id == lot_2)[:1]
+        self.assertTrue(q2)
+        self.assertFalse(q2.fleet_vehicle_id)
+        create_act = q2.action_create_showroom_vehicle()
+        self.assertEqual(create_act['res_model'], 'fleet.vehicle')
+        veh_2 = self.env['fleet.vehicle'].browse(create_act['res_id'])
+        self.assertTrue(veh_2.exists())
+        self.assertEqual(veh_2.lot_id, lot_2)
+        self.assertEqual(veh_2.vin_sn, 'CHS-T25-002')
+        self.assertEqual(veh_2.engine_number, 'ENG-T25-002')
+        self.assertFalse(veh_2.license_plate)
+        self.assertEqual(veh_2.vehicle_role, 'showroom_stock')
+        self.assertEqual(veh_2.state_id, showroom_state)
+
+        # 4. Views contain expected Vendor, On-Hand Stock, and Engine No. elements
+        model_arch = self.env['fleet.vehicle.model'].get_view(view_type='form')['arch']
+        self.assertIn('name="vendor_line_ids"', model_arch)
+        self.assertIn('name="page_on_hand_stock"', model_arch)
+        self.assertIn('name="stock_quant_ids"', model_arch)
+        self.assertIn('name="action_create_showroom_vehicle"', model_arch)
+        fleet_arch = self.env['fleet.vehicle'].get_view(view_type='form')['arch']
+        self.assertIn('name="engine_number"', fleet_arch)
+        self.assertIn('name="lot_id"', fleet_arch)
+
+    def test_26_serial_engine_quant_uniqueness_and_not_same(self):
+        """Test By Unique Chassis & Engine No. tracking option, stock.quant storage with qty=1, uniqueness, and chassis != engine."""
+        Product = self.env['product.product']
+        Quant = self.env['stock.quant']
+        Lot = self.env['stock.lot']
+        warehouse = self.env['stock.warehouse'].search([('company_id', '=', self.env.company.id)], limit=1)
+        loc_stock = warehouse.lot_stock_id
+
+        # 1. Standard non-vehicle product can select Tracking = By Unique Chassis & Engine No.
+        custom_unit = Product.create({
+            'name': 'Custom EV Scooter Batch',
+            'type': 'consu',
+            'store_by': 'serial_engine',
+        })
+        self.assertFalse(custom_unit.is_vehicle)
+        self.assertTrue(custom_unit.is_storable)
+        self.assertEqual(custom_unit.tracking, 'serial')
+        self.assertEqual(custom_unit.store_by, 'serial_engine')
+        self.assertTrue(custom_unit.is_serial_engine_tracked)
+        self.assertIn(custom_unit.product_tmpl_id, self.env['product.template'].search([('store_by', '=', 'serial_engine')]))
+        self.assertNotIn(custom_unit.product_tmpl_id, self.env['product.template'].search([('store_by', '=', 'serial')]))
+
+        # Regular serial product remains 'serial', not 'serial_engine'
+        plain_serial = Product.create({
+            'name': 'Plain Serial Battery',
+            'type': 'consu',
+            'store_by': 'serial',
+        })
+        self.assertEqual(plain_serial.store_by, 'serial')
+        self.assertFalse(plain_serial.is_serial_engine_tracked)
+
+        # 2. Direct stock.quant creation stores product, chassis_number, engine_number, quantity=1
+        Quant.with_context(inventory_mode=True).create({
+            'product_id': custom_unit.id,
+            'location_id': loc_stock.id,
+            'chassis_number': 'CH-26-001',
+            'engine_number': 'EN-26-001',
+            'inventory_quantity': 1.0,
+        }).action_apply_inventory()
+
+        q1 = Quant.search([
+            ('product_id', '=', custom_unit.id),
+            ('location_id', '=', loc_stock.id),
+            ('chassis_number', '=', 'CH-26-001'),
+        ], limit=1)
+        self.assertTrue(q1)
+        self.assertEqual(q1.product_id, custom_unit)
+        self.assertEqual(q1.chassis_number, 'CH-26-001')
+        self.assertEqual(q1.engine_number, 'EN-26-001')
+        self.assertEqual(q1.quantity, 1.0)
+        self.assertEqual(q1.lot_id.name, 'CH-26-001 / EN-26-001')
+        self.assertEqual(q1.lot_id.chassis_number, 'CH-26-001')
+        self.assertEqual(q1.lot_id.engine_number, 'EN-26-001')
+
+        # Once Serial (lot_id) exists on quant, chassis_number & engine_number cannot be altered
+        with self.assertRaises(ValidationError):
+            q1.write({'chassis_number': 'CH-26-MUTATED'})
+        with self.assertRaises(ValidationError):
+            q1.write({'engine_number': 'EN-26-MUTATED'})
+
+        # 3. Quantity > 1 is rejected
+        with self.assertRaises(ValidationError):
+            Quant.with_context(inventory_mode=True).create({
+                'product_id': custom_unit.id,
+                'location_id': loc_stock.id,
+                'chassis_number': 'CH-26-002',
+                'engine_number': 'EN-26-002',
+                'inventory_quantity': 2.0,
+            })
+
+        # 4. Chassis == Engine (exact or case-insensitive) is rejected on quant, lot, and fleet.vehicle
+        with self.assertRaises(ValidationError):
+            Quant.with_context(inventory_mode=True).create({
+                'product_id': custom_unit.id,
+                'location_id': loc_stock.id,
+                'chassis_number': 'SAME-26-999',
+                'engine_number': 'same-26-999',
+                'inventory_quantity': 1.0,
+            })
+
+        with self.assertRaises(ValidationError):
+            Lot.create({
+                'chassis_number': 'SAME-LOT-26',
+                'engine_number': 'SAME-LOT-26',
+                'product_id': custom_unit.id,
+                'company_id': self.env.company.id,
+            })
+
+        with self.assertRaises(ValidationError):
+            self.env['fleet.vehicle'].create({
+                'model_id': self.model_city.id,
+                'vin_sn': 'SAME-VIN-26',
+                'engine_number': 'SAME-VIN-26',
+                'vehicle_role': 'showroom_stock',
+            })
+
+        # 5. Unique Chassis & Unique Engine (and no cross-collision) enforced across stock/products
+        other_unit = Product.create({
+            'name': 'Other EV Scooter',
+            'type': 'consu',
+            'store_by': 'serial_engine',
+        })
+        # Duplicate engine number
+        with self.assertRaises(ValidationError):
+            Quant.with_context(inventory_mode=True).create({
+                'product_id': other_unit.id,
+                'location_id': loc_stock.id,
+                'chassis_number': 'CH-26-003',
+                'engine_number': 'EN-26-001',
+                'inventory_quantity': 1.0,
+            })
+        # Duplicate chassis number
+        with self.assertRaises(ValidationError):
+            Quant.with_context(inventory_mode=True).create({
+                'product_id': other_unit.id,
+                'location_id': loc_stock.id,
+                'chassis_number': 'CH-26-001',
+                'engine_number': 'EN-26-003',
+                'inventory_quantity': 1.0,
+            })
+        # Cross-collision: engine_number matches existing chassis_number
+        with self.assertRaises(ValidationError):
+            Quant.with_context(inventory_mode=True).create({
+                'product_id': other_unit.id,
+                'location_id': loc_stock.id,
+                'chassis_number': 'CH-26-004',
+                'engine_number': 'CH-26-001',
+                'inventory_quantity': 1.0,
+            })
+        # Cross-collision: chassis_number matches existing engine_number
+        with self.assertRaises(ValidationError):
+            Quant.with_context(inventory_mode=True).create({
+                'product_id': other_unit.id,
+                'location_id': loc_stock.id,
+                'chassis_number': 'EN-26-001',
+                'engine_number': 'EN-26-004',
+                'inventory_quantity': 1.0,
+            })
+
+        # 6. Incoming PO Receipt auto-splits 2 ordered units into 2 blank qty=1 lines for vendor Chassis/Engine entry
+        vendor = self.env['res.partner'].create({'name': 'EV Supplier 26', 'is_company': True})
+        po = self.env['purchase.order'].create({
+            'partner_id': vendor.id,
+            'order_line': [(0, 0, {
+                'product_id': custom_unit.id,
+                'product_qty': 2.0,
+                'price_unit': 100000.0,
+            })],
+        })
+        po.button_confirm()
+        receipt = po.picking_ids[:1]
+        self.assertEqual(len(receipt.move_line_ids), 2)
+        self.assertTrue(all(ml.quantity == 1.0 and not ml.lot_id for ml in receipt.move_line_ids))
+
+        ml_a, ml_b = receipt.move_line_ids[0], receipt.move_line_ids[1]
+        with self.assertRaises(ValidationError):
+            ml_a.write({'chassis_number': 'CH-REC-SAME', 'engine_number': 'CH-REC-SAME'})
+        ml_a.write({'chassis_number': 'CH-REC-26A', 'engine_number': 'EN-REC-26A'})
+        ml_b.write({'chassis_number': 'CH-REC-26B', 'engine_number': 'EN-REC-26B'})
+        self.assertEqual(ml_a.lot_name, 'CH-REC-26A / EN-REC-26A')
+        self.assertEqual(ml_b.lot_name, 'CH-REC-26B / EN-REC-26B')
+        receipt.button_validate()
+        self.assertEqual(receipt.state, 'done')
+
+        q_rec_a = Quant.search([
+            ('product_id', '=', custom_unit.id),
+            ('location_id', '=', loc_stock.id),
+            ('chassis_number', '=', 'CH-REC-26A'),
+        ], limit=1)
+        self.assertTrue(q_rec_a)
+        self.assertEqual(q_rec_a.lot_id.name, 'CH-REC-26A / EN-REC-26A')
+        self.assertEqual(q_rec_a.engine_number, 'EN-REC-26A')
+        self.assertEqual(q_rec_a.quantity, 1.0)
+
+        # 7. Views expose Chassis/Engine tab on Receipt, conditional readonly rules, and readonly Serial
+        picking_arch = self.env['stock.picking'].get_view(view_type='form')['arch']
+        self.assertIn('name="page_serial_engine_details"', picking_arch)
+        self.assertIn('name="action_prepare_serial_engine_lines"', picking_arch)
+        quant_list_arch = Quant.get_view(
+            view_id=self.env.ref('stock.view_stock_quant_tree_inventory_editable').id,
+            view_type='list',
+        )['arch']
+        self.assertIn('name="chassis_number"', quant_list_arch)
+        self.assertIn('name="engine_number"', quant_list_arch)
+        self.assertIn('bool(lot_id) or not is_serial_engine_tracked', quant_list_arch)
+        lot_form_arch = Lot.get_view(
+            view_id=self.env.ref('stock.view_production_lot_form').id,
+            view_type='form',
+        )['arch']
+        self.assertIn('name="chassis_number"', lot_form_arch)
+        self.assertIn('name="engine_number"', lot_form_arch)
+        self.assertIn('is_serial_engine_tracked', lot_form_arch)
 
 
 @tagged('post_install', '-at_install')
@@ -3567,6 +4658,12 @@ class TestAutomobileTradeInPortal(HttpCase):
             'login': 'portal_trade_insp',
             'email': 'portal_trade_insp@example.com',
             'group_ids': [Command.set([cls.env.ref('automobile_sales.group_trade_in_inspector').id])],
+        })
+        cls.quality_insp = cls.env['res.users'].with_context(no_reset_password=True).create({
+            'name': 'Portal Quality Inspector',
+            'login': 'portal_quality_insp',
+            'email': 'portal_quality_insp@example.com',
+            'group_ids': [Command.set([cls.env.ref('automobile_sales.group_quality_inspector').id])],
         })
 
     def _make_passed_trade_in(self, token):

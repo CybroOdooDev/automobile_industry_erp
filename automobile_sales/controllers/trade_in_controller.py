@@ -42,7 +42,7 @@ class AutomobileTradeInController(http.Controller):
             return self._render_invalid_link()
         if self._is_awaiting_customer_response(trade_in):
             was_rejected = trade_in.state == 'rejected'
-            trade_in.action_customer_accept()
+            trade_in.with_context(from_customer_portal=True).action_customer_accept()
             if was_rejected:
                 title = _('Trade-In Rejection Acknowledged')
                 message = _(
@@ -147,7 +147,7 @@ class AutomobileTradeInController(http.Controller):
                 'error_message': _('Please provide a reason for rejecting this Trade-In offer.'),
             })
 
-        trade_in.action_customer_reject(
+        trade_in.with_context(from_customer_portal=True).action_customer_reject(
             reason=rejection_reason,
             followup_action=followup_action,
             preferred_call_datetime=preferred_call_datetime or None,

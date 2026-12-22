@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 
 from odoo import Command, api, fields, models, _
-from odoo.exceptions import ValidationError
+from odoo.exceptions import UserError, ValidationError
 
 MODEL_SPEC_FIELD_MAP = {
     'model_year': 'model_year',
@@ -255,6 +255,18 @@ class FleetVehicleModel(models.Model):
         tracking=True,
         help='Accessories and customisations available for this vehicle model.',
     )
+    vendor_line_ids = fields.One2many(
+        'fleet.vehicle.model.vendor',
+        'model_id',
+        string='Model Vendors',
+        help='Vendors and purchase cost prices synced to the linked vehicle product.',
+    )
+    stock_quant_ids = fields.Many2many(
+        'stock.quant',
+        string='On-Hand Stock Units',
+        compute='_compute_stock_quant_ids',
+        help='All internal on-hand serial stock lines for this vehicle variant.',
+    )
 
 
     @api.model
@@ -304,7 +316,20 @@ class FleetVehicleModel(models.Model):
         """Handle init."""
         self._backfill_vehicle_type_models()
 
-    @api.depends('child_model_ids')
+    @api.depends('product_id', 'product_variant_ids')
+    def _compute_stock_quant_ids(self):
+        """List all internal on-hand stock quants for this vehicle variant."""
+        StockQuant = self.env['stock.quant'].sudo()
+        for model in self:
+            product = model.product_id or model.product_variant_ids[:1]
+            if not product:
+                model.stock_quant_ids = StockQuant
+                continue
+            model.stock_quant_ids = StockQuant.search([
+                ('product_id', '=', product.id),
+                ('location_id.usage', '=', 'internal'),
+                ('quantity', '>', 0),
+            ], order='location_id, lot_id, id')
     def _compute_child_model_count(self):
         """Compute child model count."""
         for model in self:
@@ -313,6 +338,7 @@ class FleetVehicleModel(models.Model):
     def _get_target_vehicle_stage_ids(self):
         """Return target vehicle stage."""
         stage_xmlids = (
+            'automobile_sales.fleet_vehicle_state_showroom_stock',
             'fleet.fleet_vehicle_state_registered',
             'automobile_sales.fleet_vehicle_state_reserved',
             'automobile_sales.fleet_vehicle_state_demo',
@@ -582,6 +608,34 @@ class FleetVehicleModel(models.Model):
             vehicle._receive_into_showroom_stock(company)
         return True
 
+    @api.model
+    def _demo_seed_serial_engine_quant(self, product_id=False, model_id=False, chassis_no=False, engine_no=False):
+        """Seed a demo serial_engine stock.quant (product, chassis_number, engine_number, quantity=1)."""
+        company = self.env.company
+        warehouse = self.env['stock.warehouse'].sudo().search([('company_id', '=', company.id)], limit=1)
+        if not warehouse:
+            return False
+        product = self.env['product.product'].sudo().browse(product_id) if product_id else False
+        if (not product or not product.exists()) and model_id:
+            model = self.sudo().browse(model_id)
+            product = model._ensure_vehicle_product() if model.exists() else False
+        if not product or not chassis_no or not engine_no:
+            return False
+        Quant = self.env['stock.quant'].sudo()
+        existing = Quant._gather(product, warehouse.lot_stock_id).filtered(
+            lambda q: q.chassis_number == chassis_no or q.engine_number == engine_no
+        )
+        if existing:
+            return True
+        Quant.with_context(inventory_mode=True).create({
+            'product_id': product.id,
+            'location_id': warehouse.lot_stock_id.id,
+            'chassis_number': chassis_no,
+            'engine_number': engine_no,
+            'inventory_quantity': 1.0,
+        }).action_apply_inventory()
+        return True
+
     def _get_default_vehicle_product(self):
         """Return an active vehicle product.product for a child model, creating/linking one if missing."""
         self.ensure_one()
@@ -618,7 +672,8 @@ class FleetVehicleModel(models.Model):
                 'type': 'consu',
                 'is_storable': True,
                 'tracking': 'serial',
-                'store_by': 'serial',
+                'track_by_chassis_engine': True,
+                'store_by': 'serial_engine',
                 'is_vehicle': True,
                 'is_vehicle_accessory': False,
                 'sale_ok': True,
@@ -642,8 +697,8 @@ class FleetVehicleModel(models.Model):
                 updates['is_storable'] = True
             if product.tracking != 'serial':
                 updates['tracking'] = 'serial'
-            if product.store_by != 'serial':
-                updates['store_by'] = 'serial'
+            if product.store_by != 'serial_engine':
+                updates['store_by'] = 'serial_engine'
             if product.fleet_model_id != self:
                 updates['fleet_model_id'] = self.id
             if product.parent_fleet_model_id.id != parent_id:
@@ -863,3 +918,127 @@ class FleetVehicleModel(models.Model):
             'view_mode': 'list,form',
             'domain': [('fleet_model_id', '=', self.id)],
         }
+
+
+class FleetVehicleModelVendor(models.Model):
+    """Vehicle Model Vendor Pricing synced to product.supplierinfo."""
+
+    _name = 'fleet.vehicle.model.vendor'
+    _description = 'Vehicle Model Vendor Cost Line'
+    _order = 'sequence, id'
+
+    sequence = fields.Integer(default=10)
+    model_id = fields.Many2one(
+        'fleet.vehicle.model',
+        string='Vehicle Model',
+        required=True,
+        ondelete='cascade',
+        index=True,
+    )
+    partner_id = fields.Many2one(
+        'res.partner',
+        string='Vendor',
+        required=True,
+        domain="[('is_company', '=', True)]",
+    )
+    company_id = fields.Many2one(
+        'res.company',
+        string='Company',
+        default=lambda self: self.env.company,
+    )
+    currency_id = fields.Many2one(
+        'res.currency',
+        string='Currency',
+        required=True,
+        default=lambda self: self.env.company.currency_id,
+    )
+    cost_price = fields.Monetary(
+        string='Purchase Price',
+        currency_field='currency_id',
+        required=True,
+        default=0.0,
+    )
+    delay = fields.Integer(
+        string='Delivery Lead Time (Days)',
+        default=1,
+    )
+    min_qty = fields.Float(
+        string='Min Quantity',
+        default=1.0,
+    )
+    supplierinfo_id = fields.Many2one(
+        'product.supplierinfo',
+        string='Product Vendor Line',
+        copy=False,
+        ondelete='set null',
+    )
+
+    @api.constrains('cost_price')
+    def _check_non_negative_cost_price(self):
+        for rec in self:
+            if rec.cost_price < 0:
+                raise ValidationError(_('Vendor Purchase Price cannot be negative.'))
+
+    def _sync_to_supplierinfo(self):
+        """Create or update linked product.supplierinfo and sync model.vendors."""
+        SupplierInfo = self.env['product.supplierinfo'].sudo()
+        for line in self:
+            model = line.model_id
+            if not model or not model.parent_model:
+                continue
+            product = model._ensure_vehicle_product()
+            if not product or not product.product_tmpl_id:
+                continue
+            sup_vals = {
+                'partner_id': line.partner_id.id,
+                'product_tmpl_id': product.product_tmpl_id.id,
+                'product_id': product.id,
+                'price': line.cost_price,
+                'currency_id': line.currency_id.id,
+                'delay': line.delay or 0,
+                'min_qty': line.min_qty or 1.0,
+                'company_id': line.company_id.id if line.company_id else False,
+            }
+            if line.supplierinfo_id and line.supplierinfo_id.exists():
+                line.supplierinfo_id.sudo().write(sup_vals)
+            else:
+                existing = SupplierInfo.search([
+                    ('product_tmpl_id', '=', product.product_tmpl_id.id),
+                    ('partner_id', '=', line.partner_id.id),
+                    ('company_id', 'in', [line.company_id.id if line.company_id else False, False]),
+                ], limit=1)
+                if existing:
+                    existing.write(sup_vals)
+                    line.sudo().with_context(skip_supplier_sync=True).write({'supplierinfo_id': existing.id})
+                else:
+                    sup = SupplierInfo.create(sup_vals)
+                    line.sudo().with_context(skip_supplier_sync=True).write({'supplierinfo_id': sup.id})
+        for model in self.mapped('model_id'):
+            model.sudo().with_context(skip_model_variant_sync=True).write({
+                'vendors': [Command.set(model.vendor_line_ids.mapped('partner_id').ids)],
+            })
+
+    @api.model_create_multi
+    def create(self, vals_list):
+        records = super().create(vals_list)
+        if not self.env.context.get('skip_supplier_sync'):
+            records._sync_to_supplierinfo()
+        return records
+
+    def write(self, vals):
+        res = super().write(vals)
+        if not self.env.context.get('skip_supplier_sync'):
+            self._sync_to_supplierinfo()
+        return res
+
+    def unlink(self):
+        models_to_sync = self.mapped('model_id')
+        suppliers = self.mapped('supplierinfo_id').filtered(lambda s: s.exists())
+        res = super().unlink()
+        if suppliers:
+            suppliers.sudo().unlink()
+        for model in models_to_sync.filtered(lambda m: m.exists()):
+            model.sudo().with_context(skip_model_variant_sync=True).write({
+                'vendors': [Command.set(model.vendor_line_ids.mapped('partner_id').ids)],
+            })
+        return res

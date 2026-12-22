@@ -142,6 +142,15 @@
             <field name="supplier_rank">1</field>
         </record>
 
+        <record id="demo_vendor_oem_west" model="res.partner">
+            <field name="name">Western Wheels Plant Logistics</field>
+            <field name="is_company" eval="True"/>
+            <field name="email">plant.dispatch@westernwheels.example.com</field>
+            <field name="phone">+91-2066005500</field>
+            <field name="city">Pune</field>
+            <field name="supplier_rank">1</field>
+        </record>
+
         <record id="demo_vendor_hsrp" model="res.partner">
             <field name="name">Rosmerta HSRP Solutions Pvt Ltd</field>
             <field name="is_company" eval="True"/>

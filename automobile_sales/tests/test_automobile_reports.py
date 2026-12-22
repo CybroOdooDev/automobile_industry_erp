@@ -73,7 +73,7 @@ class TestAutomobileReports(TransactionCase):
         })
         cls.catalog_unit = cls.env['fleet.vehicle'].create({
             'model_id': cls.fleet_model.id,
-            'vehicle_role': 'catalog_spec',
+            'vehicle_role': 'showroom_stock',
             'fuel_type': 'gasoline',
             'transmission': 'automatic',
             'car_value': 1850000.0,

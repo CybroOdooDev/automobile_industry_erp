@@ -34,6 +34,16 @@
                         <span class="o_stat_value"><field name="rto_state" readonly="1"/></span>
                     </div>
                 </button>
+                <button name="action_open_insurance_policy"
+                        type="object"
+                        class="oe_stat_button"
+                        icon="shield"
+                        invisible="not automobile_insurance_policy_id">
+                    <div class="o_stat_info">
+                        <span class="o_stat_text">Insurance</span>
+                        <span class="o_stat_value"><field name="insurance_policy_state" readonly="1"/></span>
+                    </div>
+                </button>
             </xpath>
             <xpath expr="//header" position="after">
                 <field name="is_automobile_delivery" invisible="1"/>
@@ -41,6 +51,11 @@
                 <field name="can_process_delivery" invisible="1"/>
                 <field name="automobile_pdi_id" invisible="1"/>
                 <field name="automobile_rto_id" invisible="1"/>
+                <field name="automobile_insurance_policy_id" invisible="1"/>
+                <field name="pdi_state" invisible="1"/>
+                <field name="rto_state" invisible="1"/>
+                <field name="insurance_policy_state" invisible="1"/>
+                <field name="is_customer_invoice_paid" invisible="1"/>
             </xpath>
             <xpath expr="//field[@name='origin']" position="after">
                 <field name="pdi_inspector_id" readonly="1" invisible="not is_automobile_delivery or not automobile_pdi_id"/>
@@ -54,6 +69,193 @@
                      invisible="not is_automobile_delivery or can_process_delivery or state in ('done', 'cancel')">
                     Only an <strong>Administrator</strong>, <strong>Sales Manager</strong>, or the <strong>Responsible Person</strong> for this Sales Order can validate vehicle delivery.
                 </div>
+                <div class="alert alert-warning mb-2" role="alert"
+                     invisible="not is_automobile_delivery or state in ('done', 'cancel') or (pdi_state == 'passed' and insurance_policy_state == 'issued' and rto_state == 'completed')">
+                    <strong>Operational Clearance Pending:</strong>
+                    Complete <strong>PDI (Passed)</strong>, <strong>Insurance (Issued)</strong>, and <strong>RTO Registration (Completed with HSRP Affixed &amp; Digital RC)</strong> before validating delivery.
+                </div>
+                <div class="alert alert-warning mb-2" role="alert"
+                     invisible="not is_automobile_delivery or state in ('done', 'cancel') or is_customer_invoice_paid">
+                    <strong>Waiting for Full Customer Payment:</strong>
+                    The Sales Order must be <strong>fully paid</strong> by the customer before this delivery can be validated.
+                </div>
+            </xpath>
+            <xpath expr="//notebook" position="inside">
+                <field name="has_serial_engine_lines" invisible="1"/>
+                <page string="Chassis &amp; Engine Details"
+                      name="page_serial_engine_details"
+                      invisible="picking_type_code != 'incoming' or not has_serial_engine_lines">
+                    <div class="mb-2">
+                        <button name="action_prepare_serial_engine_lines"
+                                string="Split Into Unit Lines (Qty 1)"
+                                type="object"
+                                class="btn-secondary"
+                                invisible="state in ('done', 'cancel')"/>
+                    </div>
+                    <field name="move_line_ids" nolabel="1" readonly="state in ('done', 'cancel')">
+                        <list editable="bottom" create="false" delete="false">
+                            <field name="is_serial_engine_tracked" column_invisible="True"/>
+                            <field name="product_id" readonly="1"/>
+                            <field name="chassis_number"
+                                   string="Chassis No."
+                                   readonly="bool(lot_id) or not is_serial_engine_tracked or parent.state in ('done', 'cancel')"
+                                   required="is_serial_engine_tracked and quantity &gt; 0"/>
+                            <field name="engine_number"
+                                   string="Engine No."
+                                   readonly="bool(lot_id) or not is_serial_engine_tracked or parent.state in ('done', 'cancel')"
+                                   required="is_serial_engine_tracked and quantity &gt; 0"/>
+                            <field name="lot_name"
+                                   string="Serial No. (Auto Preview)"
+                                   readonly="1"
+                                   force_save="1"
+                                   column_invisible="parent.state == 'done'"/>
+                            <field name="lot_id"
+                                   string="Serial Number"
+                                   readonly="1"
+                                   optional="show"/>
+                            <field name="quantity"
+                                   string="Quantity"
+                                   readonly="is_serial_engine_tracked or parent.state in ('done', 'cancel')"/>
+                        </list>
+                    </field>
+                </page>
+            </xpath>
+        </field>
+    </record>
+
+    <record id="view_stock_move_line_detailed_operation_tree_automobile" model="ir.ui.view">
+        <field name="name">stock.move.line.operations.list.inherit.automobile.sales</field>
+        <field name="model">stock.move.line</field>
+        <field name="inherit_id" ref="stock.view_stock_move_line_detailed_operation_tree"/>
+        <field name="arch" type="xml">
+            <xpath expr="//field[@name='lot_id']" position="attributes">
+                <attribute name="readonly">is_serial_engine_tracked or ((state in ('done', 'cancel')) and is_locked)</attribute>
+            </xpath>
+            <xpath expr="//field[@name='lot_name']" position="attributes">
+                <attribute name="readonly">is_serial_engine_tracked or ((state in ('done', 'cancel')) and is_locked)</attribute>
+                <attribute name="force_save">1</attribute>
+            </xpath>
+            <xpath expr="//field[@name='lot_name']" position="before">
+                <field name="is_serial_engine_tracked" column_invisible="True"/>
+                <field name="is_vehicle_product" column_invisible="True"/>
+                <field name="chassis_number"
+                       string="Chassis No."
+                       column_invisible="context.get('picking_code') not in ['incoming', 'dropship']"
+                       invisible="not is_serial_engine_tracked"
+                       required="is_serial_engine_tracked and picking_code == 'incoming' and quantity &gt; 0"
+                       readonly="bool(lot_id) or not is_serial_engine_tracked or (state in ('done', 'cancel') and is_locked)"/>
+            </xpath>
+            <xpath expr="//field[@name='lot_name']" position="after">
+                <field name="engine_number"
+                       string="Engine No."
+                       column_invisible="context.get('picking_code') not in ['incoming', 'dropship']"
+                       invisible="not is_serial_engine_tracked"
+                       required="is_serial_engine_tracked and picking_code == 'incoming' and quantity &gt; 0"
+                       readonly="bool(lot_id) or not is_serial_engine_tracked or (state in ('done', 'cancel') and is_locked)"/>
+            </xpath>
+        </field>
+    </record>
+
+    <record id="view_production_lot_form_automobile" model="ir.ui.view">
+        <field name="name">stock.production.lot.form.inherit.automobile.sales</field>
+        <field name="model">stock.lot</field>
+        <field name="inherit_id" ref="stock.view_production_lot_form"/>
+        <field name="arch" type="xml">
+            <xpath expr="//field[@name='name']" position="attributes">
+                <attribute name="readonly">is_serial_engine_tracked</attribute>
+                <attribute name="force_save">1</attribute>
+            </xpath>
+            <xpath expr="//field[@name='ref']" position="after">
+                <field name="is_serial_engine_tracked" invisible="1"/>
+                <field name="is_vehicle_lot" invisible="1"/>
+                <field name="chassis_number"
+                       invisible="not is_serial_engine_tracked"
+                       readonly="not is_serial_engine_tracked or bool(name)"/>
+                <field name="engine_number"
+                       invisible="not is_serial_engine_tracked"
+                       readonly="not is_serial_engine_tracked or bool(name)"/>
+                <field name="fleet_vehicle_id" readonly="1" invisible="not fleet_vehicle_id"/>
+            </xpath>
+        </field>
+    </record>
+
+    <record id="view_stock_quant_tree_editable_automobile" model="ir.ui.view">
+        <field name="name">stock.quant.list.editable.inherit.automobile.sales</field>
+        <field name="model">stock.quant</field>
+        <field name="inherit_id" ref="stock.view_stock_quant_tree_editable"/>
+        <field name="arch" type="xml">
+            <xpath expr="//field[@name='lot_id']" position="attributes">
+                <attribute name="readonly">is_serial_engine_tracked or id or tracking not in ['serial', 'lot']</attribute>
+            </xpath>
+            <xpath expr="//field[@name='lot_id']" position="after">
+                <field name="is_serial_engine_tracked" column_invisible="True"/>
+                <field name="chassis_number"
+                       string="Chassis No."
+                       optional="show"
+                       readonly="bool(lot_id) or not is_serial_engine_tracked"/>
+                <field name="engine_number"
+                       string="Engine No."
+                       optional="show"
+                       readonly="bool(lot_id) or not is_serial_engine_tracked"/>
+            </xpath>
+        </field>
+    </record>
+
+    <record id="view_stock_quant_tree_inventory_editable_automobile" model="ir.ui.view">
+        <field name="name">stock.quant.inventory.list.editable.inherit.automobile.sales</field>
+        <field name="model">stock.quant</field>
+        <field name="inherit_id" ref="stock.view_stock_quant_tree_inventory_editable"/>
+        <field name="arch" type="xml">
+            <xpath expr="//field[@name='lot_id']" position="attributes">
+                <attribute name="readonly">is_serial_engine_tracked or tracking not in ['serial', 'lot'] or (id and (lot_id or quantity != 0))</attribute>
+            </xpath>
+            <xpath expr="//field[@name='lot_id']" position="after">
+                <field name="is_serial_engine_tracked" column_invisible="True"/>
+                <field name="chassis_number"
+                       string="Chassis No."
+                       optional="show"
+                       readonly="bool(lot_id) or not is_serial_engine_tracked"/>
+                <field name="engine_number"
+                       string="Engine No."
+                       optional="show"
+                       readonly="bool(lot_id) or not is_serial_engine_tracked"/>
+            </xpath>
+        </field>
+    </record>
+
+    <record id="view_stock_quant_tree_simple_automobile" model="ir.ui.view">
+        <field name="name">stock.quant.list.inherit.automobile.sales</field>
+        <field name="model">stock.quant</field>
+        <field name="inherit_id" ref="stock.view_stock_quant_tree_simple"/>
+        <field name="arch" type="xml">
+            <xpath expr="//field[@name='lot_id']" position="after">
+                <field name="chassis_number" string="Chassis No." optional="show"/>
+                <field name="engine_number" string="Engine No." optional="show"/>
+            </xpath>
+        </field>
+    </record>
+
+    <record id="view_stock_quant_form_editable_automobile" model="ir.ui.view">
+        <field name="name">stock.quant.form.editable.inherit.automobile.sales</field>
+        <field name="model">stock.quant</field>
+        <field name="inherit_id" ref="stock.view_stock_quant_form_editable"/>
+        <field name="arch" type="xml">
+            <xpath expr="//field[@name='lot_id']" position="after">
+                <field name="is_serial_engine_tracked" invisible="1"/>
+                <field name="chassis_number" invisible="not is_serial_engine_tracked"/>
+                <field name="engine_number" invisible="not is_serial_engine_tracked"/>
+            </xpath>
+        </field>
+    </record>
+
+    <record id="quant_search_view_automobile" model="ir.ui.view">
+        <field name="name">stock.quant.search.inherit.automobile.sales</field>
+        <field name="model">stock.quant</field>
+        <field name="inherit_id" ref="stock.quant_search_view"/>
+        <field name="arch" type="xml">
+            <xpath expr="//field[@name='lot_id']" position="after">
+                <field name="chassis_number"/>
+                <field name="engine_number"/>
             </xpath>
         </field>
     </record>

@@ -35,7 +35,7 @@ class AutomobileQuotationController(http.Controller):
             })
         if order.state in ('draft', 'sent', 'sale') and order.manager_approval_state == 'approved' and order.customer_approval_state == 'pending':
             is_revision = order.state == 'sale'
-            order.action_customer_accept_quotation()
+            order.with_context(from_customer_portal=True).action_customer_accept_quotation()
             if is_revision:
                 title = _('Revised Sales Order Accepted')
                 message = _(
@@ -108,7 +108,7 @@ class AutomobileQuotationController(http.Controller):
                     'token': token,
                     'error': _('Please enter a reason for rejecting this order.'),
                 })
-            order.action_customer_reject_quotation(reason=reason)
+            order.with_context(from_customer_portal=True).action_customer_reject_quotation(reason=reason)
             return request.render('automobile_sales.quotation_portal_response', {
                 'valid': True,
                 'accepted': False,

@@ -10,22 +10,28 @@
                             string="Order HSRP (Create PO)"
                             type="object"
                             class="btn-primary"
-                            groups="automobile_sales.group_rto_registration"
-                            invisible="state != 'not_ordered' or rto_state not in ('registered', 'completed')"/>
+                            groups="automobile_sales.group_rto_registration,automobile_sales.group_automobile_sales_manager"
+                            invisible="state != 'not_ordered' or not plate_number or (rto_id and rto_state not in ('registered', 'completed'))"/>
                     <button name="action_receive_plate"
                             string="Mark Plates Received"
                             type="object"
                             class="btn-secondary"
-                            groups="automobile_sales.group_rto_registration"
+                            groups="automobile_sales.group_rto_registration,automobile_sales.group_automobile_sales_manager"
                             invisible="state != 'ordered'"/>
                     <button name="action_affix_plate"
                             string="Affixed on Vehicle"
                             type="object"
                             class="btn-success"
                             groups="automobile_sales.group_rto_registration,automobile_sales.group_automobile_sales_manager"
-                            invisible="state not in ('ordered', 'received') or rto_state not in ('registered', 'completed')"/>
+                            invisible="state not in ('ordered', 'received') or (rto_id and rto_state not in ('registered', 'completed'))"/>
                     <field name="state" widget="statusbar" statusbar_visible="not_ordered,ordered,received,affixed"/>
                 </header>
+                <div class="alert alert-warning mb-0"
+                     role="alert"
+                     invisible="plate_number or state == 'affixed'">
+                    <strong>Allotted Plate Number Missing:</strong>
+                    No allotted plate number has been added yet. Complete the RTO registration or enter the <strong>Allotted Plate Number</strong> before ordering HSRP.
+                </div>
                 <sheet>
                     <field name="is_editable" invisible="1"/>
                     <field name="rto_state" invisible="1"/>
@@ -41,16 +47,10 @@
                                 <span class="o_stat_value"><field name="hsrp_po_id" readonly="1" options="{'no_open': True}"/></span>
                             </div>
                         </button>
-                        <button name="action_view_rto" type="object" class="oe_stat_button" icon="assignment">
+                        <button name="action_view_rto" type="object" class="oe_stat_button" icon="assignment" invisible="not rto_id">
                             <div class="o_stat_info">
                                 <span class="o_stat_text">RTO Registration</span>
                                 <span class="o_stat_value"><field name="rto_id" readonly="1" options="{'no_open': True}"/></span>
-                            </div>
-                        </button>
-                        <button name="action_view_sale_order" type="object" class="oe_stat_button" icon="show_chart" invisible="not sale_order_id">
-                            <div class="o_stat_info">
-                                <span class="o_stat_text">Sales Order</span>
-                                <span class="o_stat_value"><field name="sale_order_id" readonly="1" options="{'no_open': True}"/></span>
                             </div>
                         </button>
                         <button name="action_view_fleet_vehicle" type="object" class="oe_stat_button" icon="directions_car" invisible="not fleet_vehicle_id">
@@ -71,14 +71,24 @@
                     </div>
                     <group>
                         <group string="Vehicle &amp; Allotted Number">
-                            <field name="company_id" groups="base.group_multi_company" readonly="1"/>
-                            <field name="rto_id" readonly="1"/>
-                            <field name="sale_order_id" readonly="1"/>
-                            <field name="partner_id" readonly="1"/>
-                            <field name="vehicle_product_id" readonly="1"/>
-                            <field name="fleet_vehicle_id" readonly="1"/>
-                            <field name="plate_number" readonly="1"/>
-                            <field name="is_fancy_number" readonly="1"/>
+                            <field name="company_id" groups="base.group_multi_company"
+                                   readonly="not is_editable or bool(rto_id)"
+                                   force_save="1"/>
+                            <field name="rto_id"
+                                   readonly="not is_editable or state != 'not_ordered'"
+                                   options="{'no_create': True}"/>
+                            <field name="partner_id"
+                                   readonly="not is_editable or bool(rto_id)"
+                                   force_save="1"/>
+                            <field name="fleet_vehicle_id"
+                                   readonly="not is_editable or bool(rto_id)"
+                                   force_save="1"/>
+                            <field name="vehicle_product_id"
+                                   readonly="not is_editable or bool(rto_id)"
+                                   force_save="1"/>
+                            <field name="plate_number"
+                                   readonly="not is_editable or bool(rto_id)"
+                                   force_save="1"/>
                         </group>
                         <group string="HSRP Order &amp; Purchase">
                             <field name="hsrp_vendor_id" readonly="not is_editable or state != 'not_ordered'"/>
@@ -113,9 +123,9 @@
         <field name="arch" type="xml">
             <list string="License Plates (HSRP)">
                 <field name="name"/>
-                <field name="rto_id"/>
-                <field name="sale_order_id"/>
+                <field name="rto_id" optional="show"/>
                 <field name="partner_id"/>
+                <field name="fleet_vehicle_id" optional="show"/>
                 <field name="plate_number"/>
                 <field name="is_fancy_number" optional="show"/>
                 <field name="hsrp_vendor_id"/>
@@ -137,8 +147,8 @@
             <search string="Search License Plates (HSRP)">
                 <field name="name"/>
                 <field name="rto_id"/>
-                <field name="sale_order_id"/>
                 <field name="partner_id"/>
+                <field name="fleet_vehicle_id"/>
                 <field name="plate_number"/>
                 <field name="hsrp_vendor_id"/>
                 <field name="hsrp_po_id"/>

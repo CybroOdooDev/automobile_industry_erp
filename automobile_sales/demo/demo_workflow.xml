@@ -184,12 +184,12 @@
             <field name="insurance_amount">37700.0</field>
         </record>
 
-        <function model="sale.order" name="action_build_automobile_lines" eval="[[ref('demo_so_confirmed')]]"/>
+<!--        <function model="sale.order" name="action_build_automobile_lines" eval="[[ref('demo_so_confirmed')]]"/>-->
         <record id="demo_so_confirmed" model="sale.order">
             <field name="manager_approval_state">approved</field>
             <field name="customer_approval_state">accepted</field>
         </record>
-        <function model="sale.order" name="action_confirm" eval="[[ref('demo_so_confirmed')]]"/>
+<!--        <function model="sale.order" name="action_confirm" eval="[[ref('demo_so_confirmed')]]"/>-->
 
         <!-- Demo Standalone Manual Insurance Policy (for Sneha's already-purchased vehicle) -->
         <record id="demo_policy_sneha_manual" model="automobile.insurance.policy">
