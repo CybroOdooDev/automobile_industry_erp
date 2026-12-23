@@ -1,0 +1,175 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="action_report_test_drive_appointment" model="ir.actions.report">
+        <field name="name">Test Drive Appointment</field>
+        <field name="model">automobile.test.drive</field>
+        <field name="report_type">qweb-pdf</field>
+        <field name="report_name">automobile_sales.report_test_drive_appointment</field>
+        <field name="print_report_name">'Test_Drive_%s' % ((object.name or 'TD').replace('/', '_'))</field>
+        <field name="binding_model_id" ref="model_automobile_test_drive"/>
+        <field name="binding_type">report</field>
+    </record>
+
+    <template id="report_test_drive_appointment_view">
+        <t t-set="doc_lang" t-value="doc.partner_id.lang or doc.company_id.partner_id.lang or env.user.lang"/>
+        <t t-set="doc" t-value="doc.with_context(lang=doc_lang)"/>
+        <t t-set="address">
+            <div t-if="doc.partner_id" t-field="doc.partner_id" class="mb-0"
+                 t-options='{"widget": "contact", "fields": ["address", "name", "phone", "email"], "no_marker": True, "phone_icons": True}'/>
+        </t>
+        <t t-set="layout_document_title">
+            <span>Test Drive Appointment # </span>
+            <span t-field="doc.name"/>
+        </t>
+        <t t-call="web.external_layout" company="(doc.company_id or env.company).sudo()" address="address" layout_document_title="layout_document_title">
+            <div class="page">
+                <div class="oe_structure"/>
+
+                <div class="row mb-3">
+                    <div class="col-6">
+                        <h5 class="border-bottom pb-1 mb-2">Appointment &amp; Customer</h5>
+                        <table class="table table-sm table-borderless mb-0">
+                            <tr>
+                                <td class="text-muted" style="width: 44%;">Reference</td>
+                                <td><strong t-field="doc.name"/></td>
+                            </tr>
+                            <tr>
+                                <td class="text-muted">Status</td>
+                                <td><strong t-field="doc.state"/></td>
+                            </tr>
+                            <tr>
+                                <td class="text-muted">Customer</td>
+                                <td><strong t-out="doc.partner_id.display_name or '-'"/></td>
+                            </tr>
+                            <tr>
+                                <td class="text-muted">Phone</td>
+                                <td><span t-out="doc.customer_phone or '-'"/></td>
+                            </tr>
+                            <tr>
+                                <td class="text-muted">Email</td>
+                                <td><span t-out="doc.customer_email or '-'"/></td>
+                            </tr>
+                            <tr>
+                                <td class="text-muted">CRM Inquiry</td>
+                                <td><span t-out="doc.lead_id.name or '-'"/></td>
+                            </tr>
+                            <tr>
+                                <td class="text-muted">Job Card</td>
+                                <td><span t-out="doc.job_card_id.name or '-'"/></td>
+                            </tr>
+                            <tr>
+                                <td class="text-muted">Assigned Employee</td>
+                                <td><strong t-out="doc.employee_id.name or '-'"/></td>
+                            </tr>
+                        </table>
+                    </div>
+
+                    <div class="col-6">
+                        <h5 class="border-bottom pb-1 mb-2">Demo Vehicle &amp; Schedule</h5>
+                        <table class="table table-sm table-borderless mb-0">
+                            <tr>
+                                <td class="text-muted" style="width: 46%;">Demo Vehicle</td>
+                                <td><strong t-out="doc.fleet_vehicle_id.display_name or '-'"/></td>
+                            </tr>
+                            <tr>
+                                <td class="text-muted">License Plate</td>
+                                <td><span t-out="doc.fleet_vehicle_id.license_plate or '-'"/></td>
+                            </tr>
+                            <tr>
+                                <td class="text-muted">VIN / Chassis No.</td>
+                                <td><span t-out="doc.fleet_vehicle_id.vin_sn or '-'"/></td>
+                            </tr>
+                            <tr>
+                                <td class="text-muted">Location</td>
+                                <td><span t-out="doc.location or '-'"/></td>
+                            </tr>
+                            <tr>
+                                <td class="text-muted">Appointment Start</td>
+                                <td>
+                                    <span t-if="doc.scheduled_start" t-field="doc.scheduled_start" t-options='{"widget": "datetime"}'/>
+                                    <span t-else="">-</span>
+                                </td>
+                            </tr>
+                            <tr>
+                                <td class="text-muted">Appointment End</td>
+                                <td>
+                                    <span t-if="doc.scheduled_end" t-field="doc.scheduled_end" t-options='{"widget": "datetime"}'/>
+                                    <span t-else="">-</span>
+                                </td>
+                            </tr>
+                        </table>
+                    </div>
+                </div>
+
+                <div class="row mt-3">
+                    <div class="col-6">
+                        <h5 class="border-bottom pb-1 mb-2">Odometer &amp; Extra KM Settlement</h5>
+                        <table class="table table-sm table-bordered mb-0">
+                            <tr>
+                                <th style="width: 48%; background-color: #f8f9fa;">Start Odometer (km)</th>
+                                <td class="text-end"><span t-out="'%.2f' % (doc.start_odometer or 0.0)"/></td>
+                            </tr>
+                            <tr>
+                                <th style="background-color: #f8f9fa;">Ending Odometer (km)</th>
+                                <td class="text-end"><span t-out="'%.2f' % (doc.end_odometer or 0.0)"/></td>
+                            </tr>
+                            <tr>
+                                <th style="background-color: #f8f9fa;">Distance Driven (km)</th>
+                                <td class="text-end"><strong><span t-out="'%.2f' % (doc.driven_km or 0.0)"/></strong></td>
+                            </tr>
+                            <tr>
+                                <th style="background-color: #f8f9fa;">KM Limit</th>
+                                <td class="text-end"><span t-out="'%.2f' % (doc.km_limit or 0.0)"/></td>
+                            </tr>
+                            <tr>
+                                <th style="background-color: #f8f9fa;">KM Limit Exceeded</th>
+                                <td><span t-out="'Yes (+%.2f km)' % doc.extra_km if doc.km_limit_exceeded else 'No'"/></td>
+                            </tr>
+                            <tr t-if="doc.km_limit_exceeded">
+                                <th style="background-color: #f8f9fa;">Extra Charge Amount</th>
+                                <td class="text-end"><strong><span t-field="doc.extra_charge_amount" t-options='{"widget": "monetary", "display_currency": doc.currency_id}'/></strong></td>
+                            </tr>
+                            <tr t-if="doc.km_limit_exceeded">
+                                <th style="background-color: #f8f9fa;">Settlement Status</th>
+                                <td><span t-field="doc.extra_charge_payment_state"/></td>
+                            </tr>
+                        </table>
+                    </div>
+
+                    <div class="col-6">
+                        <h5 class="border-bottom pb-1 mb-2">Feedback &amp; Conversion</h5>
+                        <table class="table table-sm table-bordered mb-0">
+                            <tr>
+                                <th style="width: 45%; background-color: #f8f9fa;">Experience Rating</th>
+                                <td>
+                                    <span t-if="doc.customer_experience_rating" t-field="doc.customer_experience_rating"/>
+                                    <span t-else="">-</span>
+                                </td>
+                            </tr>
+                            <tr>
+                                <th style="background-color: #f8f9fa;">Conversion Status</th>
+                                <td><span t-field="doc.conversion_status"/></td>
+                            </tr>
+                            <tr>
+                                <th style="background-color: #f8f9fa;">Customer Feedback</th>
+                                <td><span t-out="doc.customer_feedback or '-'"/></td>
+                            </tr>
+                            <tr>
+                                <th style="background-color: #f8f9fa;">Test Drive Notes</th>
+                                <td><span t-out="doc.notes or '-'"/></td>
+                            </tr>
+                        </table>
+                    </div>
+                </div>
+            </div>
+        </t>
+    </template>
+
+    <template id="report_test_drive_appointment">
+        <t t-call="web.html_container">
+            <t t-foreach="docs" t-as="doc">
+                <t t-call="automobile_sales.report_test_drive_appointment_view" t-lang="doc.partner_id.lang or doc.company_id.partner_id.lang or env.user.lang"/>
+            </t>
+        </t>
+    </template>
+</odoo>

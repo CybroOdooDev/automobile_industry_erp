@@ -6,6 +6,7 @@
         <field name="report_type">qweb-pdf</field>
         <field name="report_name">automobile_sales.report_trade_in_evaluation</field>
         <field name="print_report_name">'trade_in_evaluation_%s_%s' % (time.strftime('%d%b%Y_%H%M'), (object.name or 'TI').replace('/', '_'))</field>
+        <field name="binding_model_id" ref="model_automobile_trade_in"/>
         <field name="binding_type">report</field>
     </record>
 
