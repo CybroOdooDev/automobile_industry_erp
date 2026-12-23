@@ -31,6 +31,7 @@ class AutomobilePdiReportWizard(models.TransientModel):
     state = fields.Selection(
         selection=[
             ('draft', 'Draft'),
+            ('assigned', 'Assigned'),
             ('in_progress', 'In Progress'),
             ('submitted', 'Submitted to Quality Inspector'),
             ('passed', 'PDI Passed'),

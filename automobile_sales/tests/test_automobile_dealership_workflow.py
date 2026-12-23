@@ -2003,7 +2003,7 @@ class TestAutomobileDealershipWorkflow(TransactionCase):
         self.assertEqual(set(veh_car.airbag_type_ids.ids), {airbag_front.id, airbag_curtain.id})
         self.assertIn(feat_car_only, veh_car.safety_feature_ids)
 
-        # 3. fleet.vehicle.model smart button opens Kanban filtered to Registered, Reserved, Demo
+        # 3. fleet.vehicle.model smart button opens Kanban filtered to Showroom Stock, Registered, Reserved, Demo
         state_reg = self.env.ref('fleet.fleet_vehicle_state_registered')
         state_res = self.env.ref('automobile_sales.fleet_vehicle_state_reserved')
         state_demo = self.env.ref('automobile_sales.fleet_vehicle_state_demo')
@@ -2020,20 +2020,20 @@ class TestAutomobileDealershipWorkflow(TransactionCase):
         v_demo = self.env['fleet.vehicle'].create({'model_id': child_car.id, 'state_id': state_demo.id, 'vehicle_role': 'demo_test_drive'})
         v_sold = self.env['fleet.vehicle'].create({'model_id': child_car.id, 'state_id': state_sold.id, 'vehicle_role': 'customer_sold'})
 
-        self.assertEqual(parent_car.vehicle_count, 3)
-        self.assertEqual(child_car.vehicle_count, 2)
+        self.assertEqual(parent_car.vehicle_count, 4)
+        self.assertEqual(child_car.vehicle_count, 3)
         self.assertEqual(child_car_2.vehicle_count, 1)
 
         parent_act = parent_car.action_model_vehicle()
         self.assertEqual(parent_act['view_mode'], 'kanban,list,form')
         parent_vehicles = self.env['fleet.vehicle'].search(parent_act['domain'])
-        self.assertEqual(set(parent_vehicles.ids), {v_reg.id, v_res.id, v_demo.id})
+        self.assertEqual(set(parent_vehicles.ids), {veh_car.id, v_reg.id, v_res.id, v_demo.id})
         self.assertNotIn(v_sold, parent_vehicles)
 
         child_act = child_car.action_model_vehicle()
         self.assertEqual(child_act['view_mode'], 'kanban,list,form')
         child_vehicles = self.env['fleet.vehicle'].search(child_act['domain'])
-        self.assertEqual(set(child_vehicles.ids), {v_reg.id, v_demo.id})
+        self.assertEqual(set(child_vehicles.ids), {veh_car.id, v_reg.id, v_demo.id})
         self.assertNotIn(v_res, child_vehicles)
 
         # Even with 0 matching vehicles, smart button opens Kanban rather than a blank form
@@ -3433,26 +3433,26 @@ class TestAutomobileDealershipWorkflow(TransactionCase):
             'base_list_price': 4500000.0,
         })
 
-        # 1. Auto-created product for child model is always stored by unique serial number
+        # 1. Auto-created product for child model is always stored by unique serial & engine number
         prod = child_model.product_id
         self.assertTrue(prod)
         self.assertTrue(prod.is_vehicle)
         self.assertTrue(prod.is_storable)
         self.assertEqual(prod.tracking, 'serial')
-        self.assertEqual(prod.store_by, 'serial')
+        self.assertEqual(prod.store_by, 'serial_engine')
 
-        # Attempting to change store_by / tracking / is_storable on product or template always keeps serial
+        # Attempting to change store_by / tracking / is_storable on product or template always keeps serial_engine
         prod.write({'store_by': 'quantity'})
-        self.assertEqual(prod.store_by, 'serial')
+        self.assertEqual(prod.store_by, 'serial_engine')
         self.assertEqual(prod.tracking, 'serial')
         self.assertTrue(prod.is_storable)
 
         prod.write({'tracking': 'lot'})
-        self.assertEqual(prod.store_by, 'serial')
+        self.assertEqual(prod.store_by, 'serial_engine')
         self.assertEqual(prod.tracking, 'serial')
 
         prod.product_tmpl_id.write({'store_by': 'untracked'})
-        self.assertEqual(prod.store_by, 'serial')
+        self.assertEqual(prod.store_by, 'serial_engine')
         self.assertEqual(prod.tracking, 'serial')
         self.assertTrue(prod.is_storable)
 
@@ -4830,6 +4830,394 @@ class TestAutomobileDealershipWorkflow(TransactionCase):
         dup_pol_id = dup_pol.id
         dup_pol.sudo().unlink()
         self.assertFalse(Policy.sudo().browse(dup_pol_id).exists())
+
+    def test_25_vehicle_serial_engine_vendors_and_showroom_stock(self):
+        """Test serial_engine tracking, model vendor pricing sync, PO receipt engine/chassis capture, and on-hand stock showroom vehicle creation."""
+        brand = self.env['fleet.vehicle.model.brand'].create({'name': 'SkodaTest25'})
+        parent_m = self.env['fleet.vehicle.model'].create({
+            'name': 'KushaqT25',
+            'brand_id': brand.id,
+            'vehicle_type': 'car',
+        })
+        child_m = self.env['fleet.vehicle.model'].create({
+            'name': 'Monte Carlo 1.5 TSI',
+            'parent_model': parent_m.id,
+            'default_fuel_type': 'gasoline',
+            'color': 'Tornado Red',
+            'base_list_price': 1850000.0,
+        })
+        prod = child_m.product_id
+        self.assertTrue(prod)
+        self.assertEqual(prod.tracking, 'serial')
+        self.assertEqual(prod.store_by, 'serial_engine')
+        self.assertIn(('serial_engine', 'By Unique Chassis & Engine No.'), prod.product_tmpl_id._fields['store_by'].selection)
+
+        # Direct fleet.vehicle without pre-existing product also syncs to serial_engine
+        child_m2 = self.env['fleet.vehicle.model'].with_context(skip_model_variant_sync=True).create({
+            'name': 'Style 1.0 TSI',
+            'parent_model': parent_m.id,
+            'default_fuel_type': 'gasoline',
+            'color': 'Silver',
+            'base_list_price': 1450000.0,
+        })
+        veh_direct = self.env['fleet.vehicle'].create({
+            'model_id': child_m2.id,
+            'vin_sn': 'CHS-DIRECT-T25',
+            'engine_number': 'ENG-DIRECT-T25',
+            'vehicle_role': 'showroom_stock',
+        })
+        self.assertTrue(veh_direct.product_id)
+        self.assertEqual(veh_direct.product_id.store_by, 'serial_engine')
+        self.assertEqual(veh_direct.product_id.tracking, 'serial')
+
+        # 1. Model Vendors page syncs cost_price to product.supplierinfo and model.vendors
+        vendor_1 = self.env['res.partner'].create({
+            'name': 'Skoda Plant Distributors',
+            'is_company': True,
+        })
+        vendor_2 = self.env['res.partner'].create({
+            'name': 'Alternate Plant Supply',
+            'is_company': True,
+        })
+        vline_1 = self.env['fleet.vehicle.model.vendor'].create({
+            'model_id': child_m.id,
+            'partner_id': vendor_1.id,
+            'cost_price': 1520000.0,
+            'delay': 5,
+        })
+        vline_2 = self.env['fleet.vehicle.model.vendor'].create({
+            'model_id': child_m.id,
+            'partner_id': vendor_2.id,
+            'cost_price': 1560000.0,
+            'delay': 7,
+        })
+        self.assertEqual(vline_1.supplierinfo_id.product_tmpl_id, prod.product_tmpl_id)
+        self.assertEqual(vline_1.supplierinfo_id.price, 1520000.0)
+        self.assertIn(vendor_1, child_m.vendors)
+        self.assertIn(vendor_2, child_m.vendors)
+
+        vline_1.write({'cost_price': 1545000.0})
+        self.assertEqual(vline_1.supplierinfo_id.price, 1545000.0)
+
+        # Removing vendor line unlinks synced supplierinfo & removes vendor
+        sup_2_id = vline_2.supplierinfo_id.id
+        vline_2.unlink()
+        self.assertFalse(self.env['product.supplierinfo'].sudo().browse(sup_2_id).exists())
+        self.assertNotIn(vendor_2, child_m.vendors)
+
+        # 2. Purchase Order picks up vendor price; Receipt enforces unique Chassis & Engine No.
+        po = self.env['purchase.order'].create({
+            'partner_id': vendor_1.id,
+            'order_line': [(0, 0, {
+                'product_id': prod.id,
+                'product_qty': 1.0,
+            })],
+        })
+        self.assertEqual(po.order_line[0].price_unit, 1545000.0)
+        po.button_confirm()
+        receipt = po.picking_ids[:1]
+        self.assertTrue(receipt)
+
+        # Missing engine_number on receipt -> UserError
+        receipt.move_ids.write({'quantity': 1.0})
+        for ml in receipt.move_line_ids:
+            ml.write({'chassis_number': 'CHS-T25-001', 'engine_number': False, 'quantity': 1.0})
+        with self.assertRaises(UserError):
+            receipt.button_validate()
+
+        # Providing both unique Chassis No. & Engine No. -> previews combined Serial & creates unregistered showroom_stock vehicle
+        receipt.move_line_ids.write({
+            'chassis_number': 'CHS-T25-001',
+            'engine_number': 'ENG-T25-001',
+            'quantity': 1.0,
+        })
+        self.assertEqual(receipt.move_line_ids[:1].lot_name, 'CHS-T25-001 / ENG-T25-001')
+        receipt.button_validate()
+        self.assertEqual(receipt.state, 'done')
+
+        lot_1 = self.env['stock.lot'].search([('chassis_number', '=', 'CHS-T25-001'), ('product_id', '=', prod.id)], limit=1)
+        self.assertTrue(lot_1)
+        self.assertEqual(lot_1.name, 'CHS-T25-001 / ENG-T25-001')
+        self.assertEqual(lot_1.chassis_number, 'CHS-T25-001')
+        self.assertEqual(lot_1.engine_number, 'ENG-T25-001')
+
+        showroom_state = self.env.ref('automobile_sales.fleet_vehicle_state_showroom_stock')
+        veh_1 = self.env['fleet.vehicle'].search([('lot_id', '=', lot_1.id)], limit=1)
+        self.assertTrue(veh_1)
+        self.assertEqual(veh_1.vin_sn, 'CHS-T25-001')
+        self.assertEqual(veh_1.engine_number, 'ENG-T25-001')
+        self.assertFalse(veh_1.license_plate)
+        self.assertEqual(veh_1.vehicle_role, 'showroom_stock')
+        self.assertEqual(veh_1.state_id, showroom_state)
+        self.assertEqual(veh_1.model_id, child_m)
+
+        # Duplicate Engine No. in another receipt is blocked
+        po_dup = self.env['purchase.order'].create({
+            'partner_id': vendor_1.id,
+            'order_line': [(0, 0, {
+                'product_id': prod.id,
+                'product_qty': 1.0,
+                'price_unit': 1545000.0,
+            })],
+        })
+        po_dup.button_confirm()
+        receipt_dup = po_dup.picking_ids[:1]
+        receipt_dup.move_ids.write({'quantity': 1.0})
+        receipt_dup.move_line_ids.write({
+            'chassis_number': 'CHS-T25-002',
+            'engine_number': 'ENG-T25-001',
+            'quantity': 1.0,
+        })
+        with self.assertRaises(UserError):
+            receipt_dup.button_validate()
+
+        # 3. Child Model On-Hand Stock tab lists quants & creates/opens Showroom Stock vehicles
+        child_m.invalidate_recordset(['stock_quant_ids', 'qty_available'])
+        self.assertEqual(child_m.qty_available, 1.0)
+        q1 = child_m.stock_quant_ids.filtered(lambda q: q.lot_id == lot_1)[:1]
+        self.assertTrue(q1)
+        self.assertEqual(q1.chassis_number, 'CHS-T25-001')
+        self.assertEqual(q1.engine_number, 'ENG-T25-001')
+        self.assertEqual(q1.fleet_vehicle_id, veh_1)
+
+        # Calling action_create_showroom_vehicle on an existing lot opens veh_1 without duplicating
+        open_act = q1.action_create_showroom_vehicle()
+        self.assertEqual(open_act['res_model'], 'fleet.vehicle')
+        self.assertEqual(open_act['res_id'], veh_1.id)
+
+        # Seed a second unit directly via combined serial lot and create via On-Hand Stock row button
+        warehouse = self.env['stock.warehouse'].search([('company_id', '=', self.env.company.id)], limit=1)
+        lot_2 = self.env['stock.lot'].create({
+            'chassis_number': 'CHS-T25-002',
+            'engine_number': 'ENG-T25-002',
+            'product_id': prod.id,
+            'company_id': self.env.company.id,
+        })
+        self.assertEqual(lot_2.name, 'CHS-T25-002 / ENG-T25-002')
+        self.env['stock.quant'].with_context(inventory_mode=True).create({
+            'product_id': prod.id,
+            'location_id': warehouse.lot_stock_id.id,
+            'lot_id': lot_2.id,
+            'inventory_quantity': 1.0,
+        }).action_apply_inventory()
+
+        child_m.invalidate_recordset(['stock_quant_ids', 'qty_available'])
+        q2 = child_m.stock_quant_ids.filtered(lambda q: q.lot_id == lot_2)[:1]
+        self.assertTrue(q2)
+        self.assertFalse(q2.fleet_vehicle_id)
+        create_act = q2.action_create_showroom_vehicle()
+        self.assertEqual(create_act['res_model'], 'fleet.vehicle')
+        veh_2 = self.env['fleet.vehicle'].browse(create_act['res_id'])
+        self.assertTrue(veh_2.exists())
+        self.assertEqual(veh_2.lot_id, lot_2)
+        self.assertEqual(veh_2.vin_sn, 'CHS-T25-002')
+        self.assertEqual(veh_2.engine_number, 'ENG-T25-002')
+        self.assertFalse(veh_2.license_plate)
+        self.assertEqual(veh_2.vehicle_role, 'showroom_stock')
+        self.assertEqual(veh_2.state_id, showroom_state)
+
+        # 4. Views contain expected Vendor, On-Hand Stock, and Engine No. elements
+        model_arch = self.env['fleet.vehicle.model'].get_view(view_type='form')['arch']
+        self.assertIn('name="vendor_line_ids"', model_arch)
+        self.assertIn('name="page_on_hand_stock"', model_arch)
+        self.assertIn('name="stock_quant_ids"', model_arch)
+        self.assertIn('name="action_create_showroom_vehicle"', model_arch)
+        fleet_arch = self.env['fleet.vehicle'].get_view(view_type='form')['arch']
+        self.assertIn('name="engine_number"', fleet_arch)
+        self.assertIn('name="lot_id"', fleet_arch)
+
+    def test_26_serial_engine_quant_uniqueness_and_not_same(self):
+        """Test By Unique Chassis & Engine No. tracking option, stock.quant storage with qty=1, uniqueness, and chassis != engine."""
+        Product = self.env['product.product']
+        Quant = self.env['stock.quant']
+        Lot = self.env['stock.lot']
+        warehouse = self.env['stock.warehouse'].search([('company_id', '=', self.env.company.id)], limit=1)
+        loc_stock = warehouse.lot_stock_id
+
+        # 1. Standard non-vehicle product can select Tracking = By Unique Chassis & Engine No.
+        custom_unit = Product.create({
+            'name': 'Custom EV Scooter Batch',
+            'type': 'consu',
+            'store_by': 'serial_engine',
+        })
+        self.assertFalse(custom_unit.is_vehicle)
+        self.assertTrue(custom_unit.is_storable)
+        self.assertEqual(custom_unit.tracking, 'serial')
+        self.assertEqual(custom_unit.store_by, 'serial_engine')
+        self.assertTrue(custom_unit.is_serial_engine_tracked)
+        self.assertIn(custom_unit.product_tmpl_id, self.env['product.template'].search([('store_by', '=', 'serial_engine')]))
+        self.assertNotIn(custom_unit.product_tmpl_id, self.env['product.template'].search([('store_by', '=', 'serial')]))
+
+        # Regular serial product remains 'serial', not 'serial_engine'
+        plain_serial = Product.create({
+            'name': 'Plain Serial Battery',
+            'type': 'consu',
+            'store_by': 'serial',
+        })
+        self.assertEqual(plain_serial.store_by, 'serial')
+        self.assertFalse(plain_serial.is_serial_engine_tracked)
+
+        # 2. Direct stock.quant creation stores product, chassis_number, engine_number, quantity=1
+        Quant.with_context(inventory_mode=True).create({
+            'product_id': custom_unit.id,
+            'location_id': loc_stock.id,
+            'chassis_number': 'CH-26-001',
+            'engine_number': 'EN-26-001',
+            'inventory_quantity': 1.0,
+        }).action_apply_inventory()
+
+        q1 = Quant.search([
+            ('product_id', '=', custom_unit.id),
+            ('location_id', '=', loc_stock.id),
+            ('chassis_number', '=', 'CH-26-001'),
+        ], limit=1)
+        self.assertTrue(q1)
+        self.assertEqual(q1.product_id, custom_unit)
+        self.assertEqual(q1.chassis_number, 'CH-26-001')
+        self.assertEqual(q1.engine_number, 'EN-26-001')
+        self.assertEqual(q1.quantity, 1.0)
+        self.assertEqual(q1.lot_id.name, 'CH-26-001 / EN-26-001')
+        self.assertEqual(q1.lot_id.chassis_number, 'CH-26-001')
+        self.assertEqual(q1.lot_id.engine_number, 'EN-26-001')
+
+        # Once Serial (lot_id) exists on quant, chassis_number & engine_number cannot be altered
+        with self.assertRaises(ValidationError):
+            q1.write({'chassis_number': 'CH-26-MUTATED'})
+        with self.assertRaises(ValidationError):
+            q1.write({'engine_number': 'EN-26-MUTATED'})
+
+        # 3. Quantity > 1 is rejected
+        with self.assertRaises(ValidationError):
+            Quant.with_context(inventory_mode=True).create({
+                'product_id': custom_unit.id,
+                'location_id': loc_stock.id,
+                'chassis_number': 'CH-26-002',
+                'engine_number': 'EN-26-002',
+                'inventory_quantity': 2.0,
+            })
+
+        # 4. Chassis == Engine (exact or case-insensitive) is rejected on quant, lot, and fleet.vehicle
+        with self.assertRaises(ValidationError):
+            Quant.with_context(inventory_mode=True).create({
+                'product_id': custom_unit.id,
+                'location_id': loc_stock.id,
+                'chassis_number': 'SAME-26-999',
+                'engine_number': 'same-26-999',
+                'inventory_quantity': 1.0,
+            })
+
+        with self.assertRaises(ValidationError):
+            Lot.create({
+                'chassis_number': 'SAME-LOT-26',
+                'engine_number': 'SAME-LOT-26',
+                'product_id': custom_unit.id,
+                'company_id': self.env.company.id,
+            })
+
+        with self.assertRaises(ValidationError):
+            self.env['fleet.vehicle'].create({
+                'model_id': self.model_city.id,
+                'vin_sn': 'SAME-VIN-26',
+                'engine_number': 'SAME-VIN-26',
+                'vehicle_role': 'showroom_stock',
+            })
+
+        # 5. Unique Chassis & Unique Engine (and no cross-collision) enforced across stock/products
+        other_unit = Product.create({
+            'name': 'Other EV Scooter',
+            'type': 'consu',
+            'store_by': 'serial_engine',
+        })
+        # Duplicate engine number
+        with self.assertRaises(ValidationError):
+            Quant.with_context(inventory_mode=True).create({
+                'product_id': other_unit.id,
+                'location_id': loc_stock.id,
+                'chassis_number': 'CH-26-003',
+                'engine_number': 'EN-26-001',
+                'inventory_quantity': 1.0,
+            })
+        # Duplicate chassis number
+        with self.assertRaises(ValidationError):
+            Quant.with_context(inventory_mode=True).create({
+                'product_id': other_unit.id,
+                'location_id': loc_stock.id,
+                'chassis_number': 'CH-26-001',
+                'engine_number': 'EN-26-003',
+                'inventory_quantity': 1.0,
+            })
+        # Cross-collision: engine_number matches existing chassis_number
+        with self.assertRaises(ValidationError):
+            Quant.with_context(inventory_mode=True).create({
+                'product_id': other_unit.id,
+                'location_id': loc_stock.id,
+                'chassis_number': 'CH-26-004',
+                'engine_number': 'CH-26-001',
+                'inventory_quantity': 1.0,
+            })
+        # Cross-collision: chassis_number matches existing engine_number
+        with self.assertRaises(ValidationError):
+            Quant.with_context(inventory_mode=True).create({
+                'product_id': other_unit.id,
+                'location_id': loc_stock.id,
+                'chassis_number': 'EN-26-001',
+                'engine_number': 'EN-26-004',
+                'inventory_quantity': 1.0,
+            })
+
+        # 6. Incoming PO Receipt auto-splits 2 ordered units into 2 blank qty=1 lines for vendor Chassis/Engine entry
+        vendor = self.env['res.partner'].create({'name': 'EV Supplier 26', 'is_company': True})
+        po = self.env['purchase.order'].create({
+            'partner_id': vendor.id,
+            'order_line': [(0, 0, {
+                'product_id': custom_unit.id,
+                'product_qty': 2.0,
+                'price_unit': 100000.0,
+            })],
+        })
+        po.button_confirm()
+        receipt = po.picking_ids[:1]
+        self.assertEqual(len(receipt.move_line_ids), 2)
+        self.assertTrue(all(ml.quantity == 1.0 and not ml.lot_id for ml in receipt.move_line_ids))
+
+        ml_a, ml_b = receipt.move_line_ids[0], receipt.move_line_ids[1]
+        with self.assertRaises(ValidationError):
+            ml_a.write({'chassis_number': 'CH-REC-SAME', 'engine_number': 'CH-REC-SAME'})
+        ml_a.write({'chassis_number': 'CH-REC-26A', 'engine_number': 'EN-REC-26A'})
+        ml_b.write({'chassis_number': 'CH-REC-26B', 'engine_number': 'EN-REC-26B'})
+        self.assertEqual(ml_a.lot_name, 'CH-REC-26A / EN-REC-26A')
+        self.assertEqual(ml_b.lot_name, 'CH-REC-26B / EN-REC-26B')
+        receipt.button_validate()
+        self.assertEqual(receipt.state, 'done')
+
+        q_rec_a = Quant.search([
+            ('product_id', '=', custom_unit.id),
+            ('location_id', '=', loc_stock.id),
+            ('chassis_number', '=', 'CH-REC-26A'),
+        ], limit=1)
+        self.assertTrue(q_rec_a)
+        self.assertEqual(q_rec_a.lot_id.name, 'CH-REC-26A / EN-REC-26A')
+        self.assertEqual(q_rec_a.engine_number, 'EN-REC-26A')
+        self.assertEqual(q_rec_a.quantity, 1.0)
+
+        # 7. Views expose Chassis/Engine tab on Receipt, conditional readonly rules, and readonly Serial
+        picking_arch = self.env['stock.picking'].get_view(view_type='form')['arch']
+        self.assertIn('name="page_serial_engine_details"', picking_arch)
+        self.assertIn('name="action_prepare_serial_engine_lines"', picking_arch)
+        quant_list_arch = Quant.get_view(
+            view_id=self.env.ref('stock.view_stock_quant_tree_inventory_editable').id,
+            view_type='list',
+        )['arch']
+        self.assertIn('name="chassis_number"', quant_list_arch)
+        self.assertIn('name="engine_number"', quant_list_arch)
+        self.assertIn('bool(lot_id) or not is_serial_engine_tracked', quant_list_arch)
+        lot_form_arch = Lot.get_view(
+            view_id=self.env.ref('stock.view_production_lot_form').id,
+            view_type='form',
+        )['arch']
+        self.assertIn('name="chassis_number"', lot_form_arch)
+        self.assertIn('name="engine_number"', lot_form_arch)
+        self.assertIn('is_serial_engine_tracked', lot_form_arch)
 
 
 @tagged('post_install', '-at_install')

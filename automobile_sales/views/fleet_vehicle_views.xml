@@ -22,6 +22,10 @@
                 <attribute name="domain">[('parent_model', '!=', False), ('parent_model', '=', parent_model_id)]</attribute>
                 <attribute name="placeholder">Select Child Model...</attribute>
             </xpath>
+            <xpath expr="//field[@name='vin_sn']" position="after">
+                <field name="engine_number"/>
+                <field name="lot_id" readonly="1" invisible="not lot_id"/>
+            </xpath>
 
             <!-- Remove Driver section & Driver buttons entirely -->
             <xpath expr="//button[@name='action_accept_driver_change']" position="attributes">
@@ -522,6 +526,48 @@
 <!--                        </list>-->
 <!--                    </field>-->
 <!--                </page>-->
+            </xpath>
+            <xpath expr="//page[@name='vendors']" position="replace">
+                <page string="Vendors" name="vendors">
+                    <field name="vendors" invisible="1"/>
+                    <field name="vendor_line_ids" nolabel="1">
+                        <list editable="bottom">
+                            <field name="sequence" widget="handle"/>
+                            <field name="partner_id" options="{'no_quick_create': True}"/>
+                            <field name="cost_price" widget="monetary" options="{'currency_field': 'currency_id'}"/>
+                            <field name="currency_id" optional="show"/>
+                            <field name="min_qty" optional="show"/>
+                            <field name="delay" optional="show"/>
+                            <field name="company_id" groups="base.group_multi_company" optional="hide"/>
+                        </list>
+                    </field>
+                </page>
+                <page string="On-Hand Stock" name="page_on_hand_stock" invisible="not parent_model">
+                    <field name="stock_quant_ids" readonly="1" nolabel="1">
+                        <list create="false" edit="false" delete="false">
+                            <field name="lot_id" string="Serial Number"/>
+                            <field name="chassis_number" string="Chassis No."/>
+                            <field name="engine_number" string="Engine No."/>
+                            <field name="location_id" string="Stock Location"/>
+                            <field name="quantity" string="On Hand"/>
+                            <field name="reserved_quantity" string="Reserved"/>
+                            <field name="fleet_vehicle_id" string="Showroom Vehicle" optional="show"/>
+                            <field name="fleet_vehicle_state_id" widget="badge" string="Stage" optional="show"/>
+                            <button name="action_create_showroom_vehicle"
+                                    string="Create Showroom Vehicle"
+                                    type="object"
+                                    class="btn-link"
+                                    icon="fa-car"
+                                    invisible="not lot_id or fleet_vehicle_id"/>
+                            <button name="action_create_showroom_vehicle"
+                                    string="Open Vehicle"
+                                    type="object"
+                                    class="btn-link"
+                                    icon="fa-external-link"
+                                    invisible="not fleet_vehicle_id"/>
+                        </list>
+                    </field>
+                </page>
             </xpath>
         </field>
     </record>
