@@ -17,7 +17,6 @@ from . import automobile_trade_in
 from . import automobile_pdi
 from . import automobile_fancy_number
 from . import automobile_license_plate
-from . import automobile_rc_book
 from . import automobile_rto
 from . import sale_order_line
 from . import sale_order

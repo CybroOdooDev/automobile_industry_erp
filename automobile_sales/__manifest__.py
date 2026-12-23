@@ -78,7 +78,6 @@
         'views/automobile_rto_views.xml',
         'views/automobile_fancy_number_views.xml',
         'views/automobile_license_plate_views.xml',
-        'views/automobile_rc_book_views.xml',
         'views/sale_order_views.xml',
         'views/stock_picking_views.xml',
         'views/automobile_pdi_line_views.xml',

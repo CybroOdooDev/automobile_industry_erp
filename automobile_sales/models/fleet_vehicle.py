@@ -401,13 +401,12 @@ class FleetVehicle(models.Model):
         readonly=True,
         help='RTO Officer referenced from rto_id.rto_user_id.',
     )
-    rto_rc_book_id = fields.Many2one(
-        'automobile.rc.book',
-        related='rto_id.rc_book_id',
-        string='RC Book',
+    rto_rc_state = fields.Selection(
+        related='rto_id.rc_state',
+        string='RC Book Status',
         store=True,
         readonly=True,
-        help='RC Book referenced from rto_id.rc_book_id.',
+        help='RC Book Status referenced from rto_id.rc_state.',
     )
     rto_rc_number = fields.Char(
         related='rto_id.rc_number',

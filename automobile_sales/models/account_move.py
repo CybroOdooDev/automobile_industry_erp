@@ -10,7 +10,7 @@ class AccountMove(models.Model):
     _inherit = 'account.move'
 
     def _check_automobile_full_payment_gate(self):
-        """Block full payment of an automobile Sales Order while PDI, Insurance, or RTO are incomplete."""
+        """Block full payment of an automobile Sales Order while Insurance Policy is not yet issued."""
         out_invoices = self.filtered(
             lambda m: m.id and m.move_type == 'out_invoice' and m.state == 'posted'
         )
@@ -28,7 +28,7 @@ class AccountMove(models.Model):
                 blockers = order.sudo()._get_automobile_pre_payment_blockers()
                 if blockers:
                     raise UserError(_(
-                        'Sales Order %s cannot be fully paid until PDI, Insurance, and RTO are completed:\n- %s\n\nOnly partial Down Payment is permitted before these records are completed.',
+                        'Sales Order %s cannot be fully paid until the Vehicle Insurance Policy is issued:\n- %s\n\nOnly partial Down Payment is permitted before Insurance is issued.',
                         order.name,
                         '\n- '.join(blockers),
                     ))
@@ -65,7 +65,7 @@ class AccountMove(models.Model):
             and o.state == 'sale'
             and o.is_customer_invoice_paid
             and not o.needs_order_change_approval
-            and not o._get_automobile_pre_payment_blockers()
+            and not o._get_automobile_delivery_blockers()
         )
         if orders:
             orders.sudo()._sync_automobile_delivery_readiness()
