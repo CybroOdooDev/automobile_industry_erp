@@ -1,0 +1,309 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <data noupdate="1">
+        <!-- Demo Dealership Users -->
+        <record id="demo_user_salesperson" model="res.users">
+            <field name="name">Aarav Menon (Salesperson)</field>
+            <field name="login">auto_salesperson</field>
+            <field name="password">auto_salesperson</field>
+            <field name="email">aarav.sales@dealership.example.com</field>
+            <field name="group_ids" eval="[(6, 0, [ref('automobile_sales.group_automobile_salesperson')])]"/>
+        </record>
+
+        <record id="demo_user_sales_manager" model="res.users">
+            <field name="name">Meera Krishnan (Sales Manager)</field>
+            <field name="login">auto_sales_manager</field>
+            <field name="password">auto_sales_manager</field>
+            <field name="email">meera.manager@dealership.example.com</field>
+            <field name="group_ids" eval="[(6, 0, [ref('automobile_sales.group_automobile_sales_manager')])]"/>
+        </record>
+
+        <record id="demo_user_trade_employee" model="res.users">
+            <field name="name">Vikram Das (Trade Employee)</field>
+            <field name="login">auto_trade_employee</field>
+            <field name="password">auto_trade_employee</field>
+            <field name="email">vikram.trade@dealership.example.com</field>
+            <field name="group_ids" eval="[(6, 0, [ref('automobile_sales.group_trade_employee')])]"/>
+        </record>
+
+        <record id="demo_user_trade_inspector" model="res.users">
+            <field name="name">Neha Kapoor (Trade Inspector)</field>
+            <field name="login">auto_trade_inspector</field>
+            <field name="password">auto_trade_inspector</field>
+            <field name="email">neha.inspector@dealership.example.com</field>
+            <field name="group_ids" eval="[(6, 0, [ref('automobile_sales.group_trade_in_inspector')])]"/>
+        </record>
+
+        <record id="demo_user_quality_team" model="res.users">
+            <field name="name">Rohan Verma (Quality PDI)</field>
+            <field name="login">auto_quality_team</field>
+            <field name="password">auto_quality_team</field>
+            <field name="email">rohan.quality@dealership.example.com</field>
+            <field name="group_ids" eval="[(6, 0, [ref('automobile_sales.group_quality_team')])]"/>
+        </record>
+
+        <record id="demo_user_quality_inspector" model="res.users">
+            <field name="name">Ananya Rao (Quality Inspector)</field>
+            <field name="login">auto_quality_inspector</field>
+            <field name="password">auto_quality_inspector</field>
+            <field name="email">ananya.pdi@dealership.example.com</field>
+            <field name="group_ids" eval="[(6, 0, [ref('automobile_sales.group_quality_inspector')])]"/>
+        </record>
+
+        <record id="demo_user_rto_officer" model="res.users">
+            <field name="name">Karthik Nair (RTO Officer)</field>
+            <field name="login">auto_rto_officer</field>
+            <field name="password">auto_rto_officer</field>
+            <field name="email">karthik.rto@dealership.example.com</field>
+            <field name="group_ids" eval="[(6, 0, [ref('automobile_sales.group_rto_registration')])]"/>
+        </record>
+
+        <record id="demo_user_fleet_officer" model="res.users">
+            <field name="name">Siddharth Joshi (Fleet Officer)</field>
+            <field name="login">auto_fleet_officer</field>
+            <field name="password">auto_fleet_officer</field>
+            <field name="email">siddharth.fleet@dealership.example.com</field>
+            <field name="group_ids" eval="[(6, 0, [ref('automobile_sales.group_automobile_fleet_mrp')])]"/>
+        </record>
+
+        <!-- Demo Employees -->
+        <record id="demo_emp_salesperson" model="hr.employee">
+            <field name="name">Aarav Menon</field>
+            <field name="user_id" ref="demo_user_salesperson"/>
+            <field name="work_email">aarav.sales@dealership.example.com</field>
+            <field name="work_phone">+91-9800001001</field>
+        </record>
+
+        <record id="demo_emp_trade_employee" model="hr.employee">
+            <field name="name">Vikram Das</field>
+            <field name="user_id" ref="demo_user_trade_employee"/>
+            <field name="work_email">vikram.trade@dealership.example.com</field>
+            <field name="work_phone">+91-9800001002</field>
+        </record>
+
+        <record id="demo_emp_quality_team" model="hr.employee">
+            <field name="name">Rohan Verma</field>
+            <field name="user_id" ref="demo_user_quality_team"/>
+            <field name="work_email">rohan.quality@dealership.example.com</field>
+            <field name="work_phone">+91-9800001003</field>
+        </record>
+
+        <record id="demo_emp_rto_officer" model="hr.employee">
+            <field name="name">Karthik Nair</field>
+            <field name="user_id" ref="demo_user_rto_officer"/>
+            <field name="work_email">karthik.rto@dealership.example.com</field>
+            <field name="work_phone">+91-9800001004</field>
+        </record>
+
+        <!-- Demo Customers -->
+        <record id="demo_customer_arjun" model="res.partner">
+            <field name="name">Arjun Mehta</field>
+            <field name="email">arjun.mehta@customer.example.com</field>
+            <field name="phone">+91-9811122334</field>
+            <field name="street">42 MG Road</field>
+            <field name="city">Kochi</field>
+            <field name="customer_rank">1</field>
+        </record>
+
+        <record id="demo_customer_priya" model="res.partner">
+            <field name="name">Priya Nair</field>
+            <field name="email">priya.nair@customer.example.com</field>
+            <field name="phone">+91-9822233445</field>
+            <field name="street">18 Marine Drive</field>
+            <field name="city">Kochi</field>
+            <field name="customer_rank">1</field>
+        </record>
+
+        <record id="demo_customer_rahul" model="res.partner">
+            <field name="name">Rahul Sharma</field>
+            <field name="email">rahul.sharma@customer.example.com</field>
+            <field name="phone">+91-9833344556</field>
+            <field name="street">105 Indiranagar</field>
+            <field name="city">Bengaluru</field>
+            <field name="customer_rank">1</field>
+        </record>
+
+        <record id="demo_customer_sneha" model="res.partner">
+            <field name="name">Sneha Iyer</field>
+            <field name="email">sneha.iyer@customer.example.com</field>
+            <field name="phone">+91-9844455667</field>
+            <field name="street">77 Anna Salai</field>
+            <field name="city">Chennai</field>
+            <field name="customer_rank">1</field>
+        </record>
+
+        <!-- Demo Vendors (OEM & HSRP) -->
+        <record id="demo_vendor_oem" model="res.partner">
+            <field name="name">Apex Motors OEM Distributors</field>
+            <field name="is_company" eval="True"/>
+            <field name="email">dispatch@apexmotors.example.com</field>
+            <field name="phone">+91-8040001100</field>
+            <field name="city">Chennai</field>
+            <field name="supplier_rank">1</field>
+        </record>
+
+        <record id="demo_vendor_oem_west" model="res.partner">
+            <field name="name">Western Wheels Plant Logistics</field>
+            <field name="is_company" eval="True"/>
+            <field name="email">plant.dispatch@westernwheels.example.com</field>
+            <field name="phone">+91-2066005500</field>
+            <field name="city">Pune</field>
+            <field name="supplier_rank">1</field>
+        </record>
+
+        <record id="demo_vendor_hsrp" model="res.partner">
+            <field name="name">Rosmerta HSRP Solutions Pvt Ltd</field>
+            <field name="is_company" eval="True"/>
+            <field name="email">orders@rosmerta-hsrp.example.com</field>
+            <field name="phone">+91-8040002200</field>
+            <field name="city">Kochi</field>
+            <field name="supplier_rank">1</field>
+        </record>
+
+        <!-- Demo Insurance Companies & Agents -->
+        <record id="demo_ins_co_hdfc" model="res.partner">
+            <field name="name">HDFC ERGO General Insurance Ltd</field>
+            <field name="is_company" eval="True"/>
+            <field name="is_insurance_company" eval="True"/>
+            <field name="email">motor.underwriting@hdfcergo.example.com</field>
+            <field name="phone">+91-2261582000</field>
+            <field name="city">Mumbai</field>
+        </record>
+
+        <record id="demo_ins_agent_hdfc_1" model="res.partner">
+            <field name="name">Rajesh Kulkarni (HDFC ERGO Agent)</field>
+            <field name="parent_id" ref="demo_ins_co_hdfc"/>
+            <field name="is_company" eval="False"/>
+            <field name="email">rajesh.kulkarni@hdfcergo.example.com</field>
+            <field name="phone">+91-9890011223</field>
+        </record>
+
+        <record id="demo_ins_agent_hdfc_2" model="res.partner">
+            <field name="name">Divya Menon (HDFC ERGO Senior Agent)</field>
+            <field name="parent_id" ref="demo_ins_co_hdfc"/>
+            <field name="is_company" eval="False"/>
+            <field name="email">divya.menon@hdfcergo.example.com</field>
+            <field name="phone">+91-9890011224</field>
+        </record>
+
+        <record id="demo_ins_branch_hdfc_kochi" model="res.partner">
+            <field name="name">Kochi Regional Branch</field>
+            <field name="parent_id" ref="demo_ins_co_hdfc"/>
+            <field name="type">branch</field>
+            <field name="is_company" eval="False"/>
+            <field name="street">MG Road, Ernakulam</field>
+            <field name="city">Kochi</field>
+            <field name="zip">682016</field>
+        </record>
+
+        <record id="demo_ins_co_icici" model="res.partner">
+            <field name="name">ICICI Lombard Motor Insurance</field>
+            <field name="is_company" eval="True"/>
+            <field name="is_insurance_company" eval="True"/>
+            <field name="email">auto.policies@icicilombard.example.com</field>
+            <field name="phone">+91-2261961100</field>
+            <field name="city">Mumbai</field>
+        </record>
+
+        <record id="demo_ins_agent_icici_1" model="res.partner">
+            <field name="name">Suresh Babu (ICICI Lombard Agent)</field>
+            <field name="parent_id" ref="demo_ins_co_icici"/>
+            <field name="is_company" eval="False"/>
+            <field name="email">suresh.babu@icicilombard.example.com</field>
+            <field name="phone">+91-9890022334</field>
+        </record>
+
+        <record id="demo_ins_co_bajaj" model="res.partner">
+            <field name="name">Bajaj Allianz General Insurance</field>
+            <field name="is_company" eval="True"/>
+            <field name="is_insurance_company" eval="True"/>
+            <field name="email">motor.desk@bajajallianz.example.com</field>
+            <field name="phone">+91-2066026666</field>
+            <field name="city">Pune</field>
+        </record>
+
+        <record id="demo_ins_agent_bajaj_1" model="res.partner">
+            <field name="name">Kavitha Pillai (Bajaj Allianz Agent)</field>
+            <field name="parent_id" ref="demo_ins_co_bajaj"/>
+            <field name="is_company" eval="False"/>
+            <field name="email">kavitha.pillai@bajajallianz.example.com</field>
+            <field name="phone">+91-9890033445</field>
+        </record>
+
+        <!-- Demo Insurance Partners & Plans -->
+        <record id="demo_ins_partner_hdfc" model="automobile.vehicle.insurance">
+            <field name="insurance_company_id" ref="demo_ins_co_hdfc"/>
+            <field name="agent_id" ref="demo_ins_agent_hdfc_1"/>
+            <field name="branch_id" ref="demo_ins_branch_hdfc_kochi"/>
+            <field name="branch_location">Kochi Regional Desk</field>
+            <field name="partnership_rate">15.0</field>
+        </record>
+
+        <record id="demo_ins_plan_hdfc_car_b2b" model="automobile.vehicle.insurance.line">
+            <field name="insurance_id" ref="demo_ins_partner_hdfc"/>
+            <field name="vehicle_type_id" ref="automobile_sales.vehicle_type_car"/>
+            <field name="insurance_type">bumper_to_bumper</field>
+            <field name="min_years">1</field>
+            <field name="rate_pct">3.2</field>
+        </record>
+
+        <record id="demo_ins_plan_hdfc_car_comp" model="automobile.vehicle.insurance.line">
+            <field name="insurance_id" ref="demo_ins_partner_hdfc"/>
+            <field name="vehicle_type_id" ref="automobile_sales.vehicle_type_car"/>
+            <field name="insurance_type">comprehensive</field>
+            <field name="min_years">1</field>
+            <field name="rate_pct">2.6</field>
+        </record>
+
+        <record id="demo_ins_plan_hdfc_bike_comp" model="automobile.vehicle.insurance.line">
+            <field name="insurance_id" ref="demo_ins_partner_hdfc"/>
+            <field name="vehicle_type_id" ref="automobile_sales.vehicle_type_bike"/>
+            <field name="insurance_type">comprehensive</field>
+            <field name="min_years">1</field>
+            <field name="rate_pct">2.2</field>
+        </record>
+
+        <record id="demo_ins_partner_icici" model="automobile.vehicle.insurance">
+            <field name="insurance_company_id" ref="demo_ins_co_icici"/>
+            <field name="agent_id" ref="demo_ins_agent_icici_1"/>
+            <field name="branch_location">Bengaluru Hub</field>
+            <field name="partnership_rate">12.5</field>
+        </record>
+
+        <record id="demo_ins_plan_icici_car_zdep" model="automobile.vehicle.insurance.line">
+            <field name="insurance_id" ref="demo_ins_partner_icici"/>
+            <field name="vehicle_type_id" ref="automobile_sales.vehicle_type_car"/>
+            <field name="insurance_type">zero_dep</field>
+            <field name="min_years">1</field>
+            <field name="rate_pct">3.8</field>
+        </record>
+
+        <record id="demo_ins_plan_icici_car_tp" model="automobile.vehicle.insurance.line">
+            <field name="insurance_id" ref="demo_ins_partner_icici"/>
+            <field name="vehicle_type_id" ref="automobile_sales.vehicle_type_car"/>
+            <field name="insurance_type">third_party</field>
+            <field name="min_years">3</field>
+            <field name="rate_pct">1.8</field>
+        </record>
+
+        <record id="demo_ins_partner_bajaj" model="automobile.vehicle.insurance">
+            <field name="insurance_company_id" ref="demo_ins_co_bajaj"/>
+            <field name="agent_id" ref="demo_ins_agent_bajaj_1"/>
+            <field name="branch_location">Chennai South</field>
+            <field name="partnership_rate">14.0</field>
+        </record>
+
+        <record id="demo_ins_plan_bajaj_car_comp" model="automobile.vehicle.insurance.line">
+            <field name="insurance_id" ref="demo_ins_partner_bajaj"/>
+            <field name="vehicle_type_id" ref="automobile_sales.vehicle_type_car"/>
+            <field name="insurance_type">comprehensive</field>
+            <field name="min_years">1</field>
+            <field name="rate_pct">2.75</field>
+        </record>
+
+        <!-- Set Default HSRP Vendor on Main Company -->
+        <record id="base.main_company" model="res.company">
+            <field name="automobile_hsrp_vendor_id" ref="demo_vendor_hsrp"/>
+        </record>
+    </data>
+</odoo>

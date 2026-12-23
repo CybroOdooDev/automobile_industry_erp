@@ -2,12 +2,112 @@
 
 from odoo import api, fields, models, _
 from odoo.exceptions import UserError, ValidationError
+from odoo.fields import Domain
 
 
 class ProductTemplate(models.Model):
     """Automobile dealership extensions for product.template."""
 
     _inherit = 'product.template'
+
+    store_by = fields.Selection(
+        selection_add=[('serial_engine', 'By Unique Chassis & Engine No.')],
+        ondelete={'serial_engine': lambda recs: recs.write({'store_by': 'serial'})},
+    )
+    track_by_chassis_engine = fields.Boolean(
+        string='Track by Unique Chassis & Engine No.',
+        default=False,
+        copy=True,
+        help='Store inventory units with unique Chassis No. and Engine No. (quantity 1 each).',
+    )
+    is_serial_engine_tracked = fields.Boolean(
+        string='Tracked by Chassis & Engine No.',
+        compute='_compute_is_serial_engine_tracked',
+        store=True,
+    )
+
+    @api.depends('is_storable', 'tracking', 'track_by_chassis_engine', 'product_variant_ids.is_vehicle')
+    def _compute_is_serial_engine_tracked(self):
+        for template in self:
+            template.is_serial_engine_tracked = bool(
+                template.is_storable
+                and template.tracking == 'serial'
+                and (
+                    template.track_by_chassis_engine
+                    or any(template.sudo().product_variant_ids.mapped('is_vehicle'))
+                )
+            )
+
+    @api.depends('is_storable', 'tracking', 'track_by_chassis_engine', 'product_variant_ids.is_vehicle')
+    def _compute_store_by(self):
+        """Show 'By Unique Chassis & Engine No.' on serial_engine and vehicle products while keeping tracking='serial'."""
+        super()._compute_store_by()
+        for template in self:
+            if (
+                template.is_storable
+                and template.tracking == 'serial'
+                and (
+                    template.track_by_chassis_engine
+                    or any(template.sudo().product_variant_ids.mapped('is_vehicle'))
+                )
+            ):
+                template.store_by = 'serial_engine'
+
+    def _set_store_by(self):
+        """Map 'serial_engine' to storable serial tracking in core stock."""
+        serial_engine_tmpls = self.filtered(lambda t: t.store_by == 'serial_engine')
+        other_tmpls = self - serial_engine_tmpls
+        if other_tmpls:
+            super(ProductTemplate, other_tmpls)._set_store_by()
+            to_clear = other_tmpls.filtered(
+                lambda t: t.track_by_chassis_engine and not any(t.sudo().product_variant_ids.mapped('is_vehicle'))
+            )
+            if to_clear:
+                to_clear.write({'track_by_chassis_engine': False})
+        for template in serial_engine_tmpls:
+            is_storable = template.type == 'consu'
+            template.write({
+                'is_storable': is_storable,
+                'tracking': 'serial' if is_storable else False,
+                'track_by_chassis_engine': is_storable,
+            })
+
+    def _search_store_by(self, operator, value):
+        """Support searching store_by='serial_engine' and 'serial' accurately on product templates."""
+        if operator != 'in':
+            return NotImplemented
+        storable = Domain('is_storable', '=', True)
+        serial_engine_dom = (
+            storable
+            & Domain('tracking', '=', 'serial')
+            & (Domain('track_by_chassis_engine', '=', True) | Domain('product_variant_ids.is_vehicle', '=', True))
+        )
+        serial_only_dom = (
+            storable
+            & Domain('tracking', '=', 'serial')
+            & Domain('track_by_chassis_engine', '=', False)
+            & Domain('product_variant_ids.is_vehicle', '=', False)
+        )
+        domains = {
+            'untracked': Domain('is_storable', '=', False),
+            'quantity': storable & Domain('tracking', '=', False),
+            'lot': storable & Domain('tracking', '=', 'lot'),
+            'serial': serial_only_dom,
+            'serial_engine': serial_engine_dom,
+        }
+        return Domain.OR(domains.get(v, Domain.FALSE) for v in value)
+
+    @api.model_create_multi
+    def create(self, vals_list):
+        prepared = []
+        for vals in vals_list:
+            v = dict(vals)
+            if v.get('store_by') == 'serial_engine' and v.get('type', 'consu') == 'consu':
+                v['is_storable'] = True
+                v['tracking'] = 'serial'
+                v['track_by_chassis_engine'] = True
+            prepared.append(v)
+        return super().create(prepared)
 
     def copy(self, default=None):
         """Handle copy."""
@@ -22,7 +122,7 @@ class ProductTemplate(models.Model):
     def write(self, vals):
         """Update records while enforcing dealership workflow locks and syncs."""
         if not self.env.context.get('skip_vehicle_serial_sync') and (
-            ('store_by' in vals and vals['store_by'] != 'serial')
+            ('store_by' in vals and vals['store_by'] not in ('serial', 'serial_engine'))
             or ('tracking' in vals and vals['tracking'] != 'serial')
             or ('is_storable' in vals and not vals['is_storable'])
         ):
@@ -34,13 +134,19 @@ class ProductTemplate(models.Model):
                 forced_vals = dict(vals)
                 forced_vals['is_storable'] = True
                 forced_vals['tracking'] = 'serial'
+                forced_vals['track_by_chassis_engine'] = True
                 if 'store_by' in forced_vals:
-                    forced_vals['store_by'] = 'serial'
+                    forced_vals['store_by'] = 'serial_engine'
                 other_tmpls = self - vehicle_tmpls
                 res = super(ProductTemplate, vehicle_tmpls.with_context(skip_vehicle_serial_sync=True)).write(forced_vals)
                 if other_tmpls:
                     super(ProductTemplate, other_tmpls).write(vals)
                 return res
+            elif 'store_by' not in vals:
+                non_veh_clear = self.filtered(lambda t: t.track_by_chassis_engine)
+                if non_veh_clear:
+                    vals = dict(vals)
+                    vals['track_by_chassis_engine'] = False
         return super().write(vals)
 
 
@@ -93,6 +199,20 @@ class ProductProduct(models.Model):
         copy=False,
         help='Exact per-variant Ex-Showroom price synced from Fleet Vehicle (car_value).',
     )
+    is_serial_engine_tracked = fields.Boolean(
+        string='Tracked by Chassis & Engine No.',
+        compute='_compute_product_serial_engine_tracked',
+        store=True,
+    )
+
+    @api.depends('is_vehicle', 'is_storable', 'tracking', 'product_tmpl_id.track_by_chassis_engine')
+    def _compute_product_serial_engine_tracked(self):
+        for prod in self:
+            prod.is_serial_engine_tracked = bool(
+                prod.is_storable
+                and prod.tracking == 'serial'
+                and (prod.is_vehicle or prod.product_tmpl_id.track_by_chassis_engine)
+            )
 
     def _compute_fleet_vehicle_count(self):
         """Compute fleet vehicle count."""
@@ -133,7 +253,7 @@ class ProductProduct(models.Model):
                 rec.is_vehicle_accessory = False
                 rec.is_storable = True
                 rec.tracking = 'serial'
-                rec.store_by = 'serial'
+                rec.store_by = 'serial_engine'
 
     @api.onchange('is_vehicle')
     def _onchange_is_vehicle(self):
@@ -143,7 +263,7 @@ class ProductProduct(models.Model):
                 rec.is_vehicle_accessory = False
                 rec.is_storable = True
                 rec.tracking = 'serial'
-                rec.store_by = 'serial'
+                rec.store_by = 'serial_engine'
 
     @api.onchange('store_by', 'tracking', 'is_storable')
     def _onchange_vehicle_store_by(self):
@@ -152,7 +272,7 @@ class ProductProduct(models.Model):
             if rec.is_vehicle:
                 rec.is_storable = True
                 rec.tracking = 'serial'
-                rec.store_by = 'serial'
+                rec.store_by = 'serial_engine'
 
     @api.onchange('is_vehicle_accessory')
     def _onchange_is_vehicle_accessory(self):
@@ -172,6 +292,7 @@ class ProductProduct(models.Model):
             vehicle_products.mapped('product_tmpl_id').sudo().write({
                 'is_storable': True,
                 'tracking': 'serial',
+                'track_by_chassis_engine': True,
             })
 
     @api.constrains('is_vehicle', 'is_vehicle_accessory', 'type', 'is_storable', 'tracking', 'parent_fleet_model_id', 'fleet_model_id', 'active')
@@ -182,9 +303,9 @@ class ProductProduct(models.Model):
                 raise ValidationError(_('A product cannot be both a Vehicle and an Accessory.'))
             if (rec.is_vehicle or rec.is_vehicle_accessory) and rec.type != 'consu':
                 raise ValidationError(_('Vehicle and Accessory flags require Product Type = Goods.'))
-            if rec.is_vehicle and (not rec.is_storable or rec.tracking != 'serial' or rec.store_by != 'serial'):
+            if rec.is_vehicle and (not rec.is_storable or rec.tracking != 'serial' or rec.store_by not in ('serial', 'serial_engine')):
                 raise ValidationError(_(
-                    'Vehicle products must always be tracked by Unique Serial Number.'
+                    'Vehicle products must always be tracked by Unique Chassis & Engine No.'
                 ))
             if rec.is_vehicle and rec.active:
                 if not rec.parent_fleet_model_id or not rec.fleet_model_id:
@@ -260,7 +381,12 @@ class ProductProduct(models.Model):
             if item.get('is_vehicle') and item.get('type', 'consu') == 'consu':
                 item['is_storable'] = True
                 item['tracking'] = 'serial'
-                item['store_by'] = 'serial'
+                item['track_by_chassis_engine'] = True
+                item['store_by'] = 'serial_engine'
+            elif item.get('store_by') == 'serial_engine' and item.get('type', 'consu') == 'consu':
+                item['is_storable'] = True
+                item['tracking'] = 'serial'
+                item['track_by_chassis_engine'] = True
             prepared.append(item)
         products = super().create(prepared)
         for prod in products.filtered(lambda p: p.fleet_model_id and p.active and not p.fleet_model_id.product_id):
@@ -308,7 +434,7 @@ class ProductProduct(models.Model):
         setting_vehicle_true = vals.get('is_vehicle') is True
         unsetting_vehicle = 'is_vehicle' in vals and not vals['is_vehicle']
         non_serial_tracking_write = (
-            ('store_by' in vals and vals['store_by'] != 'serial')
+            ('store_by' in vals and vals['store_by'] not in ('serial', 'serial_engine'))
             or ('tracking' in vals and vals['tracking'] != 'serial')
             or ('is_storable' in vals and not vals['is_storable'])
         )
@@ -320,7 +446,8 @@ class ProductProduct(models.Model):
                 forced_vals = dict(vals)
                 forced_vals['is_storable'] = True
                 forced_vals['tracking'] = 'serial'
-                forced_vals['store_by'] = 'serial'
+                forced_vals['track_by_chassis_engine'] = True
+                forced_vals['store_by'] = 'serial_engine'
                 res = super(ProductProduct, consu_recs.with_context(skip_vehicle_serial_sync=True)).write(forced_vals)
                 if other_recs:
                     super(ProductProduct, other_recs).write(vals)
@@ -333,8 +460,9 @@ class ProductProduct(models.Model):
                 forced_vals = dict(vals)
                 forced_vals['is_storable'] = True
                 forced_vals['tracking'] = 'serial'
+                forced_vals['track_by_chassis_engine'] = True
                 if 'store_by' in forced_vals:
-                    forced_vals['store_by'] = 'serial'
+                    forced_vals['store_by'] = 'serial_engine'
                 res = super(ProductProduct, vehicle_recs.with_context(skip_vehicle_serial_sync=True)).write(forced_vals)
                 if other_recs:
                     super(ProductProduct, other_recs).write(vals)

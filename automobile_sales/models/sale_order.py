@@ -1952,6 +1952,41 @@ class SaleOrder(models.Model):
                     if picking.state == 'draft':
                         picking.sudo().action_confirm()
                     picking.sudo().action_assign()
+                    target_lot = order.fleet_vehicle_id.lot_id if order.fleet_vehicle_id else False
+                    if target_lot:
+                        veh_prod = order.fleet_vehicle_id.product_id or order.vehicle_product_id
+                        veh_move = picking.move_ids.filtered(
+                            lambda m: m.product_id == veh_prod and m.state not in ('done', 'cancel')
+                        )[:1]
+                        if veh_move and target_lot.product_id == veh_move.product_id:
+                            if target_lot not in veh_move.move_line_ids.mapped('lot_id'):
+                                Quant = self.env['stock.quant'].sudo()
+                                avail = Quant._get_available_quantity(
+                                    veh_move.product_id,
+                                    veh_move.location_id,
+                                    lot_id=target_lot,
+                                )
+                                if avail >= 1.0:
+                                    veh_move.sudo()._do_unreserve()
+                                    Quant._update_reserved_quantity(
+                                        veh_move.product_id,
+                                        veh_move.location_id,
+                                        1.0,
+                                        lot_id=target_lot,
+                                    )
+                                    self.env['stock.move.line'].sudo().create({
+                                        'move_id': veh_move.id,
+                                        'picking_id': picking.id,
+                                        'product_id': veh_move.product_id.id,
+                                        'product_uom_id': veh_move.product_uom.id,
+                                        'location_id': veh_move.location_id.id,
+                                        'location_dest_id': veh_move.location_dest_id.id,
+                                        'lot_id': target_lot.id,
+                                        'chassis_number': target_lot.chassis_number,
+                                        'engine_number': target_lot.engine_number,
+                                        'quantity': 1.0,
+                                        'company_id': picking.company_id.id,
+                                    })
             if out_pickings and order.pdi_id and not order.pdi_id.picking_id:
                 order.pdi_id.sudo().with_context(skip_state_lock=True).write({'picking_id': out_pickings[:1].id})
             order.invalidate_recordset(['is_customer_invoice_paid'])

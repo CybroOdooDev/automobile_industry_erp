@@ -211,6 +211,22 @@ class FleetVehicle(models.Model):
         index=True,
         help='Vehicle Product linked to this record.',
     )
+    engine_number = fields.Char(
+        string='Engine Number',
+        copy=False,
+        tracking=True,
+        index=True,
+        help='Unique Engine Number for this vehicle.',
+    )
+    lot_id = fields.Many2one(
+        'stock.lot',
+        string='Serial / Lot (Chassis)',
+        copy=False,
+        tracking=True,
+        index=True,
+        check_company=True,
+        help='Inventory serial lot record linked to this physical vehicle.',
+    )
     sale_order_id = fields.Many2one(
         'sale.order',
         string='Assigned Sales Order',
@@ -731,8 +747,8 @@ class FleetVehicle(models.Model):
                     variant_vals['is_storable'] = True
                 if variant.tracking != 'serial':
                     variant_vals['tracking'] = 'serial'
-                if variant.store_by != 'serial':
-                    variant_vals['store_by'] = 'serial'
+                if variant.store_by != 'serial_engine':
+                    variant_vals['store_by'] = 'serial_engine'
                 if variant.fleet_model_id != vehicle.model_id:
                     variant_vals['fleet_model_id'] = vehicle.model_id.id
                 if variant.parent_fleet_model_id.id != parent_id:
@@ -761,12 +777,17 @@ class FleetVehicle(models.Model):
             return
         if self.product_id.tracking == 'serial':
             Lot = self.env['stock.lot'].sudo().with_company(company)
-            serial_name = (
+            chassis_no = (
                 (self.vin_sn or '').strip()
-                or self.env['ir.sequence'].sudo().next_by_code('stock.lot.serial')
                 or f'VEH-{self.id}'
             )
+            engine_no = (self.engine_number or '').strip() or f'ENG-{chassis_no}'
+            serial_name = Lot._format_serial_engine_name(chassis_no, engine_no)
             lot = Lot.search([
+                ('chassis_number', '=', chassis_no),
+                ('product_id', '=', self.product_id.id),
+                ('company_id', '=', company.id),
+            ], limit=1) or Lot.search([
                 ('name', '=', serial_name),
                 ('product_id', '=', self.product_id.id),
                 ('company_id', '=', company.id),
@@ -774,9 +795,20 @@ class FleetVehicle(models.Model):
             if not lot:
                 lot = Lot.create({
                     'name': serial_name,
+                    'chassis_number': chassis_no,
+                    'engine_number': engine_no,
                     'product_id': self.product_id.id,
                     'company_id': company.id,
                 })
+            updates = {}
+            if self.lot_id != lot:
+                updates['lot_id'] = lot.id
+            if not self.vin_sn:
+                updates['vin_sn'] = chassis_no
+            if self.engine_number != engine_no:
+                updates['engine_number'] = engine_no
+            if updates:
+                self.with_context(skip_fleet_product_sync=True).write(updates)
             existing_qty = sum(Quant._gather(self.product_id, warehouse.lot_stock_id, lot_id=lot).mapped('quantity'))
             if existing_qty < 1.0:
                 Quant.with_context(inventory_mode=True).create({
@@ -800,7 +832,71 @@ class FleetVehicle(models.Model):
             vals['license_plate'] = vals['license_plate'].strip() or False
         if 'vin_sn' in vals and isinstance(vals['vin_sn'], str):
             vals['vin_sn'] = vals['vin_sn'].strip() or False
+        if 'engine_number' in vals and isinstance(vals['engine_number'], str):
+            vals['engine_number'] = vals['engine_number'].strip() or False
         return vals
+
+    @api.constrains('vin_sn', 'engine_number', 'company_id', 'active')
+    def _check_unique_engine_number(self):
+        """Ensure Chassis/VIN and Engine Number are unique and not identical across active vehicles."""
+        for vehicle in self.filtered(lambda v: v.active):
+            vin = (vehicle.vin_sn or '').strip()
+            engine = (vehicle.engine_number or '').strip()
+            if vin and engine and vin.casefold() == engine.casefold():
+                raise ValidationError(_(
+                    'Chassis Number and Engine Number cannot be the same (%s).',
+                    vin,
+                ))
+            if engine:
+                dup = self.search([
+                    ('id', '!=', vehicle.id),
+                    ('engine_number', '=', engine),
+                    ('company_id', 'in', [vehicle.company_id.id, False]),
+                    ('active', '=', True),
+                ], limit=1)
+                if dup:
+                    raise ValidationError(_(
+                        'Engine Number "%s" already exists on vehicle %s.',
+                        engine,
+                        dup.display_name,
+                    ))
+                dup_vin = self.search([
+                    ('id', '!=', vehicle.id),
+                    ('vin_sn', '=', engine),
+                    ('company_id', 'in', [vehicle.company_id.id, False]),
+                    ('active', '=', True),
+                ], limit=1)
+                if dup_vin:
+                    raise ValidationError(_(
+                        'Engine Number "%s" matches an existing Chassis Number on vehicle %s.',
+                        engine,
+                        dup_vin.display_name,
+                    ))
+            if vin:
+                dup_vin_self = self.search([
+                    ('id', '!=', vehicle.id),
+                    ('vin_sn', '=', vin),
+                    ('company_id', 'in', [vehicle.company_id.id, False]),
+                    ('active', '=', True),
+                ], limit=1)
+                if dup_vin_self:
+                    raise ValidationError(_(
+                        'Chassis Number "%s" already exists on vehicle %s.',
+                        vin,
+                        dup_vin_self.display_name,
+                    ))
+                dup_eng_self = self.search([
+                    ('id', '!=', vehicle.id),
+                    ('engine_number', '=', vin),
+                    ('company_id', 'in', [vehicle.company_id.id, False]),
+                    ('active', '=', True),
+                ], limit=1)
+                if dup_eng_self:
+                    raise ValidationError(_(
+                        'Chassis Number "%s" matches an existing Engine Number on vehicle %s.',
+                        vin,
+                        dup_eng_self.display_name,
+                    ))
 
     @api.model_create_multi
     def create(self, vals_list):

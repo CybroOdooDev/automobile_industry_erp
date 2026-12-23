@@ -1,7 +1,676 @@
 # -*- coding: utf-8 -*-
 
 from odoo import api, fields, models, _
-from odoo.exceptions import UserError
+from odoo.exceptions import UserError, ValidationError
+
+
+class StockLot(models.Model):
+    """Automobile serial extensions storing unique Engine Number and vehicle link."""
+
+    _inherit = 'stock.lot'
+
+    chassis_number = fields.Char(
+        string='Chassis No.',
+        copy=False,
+        index=True,
+        tracking=True,
+        help='Unique chassis number provided by the vendor for this serial unit.',
+    )
+    engine_number = fields.Char(
+        string='Engine No.',
+        copy=False,
+        index=True,
+        tracking=True,
+        help='Unique engine number provided by the vendor for this serial unit.',
+    )
+    is_serial_engine_tracked = fields.Boolean(
+        related='product_id.is_serial_engine_tracked',
+        string='Tracked by Chassis & Engine No.',
+        store=True,
+    )
+    is_vehicle_lot = fields.Boolean(
+        related='product_id.is_vehicle',
+        string='Is Vehicle Serial',
+        store=True,
+    )
+    fleet_vehicle_id = fields.Many2one(
+        'fleet.vehicle',
+        string='Fleet Vehicle',
+        compute='_compute_fleet_vehicle_id',
+        help='Linked Fleet Vehicle record for this unit.',
+    )
+
+    @api.model
+    def _format_serial_engine_name(self, chassis_no, engine_no):
+        """Return the combined read-only Serial Number from Chassis No. and Engine No."""
+        c = (chassis_no or '').strip()
+        e = (engine_no or '').strip()
+        if c and e:
+            return f'{c} / {e}'
+        return c or e or False
+
+    @api.depends('product_id', 'chassis_number', 'engine_number')
+    def _compute_name(self):
+        se_lots = self.filtered(lambda l: l.product_id.is_serial_engine_tracked)
+        other_lots = self - se_lots
+        if other_lots:
+            super(StockLot, other_lots)._compute_name()
+        for lot in se_lots:
+            if lot.chassis_number and lot.engine_number:
+                lot.name = self._format_serial_engine_name(lot.chassis_number, lot.engine_number)
+            else:
+                lot.name = False
+
+    @api.onchange('chassis_number', 'engine_number', 'product_id')
+    def _onchange_serial_engine_parts(self):
+        for lot in self:
+            if lot.product_id.is_serial_engine_tracked:
+                if lot.chassis_number and lot.engine_number:
+                    lot.name = self._format_serial_engine_name(lot.chassis_number, lot.engine_number)
+                else:
+                    lot.name = False
+
+    def _compute_fleet_vehicle_id(self):
+        FleetVehicle = self.env['fleet.vehicle'].sudo()
+        if not self.ids:
+            for lot in self:
+                lot.fleet_vehicle_id = False
+            return
+        vehicles_by_lot = FleetVehicle.search([('lot_id', 'in', self.ids)])
+        lot_map = {v.lot_id.id: v for v in vehicles_by_lot if v.lot_id}
+        missing_lots = [l for l in self if l.id not in lot_map and (l.chassis_number or l.name)]
+        vin_map = {}
+        if missing_lots:
+            vins = [l.chassis_number or l.name for l in missing_lots]
+            for v in FleetVehicle.search([('vin_sn', 'in', vins)]):
+                if v.vin_sn and v.vin_sn not in vin_map:
+                    vin_map[v.vin_sn] = v
+        for lot in self:
+            key = lot.chassis_number or lot.name
+            lot.fleet_vehicle_id = lot_map.get(lot.id) or vin_map.get(key) or False
+
+    @api.model
+    def _validate_serial_engine_pair(self, product, chassis_no, engine_no, company_id=False, exclude_lot_id=False):
+        """Ensure Chassis No. and Engine No. are unique and never identical."""
+        chassis = (chassis_no or '').strip()
+        engine = (engine_no or '').strip()
+        if chassis and engine and chassis.casefold() == engine.casefold():
+            raise ValidationError(_(
+                'Chassis No. and Engine No. cannot be the same (%s).',
+                chassis,
+            ))
+
+        StockLot = self.env['stock.lot'].sudo()
+        FleetVehicle = self.env['fleet.vehicle'].sudo()
+        company_ids = [company_id, False]
+        is_se = bool(product and product.is_serial_engine_tracked)
+
+        if engine:
+            lot_eng_domain = [
+                ('engine_number', '=', engine),
+                ('company_id', 'in', company_ids),
+            ]
+            if exclude_lot_id:
+                lot_eng_domain.append(('id', '!=', exclude_lot_id))
+            dup_lot_eng = StockLot.search(lot_eng_domain, limit=1)
+            if dup_lot_eng and (dup_lot_eng.chassis_number or dup_lot_eng.name) != chassis:
+                raise ValidationError(_(
+                    'Engine No. "%s" is already assigned to Serial "%s".',
+                    engine,
+                    dup_lot_eng.display_name,
+                ))
+
+            lot_ch_as_eng_domain = [
+                ('is_serial_engine_tracked', '=', True),
+                ('company_id', 'in', company_ids),
+                '|', ('chassis_number', '=', engine), ('name', '=', engine),
+            ]
+            if exclude_lot_id:
+                lot_ch_as_eng_domain.append(('id', '!=', exclude_lot_id))
+            dup_lot_ch = StockLot.search(lot_ch_as_eng_domain, limit=1)
+            if dup_lot_ch:
+                raise ValidationError(_(
+                    'Engine No. "%s" cannot match existing Chassis No. on %s.',
+                    engine,
+                    dup_lot_ch.display_name,
+                ))
+
+            dup_eng_veh = FleetVehicle.search([
+                ('engine_number', '=', engine),
+                ('company_id', 'in', company_ids),
+                ('active', '=', True),
+            ], limit=1)
+            if dup_eng_veh and dup_eng_veh.vin_sn != chassis:
+                raise ValidationError(_(
+                    'Engine No. "%s" already exists on vehicle %s.',
+                    engine,
+                    dup_eng_veh.display_name,
+                ))
+
+            dup_vin_veh_eng = FleetVehicle.search([
+                ('vin_sn', '=', engine),
+                ('company_id', 'in', company_ids),
+                ('active', '=', True),
+            ], limit=1)
+            if dup_vin_veh_eng:
+                raise ValidationError(_(
+                    'Engine No. "%s" matches an existing Chassis No. on vehicle %s.',
+                    engine,
+                    dup_vin_veh_eng.display_name,
+                ))
+
+        if chassis and is_se:
+            lot_ch_domain = [
+                ('is_serial_engine_tracked', '=', True),
+                ('company_id', 'in', company_ids),
+                '|', ('chassis_number', '=', chassis), ('name', '=', chassis),
+            ]
+            if exclude_lot_id:
+                lot_ch_domain.append(('id', '!=', exclude_lot_id))
+            dup_lot_ch_self = StockLot.search(lot_ch_domain, limit=1)
+            if dup_lot_ch_self and (dup_lot_ch_self.engine_number or '') != engine:
+                raise ValidationError(_(
+                    'Chassis No. "%s" already exists on serial record %s.',
+                    chassis,
+                    dup_lot_ch_self.display_name,
+                ))
+
+            lot_eng_as_ch_domain = [
+                ('engine_number', '=', chassis),
+                ('company_id', 'in', company_ids),
+            ]
+            if exclude_lot_id:
+                lot_eng_as_ch_domain.append(('id', '!=', exclude_lot_id))
+            dup_lot_as_ch = StockLot.search(lot_eng_as_ch_domain, limit=1)
+            if dup_lot_as_ch:
+                raise ValidationError(_(
+                    'Chassis No. "%s" cannot match existing Engine No. on %s.',
+                    chassis,
+                    dup_lot_as_ch.display_name,
+                ))
+
+            dup_vin_veh = FleetVehicle.search([
+                ('vin_sn', '=', chassis),
+                ('company_id', 'in', company_ids),
+                ('active', '=', True),
+            ], limit=1)
+            if dup_vin_veh and dup_vin_veh.engine_number and dup_vin_veh.engine_number != engine:
+                raise ValidationError(_(
+                    'Chassis No. "%s" already belongs to vehicle %s with Engine No. "%s".',
+                    chassis,
+                    dup_vin_veh.display_name,
+                    dup_vin_veh.engine_number,
+                ))
+
+    @api.constrains('name', 'chassis_number', 'engine_number', 'product_id', 'company_id')
+    def _check_unique_vehicle_engine_number(self):
+        for lot in self:
+            if not lot.is_serial_engine_tracked and not lot.engine_number and not lot.chassis_number:
+                continue
+            if lot.is_serial_engine_tracked:
+                chassis = (lot.chassis_number or '').strip()
+                engine = (lot.engine_number or '').strip()
+                if not chassis or not engine:
+                    raise ValidationError(_(
+                        'Both Chassis No. and Engine No. are required for Serial "%s".',
+                        lot.name or lot.product_id.display_name,
+                    ))
+                expected_name = self._format_serial_engine_name(chassis, engine)
+                if lot.name != expected_name:
+                    raise ValidationError(_(
+                        'Serial Number for "%s" must equal the combination "%s".',
+                        lot.product_id.display_name,
+                        expected_name,
+                    ))
+            self._validate_serial_engine_pair(
+                product=lot.product_id,
+                chassis_no=lot.chassis_number,
+                engine_no=lot.engine_number,
+                company_id=lot.company_id.id if lot.company_id else False,
+                exclude_lot_id=lot.id,
+            )
+
+    @api.model_create_multi
+    def create(self, vals_list):
+        Product = self.env['product.product']
+        cleaned = []
+        for vals in vals_list:
+            v = dict(vals)
+            for fname in ('name', 'chassis_number', 'engine_number'):
+                if fname in v and isinstance(v[fname], str):
+                    v[fname] = v[fname].strip() or False
+            prod = Product.browse(v['product_id']) if v.get('product_id') else Product
+            if prod and prod.is_serial_engine_tracked:
+                chassis = (v.get('chassis_number') or '').strip()
+                engine = (v.get('engine_number') or '').strip()
+                if not chassis or not engine:
+                    raise ValidationError(_(
+                        'Both Chassis No. and Engine No. are required for "%s".',
+                        prod.display_name,
+                    ))
+                v['name'] = self._format_serial_engine_name(chassis, engine)
+            cleaned.append(v)
+        return super().create(cleaned)
+
+    def write(self, vals):
+        vals = dict(vals)
+        for fname in ('name', 'chassis_number', 'engine_number'):
+            if fname in vals and isinstance(vals[fname], str):
+                vals[fname] = vals[fname].strip() or False
+        if any(k in vals for k in ('chassis_number', 'engine_number', 'name')):
+            se_lots = self.filtered('is_serial_engine_tracked')
+            other_lots = self - se_lots
+            if other_lots:
+                super(StockLot, other_lots).write(vals)
+            for lot in se_lots:
+                lot_vals = dict(vals)
+                chassis = lot_vals.get('chassis_number', lot.chassis_number)
+                engine = lot_vals.get('engine_number', lot.engine_number)
+                if chassis and engine:
+                    lot_vals['name'] = self._format_serial_engine_name(chassis, engine)
+                super(StockLot, lot).write(lot_vals)
+            return True
+        return super().write(vals)
+
+
+class StockMoveLine(models.Model):
+    """Capture vendor Chassis No. & Engine No. on receipts and auto-form combined Serial Number."""
+
+    _inherit = 'stock.move.line'
+
+    is_serial_engine_tracked = fields.Boolean(
+        related='product_id.is_serial_engine_tracked',
+        string='Tracked by Chassis & Engine No.',
+    )
+    is_vehicle_product = fields.Boolean(
+        related='product_id.is_vehicle',
+        string='Is Vehicle',
+    )
+    chassis_number = fields.Char(
+        string='Chassis No.',
+        copy=False,
+        index=True,
+        help='Unique chassis number provided by the vendor before Serial Number creation.',
+    )
+    engine_number = fields.Char(
+        string='Engine No.',
+        copy=False,
+        index=True,
+        help='Unique engine number provided by the vendor before Serial Number creation.',
+    )
+
+    @api.onchange('lot_id')
+    def _onchange_lot_id_engine_number(self):
+        for line in self:
+            if line.lot_id:
+                if line.lot_id.chassis_number:
+                    line.chassis_number = line.lot_id.chassis_number
+                if line.lot_id.engine_number:
+                    line.engine_number = line.lot_id.engine_number
+
+    @api.onchange('chassis_number', 'engine_number', 'lot_id')
+    def _onchange_serial_engine_parts(self):
+        StockLot = self.env['stock.lot']
+        for line in self:
+            if line.is_serial_engine_tracked and not line.lot_id:
+                if line.chassis_number and line.engine_number:
+                    line.lot_name = StockLot._format_serial_engine_name(line.chassis_number, line.engine_number)
+                else:
+                    line.lot_name = False
+
+    @api.constrains('product_id', 'chassis_number', 'engine_number', 'quantity')
+    def _check_serial_engine_move_line(self):
+        for line in self.filtered(lambda ml: ml.product_id.is_serial_engine_tracked):
+            chassis_no = (line.chassis_number or (line.lot_id.chassis_number if line.lot_id else '') or '').strip()
+            engine_no = (line.engine_number or (line.lot_id.engine_number if line.lot_id else '') or '').strip()
+            if chassis_no and engine_no and chassis_no.casefold() == engine_no.casefold():
+                raise ValidationError(_(
+                    'Chassis No. and Engine No. cannot be the same (%s).',
+                    chassis_no,
+                ))
+            if (chassis_no or engine_no) and line.quantity and line.product_id.uom_id.compare(line.quantity, 1.0) > 0:
+                raise ValidationError(_(
+                    'Quantity must be 1 for Chassis/Engine tracked product "%s".',
+                    line.product_id.display_name,
+                ))
+
+    @api.model_create_multi
+    def create(self, vals_list):
+        Product = self.env['product.product']
+        Move = self.env['stock.move']
+        StockLot = self.env['stock.lot']
+        prepared = []
+        for raw_vals in vals_list:
+            v = dict(raw_vals)
+            for fname in ('chassis_number', 'engine_number', 'lot_name'):
+                if fname in v and isinstance(v[fname], str):
+                    v[fname] = v[fname].strip() or False
+            prod = Product.browse(v['product_id']) if v.get('product_id') else (
+                Move.browse(v['move_id']).product_id if v.get('move_id') else Product
+            )
+            if prod and prod.is_serial_engine_tracked:
+                if v.get('lot_id'):
+                    lot = StockLot.sudo().browse(v['lot_id'])
+                    if lot.exists():
+                        v['chassis_number'] = lot.chassis_number or False
+                        v['engine_number'] = lot.engine_number or False
+                elif v.get('chassis_number') and v.get('engine_number'):
+                    v['lot_name'] = StockLot._format_serial_engine_name(v['chassis_number'], v['engine_number'])
+            prepared.append(v)
+        return super().create(prepared)
+
+    def write(self, vals):
+        vals = dict(vals)
+        for fname in ('chassis_number', 'engine_number', 'lot_name'):
+            if fname in vals and isinstance(vals[fname], str):
+                vals[fname] = vals[fname].strip() or False
+        StockLot = self.env['stock.lot']
+        se_lines = self.filtered(lambda ml: ml.product_id.is_serial_engine_tracked)
+        other_lines = self - se_lines
+        res = True
+        if other_lines:
+            res = super(StockMoveLine, other_lines).write(vals)
+        for line in se_lines:
+            line_vals = dict(vals)
+            effective_lot_id = line_vals.get('lot_id', line.lot_id.id)
+            if effective_lot_id and line.lot_id and (
+                ('chassis_number' in line_vals and (line_vals['chassis_number'] or False) != (line.lot_id.chassis_number or False))
+                or ('engine_number' in line_vals and (line_vals['engine_number'] or False) != (line.lot_id.engine_number or False))
+            ):
+                raise ValidationError(_(
+                    'Chassis No. and Engine No. are read-only once Serial Number "%s" is assigned.',
+                    line.lot_id.name,
+                ))
+            if 'lot_id' in line_vals and line_vals['lot_id']:
+                lot = StockLot.sudo().browse(line_vals['lot_id'])
+                if lot.exists():
+                    line_vals['chassis_number'] = lot.chassis_number or False
+                    line_vals['engine_number'] = lot.engine_number or False
+            elif not effective_lot_id:
+                chassis = line_vals.get('chassis_number', line.chassis_number)
+                engine = line_vals.get('engine_number', line.engine_number)
+                if chassis and engine:
+                    line_vals['lot_name'] = StockLot._format_serial_engine_name(chassis, engine)
+                elif 'chassis_number' in line_vals or 'engine_number' in line_vals:
+                    line_vals['lot_name'] = False
+            res = super(StockMoveLine, line).write(line_vals)
+        return res
+
+    def _prepare_new_lot_vals(self):
+        vals = super()._prepare_new_lot_vals()
+        if self.product_id.is_serial_engine_tracked:
+            chassis_no = (self.chassis_number or '').strip()
+            engine_no = (self.engine_number or '').strip()
+            vals['chassis_number'] = chassis_no or False
+            vals['engine_number'] = engine_no or False
+            if chassis_no and engine_no:
+                vals['name'] = self.env['stock.lot']._format_serial_engine_name(chassis_no, engine_no)
+        elif self.engine_number:
+            vals['engine_number'] = self.engine_number.strip()
+        return vals
+
+
+class StockQuant(models.Model):
+    """Store product, lot_id (Chassis / Engine), chassis_number, engine_number (qty=1) on quants."""
+
+    _inherit = 'stock.quant'
+
+    is_serial_engine_tracked = fields.Boolean(
+        related='product_id.is_serial_engine_tracked',
+        string='Tracked by Chassis & Engine No.',
+        store=True,
+    )
+    chassis_number = fields.Char(
+        string='Chassis No.',
+        related='lot_id.chassis_number',
+        store=True,
+        readonly=False,
+        index=True,
+    )
+    engine_number = fields.Char(
+        string='Engine No.',
+        related='lot_id.engine_number',
+        store=True,
+        readonly=False,
+        index=True,
+    )
+    fleet_vehicle_id = fields.Many2one(
+        'fleet.vehicle',
+        string='Fleet Vehicle',
+        compute='_compute_fleet_vehicle_info',
+    )
+    fleet_vehicle_state_id = fields.Many2one(
+        'fleet.vehicle.state',
+        string='Vehicle Stage',
+        compute='_compute_fleet_vehicle_info',
+    )
+
+    @api.model
+    def _get_inventory_fields_create(self):
+        fields_list = list(super()._get_inventory_fields_create())
+        for fname in ('chassis_number', 'engine_number'):
+            if fname not in fields_list:
+                fields_list.append(fname)
+        return fields_list
+
+    @api.model
+    def _get_inventory_fields_write(self):
+        fields_list = list(super()._get_inventory_fields_write())
+        for fname in ('chassis_number', 'engine_number'):
+            if fname not in fields_list:
+                fields_list.append(fname)
+        return fields_list
+
+    def _resolve_lot_from_chassis_engine(self, product, location, chassis_no=False, engine_no=False, lot=False):
+        """Find/create stock.lot with combined Serial Number (Chassis / Engine) while enforcing uniqueness."""
+        StockLot = self.env['stock.lot'].sudo()
+        chassis = (chassis_no or (lot.chassis_number if lot else '') or '').strip()
+        engine = (engine_no or (lot.engine_number if lot else '') or '').strip()
+        company_id = (location.company_id.id if location and location.company_id else False) or self.env.company.id
+
+        if product and product.is_serial_engine_tracked and (not location or location.usage != 'inventory'):
+            if not chassis or not engine:
+                raise ValidationError(_(
+                    'Both Chassis No. and Engine No. are required for "%s".',
+                    product.display_name,
+                ))
+            StockLot._validate_serial_engine_pair(
+                product=product,
+                chassis_no=chassis,
+                engine_no=engine,
+                company_id=company_id,
+                exclude_lot_id=lot.id if lot else False,
+            )
+
+        if not lot and chassis and engine and product:
+            serial_name = StockLot._format_serial_engine_name(chassis, engine)
+            lot = StockLot.search([
+                ('chassis_number', '=', chassis),
+                ('product_id', '=', product.id),
+                ('company_id', 'in', [company_id, False]),
+            ], limit=1) or StockLot.search([
+                ('name', '=', serial_name),
+                ('product_id', '=', product.id),
+                ('company_id', 'in', [company_id, False]),
+            ], limit=1)
+            if not lot:
+                lot = StockLot.create({
+                    'name': serial_name,
+                    'chassis_number': chassis,
+                    'engine_number': engine,
+                    'product_id': product.id,
+                    'company_id': company_id,
+                })
+        return lot
+
+    @api.model_create_multi
+    def create(self, vals_list):
+        prepared = []
+        Product = self.env['product.product']
+        Location = self.env['stock.location']
+        StockLot = self.env['stock.lot'].sudo()
+        for raw_vals in vals_list:
+            vals = dict(raw_vals)
+            chassis_in = vals.pop('chassis_number', False)
+            engine_in = vals.pop('engine_number', False)
+            product = Product.browse(vals.get('product_id')) if vals.get('product_id') else Product
+            location = Location.browse(vals.get('location_id')) if vals.get('location_id') else Location
+            lot = StockLot.browse(vals.get('lot_id')) if vals.get('lot_id') else StockLot
+
+            if product and product.is_serial_engine_tracked and (not location or location.usage != 'inventory'):
+                qty_val = vals.get(
+                    'inventory_quantity_auto_apply',
+                    vals.get('inventory_quantity', vals.get('quantity')),
+                )
+                has_identity = bool(lot or chassis_in or engine_in)
+                if qty_val is not None and qty_val is not False and qty_val != 0:
+                    if has_identity and product.uom_id.compare(abs(qty_val), 1.0) != 0:
+                        raise ValidationError(_(
+                            'Quantity must be 1 for Chassis/Engine tracked product "%s".',
+                            product.display_name,
+                        ))
+                if not lot and (chassis_in or engine_in):
+                    lot = self._resolve_lot_from_chassis_engine(
+                        product=product,
+                        location=location,
+                        chassis_no=chassis_in,
+                        engine_no=engine_in,
+                    )
+                    if lot:
+                        vals['lot_id'] = lot.id
+            prepared.append(vals)
+        return super().create(prepared)
+
+    def write(self, vals):
+        vals = dict(vals)
+        chassis_in = vals.pop('chassis_number', None)
+        engine_in = vals.pop('engine_number', None)
+        if any(k in vals for k in ('inventory_quantity', 'inventory_quantity_auto_apply', 'quantity')):
+            qty_val = vals.get(
+                'inventory_quantity_auto_apply',
+                vals.get('inventory_quantity', vals.get('quantity')),
+            )
+            for quant in self.filtered(lambda q: q.is_serial_engine_tracked and q.location_id.usage != 'inventory'):
+                has_identity = bool(quant.lot_id or chassis_in or engine_in or vals.get('lot_id'))
+                if has_identity and qty_val not in (0, 0.0, False, None) and quant.product_id.uom_id.compare(abs(qty_val), 1.0) != 0:
+                    raise ValidationError(_(
+                        'Quantity must be 1 for Chassis/Engine tracked product "%s".',
+                        quant.product_id.display_name,
+                    ))
+        if chassis_in is not None or engine_in is not None:
+            for quant in self:
+                if quant.lot_id and quant.is_serial_engine_tracked:
+                    ch_changed = chassis_in is not None and (chassis_in or '').strip() != (quant.lot_id.chassis_number or '').strip()
+                    eng_changed = engine_in is not None and (engine_in or '').strip() != (quant.lot_id.engine_number or '').strip()
+                    if ch_changed or eng_changed:
+                        raise ValidationError(_(
+                            'Chassis No. and Engine No. are read-only once Serial Number "%s" is assigned.',
+                            quant.lot_id.name,
+                        ))
+                elif quant.is_serial_engine_tracked and quant.location_id.usage != 'inventory':
+                    lot = quant._resolve_lot_from_chassis_engine(
+                        product=quant.product_id,
+                        location=quant.location_id,
+                        chassis_no=chassis_in,
+                        engine_no=engine_in,
+                    )
+                    if lot:
+                        super(StockQuant, quant.sudo().with_context(inventory_mode=False)).write({'lot_id': lot.id})
+        if not vals:
+            return True
+        return super().write(vals)
+
+    def check_quantity(self):
+        super().check_quantity()
+        for quant in self.filtered(lambda q: q.is_serial_engine_tracked and q.location_id.usage != 'inventory' and q.lot_id):
+            if quant.quantity > 0:
+                if quant.product_id.uom_id.compare(quant.quantity, 1.0) != 0:
+                    raise ValidationError(_(
+                        'Quantity must be 1 for Chassis/Engine tracked product "%s" (Serial: %s).',
+                        quant.product_id.display_name,
+                        quant.lot_id.name,
+                    ))
+                chassis_no = (quant.lot_id.chassis_number or '').strip()
+                engine_no = (quant.lot_id.engine_number or '').strip()
+                if not chassis_no or not engine_no:
+                    raise ValidationError(_(
+                        'Both Chassis No. and Engine No. are required for "%s" (Serial: %s).',
+                        quant.product_id.display_name,
+                        quant.lot_id.name,
+                    ))
+                if chassis_no.casefold() == engine_no.casefold():
+                    raise ValidationError(_(
+                        'Chassis No. and Engine No. cannot be the same (%s).',
+                        chassis_no,
+                    ))
+
+    @api.constrains('product_id', 'lot_id', 'quantity', 'location_id', 'chassis_number', 'engine_number')
+    def _check_serial_engine_quant_fields(self):
+        for quant in self.filtered(
+            lambda q: q.is_serial_engine_tracked and q.location_id.usage != 'inventory' and q.lot_id and q.quantity > 0
+        ):
+            chassis_no = (quant.chassis_number or quant.lot_id.chassis_number or '').strip()
+            engine_no = (quant.engine_number or quant.lot_id.engine_number or '').strip()
+            if not chassis_no or not engine_no:
+                raise ValidationError(_(
+                    'Stock quant for "%s" must have both Chassis No. and Engine No.',
+                    quant.product_id.display_name,
+                ))
+            if chassis_no.casefold() == engine_no.casefold():
+                raise ValidationError(_(
+                    'Chassis No. and Engine No. cannot be the same (%s).',
+                    chassis_no,
+                ))
+            if quant.product_id.uom_id.compare(quant.quantity, 1.0) != 0:
+                raise ValidationError(_(
+                    'Quantity must be 1 for Chassis/Engine tracked product "%s" (Serial: %s).',
+                    quant.product_id.display_name,
+                    quant.lot_id.name,
+                ))
+
+    def _compute_fleet_vehicle_info(self):
+        FleetVehicle = self.env['fleet.vehicle'].sudo()
+        lots = self.mapped('lot_id')
+        lot_map = {}
+        vin_map = {}
+        if lots:
+            for v in FleetVehicle.search([('lot_id', 'in', lots.ids)]):
+                if v.lot_id and v.lot_id.id not in lot_map:
+                    lot_map[v.lot_id.id] = v
+            missing_chassis = [l.chassis_number or l.name for l in lots if (l.chassis_number or l.name) and l.id not in lot_map]
+            if missing_chassis:
+                for v in FleetVehicle.search([('vin_sn', 'in', missing_chassis)]):
+                    if v.vin_sn and v.vin_sn not in vin_map:
+                        vin_map[v.vin_sn] = v
+        for quant in self:
+            vehicle = False
+            if quant.lot_id:
+                key = quant.lot_id.chassis_number or quant.lot_id.name
+                vehicle = lot_map.get(quant.lot_id.id) or vin_map.get(key) or False
+            quant.fleet_vehicle_id = vehicle
+            quant.fleet_vehicle_state_id = vehicle.state_id if vehicle else False
+
+    def action_create_showroom_vehicle(self):
+        """Create (if missing) and open the unregistered Showroom Stock Fleet Vehicle for this serial."""
+        self.ensure_one()
+        if not self.product_id or not self.product_id.is_vehicle:
+            raise UserError(_('Showroom vehicles can only be created for vehicle products.'))
+        if not self.lot_id:
+            raise UserError(_('Please assign a unique Chassis / Serial No. before creating a Showroom Vehicle.'))
+        vehicle = self.env['stock.picking'].sudo()._ensure_showroom_vehicle_for_lot(
+            lot=self.lot_id,
+            product=self.product_id,
+            company=self.company_id or self.env.company,
+            engine_number=self.engine_number,
+        )
+        return {
+            'name': _('Showroom Stock Vehicle'),
+            'type': 'ir.actions.act_window',
+            'res_model': 'fleet.vehicle',
+            'res_id': vehicle.id,
+            'view_mode': 'form',
+            'target': 'current',
+        }
 
 
 class StockMove(models.Model):
@@ -73,6 +742,15 @@ class StockPicking(models.Model):
         compute='_compute_can_process_delivery',
         help='Indicates whether can process delivery is enabled or active.',
     )
+    has_serial_engine_lines = fields.Boolean(
+        string='Has Chassis & Engine Lines',
+        compute='_compute_has_serial_engine_lines',
+    )
+
+    @api.depends('move_ids.product_id.is_serial_engine_tracked')
+    def _compute_has_serial_engine_lines(self):
+        for picking in self:
+            picking.has_serial_engine_lines = any(m.product_id.is_serial_engine_tracked for m in picking.move_ids)
 
     def _compute_can_process_delivery(self):
         """Compute can process delivery."""
@@ -136,21 +814,217 @@ class StockPicking(models.Model):
             order.sudo()._ensure_pdi_and_rto_records(picking=picking)
         return True
 
+    def _prepare_serial_engine_move_lines(self):
+        """Ensure incoming serial_engine moves have 1 blank line per unit (qty=1) for vendor Chassis & Engine entry."""
+        StockMoveLine = self.env['stock.move.line']
+        for picking in self.filtered(lambda pk: pk.picking_type_code == 'incoming' and pk.state not in ('done', 'cancel')):
+            for move in picking.move_ids.filtered(lambda m: m.product_id.is_serial_engine_tracked and m.state not in ('done', 'cancel')):
+                target_count = int(round(move.product_uom_qty or 0.0))
+                if target_count <= 0:
+                    continue
+                for existing_line in move.move_line_ids.filtered(lambda ml: (ml.quantity or 0.0) > 1.0):
+                    extra = int(round(existing_line.quantity)) - 1
+                    existing_line.write({'quantity': 1.0})
+                    for _i in range(extra):
+                        StockMoveLine.create({
+                            'move_id': move.id,
+                            'picking_id': picking.id,
+                            'product_id': move.product_id.id,
+                            'uom_id': move.product_uom.id,
+                            'location_id': picking.location_id.id,
+                            'location_dest_id': picking.location_dest_id.id,
+                            'quantity': 1.0,
+                            'picked': True,
+                            'company_id': picking.company_id.id,
+                        })
+                current_count = len(move.move_line_ids)
+                if current_count < target_count:
+                    for _i in range(target_count - current_count):
+                        StockMoveLine.create({
+                            'move_id': move.id,
+                            'picking_id': picking.id,
+                            'product_id': move.product_id.id,
+                            'uom_id': move.product_uom.id,
+                            'location_id': picking.location_id.id,
+                            'location_dest_id': picking.location_dest_id.id,
+                            'quantity': 1.0,
+                            'picked': True,
+                            'company_id': picking.company_id.id,
+                        })
+
+    def action_prepare_serial_engine_lines(self):
+        """Button action to split incoming serial_engine moves into 1-unit lines for Chassis/Engine entry."""
+        self._prepare_serial_engine_move_lines()
+        return True
+
     def _action_confirm(self):
         """Internal helper to action confirm."""
         res = super()._action_confirm()
+        self._prepare_serial_engine_move_lines()
         self.sudo()._check_and_create_automobile_pdi()
         return res
 
     def action_assign(self):
         """Execute workflow action: assign."""
         res = super().action_assign()
+        self._prepare_serial_engine_move_lines()
         self.sudo()._check_and_create_automobile_pdi()
         return res
+
+    def _ensure_showroom_vehicle_for_lot(self, lot, product, company=None, engine_number=False):
+        """Find or create an unregistered Showroom Stock fleet.vehicle for a received combined serial lot."""
+        FleetVehicle = self.env['fleet.vehicle'].sudo()
+        chassis_no = (lot.chassis_number or '').strip() if lot else ''
+        engine_no = (engine_number or (lot.engine_number if lot else '') or '').strip()
+        company = company or (lot.company_id if lot and lot.company_id else False) or self.env.company
+        showroom_state = self.env.ref('automobile_sales.fleet_vehicle_state_showroom_stock', raise_if_not_found=False)
+
+        vehicle = FleetVehicle.browse()
+        if lot:
+            vehicle = FleetVehicle.search([('lot_id', '=', lot.id)], limit=1)
+        if not vehicle and chassis_no:
+            vehicle = FleetVehicle.search([
+                ('vin_sn', '=', chassis_no),
+                ('company_id', 'in', [company.id, False]),
+            ], limit=1)
+        if not vehicle and engine_no:
+            vehicle = FleetVehicle.search([
+                ('engine_number', '=', engine_no),
+                ('company_id', 'in', [company.id, False]),
+            ], limit=1)
+
+        if vehicle:
+            updates = {}
+            if lot and not vehicle.lot_id:
+                updates['lot_id'] = lot.id
+            if product and not vehicle.product_id:
+                updates['product_id'] = product.id
+            if chassis_no and not vehicle.vin_sn:
+                updates['vin_sn'] = chassis_no
+            if engine_no and not vehicle.engine_number:
+                updates['engine_number'] = engine_no
+            if updates:
+                vehicle.with_context(skip_fleet_product_sync=True).write(updates)
+            return vehicle
+
+        model = product.fleet_model_id if product else False
+        if not model and product:
+            model = self.env['fleet.vehicle.model'].sudo().search([('product_id', '=', product.id)], limit=1)
+        if not model:
+            raise UserError(_(
+                'Vehicle product "%s" is not linked to a Fleet Vehicle Model.',
+                product.display_name if product else chassis_no,
+            ))
+
+        vals = {
+            'model_id': model.id,
+            'parent_model_id': model.parent_model.id if model.parent_model else False,
+            'product_id': product.id,
+            'lot_id': lot.id if lot else False,
+            'vin_sn': chassis_no or False,
+            'engine_number': engine_no or False,
+            'license_plate': False,
+            'vehicle_role': 'showroom_stock',
+            'state_id': showroom_state.id if showroom_state else False,
+            'company_id': company.id if company else False,
+            'car_value': product.fleet_catalog_price or product.list_price or 0.0,
+            'acquisition_date': fields.Date.context_today(self),
+        }
+        return FleetVehicle.with_context(skip_fleet_product_sync=True).create(vals)
+
+    def _validate_incoming_vehicle_serials(self):
+        """Require vendor Chassis No. & Engine No. (unique, not same, qty=1) and set combined Serial on incoming receipts."""
+        StockLot = self.env['stock.lot'].sudo()
+        for picking in self.filtered(lambda pk: pk.picking_type_code == 'incoming' and pk.state not in ('done', 'cancel')):
+            tracked_moves = picking.move_ids.filtered(
+                lambda m: m.product_id.is_serial_engine_tracked and (m.quantity or 0.0) > 0.0
+            )
+            tracked_lines = picking.move_line_ids.filtered(
+                lambda ml: ml.product_id.is_serial_engine_tracked and (ml.quantity or 0.0) > 0.0
+            )
+            if tracked_moves and not tracked_lines:
+                raise UserError(_(
+                    'Please enter a unique Chassis No. and Engine No. for received unit(s) on %s.',
+                    picking.name,
+                ))
+            seen_chassis = set()
+            seen_engines = set()
+            company_id = picking.company_id.id if picking.company_id else False
+            for line in tracked_lines:
+                if line.product_id.uom_id.compare(line.quantity, 1.0) != 0:
+                    raise UserError(_(
+                        'Each received unit of "%s" on %s must have quantity 1.',
+                        line.product_id.display_name,
+                        picking.name,
+                    ))
+                chassis_no = (line.chassis_number or (line.lot_id.chassis_number if line.lot_id else '') or '').strip()
+                engine_no = (line.engine_number or (line.lot_id.engine_number if line.lot_id else '') or '').strip()
+                if not chassis_no or not engine_no:
+                    raise UserError(_(
+                        'Both Chassis No. and Engine No. are required to receive "%s" on %s.',
+                        line.product_id.display_name,
+                        picking.name,
+                    ))
+                if chassis_no.casefold() == engine_no.casefold():
+                    raise UserError(_(
+                        'Chassis No. and Engine No. cannot be the same (%s) on %s.',
+                        chassis_no,
+                        picking.name,
+                    ))
+                if chassis_no.casefold() in seen_chassis:
+                    raise UserError(_('Duplicate Chassis No. "%s" in receipt %s.', chassis_no, picking.name))
+                if engine_no.casefold() in seen_engines:
+                    raise UserError(_('Duplicate Engine No. "%s" in receipt %s.', engine_no, picking.name))
+                if chassis_no.casefold() in seen_engines or engine_no.casefold() in seen_chassis:
+                    raise UserError(_(
+                        'Chassis No. and Engine No. cannot match across receipt lines in %s.',
+                        picking.name,
+                    ))
+                seen_chassis.add(chassis_no.casefold())
+                seen_engines.add(engine_no.casefold())
+
+                StockLot._validate_serial_engine_pair(
+                    product=line.product_id,
+                    chassis_no=chassis_no,
+                    engine_no=engine_no,
+                    company_id=company_id,
+                    exclude_lot_id=line.lot_id.id if line.lot_id else False,
+                )
+                if not line.lot_id:
+                    combined = StockLot._format_serial_engine_name(chassis_no, engine_no)
+                    updates = {}
+                    if (line.chassis_number or '').strip() != chassis_no:
+                        updates['chassis_number'] = chassis_no
+                    if (line.engine_number or '').strip() != engine_no:
+                        updates['engine_number'] = engine_no
+                    if line.lot_name != combined:
+                        updates['lot_name'] = combined
+                    if updates:
+                        line.write(updates)
 
     def _action_done(self):
         """Internal helper to action done."""
         res = super()._action_done()
+        for receipt in self.filtered(lambda pk: pk.picking_type_code == 'incoming' and pk.state == 'done'):
+            for line in receipt.move_line_ids.filtered(
+                lambda ml: ml.product_id.is_serial_engine_tracked and ml.lot_id and (ml.quantity or 0.0) > 0.0
+            ):
+                chassis_no = (line.chassis_number or line.lot_id.chassis_number or '').strip()
+                engine_no = (line.engine_number or line.lot_id.engine_number or '').strip()
+                lot_updates = {}
+                if chassis_no and line.lot_id.chassis_number != chassis_no:
+                    lot_updates['chassis_number'] = chassis_no
+                if engine_no and line.lot_id.engine_number != engine_no:
+                    lot_updates['engine_number'] = engine_no
+                if lot_updates:
+                    line.lot_id.sudo().write(lot_updates)
+                if line.product_id.is_vehicle:
+                    receipt.sudo()._ensure_showroom_vehicle_for_lot(
+                        lot=line.lot_id,
+                        product=line.product_id,
+                        company=receipt.company_id or self.env.company,
+                        engine_number=engine_no,
+                    )
         for receipt in self.filtered(
             lambda pk: pk.picking_type_code == 'incoming'
             and pk.state == 'done'
@@ -234,6 +1108,8 @@ class StockPicking(models.Model):
                     order.name,
                 ))
 
+        if other_pickings:
+            other_pickings._validate_incoming_vehicle_serials()
         res = True
         if auto_pickings:
             res = super(StockPicking, auto_pickings.sudo()).button_validate()
