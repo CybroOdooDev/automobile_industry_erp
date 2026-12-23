@@ -678,6 +678,32 @@ class StockMove(models.Model):
 
     _inherit = 'stock.move'
 
+    def _compute_show_details_visible(self):
+        """Ensure Details button stays visible for incoming serial/engine moves once confirmed."""
+        super()._compute_show_details_visible()
+        for move in self:
+            if move.product_id.is_serial_engine_tracked and move.state != 'draft':
+                move.show_details_visible = True
+
+    def action_show_details(self):
+        """Open dedicated Chassis & Engine assignment popup on incoming receipts."""
+        self.ensure_one()
+        if self.picking_code == 'incoming' and self.product_id.is_serial_engine_tracked:
+            if self.picking_id:
+                self.picking_id._prepare_serial_engine_move_lines()
+            view = self.env.ref('automobile_sales.view_automobile_stock_move_serial_wizard_form')
+            return {
+                'name': _('Assign Chassis & Engine Numbers'),
+                'type': 'ir.actions.act_window',
+                'view_mode': 'form',
+                'res_model': 'automobile.stock.move.serial.wizard',
+                'views': [(view.id, 'form')],
+                'view_id': view.id,
+                'target': 'new',
+                'context': dict(self.env.context, default_move_id=self.id),
+            }
+        return super().action_show_details()
+
     def _action_assign(self, force_qty=False):
         """Internal helper to action assign."""
         res = super()._action_assign(force_qty=force_qty)

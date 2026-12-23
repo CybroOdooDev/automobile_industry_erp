@@ -14,3 +14,5 @@ from . import automobile_job_card_report_wizard
 from . import automobile_trade_in_report_wizard
 from . import automobile_pdi_report_wizard
 from . import automobile_sale_order_report_wizard
+from . import automobile_test_drive_report_wizard
+from . import automobile_stock_move_serial_wizard

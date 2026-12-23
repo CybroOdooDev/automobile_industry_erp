@@ -1,0 +1,335 @@
+.o_automobile_dashboard {
+    background-color: $o-webclient-background-color;
+    color: $o-main-text-color;
+    height: 100%;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+
+    .o_auto_scroll_body {
+        flex: 1 1 auto;
+        min-height: 0;
+        overflow-y: auto;
+        overflow-x: hidden;
+        padding: 16px 20px 28px;
+    }
+
+    .o_auto_dash_header {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        margin-bottom: 14px;
+    }
+
+    .o_auto_dash_title {
+        font-size: 20px;
+        font-weight: 700;
+        color: $o-main-text-color;
+        margin: 0;
+    }
+
+    .o_auto_dash_filters {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 8px;
+    }
+
+    .o_auto_filter_chip {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        background: $o-view-background-color;
+        border: 1px solid $o-border-color;
+        border-radius: 8px;
+        padding: 5px 10px;
+        font-size: 12px;
+        color: $o-gray-600;
+        margin: 0;
+
+        .o_filter_prefix {
+            font-weight: 600;
+            color: $o-gray-600;
+        }
+
+        .o_auto_select {
+            border: none;
+            background: transparent;
+            color: $o-main-text-color;
+            font-weight: 600;
+            font-size: 12px;
+            outline: none;
+            cursor: pointer;
+            padding-right: 4px;
+
+            option {
+                background-color: $o-view-background-color;
+                color: $o-main-text-color;
+            }
+        }
+    }
+
+    .o_auto_grid_12 {
+        display: grid;
+        grid-template-columns: repeat(12, minmax(0, 1fr));
+        gap: 14px;
+    }
+
+    .o_span_2 { grid-column: span 2; }
+    .o_span_3 { grid-column: span 3; }
+    .o_span_4 { grid-column: span 4; }
+    .o_span_5 { grid-column: span 5; }
+    .o_span_6 { grid-column: span 6; }
+
+    .o_auto_kpi_card {
+        background: $o-view-background-color;
+        border: 1px solid $o-border-color;
+        border-radius: 10px;
+        border-top-width: 4px;
+        padding: 12px 14px;
+        height: 100%;
+        cursor: pointer;
+        transition: transform 0.12s ease, box-shadow 0.12s ease;
+
+        &:hover {
+            transform: translateY(-1px);
+            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.12);
+        }
+
+        &.o_kpi_primary { border-top-color: #2563eb; }
+        &.o_kpi_purple { border-top-color: #7c3aed; }
+        &.o_kpi_warning { border-top-color: #d97706; }
+        &.o_kpi_success { border-top-color: #16a34a; }
+        &.o_kpi_danger { border-top-color: #dc2626; }
+    }
+
+    .o_auto_kpi_label {
+        font-size: 12px;
+        color: $o-gray-600;
+        font-weight: 500;
+        margin-bottom: 4px;
+    }
+
+    .o_auto_kpi_value {
+        font-size: 26px;
+        font-weight: 700;
+        color: $o-main-text-color;
+        line-height: 1.15;
+        margin-bottom: 6px;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+    }
+
+    .o_auto_kpi_sub {
+        font-size: 12px;
+        font-weight: 500;
+
+        &.o_sub_up { color: #16a34a; }
+        &.o_sub_down { color: #dc2626; }
+        &.o_sub_warning { color: #d97706; }
+        &.o_sub_purple { color: #7c3aed; }
+        &.o_sub_flat { color: $o-gray-600; }
+    }
+
+    .o_auto_card {
+        background: $o-view-background-color;
+        border: 1px solid $o-border-color;
+        border-radius: 10px;
+        padding: 14px 16px;
+        height: 100%;
+        display: flex;
+        flex-direction: column;
+    }
+
+    .o_auto_card_title {
+        font-size: 14px;
+        font-weight: 700;
+        color: $o-main-text-color;
+        margin-bottom: 12px;
+    }
+
+    .o_auto_chart_box {
+        position: relative;
+        height: 220px;
+        width: 100%;
+        cursor: pointer;
+    }
+
+    .o_auto_doughnut_wrap {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        min-height: 220px;
+    }
+
+    .o_auto_doughnut_canvas_box {
+        position: relative;
+        width: 150px;
+        height: 170px;
+        flex-shrink: 0;
+        cursor: pointer;
+    }
+
+    .o_auto_doughnut_legend {
+        list-style: none;
+        padding: 0;
+        margin: 0;
+        flex: 1;
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+
+        li {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            font-size: 12px;
+            color: $o-main-text-color;
+            cursor: pointer;
+            padding: 2px 4px;
+            border-radius: 4px;
+
+            &:hover {
+                background-color: rgba($o-main-text-color, 0.05);
+            }
+        }
+
+        .o_legend_dot {
+            width: 8px;
+            height: 8px;
+            border-radius: 50%;
+            flex-shrink: 0;
+        }
+
+        .o_legend_label {
+            flex: 1;
+            color: $o-gray-700;
+        }
+
+        .o_legend_val {
+            font-weight: 700;
+            color: $o-main-text-color;
+        }
+    }
+
+    .o_auto_table {
+        width: 100%;
+        border-collapse: collapse;
+        font-size: 12px;
+
+        th {
+            font-size: 11px;
+            font-weight: 700;
+            color: $o-gray-600;
+            padding: 6px 8px;
+            border-bottom: 1px solid $o-border-color;
+            text-align: left;
+            white-space: nowrap;
+        }
+
+        td {
+            padding: 8px 8px;
+            border-bottom: 1px solid $o-border-color;
+            color: $o-main-text-color;
+            vertical-align: middle;
+        }
+
+        .o_auto_row_link {
+            cursor: pointer;
+            transition: background-color 0.1s ease;
+
+            &:hover {
+                background-color: rgba($o-main-text-color, 0.05);
+            }
+        }
+    }
+
+    .o_auto_pill {
+        display: inline-block;
+        padding: 2px 8px;
+        border-radius: 999px;
+        font-size: 11px;
+        font-weight: 600;
+        white-space: nowrap;
+
+        &.o_pill_success { background-color: rgba(22, 163, 74, 0.16); color: #16a34a; }
+        &.o_pill_warning { background-color: rgba(217, 119, 6, 0.18); color: #d97706; }
+        &.o_pill_danger { background-color: rgba(220, 38, 38, 0.16); color: #dc2626; }
+    }
+
+    .o_auto_count_badge {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        min-width: 24px;
+        height: 22px;
+        padding: 0 7px;
+        border-radius: 999px;
+        font-size: 11px;
+        font-weight: 700;
+
+        &.o_badge_warning { background-color: rgba(217, 119, 6, 0.18); color: #d97706; }
+        &.o_badge_danger { background-color: rgba(220, 38, 38, 0.16); color: #dc2626; }
+        &.o_badge_neutral { background-color: rgba($o-main-text-color, 0.08); color: $o-gray-600; }
+    }
+
+    .o_auto_empty_state {
+        flex: 1;
+        min-height: 160px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        color: $o-gray-600;
+        font-size: 12px;
+        font-weight: 500;
+        background: rgba($o-main-text-color, 0.03);
+        border-radius: 8px;
+    }
+
+    .o_auto_skeleton_card {
+        height: 100px;
+        background: linear-gradient(90deg, rgba($o-main-text-color, 0.08) 25%, rgba($o-main-text-color, 0.04) 50%, rgba($o-main-text-color, 0.08) 75%);
+        background-size: 200% 100%;
+        animation: o_auto_skel_pulse 1.3s ease-in-out infinite;
+        border-radius: 10px;
+
+        &.o_skel_tall {
+            height: 260px;
+        }
+    }
+}
+
+@keyframes o_auto_skel_pulse {
+    0% { background-position: 200% 0; }
+    100% { background-position: -200% 0; }
+}
+
+@media (max-width: 1200px) {
+    .o_automobile_dashboard {
+        .o_span_2 { grid-column: span 4; }
+        .o_span_3,
+        .o_span_4,
+        .o_span_5,
+        .o_span_6 { grid-column: span 6; }
+    }
+}
+
+@media (max-width: 768px) {
+    .o_automobile_dashboard {
+        .o_span_2,
+        .o_span_3,
+        .o_span_4,
+        .o_span_5,
+        .o_span_6 { grid-column: span 12; }
+
+        .o_auto_doughnut_wrap {
+            flex-direction: column;
+            align-items: flex-start;
+        }
+    }
+}

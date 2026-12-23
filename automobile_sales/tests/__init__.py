@@ -2,3 +2,4 @@
 
 from . import test_automobile_dealership_workflow
 from . import test_automobile_reports
+from . import test_automobile_dashboard

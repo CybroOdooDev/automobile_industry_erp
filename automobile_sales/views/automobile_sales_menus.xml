@@ -54,6 +54,13 @@
               groups="automobile_sales.group_automobile_salesperson,automobile_sales.group_trade_employee,automobile_sales.group_quality_team,automobile_sales.group_rto_registration,automobile_sales.group_automobile_fleet_mrp,automobile_sales.group_automobile_sales_manager,automobile_sales.group_automobile_admin"
               sequence="22">
 
+        <!-- 0. DASHBOARD -->
+        <menuitem id="menu_auto_dashboard"
+                  name="Dashboard"
+                  action="action_automobile_dashboard"
+                  groups="automobile_sales.group_automobile_salesperson,automobile_sales.group_trade_employee,automobile_sales.group_quality_team,automobile_sales.group_rto_registration,automobile_sales.group_automobile_fleet_mrp,automobile_sales.group_automobile_sales_manager,automobile_sales.group_automobile_admin,fleet.fleet_group_manager,base.group_system"
+                  sequence="5"/>
+
         <!-- 1. CRM -->
         <menuitem id="menu_auto_crm"
                   name="CRM"
@@ -218,6 +225,11 @@
                           action="action_automobile_sale_order_report_wizard"
                           groups="automobile_sales.group_automobile_sales_manager,automobile_sales.group_automobile_admin,base.group_system"
                           sequence="50"/>
+                <menuitem id="menu_auto_report_test_drive"
+                          name="Test Drive Report"
+                          action="action_automobile_test_drive_report_wizard"
+                          groups="automobile_sales.group_automobile_sales_manager,automobile_sales.group_automobile_admin,base.group_system"
+                          sequence="60"/>
             </menuitem>
         </menuitem>
 

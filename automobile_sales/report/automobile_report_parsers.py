@@ -83,3 +83,12 @@ class ReportAutomobileSaleOrderPdf(models.AbstractModel):
     _inherit = ['report.automobile_sales.base_parser']
     _description = 'Sales Order PDF Report Parser'
     _wizard_model = 'automobile.sale.order.report.wizard'
+
+
+class ReportAutomobileTestDrivePdf(models.AbstractModel):
+    """QWeb PDF parser for Test Drive Report."""
+
+    _name = 'report.automobile_sales.report_automobile_test_drive'
+    _inherit = ['report.automobile_sales.base_parser']
+    _description = 'Test Drive PDF Report Parser'
+    _wizard_model = 'automobile.test.drive.report.wizard'

@@ -7,7 +7,7 @@ class AutomobileSaleOrderReportWizard(models.TransientModel):
     """Wizard for generating Sales Order PDF and Excel reports via SQL."""
 
     _name = 'automobile.sale.order.report.wizard'
-    _inherit = ['automobile.report.wizard.mixin']
+    _inherit = ['automobile.report.wizard.mixin', 'automobile.vehicle.report.filter.mixin']
     _description = 'Sales Order Report Wizard'
 
     _target_model_name = 'sale.order'
@@ -93,6 +93,13 @@ class AutomobileSaleOrderReportWizard(models.TransientModel):
             where_clauses.append('so.state = %s')
             params.append(self.state)
             filters.append([_('Status'), self._selection_label('sale.order', 'state', self.state)])
+        self._add_sql_vehicle_filter(
+            where_clauses,
+            params,
+            filters,
+            model_cols=('so.parent_fleet_model_id', 'fvm.parent_model', 'so.fleet_model_id'),
+            variant_cols=('so.fleet_model_id', 'pp.fleet_model_id'),
+        )
         self._add_sql_company_filter(where_clauses, params, filters, 'so.company_id')
         return select_sql, from_sql, where_clauses, params, 'so.date_order DESC, so.id DESC', filters
 
