@@ -7,15 +7,18 @@
             <form string="PDI Report">
                 <group>
                     <group string="Date &amp; Company">
-                        <field name="date_from"/>
-                        <field name="date_to"/>
                         <field name="company_id" groups="base.group_multi_company" options="{'no_create': True}"/>
+                        <field name="quality_user_id" options="{'no_create': True}"/>
+                        <field name="vehicle_model_id" options="{'no_create': True, 'no_open': True}"/>
+                        <field name="vehicle_variant_id" invisible="not vehicle_model_id" options="{'no_create': True, 'no_open': True}"/>
                     </group>
                     <group string="PDI Filters">
                         <field name="partner_id" options="{'no_create': True}"/>
-                        <field name="quality_user_id" options="{'no_create': True}"/>
                         <field name="inspector_id" options="{'no_create': True}"/>
                         <field name="state"/>
+                        <field name="date_from"/>
+                        <field name="date_to"/>
+
                     </group>
                 </group>
                 <footer>

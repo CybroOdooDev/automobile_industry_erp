@@ -3,13 +3,12 @@
 from datetime import timedelta
 import json
 import re
-import time
 
 from odoo import Command, fields
 from odoo.exceptions import AccessError, UserError, ValidationError
 from odoo.tests import tagged
 from odoo.tests.common import TransactionCase
-from odoo.tools.safe_eval import safe_eval
+from odoo.tools.safe_eval import safe_eval, time as safe_time
 
 
 class _DummyResponseStream:
@@ -145,7 +144,7 @@ class TestAutomobileReports(TransactionCase):
         self.assertFalse(pdf_action.get('data'), 'PDF action must omit data so /report/download evaluates print_report_name.')
         report_rec = self.env['ir.actions.report']._get_report_from_name(pdf_action['report_name'])
         self.assertTrue(report_rec.print_report_name)
-        evaluated_name = safe_eval(report_rec.print_report_name, {'object': wizard, 'time': time})
+        evaluated_name = safe_eval(report_rec.print_report_name, {'object': wizard, 'time': safe_time})
         self.assertRegex(
             evaluated_name,
             rf'^{re.escape(wizard._report_file_prefix)}_\d{{2}}[A-Za-z]{{3}}\d{{4}}_\d{{4}}',
@@ -175,15 +174,19 @@ class TestAutomobileReports(TransactionCase):
         with self.assertRaises(AccessError):
             self.env['automobile.sale.order.report.wizard'].with_user(self.user_sales).create({})
         with self.assertRaises(AccessError):
+            self.env['automobile.test.drive.report.wizard'].with_user(self.user_sales).create({})
+        with self.assertRaises(AccessError):
             self.env['automobile.trade.in.report.wizard'].with_user(self.user_trade_emp).create({})
         with self.assertRaises(AccessError):
             self.env['automobile.pdi.report.wizard'].with_user(self.user_quality).create({})
 
         # Appropriate managers and admin succeed
         self.env['automobile.enquiry.report.wizard'].with_user(self.user_sales_mgr).create({})
+        self.env['automobile.test.drive.report.wizard'].with_user(self.user_sales_mgr).create({})
         self.env['automobile.trade.in.report.wizard'].with_user(self.user_trade_insp).create({})
         self.env['automobile.pdi.report.wizard'].with_user(self.user_quality_insp).create({})
         self.env['automobile.sale.order.report.wizard'].with_user(self.user_admin).create({})
+        self.env['automobile.test.drive.report.wizard'].with_user(self.user_admin).create({})
 
     def test_02_all_five_reports_filters_empty_and_validation(self):
         """Test no filters, single filter, combined filters, date validation, and no-match errors across all 5 reports."""
@@ -298,3 +301,255 @@ class TestAutomobileReports(TransactionCase):
                 wiz_empty.action_print_pdf()
             with self.assertRaises(UserError):
                 wiz_empty.action_print_xlsx()
+
+    def test_03_vehicle_model_and_variant_filters(self):
+        """Test Vehicle Model & dependent Vehicle Variant filters on CRM, Sales Order, Job Card, and PDI reports."""
+        Model = self.env['fleet.vehicle.model']
+        parent_a = Model.create({
+            'name': 'Fortuner',
+            'brand_id': self.brand.id,
+            'vehicle_type': 'car',
+        })
+        variant_a1 = Model.create({
+            'name': 'Fortuner 4x2 AT',
+            'parent_model': parent_a.id,
+            'default_fuel_type': 'diesel',
+            'transmission': 'automatic',
+            'base_list_price': 3500000.0,
+        })
+        variant_a2 = Model.create({
+            'name': 'Fortuner Legender',
+            'parent_model': parent_a.id,
+            'default_fuel_type': 'diesel',
+            'transmission': 'automatic',
+            'base_list_price': 4200000.0,
+        })
+        parent_b = Model.create({
+            'name': 'Innova',
+            'brand_id': self.brand.id,
+            'vehicle_type': 'car',
+        })
+        variant_b1 = Model.create({
+            'name': 'Innova Crysta GX',
+            'parent_model': parent_b.id,
+            'default_fuel_type': 'diesel',
+            'transmission': 'manual',
+            'base_list_price': 2100000.0,
+        })
+        parent_unmatched = Model.create({
+            'name': 'Camry',
+            'brand_id': self.brand.id,
+            'vehicle_type': 'car',
+        })
+
+        for label, p_model, v_model in (
+            ('A1', parent_a, variant_a1),
+            ('A2', parent_a, variant_a2),
+            ('B1', parent_b, variant_b1),
+        ):
+            lead = self.env['crm.lead'].create({
+                'name': f'Vehicle Filter Lead {label}',
+                'partner_id': self.customer.id,
+                'user_id': self.user_sales.id,
+                'stage_id': self.stage_new.id if self.stage_new else False,
+                'parent_fleet_model_id': p_model.id,
+                'fleet_model_id': v_model.id,
+                'vehicle_product_id': v_model.product_id.id,
+                'company_id': self.company.id,
+            })
+            self.env['automobile.job.card'].create({
+                'lead_id': lead.id,
+                'partner_id': self.customer.id,
+                'user_id': self.user_sales.id,
+                'parent_fleet_model_id': p_model.id,
+                'fleet_model_id': v_model.id,
+                'vehicle_product_id': v_model.product_id.id,
+                'company_id': self.company.id,
+            })
+            so = self.env['sale.order'].create({
+                'partner_id': self.customer.id,
+                'user_id': self.user_sales.id,
+                'parent_fleet_model_id': p_model.id,
+                'fleet_model_id': v_model.id,
+                'vehicle_product_id': v_model.product_id.id,
+                'company_id': self.company.id,
+                'order_line': [
+                    Command.create({
+                        'product_id': v_model.product_id.id,
+                        'product_uom_qty': 1.0,
+                        'price_unit': v_model.base_list_price,
+                    }),
+                ],
+            })
+            self.env['automobile.pdi'].with_context(skip_inspector_new_notify=True).create({
+                'sale_order_id': so.id,
+                'company_id': self.company.id,
+                'inspector_id': self.user_quality_insp.id,
+                'quality_user_id': self.user_quality.id,
+            })
+
+        # Trade-In report intentionally excludes the new Vehicle Model/Variant filter fields
+        trade_arch = self.env['automobile.trade.in.report.wizard'].get_view(view_type='form')['arch']
+        self.assertNotIn('name="vehicle_model_id"', trade_arch)
+        self.assertNotIn('name="vehicle_variant_id"', trade_arch)
+
+        target_reports = [
+            ('automobile.enquiry.report.wizard', 'report.automobile_sales.report_automobile_enquiry', self.user_sales_mgr),
+            ('automobile.sale.order.report.wizard', 'report.automobile_sales.report_automobile_sale_order', self.user_sales_mgr),
+            ('automobile.job.card.report.wizard', 'report.automobile_sales.report_automobile_job_card', self.user_sales_mgr),
+            ('automobile.pdi.report.wizard', 'report.automobile_sales.report_automobile_pdi', self.user_quality_insp),
+        ]
+        for wizard_model, parser_name, user in target_reports:
+            Wizard = self.env[wizard_model].with_user(user)
+            arch = Wizard.get_view(view_type='form')['arch']
+            self.assertIn('name="vehicle_model_id"', arch)
+            self.assertIn('name="vehicle_variant_id"', arch)
+            self.assertIn('invisible="not vehicle_model_id"', arch)
+
+            # Changing vehicle_model_id clears incompatible vehicle_variant_id
+            wiz_onchange = Wizard.new({'vehicle_model_id': parent_a.id, 'vehicle_variant_id': variant_a1.id})
+            wiz_onchange.vehicle_model_id = parent_b
+            wiz_onchange._onchange_vehicle_model_id()
+            self.assertFalse(wiz_onchange.vehicle_variant_id)
+
+            # Filter by Vehicle Model only -> matches both variants A1 and A2, excludes B1
+            wiz_model = Wizard.create({'vehicle_model_id': parent_a.id})
+            model_data = wiz_model._prepare_report_data()
+            self.assertEqual(model_data['record_count'], 2)
+            self.assertIn('Vehicle Model:', model_data['filter_summary'])
+            self.assertNotIn('Vehicle Variant:', model_data['filter_summary'])
+            self._assert_pdf_and_xlsx_work(wiz_model, parser_name, expect_filter_token='Fortuner')
+
+            # Filter by Vehicle Model + Variant -> narrows down to A1 only
+            wiz_var = Wizard.create({
+                'vehicle_model_id': parent_a.id,
+                'vehicle_variant_id': variant_a1.id,
+            })
+            var_data = wiz_var._prepare_report_data()
+            self.assertEqual(var_data['record_count'], 1)
+            self.assertIn('Vehicle Model:', var_data['filter_summary'])
+            self.assertIn('Vehicle Variant:', var_data['filter_summary'])
+            self._assert_pdf_and_xlsx_work(wiz_var, parser_name, expect_filter_token='Fortuner_4x2_AT')
+
+            # Unmatched model raises UserError
+            wiz_none = Wizard.create({'vehicle_model_id': parent_unmatched.id})
+            with self.assertRaises(UserError):
+                wiz_none.action_print_pdf()
+            with self.assertRaises(UserError):
+                wiz_none.action_print_xlsx()
+
+    def test_04_test_drive_report_filters(self):
+        """Test Test Drive report filters: customer, employee, date, state, feedback, conversion, demo vehicle, km limit."""
+        now = fields.Datetime.now()
+        today = fields.Date.context_today(self)
+        older_dt = now - timedelta(days=10)
+        demo_v1 = self.env['fleet.vehicle'].create({
+            'model_id': self.fleet_model.id,
+            'vehicle_role': 'demo_test_drive',
+            'license_plate': 'KL-07-DM-101',
+            'odometer': 1000.0,
+        })
+        demo_v2 = self.env['fleet.vehicle'].create({
+            'model_id': self.fleet_model.id,
+            'vehicle_role': 'demo_test_drive',
+            'license_plate': 'KL-07-DM-102',
+            'odometer': 2000.0,
+        })
+        emp1 = self.env['hr.employee'].create({'name': 'Test Drive Rep One', 'company_id': self.company.id})
+        emp2 = self.env['hr.employee'].create({'name': 'Test Drive Rep Two', 'company_id': self.company.id})
+
+        td_model = self.env['automobile.test.drive'].sudo()
+        td_1 = td_model.create({
+            'partner_id': self.customer.id,
+            'fleet_vehicle_id': demo_v1.id,
+            'employee_id': emp1.id,
+            'scheduled_start': now,
+            'scheduled_end': now + timedelta(hours=1),
+            'start_odometer': 1000.0,
+            'km_limit': 15.0,
+            'end_odometer': 1025.0,  # 25 km -> limit exceeded
+            'state': 'done',
+            'customer_experience_rating': 'excellent',
+            'conversion_status': 'converted',
+            'company_id': self.company.id,
+        })
+        td_2 = td_model.create({
+            'partner_id': self.other_customer.id,
+            'fleet_vehicle_id': demo_v2.id,
+            'employee_id': emp2.id,
+            'scheduled_start': older_dt,
+            'scheduled_end': older_dt + timedelta(hours=1),
+            'start_odometer': 2000.0,
+            'km_limit': 15.0,
+            'end_odometer': 2008.0,  # 8 km -> within limit
+            'state': 'scheduled',
+            'customer_experience_rating': 'poor',
+            'conversion_status': 'not_interested',
+            'company_id': self.company.id,
+        })
+        self.assertTrue(td_1.km_limit_exceeded)
+        self.assertFalse(td_2.km_limit_exceeded)
+
+        Wizard = self.env['automobile.test.drive.report.wizard'].with_user(self.user_sales_mgr)
+        parser_name = 'report.automobile_sales.report_automobile_test_drive'
+
+        # Demo-vehicle-only domain enforced on fleet_vehicle_id field
+        self.assertEqual(
+            Wizard._fields['fleet_vehicle_id'].domain,
+            "[('vehicle_role', '=', 'demo_test_drive')]",
+        )
+        wiz_arch = Wizard.get_view(view_type='form')['arch']
+        for fname in (
+            'partner_id',
+            'employee_id',
+            'date_from',
+            'date_to',
+            'state',
+            'customer_experience_rating',
+            'conversion_status',
+            'fleet_vehicle_id',
+            'km_limit_filter',
+        ):
+            self.assertIn(f'name="{fname}"', wiz_arch)
+
+        # Unfiltered includes all test drives
+        wiz_all = Wizard.create({})
+        self._assert_pdf_and_xlsx_work(wiz_all, parser_name)
+
+        # Individual and combined filters isolate td_1 cleanly
+        wiz_exceeded = Wizard.create({'km_limit_filter': 'exceeded'})
+        exc_data = wiz_exceeded._prepare_report_data()
+        self.assertEqual(exc_data['record_count'], 1)
+        self.assertEqual(exc_data['rows'][0][0], td_1.name)
+
+        wiz_within = Wizard.create({'km_limit_filter': 'within', 'fleet_vehicle_id': demo_v2.id})
+        within_data = wiz_within._prepare_report_data()
+        self.assertEqual(within_data['record_count'], 1)
+        self.assertEqual(within_data['rows'][0][0], td_2.name)
+
+        wiz_full = Wizard.create({
+            'date_from': today - timedelta(days=1),
+            'date_to': today + timedelta(days=1),
+            'partner_id': self.customer.id,
+            'employee_id': emp1.id,
+            'fleet_vehicle_id': demo_v1.id,
+            'state': 'done',
+            'customer_experience_rating': 'excellent',
+            'conversion_status': 'converted',
+            'km_limit_filter': 'exceeded',
+            'company_id': self.company.id,
+        })
+        full_data = wiz_full._prepare_report_data()
+        self.assertEqual(full_data['record_count'], 1)
+        self.assertEqual(full_data['rows'][0][0], td_1.name)
+        self._assert_pdf_and_xlsx_work(wiz_full, parser_name, expect_filter_token='excellent')
+
+        # Unmatched combination raises UserError for PDF and Excel
+        wiz_empty = Wizard.create({
+            'fleet_vehicle_id': demo_v2.id,
+            'km_limit_filter': 'exceeded',
+        })
+        with self.assertRaises(UserError):
+            wiz_empty.action_print_pdf()
+        with self.assertRaises(UserError):
+            wiz_empty.action_print_xlsx()

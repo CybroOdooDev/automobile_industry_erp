@@ -85,29 +85,19 @@
                 <page string="Chassis &amp; Engine Details"
                       name="page_serial_engine_details"
                       invisible="picking_type_code != 'incoming' or not has_serial_engine_lines">
-                    <div class="mb-2">
-                        <button name="action_prepare_serial_engine_lines"
-                                string="Split Into Unit Lines (Qty 1)"
-                                type="object"
-                                class="btn-secondary"
-                                invisible="state in ('done', 'cancel')"/>
-                    </div>
-                    <field name="move_line_ids" nolabel="1" readonly="state in ('done', 'cancel')">
-                        <list editable="bottom" create="false" delete="false">
+                    <field name="move_line_ids" nolabel="1" readonly="1">
+                        <list create="false" edit="false" delete="false">
                             <field name="is_serial_engine_tracked" column_invisible="True"/>
                             <field name="product_id" readonly="1"/>
                             <field name="chassis_number"
                                    string="Chassis No."
-                                   readonly="bool(lot_id) or not is_serial_engine_tracked or parent.state in ('done', 'cancel')"
-                                   required="is_serial_engine_tracked and quantity &gt; 0"/>
+                                   readonly="1"/>
                             <field name="engine_number"
                                    string="Engine No."
-                                   readonly="bool(lot_id) or not is_serial_engine_tracked or parent.state in ('done', 'cancel')"
-                                   required="is_serial_engine_tracked and quantity &gt; 0"/>
+                                   readonly="1"/>
                             <field name="lot_name"
                                    string="Serial No. (Auto Preview)"
                                    readonly="1"
-                                   force_save="1"
                                    column_invisible="parent.state == 'done'"/>
                             <field name="lot_id"
                                    string="Serial Number"
@@ -115,7 +105,7 @@
                                    optional="show"/>
                             <field name="quantity"
                                    string="Quantity"
-                                   readonly="is_serial_engine_tracked or parent.state in ('done', 'cancel')"/>
+                                   readonly="1"/>
                         </list>
                     </field>
                 </page>

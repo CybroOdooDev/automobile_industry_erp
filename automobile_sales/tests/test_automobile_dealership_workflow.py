@@ -4597,12 +4597,52 @@ class TestAutomobileDealershipWorkflow(TransactionCase):
         self.assertEqual(len(receipt.move_line_ids), 2)
         self.assertTrue(all(ml.quantity == 1.0 and not ml.lot_id for ml in receipt.move_line_ids))
 
-        ml_a, ml_b = receipt.move_line_ids[0], receipt.move_line_ids[1]
+        move = receipt.move_ids[:1]
+        self.assertTrue(move.show_details_visible)
+        action = move.action_show_details()
+        self.assertEqual(action['res_model'], 'automobile.stock.move.serial.wizard')
+        self.assertEqual(action['view_id'], self.env.ref('automobile_sales.view_automobile_stock_move_serial_wizard_form').id)
+
+        Wizard = self.env['automobile.stock.move.serial.wizard']
+        wiz = Wizard.with_context(action['context']).create({'move_id': move.id})
+        self.assertEqual(len(wiz.line_ids), 2)
+
+        # Require all lines in the popup to be filled before confirming
+        wiz.line_ids[0].chassis_number = 'Chs!26a'
+        wiz.line_ids[0].engine_number = 'Eng#26a'
         with self.assertRaises(ValidationError):
-            ml_a.write({'chassis_number': 'CH-REC-SAME', 'engine_number': 'CH-REC-SAME'})
-        ml_a.write({'chassis_number': 'CH-REC-26A', 'engine_number': 'EN-REC-26A'})
-        ml_b.write({'chassis_number': 'CH-REC-26B', 'engine_number': 'EN-REC-26B'})
-        self.assertEqual(ml_a.lot_name, 'CH-REC-26A / EN-REC-26A')
+            wiz.action_confirm_serials()
+
+        # Inline onchange checks: same chassis == engine, sibling duplicate, existing DB duplicate
+        wiz.line_ids[1].chassis_number = 'Eng#26a'
+        res_same = wiz.line_ids[1]._onchange_chassis_number_validate()
+        self.assertIn('warning', res_same)
+        self.assertFalse(wiz.line_ids[1].chassis_number)
+
+        wiz.line_ids[1].chassis_number = 'Chs!26a'
+        res_sib = wiz.line_ids[1]._onchange_chassis_number_validate()
+        self.assertIn('warning', res_sib)
+        self.assertFalse(wiz.line_ids[1].chassis_number)
+
+        wiz.line_ids[1].chassis_number = 'CH-26-001'
+        res_db = wiz.line_ids[1]._onchange_chassis_number_validate()
+        self.assertIn('warning', res_db)
+        self.assertFalse(wiz.line_ids[1].chassis_number)
+
+        wiz.line_ids[1].engine_number = 'EN-26-001'
+        res_db_eng = wiz.line_ids[1]._onchange_engine_number_validate()
+        self.assertIn('warning', res_db_eng)
+        self.assertFalse(wiz.line_ids[1].engine_number)
+
+        # Preserve original characters / casing (no character normalization) and confirm
+        wiz.line_ids[1].chassis_number = 'CH-REC-26B'
+        wiz.line_ids[1].engine_number = 'EN-REC-26B'
+        wiz.action_confirm_serials()
+
+        ml_a, ml_b = receipt.move_line_ids[0], receipt.move_line_ids[1]
+        self.assertEqual(ml_a.chassis_number, 'Chs!26a')
+        self.assertEqual(ml_a.engine_number, 'Eng#26a')
+        self.assertEqual(ml_a.lot_name, 'Chs!26a / Eng#26a')
         self.assertEqual(ml_b.lot_name, 'CH-REC-26B / EN-REC-26B')
         receipt.button_validate()
         self.assertEqual(receipt.state, 'done')
@@ -4610,17 +4650,22 @@ class TestAutomobileDealershipWorkflow(TransactionCase):
         q_rec_a = Quant.search([
             ('product_id', '=', custom_unit.id),
             ('location_id', '=', loc_stock.id),
-            ('chassis_number', '=', 'CH-REC-26A'),
+            ('chassis_number', '=', 'Chs!26a'),
         ], limit=1)
         self.assertTrue(q_rec_a)
-        self.assertEqual(q_rec_a.lot_id.name, 'CH-REC-26A / EN-REC-26A')
-        self.assertEqual(q_rec_a.engine_number, 'EN-REC-26A')
+        self.assertEqual(q_rec_a.lot_id.name, 'Chs!26a / Eng#26a')
+        self.assertEqual(q_rec_a.engine_number, 'Eng#26a')
         self.assertEqual(q_rec_a.quantity, 1.0)
 
-        # 7. Views expose Chassis/Engine tab on Receipt, conditional readonly rules, and readonly Serial
+        # 7. Views expose readonly Chassis/Engine summary tab on Receipt, popup wizard view, and readonly Serial
         picking_arch = self.env['stock.picking'].get_view(view_type='form')['arch']
         self.assertIn('name="page_serial_engine_details"', picking_arch)
-        self.assertIn('name="action_prepare_serial_engine_lines"', picking_arch)
+        self.assertNotIn('name="action_prepare_serial_engine_lines"', picking_arch)
+        self.assertIn('readonly="1"', picking_arch)
+        wiz_arch = Wizard.get_view(view_type='form')['arch']
+        self.assertIn('name="action_confirm_serials"', wiz_arch)
+        self.assertIn('name="chassis_number"', wiz_arch)
+        self.assertIn('name="engine_number"', wiz_arch)
         quant_list_arch = Quant.get_view(
             view_id=self.env.ref('stock.view_stock_quant_tree_inventory_editable').id,
             view_type='list',

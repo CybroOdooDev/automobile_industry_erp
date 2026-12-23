@@ -7,13 +7,15 @@
             <form string="Sales Order Report">
                 <group>
                     <group string="Date &amp; Company">
-                        <field name="date_from"/>
-                        <field name="date_to"/>
                         <field name="company_id" groups="base.group_multi_company" options="{'no_create': True}"/>
+                         <field name="partner_id" options="{'no_create': True}"/>
+                        <field name="vehicle_model_id" options="{'no_create': True, 'no_open': True}"/>
+                        <field name="vehicle_variant_id" invisible="not vehicle_model_id" options="{'no_create': True, 'no_open': True}"/>
                     </group>
                     <group string="Order Filters">
-                        <field name="partner_id" options="{'no_create': True}"/>
                         <field name="user_id" options="{'no_create': True}"/>
+                        <field name="date_from"/>
+                        <field name="date_to"/>
                         <field name="state"/>
                     </group>
                 </group>

@@ -7,7 +7,7 @@ class AutomobilePdiReportWizard(models.TransientModel):
     """Wizard for generating Pre-Delivery Inspection (PDI) PDF and Excel reports via SQL."""
 
     _name = 'automobile.pdi.report.wizard'
-    _inherit = ['automobile.report.wizard.mixin']
+    _inherit = ['automobile.report.wizard.mixin', 'automobile.vehicle.report.filter.mixin']
     _description = 'PDI Report Wizard'
 
     _target_model_name = 'automobile.pdi'
@@ -80,6 +80,7 @@ class AutomobilePdiReportWizard(models.TransientModel):
             LEFT JOIN product_template pt ON pt.id = pp.product_tmpl_id
             {self._variant_join_sql('pp')}
             LEFT JOIN fleet_vehicle fv ON fv.id = pdi.fleet_vehicle_id
+            LEFT JOIN fleet_vehicle_model fvm ON fvm.id = COALESCE(pdi.fleet_model_id, fv.model_id, so.fleet_model_id)
             LEFT JOIN res_users emp ON emp.id = pdi.quality_user_id
             LEFT JOIN res_partner emp_p ON emp_p.id = emp.partner_id
             LEFT JOIN res_users insp ON insp.id = pdi.inspector_id
@@ -112,6 +113,13 @@ class AutomobilePdiReportWizard(models.TransientModel):
             where_clauses.append('pdi.state = %s')
             params.append(self.state)
             filters.append([_('Status'), self._selection_label('automobile.pdi', 'state', self.state)])
+        self._add_sql_vehicle_filter(
+            where_clauses,
+            params,
+            filters,
+            model_cols=('so.parent_fleet_model_id', 'fv.parent_model_id', 'fvm.parent_model', 'fvm.id'),
+            variant_cols=('fvm.id', 'pp.fleet_model_id'),
+        )
         self._add_sql_company_filter(where_clauses, params, filters, 'pdi.company_id')
         return select_sql, from_sql, where_clauses, params, 'COALESCE(pdi.inspection_date, pdi.create_date) DESC, pdi.id DESC', filters
 
