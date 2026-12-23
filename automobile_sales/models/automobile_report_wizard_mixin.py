@@ -211,6 +211,12 @@ class AutomobileReportWizardMixin(models.AbstractModel):
             parts.append(self.date_from.strftime('%d%b%Y'))
         if self.date_to:
             parts.append(self.date_to.strftime('%d%b%Y'))
+        vehicle_model = getattr(self, 'vehicle_model_id', False)
+        vehicle_variant = getattr(self, 'vehicle_variant_id', False)
+        if vehicle_model:
+            parts.append(vehicle_model.name)
+        if vehicle_variant:
+            parts.append(vehicle_variant.name)
         parts.extend(self._get_specific_filename_parts())
         if self.company_id:
             parts.append(self.company_id.name)
@@ -462,3 +468,43 @@ class AutomobileReportWizardMixin(models.AbstractModel):
         output.seek(0)
         response.stream.write(output.read())
         output.close()
+
+
+class AutomobileVehicleReportFilterMixin(models.AbstractModel):
+    """Shared Vehicle Model & dependent Variant filter fields and SQL helper for dealership reports."""
+
+    _name = 'automobile.vehicle.report.filter.mixin'
+    _description = 'Automobile Vehicle Report Filter Mixin'
+
+    vehicle_model_id = fields.Many2one(
+        'fleet.vehicle.model',
+        string='Vehicle Model',
+        domain="[('parent_model', '=', False)]",
+        help='Filter report records by Parent Vehicle Model.',
+    )
+    vehicle_variant_id = fields.Many2one(
+        'fleet.vehicle.model',
+        string='Vehicle Variant',
+        domain="[('parent_model', '!=', False), ('parent_model', '=', vehicle_model_id)]",
+        help='Filter report records by Vehicle Variant of the selected Vehicle Model.',
+    )
+
+    @api.onchange('vehicle_model_id')
+    def _onchange_vehicle_model_id(self):
+        """Clear Vehicle Variant if it does not belong to the selected Vehicle Model."""
+        for rec in self:
+            if rec.vehicle_variant_id and rec.vehicle_variant_id.parent_model != rec.vehicle_model_id:
+                rec.vehicle_variant_id = False
+
+    def _add_sql_vehicle_filter(self, where_clauses, params, filters, model_cols, variant_cols):
+        """Append SQL filters and summary labels for Vehicle Model and Vehicle Variant."""
+        if self.vehicle_model_id and model_cols:
+            model_cond = ' OR '.join(f'{col} = %s' for col in model_cols)
+            where_clauses.append(f'({model_cond})')
+            params.extend([self.vehicle_model_id.id] * len(model_cols))
+            filters.append([_('Vehicle Model'), self.vehicle_model_id.display_name])
+        if self.vehicle_variant_id and variant_cols:
+            variant_cond = ' OR '.join(f'{col} = %s' for col in variant_cols)
+            where_clauses.append(f'({variant_cond})')
+            params.extend([self.vehicle_variant_id.id] * len(variant_cols))
+            filters.append([_('Vehicle Variant'), self.vehicle_variant_id.display_name])

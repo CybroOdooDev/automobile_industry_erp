@@ -7,7 +7,7 @@ class AutomobileEnquiryReportWizard(models.TransientModel):
     """Wizard for generating Customer Enquiry PDF and Excel reports via SQL."""
 
     _name = 'automobile.enquiry.report.wizard'
-    _inherit = ['automobile.report.wizard.mixin']
+    _inherit = ['automobile.report.wizard.mixin', 'automobile.vehicle.report.filter.mixin']
     _description = 'Customer Enquiry Report Wizard'
 
     _target_model_name = 'crm.lead'
@@ -85,6 +85,13 @@ class AutomobileEnquiryReportWizard(models.TransientModel):
             where_clauses.append('l.stage_id = %s')
             params.append(self.stage_id.id)
             filters.append([_('Stage'), self.stage_id.name])
+        self._add_sql_vehicle_filter(
+            where_clauses,
+            params,
+            filters,
+            model_cols=('l.parent_fleet_model_id', 'fvm.parent_model', 'l.fleet_model_id'),
+            variant_cols=('l.fleet_model_id', 'pp.fleet_model_id'),
+        )
         self._add_sql_company_filter(where_clauses, params, filters, 'l.company_id', allow_false=True)
         return select_sql, from_sql, where_clauses, params, 'l.create_date DESC, l.id DESC', filters
 

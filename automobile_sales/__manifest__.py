@@ -75,12 +75,15 @@
         'wizard/automobile_trade_in_report_wizard_views.xml',
         'wizard/automobile_pdi_report_wizard_views.xml',
         'wizard/automobile_sale_order_report_wizard_views.xml',
+        'wizard/automobile_test_drive_report_wizard_views.xml',
+        'wizard/automobile_stock_move_serial_wizard_views.xml',
         'views/automobile_rto_views.xml',
         'views/automobile_fancy_number_views.xml',
         'views/automobile_license_plate_views.xml',
         'views/sale_order_views.xml',
         'views/stock_picking_views.xml',
         'views/automobile_pdi_line_views.xml',
+        'views/automobile_dashboard_views.xml',
         'views/automobile_sales_menus.xml',
 
     ],
@@ -105,6 +108,7 @@
     'assets': {
         'web.assets_backend': [
             'automobile_sales/static/src/js/xlsx_report_handler.js',
+            'automobile_sales/static/src/dashboard/*',
         ],
     },
     'application': True,
