@@ -39,6 +39,10 @@
                 <group string="Customer &amp; Dealership" name="automobile_dealership_group">
                     <field name="customer_id" placeholder="Select Customer..."/>
                     <field name="vehicle_role"/>
+                    <field name="test_drive_extra_charge_per_km"
+                           widget="monetary"
+                           options="{'currency_field': 'currency_id'}"
+                           invisible="vehicle_role != 'demo_test_drive'"/>
                     <field name="car_value" string="Ex-Showroom Price" widget="monetary" options="{'currency_field': 'currency_id'}"/>
                     <field name="product_id" domain="[('fleet_model_id', '=?', model_id), ('is_vehicle', '=', True)]" options="{'no_create': True, 'no_create_edit': True}"/>
                     <field name="sale_order_id" readonly="1" invisible="not sale_order_id"/>
@@ -251,6 +255,7 @@
                 <field name="currency_id" column_invisible="True"/>
                 <field name="customer_id" optional="show"/>
                 <field name="vehicle_role" optional="show"/>
+                <field name="test_drive_extra_charge_per_km" widget="monetary" options="{'currency_field': 'currency_id'}" optional="hide"/>
                 <field name="fuel_capacity" optional="hide"/>
                 <field name="airbag_count" optional="hide"/>
                 <field name="car_value" string="Ex-Showroom Price" widget="monetary" options="{'currency_field': 'currency_id'}" optional="show"/>

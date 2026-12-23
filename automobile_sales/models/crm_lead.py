@@ -95,6 +95,72 @@ class CrmLead(models.Model):
         help='Indicates whether won inquiry locked is enabled or active.',
     )
 
+    @api.model
+    def _build_automobile_lead_name(self, partner=False, partner_name='', contact_name='', parent_model=False, child_model=False):
+        """Build '<Customer> - <Interested Vehicle Variant>' name for a CRM lead."""
+        vehicle = child_model or parent_model
+        vehicle_name = (vehicle.display_name or vehicle.name or '').strip() if vehicle else ''
+        customer_name = (
+            (partner.display_name if partner else '')
+            or partner_name
+            or contact_name
+            or ''
+        ).strip()
+        if customer_name and vehicle_name:
+            return f'{customer_name} - {vehicle_name}'
+        if vehicle_name:
+            return vehicle_name
+        if partner and partner.name:
+            return _("%s's opportunity") % partner.name
+        return False
+
+    @api.depends(
+        'partner_id',
+        'partner_id.name',
+        'partner_name',
+        'contact_name',
+        'parent_fleet_model_id',
+        'fleet_model_id',
+    )
+    def _compute_name(self):
+        """Auto-generate lead name as '<Customer> - <Interested Vehicle Variant>'."""
+        super()._compute_name()
+        for lead in self:
+            if lead.won_status == 'won' and lead.name:
+                continue
+            vehicle = lead.fleet_model_id or lead.parent_fleet_model_id
+            if not vehicle:
+                continue
+            auto_name = self._build_automobile_lead_name(
+                partner=lead.partner_id,
+                partner_name=lead.partner_name,
+                contact_name=lead.contact_name,
+                parent_model=lead.parent_fleet_model_id,
+                child_model=lead.fleet_model_id,
+            )
+            if auto_name:
+                lead.name = auto_name
+
+    def _check_vehicle_required_before_won(self):
+        """Require Interested Vehicle and Interested Vehicle Variant before marking a lead as Won."""
+        for lead in self:
+            missing = []
+            if not lead.parent_fleet_model_id:
+                missing.append(_('Interested Vehicle'))
+            if not lead.fleet_model_id:
+                missing.append(_('Interested Vehicle Variant'))
+            if missing:
+                raise UserError(_(
+                    'Please select %s on the Vehicle Inquiry tab before marking "%s" as Won.',
+                    ' and '.join(missing),
+                    lead.name or _('this opportunity'),
+                ))
+
+    def action_set_won(self):
+        """Enforce Interested Vehicle and Interested Vehicle Variant before marking lead Won."""
+        self._check_vehicle_required_before_won()
+        return super().action_set_won()
+
     def _compute_test_drive_count(self):
         """Compute test drive count."""
         for lead in self:
@@ -187,6 +253,7 @@ class CrmLead(models.Model):
         """Create records with automobile dealership defaults and validations."""
         Stage = self.env['crm.stage']
         Model = self.env['fleet.vehicle.model']
+        Partner = self.env['res.partner']
         for vals in vals_list:
             if vals.get('fleet_model_id'):
                 child = Model.browse(vals['fleet_model_id'])
@@ -196,11 +263,27 @@ class CrmLead(models.Model):
                     product = child._get_default_vehicle_product()
                     if product:
                         vals['vehicle_product_id'] = product.id
+            if not vals.get('name'):
+                partner = Partner.browse(vals['partner_id']) if vals.get('partner_id') else Partner
+                parent_m = Model.browse(vals['parent_fleet_model_id']) if vals.get('parent_fleet_model_id') else Model
+                child_m = Model.browse(vals['fleet_model_id']) if vals.get('fleet_model_id') else Model
+                auto_name = self._build_automobile_lead_name(
+                    partner=partner,
+                    partner_name=vals.get('partner_name') or '',
+                    contact_name=vals.get('contact_name') or '',
+                    parent_model=parent_m,
+                    child_model=child_m,
+                )
+                if auto_name:
+                    vals['name'] = auto_name
             if vals.get('stage_id') and Stage.browse(vals['stage_id']).is_won:
                 vals.setdefault('active', True)
                 vals['probability'] = 100
                 vals['automated_probability'] = 100
         leads = super(CrmLead, self.with_context(skip_won_lock=True)).create(vals_list)
+        won_created = leads.filtered(lambda l: l.stage_id and l.stage_id.is_won)
+        if won_created:
+            won_created._check_vehicle_required_before_won()
         return leads.with_env(self.env)
 
     def write(self, vals):
@@ -239,6 +322,8 @@ class CrmLead(models.Model):
         res = super().write(vals)
         if partial_product_leads:
             super(CrmLead, partial_product_leads).write({'vehicle_product_id': partial_product_id})
+        if vals.get('stage_id') and self.env['crm.stage'].browse(vals['stage_id']).is_won:
+            self._check_vehicle_required_before_won()
         return res
 
     def action_schedule_test_drive(self):

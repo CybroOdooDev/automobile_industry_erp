@@ -265,6 +265,16 @@
                         <t t-out="object.km_limit"/>
                         km)
                     </li>
+                    <li t-if="object.extra_km > 0">
+                        <strong>Extra Distance:</strong>
+                        <t t-out="object.extra_km"/>
+                        km
+                    </li>
+                    <li t-if="object.extra_charge_amount > 0">
+                        <strong>Extra KM Charge:</strong>
+                        <strong style="color: #dc3545;" t-out="format_amount(object.extra_charge_amount, object.currency_id)"/>
+                        (<t t-out="format_amount(object.extra_charge_per_km, object.currency_id)"/> / km)
+                    </li>
                 </ul>
                 <p>Please review this test drive record in Odoo.</p>
             </div>

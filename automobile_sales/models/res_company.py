@@ -12,6 +12,7 @@ SERVICE_PRODUCT_DEFS = {
     'fancy_number': ('automobile_fancy_number_product_id', 'automobile_sales.prod_service_fancy_number', 'AUTO-FANCY-NO', 'Fancy / Choice Number Fee', 0.0),
     'hsrp_plate': ('automobile_hsrp_charge_product_id', 'automobile_sales.prod_service_hsrp_charge', 'AUTO-HSRP-CHARGE', 'HSRP License Plate Charges', 1000.0),
     'trade_in': ('automobile_trade_in_product_id', 'automobile_sales.prod_service_trade_in', 'AUTO-TRADE-IN', 'Used Vehicle Trade-In Deduction', 0.0),
+    'test_drive_extra_km': ('automobile_test_drive_charge_product_id', 'automobile_sales.prod_service_test_drive_extra_km', 'AUTO-TD-EXTRA-KM', 'Test Drive Extra KM Charge', 0.0),
 }
 
 
@@ -66,6 +67,13 @@ class ResCompany(models.Model):
         domain="[('type', '=', 'service')]",
         default=lambda self: self.env.ref('automobile_sales.prod_service_trade_in', raise_if_not_found=False),
         help='Trade-In Deduction Product linked to this record.',
+    )
+    automobile_test_drive_charge_product_id = fields.Many2one(
+        'product.product',
+        string='Test Drive Extra KM Charge Product',
+        domain="[('type', '=', 'service')]",
+        default=lambda self: self.env.ref('automobile_sales.prod_service_test_drive_extra_km', raise_if_not_found=False),
+        help='Service product used when billing Test Drive Extra KM Charges on a Quotation.',
     )
     automobile_hsrp_vendor_id = fields.Many2one(
         'res.partner',

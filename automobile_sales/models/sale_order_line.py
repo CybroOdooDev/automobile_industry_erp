@@ -21,6 +21,7 @@ AUTOMOBILE_LINE_TYPES = [
     ('rto_charge', 'RTO Registration Charges'),
     ('fancy_number', 'Fancy / Choice Number Fee'),
     ('hsrp_plate', 'HSRP License Plate Charges'),
+    ('test_drive_extra_km', 'Test Drive Extra KM Charge'),
     ('accessory', 'Accessory / Option'),
     ('trade_in', 'Trade-In Deduction'),
     ('discount', 'Global Discount'),
@@ -67,6 +68,13 @@ class SaleOrderLine(models.Model):
         ondelete='set null',
         help='Trade-In Record linked to this record.',
     )
+    test_drive_id = fields.Many2one(
+        'automobile.test.drive',
+        string='Test Drive Appointment',
+        copy=False,
+        ondelete='set null',
+        help='Test Drive Appointment linked to this extra KM charge line.',
+    )
 
     @api.onchange('product_id')
     def _onchange_product_id_auto_type(self):
@@ -89,6 +97,8 @@ class SaleOrderLine(models.Model):
                 line.automobile_line_type = 'fancy_number'
             elif line.product_id == company._get_automobile_service_product('hsrp_plate', create_if_missing=False):
                 line.automobile_line_type = 'hsrp_plate'
+            elif line.product_id == company._get_automobile_service_product('test_drive_extra_km', create_if_missing=False):
+                line.automobile_line_type = 'test_drive_extra_km'
             elif line.product_id == company._get_automobile_service_product('trade_in', create_if_missing=False):
                 line.automobile_line_type = 'trade_in'
             elif company.sale_discount_product_id and line.product_id == company.sale_discount_product_id:

@@ -210,15 +210,19 @@ class AutomobileLicensePlate(models.Model):
         'rto_id.perm_reg_no',
     )
     def _compute_from_rto(self):
-        """Sync Company, Customer, Fleet Vehicle, and Plate No. from RTO when linked."""
+        """Sync Company, Customer, Fleet Vehicle, and Plate No. from RTO, or clear when RTO is removed."""
         for rec in self:
             if rec.rto_id:
                 rec.company_id = rec.rto_id.company_id or rec.company_id or self.env.company
                 rec.partner_id = rec.rto_id.partner_id
                 rec.fleet_vehicle_id = rec.rto_id.fleet_vehicle_id
                 rec.plate_number = rec.rto_id.perm_reg_no
-            elif not rec.company_id:
-                rec.company_id = self.env.company
+            else:
+                if not rec.company_id:
+                    rec.company_id = self.env.company
+                rec.partner_id = False
+                rec.fleet_vehicle_id = False
+                rec.plate_number = False
 
     @api.depends(
         'rto_id',
@@ -228,18 +232,25 @@ class AutomobileLicensePlate(models.Model):
         'fleet_vehicle_id.model_id.product_id',
     )
     def _compute_vehicle_product_id(self):
-        """Auto-fill Vehicle Variant from RTO or Fleet Vehicle while remaining editable for direct creation."""
+        """Auto-fill Vehicle Variant from RTO or Fleet Vehicle, or clear when both are removed."""
         for rec in self:
             if rec.rto_id and rec.rto_id.vehicle_product_id:
                 rec.vehicle_product_id = rec.rto_id.vehicle_product_id
             elif rec.fleet_vehicle_id and (rec.fleet_vehicle_id.product_id or rec.fleet_vehicle_id.model_id.product_id):
                 rec.vehicle_product_id = rec.fleet_vehicle_id.product_id or rec.fleet_vehicle_id.model_id.product_id
+            else:
+                rec.vehicle_product_id = False
 
     @api.onchange('rto_id')
     def _onchange_rto_id(self):
-        """Populate details from selected RTO Registration."""
+        """Populate details from selected RTO Registration, or clear them when removed."""
         for rec in self:
             if not rec.rto_id:
+                rec.partner_id = False
+                rec.fleet_vehicle_id = False
+                rec.vehicle_product_id = False
+                rec.plate_number = False
+                rec.is_fancy_number = False
                 continue
             rec.company_id = rec.rto_id.company_id or rec.company_id
             rec.partner_id = rec.rto_id.partner_id
@@ -248,12 +259,34 @@ class AutomobileLicensePlate(models.Model):
             rec.plate_number = rec.rto_id.perm_reg_no
             rec.is_fancy_number = bool(rec.rto_id.is_fancy_number and rec.rto_id.fancy_status == 'allotted')
 
+    @api.onchange('partner_id')
+    def _onchange_partner_id(self):
+        """Clear Fleet Vehicle and derived fields when Customer is removed or mismatched (manual mode)."""
+        for rec in self:
+            if rec.rto_id:
+                continue
+            if not rec.partner_id:
+                rec.fleet_vehicle_id = False
+                rec.vehicle_product_id = False
+                rec.plate_number = False
+            elif rec.fleet_vehicle_id:
+                owner = rec.fleet_vehicle_id.customer_id or rec.fleet_vehicle_id.sale_order_id.partner_id
+                if owner and owner != rec.partner_id:
+                    rec.fleet_vehicle_id = False
+                    rec.vehicle_product_id = False
+                    rec.plate_number = False
+
     @api.onchange('fleet_vehicle_id')
     def _onchange_fleet_vehicle_id(self):
-        """Populate customer, vehicle variant, and plate number from Fleet Vehicle on direct creation."""
+        """Populate customer, vehicle variant, and plate number from Fleet Vehicle, or clear them when removed."""
         for rec in self:
+            if rec.rto_id:
+                continue
             vehicle = rec.fleet_vehicle_id
-            if not vehicle or rec.rto_id:
+            if not vehicle:
+                rec.partner_id = False
+                rec.vehicle_product_id = False
+                rec.plate_number = False
                 continue
             if not rec.partner_id:
                 owner = vehicle.customer_id or vehicle.sale_order_id.partner_id
@@ -271,6 +304,8 @@ class AutomobileLicensePlate(models.Model):
         for rec in self:
             if rec.rto_id:
                 rec.is_fancy_number = bool(rec.rto_id.is_fancy_number and rec.rto_id.fancy_status == 'allotted')
+            else:
+                rec.is_fancy_number = False
 
     @api.depends('state', 'rto_id', 'rto_state')
     def _compute_is_editable(self):
@@ -463,6 +498,9 @@ class AutomobileLicensePlate(models.Model):
     def write(self, vals):
         """Update records while enforcing dealership workflow locks and syncs."""
         vals = self._normalize_vals(dict(vals))
+        if 'fleet_vehicle_id' in vals and not vals['fleet_vehicle_id'] and 'plate_number' not in vals:
+            if not any(self.mapped('rto_id')) and not vals.get('rto_id'):
+                vals['plate_number'] = False
         old_rtos = {rec.id: rec.rto_id for rec in self} if 'rto_id' in vals else {}
         if (
             not self.env.context.get('skip_state_lock')

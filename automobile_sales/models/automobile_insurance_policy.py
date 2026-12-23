@@ -500,6 +500,17 @@ class AutomobileInsurancePolicy(models.Model):
             rec.fleet_model_id = fleet_model
             rec.parent_fleet_model_id = parent_model
 
+    @api.model
+    def _is_vehicle_delivered(self, vehicle):
+        """Return True if the fleet vehicle is in Delivered stage or Customer / Delivered role."""
+        if not vehicle:
+            return False
+        delivered_state = self.env.ref('automobile_sales.fleet_vehicle_state_delivered', raise_if_not_found=False)
+        return bool(
+            vehicle.vehicle_role == 'customer_sold'
+            or (delivered_state and vehicle.state_id == delivered_state)
+        )
+
     @api.depends(
         'sale_order_id',
         'sale_order_id.fleet_vehicle_id',
@@ -509,25 +520,31 @@ class AutomobileInsurancePolicy(models.Model):
         'partner_id',
     )
     def _compute_available_customer_vehicles(self):
-        """Filter vehicle models, variants, and VINs to the customer's eligible vehicles or Sales Order."""
+        """Allow all non-delivered fleet vehicles (and show all when no customer is selected)."""
         FleetVehicle = self.env['fleet.vehicle']
-        FleetModel = self.env['fleet.vehicle.model']
+        delivered_state = self.env.ref('automobile_sales.fleet_vehicle_state_delivered', raise_if_not_found=False)
+        not_delivered_domain = [('vehicle_role', '!=', 'customer_sold')]
+        if delivered_state:
+            not_delivered_domain.append(('state_id', '!=', delivered_state.id))
         for rec in self:
             order = rec.sale_order_id._origin
             partner = rec.partner_id._origin
+            current_vehicle = rec.fleet_vehicle_id._origin
             if order:
                 vehicles = order.fleet_vehicle_id | FleetVehicle.search([
                     ('sale_order_id', '=', order.id),
-                    ('trade_in_id', '=', False),
+                    *not_delivered_domain,
                 ])
                 if not vehicles and order.vehicle_product_id:
                     vehicles = FleetVehicle.search([
                         ('product_id', '=', order.vehicle_product_id.id),
-                        ('trade_in_id', '=', False),
-                        ('vehicle_role', 'in', ('showroom_stock', 'customer_sold')),
+                        *not_delivered_domain,
                     ])
                 vehicles = vehicles.filtered(
-                    lambda v: not v.trade_in_id
+                    lambda v: (
+                        not self._is_vehicle_delivered(v)
+                        or (rec._origin and v.insurance_policy_id == rec._origin)
+                    )
                     and (
                         not v.insurance_policy_id
                         or v.insurance_policy_id.state in ('rejected', 'cancelled')
@@ -546,23 +563,20 @@ class AutomobileInsurancePolicy(models.Model):
                 rec.available_fleet_vehicle_ids = vehicles
             elif partner:
                 vehicles = FleetVehicle.search([
-                    ('trade_in_id', '=', False),
-                    ('vehicle_role', '!=', 'demo_test_drive'),
+                    *not_delivered_domain,
                     '|',
                     ('insurance_policy_id', '=', False),
                     ('insurance_policy_id.state', 'in', ('rejected', 'cancelled')),
-                    '|', '|',
+                    '|', '|', '|',
                     ('customer_id', '=', partner.id),
                     ('driver_id', '=', partner.id),
                     ('sale_order_id.partner_id', '=', partner.id),
+                    '&', '&',
+                    ('customer_id', '=', False),
+                    ('driver_id', '=', False),
+                    ('sale_order_id', '=', False),
                 ])
-                current_vehicle = rec.fleet_vehicle_id._origin
-                if (
-                    current_vehicle
-                    and rec._origin
-                    and current_vehicle.insurance_policy_id == rec._origin
-                    and not current_vehicle.trade_in_id
-                ):
+                if current_vehicle and rec._origin and current_vehicle.insurance_policy_id == rec._origin:
                     vehicles |= current_vehicle
                 parent_models = vehicles.mapped('parent_model_id') | vehicles.mapped('model_id.parent_model')
                 child_models = vehicles.mapped('model_id')
@@ -570,9 +584,19 @@ class AutomobileInsurancePolicy(models.Model):
                 rec.available_fleet_model_ids = child_models
                 rec.available_fleet_vehicle_ids = vehicles
             else:
-                rec.available_parent_model_ids = FleetModel.browse()
-                rec.available_fleet_model_ids = FleetModel.browse()
-                rec.available_fleet_vehicle_ids = FleetVehicle.browse()
+                vehicles = FleetVehicle.search([
+                    *not_delivered_domain,
+                    '|',
+                    ('insurance_policy_id', '=', False),
+                    ('insurance_policy_id.state', 'in', ('rejected', 'cancelled')),
+                ])
+                if current_vehicle and rec._origin and current_vehicle.insurance_policy_id == rec._origin:
+                    vehicles |= current_vehicle
+                parent_models = vehicles.mapped('parent_model_id') | vehicles.mapped('model_id.parent_model')
+                child_models = vehicles.mapped('model_id')
+                rec.available_parent_model_ids = parent_models
+                rec.available_fleet_model_ids = child_models
+                rec.available_fleet_vehicle_ids = vehicles
 
     @api.depends(
         'sale_order_id.vehicle_product_id',
@@ -630,10 +654,20 @@ class AutomobileInsurancePolicy(models.Model):
 
     @api.onchange('sale_order_id')
     def _onchange_sale_order_id(self):
-        """Auto-fetch customer, vehicle model/variant, VIN, company, agent, plan, duration, and premium from Sales Order."""
+        """Auto-fetch customer, vehicle, plan, and premium from Sales Order, or clear them when Sales Order is removed."""
         for rec in self:
             order = rec.sale_order_id
             if not order:
+                rec.partner_id = False
+                rec.fleet_vehicle_id = False
+                rec.parent_fleet_model_id = False
+                rec.fleet_model_id = False
+                rec.vehicle_product_id = False
+                rec.ex_showroom_price = 0.0
+                rec.insurance_line_id = False
+                rec.insurance_company_id = False
+                rec.agent_id = False
+                rec.customer_amount = 0.0
                 continue
             rec.company_id = order.company_id
             rec.partner_id = order.partner_id
@@ -672,18 +706,44 @@ class AutomobileInsurancePolicy(models.Model):
 
     @api.onchange('partner_id')
     def _onchange_partner_id(self):
-        """Filter and auto-select the customer's Sales Order / vehicle model, variant, and VIN when creating manually."""
+        """Filter and auto-select the customer's Sales Order / vehicle, or clear dependent fields when Customer is removed."""
         for rec in self:
-            if rec.sale_order_id and rec.sale_order_id._origin not in rec.available_sale_order_ids._origin:
+            so_cleared = False
+            if rec.sale_order_id and (not rec.partner_id or rec.sale_order_id._origin not in rec.available_sale_order_ids._origin):
                 rec.sale_order_id = False
+                so_cleared = True
             if rec.sale_order_id:
                 continue
+            if not rec.partner_id:
+                rec.parent_fleet_model_id = False
+                rec.fleet_model_id = False
+                rec.fleet_vehicle_id = False
+                rec.vehicle_product_id = False
+                rec.ex_showroom_price = 0.0
+                rec.customer_amount = 0.0
+                if so_cleared:
+                    rec.insurance_line_id = False
+                    rec.insurance_company_id = False
+                    rec.agent_id = False
+                continue
+            if so_cleared:
+                rec.insurance_line_id = False
+                rec.insurance_company_id = False
+                rec.agent_id = False
+                rec.customer_amount = 0.0
+            vehicle_cleared = False
             if rec.parent_fleet_model_id and rec.parent_fleet_model_id._origin not in rec.available_parent_model_ids._origin:
                 rec.parent_fleet_model_id = False
             if rec.fleet_model_id and rec.fleet_model_id._origin not in rec.available_fleet_model_ids._origin:
                 rec.fleet_model_id = False
+                vehicle_cleared = True
             if rec.fleet_vehicle_id and rec.fleet_vehicle_id._origin not in rec.available_fleet_vehicle_ids._origin:
                 rec.fleet_vehicle_id = False
+                vehicle_cleared = True
+            if vehicle_cleared and not rec.fleet_vehicle_id and not rec.fleet_model_id:
+                rec.vehicle_product_id = False
+                rec.ex_showroom_price = 0.0
+                rec.customer_amount = 0.0
             if not rec.fleet_vehicle_id and len(rec.available_fleet_vehicle_ids) == 1:
                 vehicle = rec.available_fleet_vehicle_ids[:1]
                 rec.fleet_vehicle_id = vehicle
@@ -696,9 +756,16 @@ class AutomobileInsurancePolicy(models.Model):
 
     @api.onchange('parent_fleet_model_id')
     def _onchange_parent_fleet_model_id(self):
-        """Filter variants and VINs when the Vehicle Model changes."""
+        """Filter variants and VINs when the Vehicle Model changes, or clear them when removed."""
         for rec in self:
             if rec.sale_order_id:
+                continue
+            if not rec.parent_fleet_model_id:
+                rec.fleet_model_id = False
+                rec.fleet_vehicle_id = False
+                rec.vehicle_product_id = False
+                rec.ex_showroom_price = 0.0
+                rec.customer_amount = 0.0
                 continue
             if rec.fleet_model_id and rec.fleet_model_id.parent_model._origin != rec.parent_fleet_model_id._origin:
                 rec.fleet_model_id = False
@@ -711,33 +778,41 @@ class AutomobileInsurancePolicy(models.Model):
 
     @api.onchange('fleet_model_id')
     def _onchange_fleet_model_id(self):
-        """Sync parent model, filter VINs, and update price when the Vehicle Variant changes."""
+        """Sync parent model, filter VINs, and update price when the Vehicle Variant changes or is removed."""
         for rec in self:
             if rec.sale_order_id:
                 continue
-            if rec.fleet_model_id and rec.fleet_model_id.parent_model:
+            if not rec.fleet_model_id:
+                rec.fleet_vehicle_id = False
+                rec.vehicle_product_id = False
+                rec.ex_showroom_price = 0.0
+                rec.customer_amount = 0.0
+                continue
+            if rec.fleet_model_id.parent_model:
                 rec.parent_fleet_model_id = rec.fleet_model_id.parent_model
             if rec.fleet_vehicle_id and rec.fleet_vehicle_id._origin not in rec.available_fleet_vehicle_ids._origin:
                 rec.fleet_vehicle_id = False
             if not rec.fleet_vehicle_id and len(rec.available_fleet_vehicle_ids) == 1:
                 rec.fleet_vehicle_id = rec.available_fleet_vehicle_ids[:1]
-            if rec.fleet_model_id and rec.fleet_model_id.base_list_price > 0:
+            if rec.fleet_model_id.base_list_price > 0:
                 rec.ex_showroom_price = rec.fleet_model_id.base_list_price
 
     @api.onchange('fleet_vehicle_id')
     def _onchange_fleet_vehicle_id(self):
-        """Populate customer, model/variant, and ex-showroom price from the selected Fleet Vehicle."""
+        """Populate customer, model/variant, and ex-showroom price from Fleet Vehicle, or clear them when removed."""
         for rec in self:
             vehicle = rec.fleet_vehicle_id
             if not vehicle:
                 if not rec.sale_order_id:
                     rec.parent_fleet_model_id = False
                     rec.fleet_model_id = False
+                    rec.vehicle_product_id = False
+                    rec.ex_showroom_price = 0.0
+                    rec.customer_amount = 0.0
                 continue
-            if not rec.partner_id:
-                owner = vehicle.customer_id or vehicle.sale_order_id.partner_id
-                if owner:
-                    rec.partner_id = owner
+            owner = vehicle.customer_id or vehicle.sale_order_id.partner_id or vehicle.driver_id
+            if owner and not rec.sale_order_id:
+                rec.partner_id = owner
             if vehicle.model_id:
                 rec.fleet_model_id = vehicle.model_id
                 rec.parent_fleet_model_id = vehicle.parent_model_id or vehicle.model_id.parent_model or False
@@ -760,22 +835,29 @@ class AutomobileInsurancePolicy(models.Model):
 
     @api.onchange('insurance_company_id')
     def _onchange_insurance_company_id(self):
-        """Reset agent and insurance plan if they do not belong to the chosen insurance company."""
+        """Reset agent, insurance plan, and premium when insurance company is removed or changed."""
         for rec in self:
-            if rec.agent_id and rec.insurance_company_id and rec.agent_id.parent_id != rec.insurance_company_id:
+            if not rec.insurance_company_id:
                 rec.agent_id = False
-            if (
-                rec.insurance_line_id
-                and rec.insurance_company_id
-                and rec.insurance_line_id.insurance_company_id != rec.insurance_company_id
-            ):
                 rec.insurance_line_id = False
+                if not rec.sale_order_id:
+                    rec.customer_amount = 0.0
+                continue
+            if rec.agent_id and rec.agent_id.parent_id != rec.insurance_company_id:
+                rec.agent_id = False
+            if rec.insurance_line_id and rec.insurance_line_id.insurance_company_id != rec.insurance_company_id:
+                rec.insurance_line_id = False
+                if not rec.sale_order_id:
+                    rec.customer_amount = 0.0
 
     @api.onchange('insurance_line_id', 'duration_years', 'ex_showroom_price')
     def _onchange_calculate_customer_amount(self):
-        """Compute customer premium automatically for manual policies when plan, duration, or price changes."""
+        """Compute customer premium automatically for manual policies, or reset when plan/price is cleared."""
         for rec in self:
-            if rec.sale_order_id or not rec.insurance_line_id or not rec.ex_showroom_price:
+            if rec.sale_order_id:
+                continue
+            if not rec.insurance_line_id or not rec.ex_showroom_price:
+                rec.customer_amount = 0.0
                 continue
             years = int(rec.duration_years or 1)
             raw = rec.ex_showroom_price * ((rec.insurance_line_id.rate_pct or 0.0) / 100.0) * years
@@ -790,6 +872,18 @@ class AutomobileInsurancePolicy(models.Model):
             commission = currency.round(total * ((rec.partnership_rate or 0.0) / 100.0)) if currency else total * ((rec.partnership_rate or 0.0) / 100.0)
             rec.commission_amount = commission
             rec.payable_amount = max(0.0, total - commission)
+
+    @api.constrains('fleet_vehicle_id')
+    def _check_fleet_vehicle_not_delivered(self):
+        """Prevent creating or assigning an Insurance Policy to a Delivered fleet vehicle."""
+        if self.env.context.get('install_mode'):
+            return
+        for rec in self:
+            if rec.fleet_vehicle_id and rec.state == 'draft' and self._is_vehicle_delivered(rec.fleet_vehicle_id):
+                raise ValidationError(_(
+                    'An Insurance Policy cannot be created for delivered vehicle %s.',
+                    rec.fleet_vehicle_id.display_name,
+                ))
 
     @api.constrains('start_date', 'expiry_date')
     def _check_policy_dates(self):
@@ -846,7 +940,7 @@ class AutomobileInsurancePolicy(models.Model):
             if vals.get('fleet_vehicle_id'):
                 vehicle = FleetVehicle.browse(vals['fleet_vehicle_id'])
                 if not vals.get('partner_id'):
-                    owner = vehicle.customer_id or vehicle.sale_order_id.partner_id
+                    owner = vehicle.customer_id or vehicle.sale_order_id.partner_id or vehicle.driver_id
                     if owner:
                         vals['partner_id'] = owner.id
                 if not vals.get('fleet_model_id') and vehicle.model_id:
@@ -866,7 +960,15 @@ class AutomobileInsurancePolicy(models.Model):
         return records
 
     def write(self, vals):
-        """Sync Fleet Vehicle active insurance policy link when fleet_vehicle_id changes."""
+        """Sync Fleet Vehicle active insurance policy link and cascade-clear dependent fields when source fields are removed."""
+        vals = dict(vals)
+        if 'insurance_company_id' in vals and not vals['insurance_company_id']:
+            vals.setdefault('agent_id', False)
+            vals.setdefault('insurance_line_id', False)
+        if 'fleet_vehicle_id' in vals and not vals['fleet_vehicle_id']:
+            if not any(self.mapped('sale_order_id')) and not vals.get('sale_order_id'):
+                vals.setdefault('ex_showroom_price', 0.0)
+                vals.setdefault('customer_amount', 0.0)
         old_vehicles = (
             {rec.id: rec.fleet_vehicle_id for rec in self}
             if 'fleet_vehicle_id' in vals

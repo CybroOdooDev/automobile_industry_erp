@@ -4,7 +4,7 @@ import uuid
 
 from odoo import Command, api, fields, models, _
 from odoo.exceptions import UserError, ValidationError
-from odoo.tools import html_escape
+from odoo.tools import format_amount, html_escape
 
 
 _TEST_DRIVE_SYSTEM_WRITE_FIELDS = frozenset({
@@ -40,6 +40,12 @@ class AutomobileTestDrive(models.Model):
         tracking=True,
         help='Company linked to this record.',
     )
+    currency_id = fields.Many2one(
+        'res.currency',
+        related='company_id.currency_id',
+        string='Currency',
+        readonly=True,
+    )
     lead_id = fields.Many2one(
         'crm.lead',
         string='CRM Inquiry',
@@ -53,6 +59,18 @@ class AutomobileTestDrive(models.Model):
         required=True,
         tracking=True,
         help='Customer linked to this record.',
+    )
+    customer_email = fields.Char(
+        related='partner_id.email',
+        string='Customer Email',
+        readonly=True,
+        help='Customer Email referenced from partner_id.email.',
+    )
+    customer_phone = fields.Char(
+        related='partner_id.phone',
+        string='Customer Phone',
+        readonly=True,
+        help='Customer Phone referenced from partner_id.phone.',
     )
     fleet_vehicle_id = fields.Many2one(
         'fleet.vehicle',
@@ -80,7 +98,8 @@ class AutomobileTestDrive(models.Model):
     location = fields.Char(
         string='Location',
         tracking=True,
-        help='Location for this record.',
+        required=True,
+        help='Location where the drive taken',
     )
     scheduled_start = fields.Datetime(
         string='Appointment Start',
@@ -108,6 +127,12 @@ class AutomobileTestDrive(models.Model):
         tracking=True,
         help='KM Limit value recorded for this record.',
     )
+    extra_charge_per_km = fields.Monetary(
+        string='Extra Charge per KM',
+        currency_field='currency_id',
+        tracking=True,
+        help='Extra charge per kilometer when the test drive KM limit is exceeded.',
+    )
     end_odometer = fields.Float(
         string='Ending Odometer (km)',
         tracking=True,
@@ -120,6 +145,95 @@ class AutomobileTestDrive(models.Model):
         store=True,
         tracking=True,
         help='Distance Driven (km) value recorded for this record.',
+    )
+    extra_km = fields.Float(
+        string='Extra Distance (km)',
+        compute='_compute_driven_km',
+        store=True,
+        help='Distance driven beyond the allowed test drive KM limit.',
+    )
+    extra_charge_amount = fields.Monetary(
+        string='Extra KM Charge',
+        currency_field='currency_id',
+        compute='_compute_driven_km',
+        store=True,
+        tracking=True,
+        help='Total extra charge for kilometers driven beyond the allowed test drive KM limit.',
+    )
+    extra_charge_payment_mode = fields.Selection(
+        selection=[
+            ('none', 'Not Required'),
+            ('pending', 'Pending Payment'),
+            ('direct_payment', 'Direct Payment'),
+            ('quotation', 'Added to Quotation'),
+        ],
+        string='Extra Charge Settlement',
+        default='none',
+        copy=False,
+        tracking=True,
+        help='How the test drive extra KM charge is settled by the customer.',
+    )
+    extra_charge_payment_state = fields.Selection(
+        selection=[
+            ('not_applicable', 'Not Applicable'),
+            ('unpaid', 'Unpaid'),
+            ('in_quotation', 'Added to Quotation'),
+            ('paid', 'Paid'),
+        ],
+        string='Extra Charge Payment Status',
+        compute='_compute_extra_charge_payment_state',
+        store=True,
+        tracking=True,
+        help='Current payment status of the test drive extra KM charge.',
+    )
+    extra_charge_journal_id = fields.Many2one(
+        'account.journal',
+        string='Payment Journal',
+        domain="[('type', 'in', ('bank', 'cash')), ('company_id', '=', company_id)]",
+        copy=False,
+        tracking=True,
+        help='Cash or Bank journal used to collect the direct extra KM payment.',
+    )
+    extra_charge_payment_ref = fields.Char(
+        string='Payment Reference',
+        copy=False,
+        tracking=True,
+        help='Optional receipt number, UPI/Card transaction ID, or memo for direct payment.',
+    )
+    extra_charge_payment_id = fields.Many2one(
+        'account.payment',
+        string='Direct Payment',
+        readonly=True,
+        copy=False,
+        tracking=True,
+        help='Inbound customer payment recorded directly from this test drive.',
+    )
+    extra_charge_paid_date = fields.Datetime(
+        string='Paid On',
+        readonly=True,
+        copy=False,
+        tracking=True,
+        help='Date and time when the direct extra KM charge payment was recorded.',
+    )
+    extra_charge_sale_order_id = fields.Many2one(
+        'sale.order',
+        string='Extra Charge Quotation',
+        readonly=True,
+        copy=False,
+        tracking=True,
+        help='Quotation / Sales Order where the extra KM charge was added.',
+    )
+    extra_charge_sale_line_id = fields.Many2one(
+        'sale.order.line',
+        string='Extra Charge Order Line',
+        readonly=True,
+        copy=False,
+        help='Sales Order line corresponding to this test drive extra KM charge.',
+    )
+    can_pay_extra_charge_directly = fields.Boolean(
+        string='Can Pay Extra Charge Directly',
+        compute='_compute_can_pay_extra_charge_directly',
+        help='Indicates whether the extra KM charge can still be paid directly from this test drive (including while queued for Quotation before a Quotation is created).',
     )
     km_limit_exceeded = fields.Boolean(
         string='KM Limit Exceeded',
@@ -194,13 +308,81 @@ class AutomobileTestDrive(models.Model):
         for rec in self:
             rec.is_editable = rec.state == 'draft'
 
-    @api.depends('start_odometer', 'end_odometer', 'km_limit')
+    @api.depends('start_odometer', 'end_odometer', 'km_limit', 'extra_charge_per_km')
     def _compute_driven_km(self):
-        """Compute driven km."""
+        """Compute driven km, extra distance, and extra KM charge."""
         for rec in self:
             driven = max((rec.end_odometer or 0.0) - (rec.start_odometer or 0.0), 0.0) if rec.end_odometer else 0.0
             rec.driven_km = driven
-            rec.km_limit_exceeded = bool(rec.km_limit and driven > rec.km_limit)
+            exceeded = bool(rec.km_limit and driven > rec.km_limit)
+            rec.km_limit_exceeded = exceeded
+            extra_km = (driven - rec.km_limit) if exceeded else 0.0
+            rec.extra_km = extra_km
+            rec.extra_charge_amount = extra_km * (rec.extra_charge_per_km or 0.0)
+
+    @api.depends(
+        'state',
+        'km_limit_exceeded',
+        'extra_charge_amount',
+        'extra_charge_payment_mode',
+        'extra_charge_payment_id',
+        'extra_charge_payment_id.state',
+        'extra_charge_sale_order_id',
+        'extra_charge_sale_order_id.state',
+        'extra_charge_sale_order_id.is_customer_invoice_paid',
+    )
+    def _compute_extra_charge_payment_state(self):
+        """Compute extra KM charge payment status from direct payment or linked quotation."""
+        for rec in self:
+            if rec.state not in ('done', 'not_interested') or not rec.km_limit_exceeded or rec.extra_charge_amount <= 0:
+                rec.extra_charge_payment_state = 'not_applicable'
+            elif rec.extra_charge_payment_id and rec.extra_charge_payment_id.state not in ('draft', 'canceled', 'rejected'):
+                rec.extra_charge_payment_state = 'paid'
+            elif rec.extra_charge_payment_mode == 'quotation':
+                order = rec.extra_charge_sale_order_id
+                if order and order.state == 'cancel':
+                    rec.extra_charge_payment_state = 'unpaid'
+                elif order and order.state == 'sale' and order.is_customer_invoice_paid:
+                    rec.extra_charge_payment_state = 'paid'
+                else:
+                    rec.extra_charge_payment_state = 'in_quotation'
+            else:
+                rec.extra_charge_payment_state = 'unpaid'
+
+    @api.depends(
+        'state',
+        'km_limit_exceeded',
+        'extra_charge_amount',
+        'extra_charge_payment_id',
+        'extra_charge_payment_id.state',
+        'extra_charge_sale_order_id',
+        'extra_charge_sale_order_id.state',
+    )
+    def _compute_can_pay_extra_charge_directly(self):
+        """Allow direct payment from the test drive until either paid directly or linked to an active Quotation."""
+        for rec in self:
+            has_active_payment = bool(
+                rec.extra_charge_payment_id
+                and rec.extra_charge_payment_id.state not in ('draft', 'canceled', 'rejected')
+            )
+            has_active_quotation = bool(
+                rec.extra_charge_sale_order_id
+                and rec.extra_charge_sale_order_id.state != 'cancel'
+            )
+            rec.can_pay_extra_charge_directly = bool(
+                rec.state in ('done', 'not_interested')
+                and rec.km_limit_exceeded
+                and rec.extra_charge_amount > 0
+                and not has_active_payment
+                and not has_active_quotation
+            )
+
+    @api.constrains('extra_charge_per_km')
+    def _check_extra_charge_per_km(self):
+        """Validate that extra charge per km is non-negative."""
+        for rec in self:
+            if rec.extra_charge_per_km < 0:
+                raise ValidationError(_('Extra Charge per KM cannot be negative.'))
 
     @api.constrains('scheduled_start', 'scheduled_end')
     def _check_scheduled_dates(self):
@@ -215,6 +397,7 @@ class AutomobileTestDrive(models.Model):
         for rec in self:
             if rec.fleet_vehicle_id and rec.state == 'draft':
                 rec.start_odometer = rec.fleet_vehicle_id.odometer or 0.0
+                rec.extra_charge_per_km = rec.fleet_vehicle_id.test_drive_extra_charge_per_km or 0.0
 
     @api.model_create_multi
     def create(self, vals_list):
@@ -225,8 +408,12 @@ class AutomobileTestDrive(models.Model):
                 raise UserError(_('Ending Odometer can only be entered once the Test Drive appointment is Scheduled.'))
             if not vals.get('name') or vals.get('name') == _('New'):
                 vals['name'] = self.env['ir.sequence'].next_by_code('automobile.test.drive') or _('New')
-            if vals.get('fleet_vehicle_id') and not vals.get('start_odometer'):
-                vals['start_odometer'] = FleetVehicle.browse(vals['fleet_vehicle_id']).odometer or 0.0
+            if vals.get('fleet_vehicle_id'):
+                vehicle = FleetVehicle.browse(vals['fleet_vehicle_id'])
+                if not vals.get('start_odometer'):
+                    vals['start_odometer'] = vehicle.odometer or 0.0
+                if 'extra_charge_per_km' not in vals:
+                    vals['extra_charge_per_km'] = vehicle.test_drive_extra_charge_per_km or 0.0
         return super().create(vals_list)
 
     def write(self, vals):
@@ -234,18 +421,18 @@ class AutomobileTestDrive(models.Model):
         if not self.env.su and not self.env.context.get('skip_state_lock'):
             non_system_fields = set(vals) - _TEST_DRIVE_SYSTEM_WRITE_FIELDS
             if non_system_fields:
-                followup_fields = {'customer_experience_rating', 'customer_feedback'}
+                always_editable_fields = {'notes', 'customer_experience_rating', 'customer_feedback'}
+                payment_input_fields = {'extra_charge_journal_id', 'extra_charge_payment_ref'}
                 for rec in self:
                     if rec.state in ('done', 'not_interested', 'cancelled'):
-                        if (
-                            rec.state == 'done'
-                            and rec.conversion_status == 'pending'
-                            and non_system_fields <= followup_fields
-                        ):
+                        allowed = set(always_editable_fields)
+                        if rec.can_pay_extra_charge_directly:
+                            allowed |= payment_input_fields
+                        if non_system_fields <= allowed:
                             continue
                         raise UserError(_('Completed, Not Interested, or Cancelled test drives are read-only and cannot be modified.'))
-                if (non_system_fields - {'end_odometer'}) and any(rec.state == 'scheduled' for rec in self):
-                    raise UserError(_('When a Test Drive is Scheduled, only the Ending Odometer can be edited.'))
+                if (non_system_fields - ({'end_odometer'} | always_editable_fields)) and any(rec.state == 'scheduled' for rec in self):
+                    raise UserError(_('When a Test Drive is Scheduled, only the Ending Odometer, Notes, and Customer Feedback can be edited.'))
                 if 'end_odometer' in vals and vals['end_odometer']:
                     if any(rec.state == 'draft' for rec in self) and vals.get('state') != 'scheduled':
                         raise UserError(_('Ending Odometer can only be entered once the Test Drive appointment is Scheduled.'))
@@ -383,7 +570,19 @@ class AutomobileTestDrive(models.Model):
                     'date': fields.Date.context_today(rec),
                     'driver_id': rec.partner_id.id,
                 })
-            rec.with_context(skip_state_lock=True).write({'state': 'done'})
+                rec.fleet_vehicle_id.invalidate_recordset(['odometer'])
+            done_vals = {'state': 'done'}
+            if rec.km_limit_exceeded and rec.extra_charge_amount > 0:
+                done_vals['extra_charge_payment_mode'] = 'pending'
+                if not rec.extra_charge_journal_id:
+                    company = rec.company_id or self.env.company
+                    default_journal = self.env['account.journal'].sudo().with_company(company).search([
+                        ('company_id', '=', company.id),
+                        ('type', 'in', ('cash', 'bank')),
+                    ], order='type desc, id asc', limit=1)
+                    if default_journal:
+                        done_vals['extra_charge_journal_id'] = default_journal.id
+            rec.with_context(skip_state_lock=True).write(done_vals)
             if rec.km_limit_exceeded:
                 manager_emails = rec._get_sales_manager_emails()
                 if km_template and manager_emails:
@@ -395,13 +594,23 @@ class AutomobileTestDrive(models.Model):
                         force_send=True,
                     )
                     rec.with_context(skip_state_lock=True).write({'km_limit_email_sent': True})
+                extra_charge_note = (
+                    _(
+                        ' Extra Distance: %s km | Extra Charge: %s.',
+                        rec.extra_km,
+                        format_amount(self.env, rec.extra_charge_amount, rec.currency_id),
+                    )
+                    if rec.extra_charge_amount > 0
+                    else ''
+                )
                 alert_msg = _(
-                    'WARNING: Test Drive %s exceeded the allowed KM limit (%s km driven vs %s km limit) on vehicle %s (Employee: %s). Alert email sent to Sales Manager(s): %s.',
+                    'WARNING: Test Drive %s exceeded the allowed KM limit (%s km driven vs %s km limit) on vehicle %s (Employee: %s).%s Alert email sent to Sales Manager(s): %s.',
                     rec.name,
                     rec.driven_km,
                     rec.km_limit,
                     rec.fleet_vehicle_id.display_name,
                     rec.employee_id.name,
+                    extra_charge_note,
                     manager_emails or _('No Sales Manager email configured'),
                 )
                 rec.message_post(body=alert_msg)
@@ -574,6 +783,8 @@ class AutomobileTestDrive(models.Model):
                 'state': 'not_interested',
                 'conversion_status': 'not_interested',
             }
+            if rec.extra_charge_payment_mode == 'quotation' and not rec.extra_charge_sale_order_id:
+                updates['extra_charge_payment_mode'] = 'pending'
             rec.with_context(skip_state_lock=True).sudo().write(updates)
             if rec.lead_id:
                 lead = rec.lead_id.sudo()
@@ -601,6 +812,200 @@ class AutomobileTestDrive(models.Model):
                     )
                 )
         return True
+
+    def _create_extra_charge_account_payment(self):
+        """Create and post an inbound customer account.payment directly (no invoice) for the extra KM charge."""
+        self.ensure_one()
+        if self.extra_charge_payment_id and self.extra_charge_payment_id.state not in ('draft', 'canceled', 'rejected'):
+            return self.extra_charge_payment_id
+        company = self.company_id or self.env.company
+        journal = self.extra_charge_journal_id.sudo() if self.extra_charge_journal_id else self.env['account.journal']
+        if not journal:
+            journal = self.env['account.journal'].sudo().with_company(company).search([
+                ('company_id', '=', company.id),
+                ('type', 'in', ('cash', 'bank')),
+            ], order='type desc, id asc', limit=1)
+        if not journal:
+            raise UserError(_(
+                'No Cash or Bank journal is configured for company %s to record the extra KM payment.',
+                company.name,
+            ))
+        method_line = (
+            journal.inbound_payment_method_line_ids.filtered(lambda l: l.code == 'manual')[:1]
+            or journal.inbound_payment_method_line_ids[:1]
+        )
+        memo_parts = [f'{self.name} - Test Drive Extra KM Charge ({self.extra_km:g} km)']
+        if self.extra_charge_payment_ref:
+            memo_parts.append(self.extra_charge_payment_ref.strip())
+        pay_vals = {
+            'company_id': company.id,
+            'payment_type': 'inbound',
+            'partner_type': 'customer',
+            'partner_id': self.partner_id.id,
+            'amount': self.extra_charge_amount,
+            'currency_id': self.currency_id.id or company.currency_id.id,
+            'date': fields.Date.context_today(self),
+            'journal_id': journal.id,
+            'memo': ' | '.join(memo_parts),
+        }
+        if method_line:
+            pay_vals['payment_method_line_id'] = method_line.id
+        payment = self.env['account.payment'].sudo().with_company(company).create(pay_vals)
+        payment.action_post()
+        return payment
+
+    def action_pay_extra_charge(self):
+        """Record direct customer payment for test drive extra KM charge directly from the test drive form."""
+        now = fields.Datetime.now()
+        for rec in self:
+            if rec.state not in ('done', 'not_interested'):
+                raise UserError(_('Extra KM payment can only be recorded after the test drive is completed.'))
+            if not rec.km_limit_exceeded or rec.extra_charge_amount <= 0:
+                raise UserError(_('There is no extra KM charge due for test drive %s.', rec.name))
+            if rec.extra_charge_payment_id and rec.extra_charge_payment_id.state not in ('draft', 'canceled', 'rejected'):
+                raise UserError(_('Extra KM charge for test drive %s has already been paid.', rec.name))
+            if (
+                rec.extra_charge_payment_mode == 'quotation'
+                and rec.extra_charge_sale_order_id
+                and rec.extra_charge_sale_order_id.state != 'cancel'
+            ):
+                raise UserError(_(
+                    'Extra KM charge for test drive %s is already added to Quotation %s.',
+                    rec.name,
+                    rec.extra_charge_sale_order_id.name,
+                ))
+            was_queued_for_quotation = rec.extra_charge_payment_mode == 'quotation'
+            payment = rec._create_extra_charge_account_payment()
+            rec.with_context(skip_state_lock=True).sudo().write({
+                'extra_charge_payment_mode': 'direct_payment',
+                'extra_charge_payment_id': payment.id,
+                'extra_charge_journal_id': payment.journal_id.id,
+                'extra_charge_payment_ref': rec.extra_charge_payment_ref or payment.name,
+                'extra_charge_paid_date': now,
+                'extra_charge_sale_order_id': False,
+                'extra_charge_sale_line_id': False,
+            })
+            formatted_amt = format_amount(self.env, rec.extra_charge_amount, rec.currency_id)
+            if was_queued_for_quotation:
+                msg = _(
+                    'Direct payment %s of %s received from %s via %s for Test Drive %s (%s extra km). Removed from Quotation queue.',
+                    payment.name,
+                    formatted_amt,
+                    rec.partner_id.display_name,
+                    payment.journal_id.display_name,
+                    rec.name,
+                    f'{rec.extra_km:g}',
+                )
+            else:
+                msg = _(
+                    'Direct payment %s of %s received from %s via %s for Test Drive %s (%s extra km).',
+                    payment.name,
+                    formatted_amt,
+                    rec.partner_id.display_name,
+                    payment.journal_id.display_name,
+                    rec.name,
+                    f'{rec.extra_km:g}',
+                )
+            rec.message_post(body=msg)
+            if rec.lead_id:
+                rec.lead_id.message_post(body=msg)
+        return True
+
+    def _find_target_quotation_for_extra_charge(self):
+        """Return an editable (draft/sent) Quotation linked to this test drive's Job Card or Lead, if any."""
+        self.ensure_one()
+        SaleOrder = self.env['sale.order'].sudo()
+        if self.job_card_id:
+            jc = self.job_card_id.sudo()
+            if jc.active_sale_order_id and jc.active_sale_order_id.state in ('draft', 'sent'):
+                return jc.active_sale_order_id
+            draft_jc_order = jc.sale_order_ids.filtered(lambda o: o.state in ('draft', 'sent')).sorted('id', reverse=True)[:1]
+            if draft_jc_order:
+                return draft_jc_order
+        if self.lead_id:
+            if self.lead_id.job_card_id:
+                jc = self.lead_id.job_card_id.sudo()
+                if jc.active_sale_order_id and jc.active_sale_order_id.state in ('draft', 'sent'):
+                    return jc.active_sale_order_id
+                draft_jc_order = jc.sale_order_ids.filtered(lambda o: o.state in ('draft', 'sent')).sorted('id', reverse=True)[:1]
+                if draft_jc_order:
+                    return draft_jc_order
+            return SaleOrder.search([
+                ('opportunity_id', '=', self.lead_id.id),
+                ('state', 'in', ('draft', 'sent')),
+            ], order='id desc', limit=1)
+        return SaleOrder
+
+    def action_add_extra_charge_to_quotation(self):
+        """Attach the extra KM charge to an interested customer's Quotation (immediately or when created from Job Card)."""
+        opened_order = False
+        for rec in self:
+            if rec.state != 'done' or rec.conversion_status != 'converted':
+                raise UserError(_('Extra KM charge can only be added to a Quotation when the customer is Interested.'))
+            if not rec.km_limit_exceeded or rec.extra_charge_amount <= 0:
+                raise UserError(_('There is no extra KM charge due for test drive %s.', rec.name))
+            if rec.extra_charge_payment_id and rec.extra_charge_payment_id.state not in ('draft', 'canceled', 'rejected'):
+                raise UserError(_('Extra KM charge for test drive %s has already been paid directly.', rec.name))
+            rec.with_context(skip_state_lock=True).sudo().write({
+                'extra_charge_payment_mode': 'quotation',
+            })
+            order = rec._find_target_quotation_for_extra_charge()
+            formatted_amt = format_amount(self.env, rec.extra_charge_amount, rec.currency_id)
+            if order:
+                order._sync_test_drive_extra_charge_lines()
+                order._sync_automobile_line_sections()
+                msg = _(
+                    'Test Drive %s extra KM charge (%s for %s extra km) added to Quotation %s.',
+                    rec.name,
+                    formatted_amt,
+                    f'{rec.extra_km:g}',
+                    order.name,
+                )
+                rec.message_post(body=msg)
+                order.message_post(body=msg)
+                opened_order = order
+            else:
+                rec.message_post(body=_(
+                    'Test Drive %s extra KM charge (%s for %s extra km) marked for Quotation — it will be added automatically when the Quotation is created from the Job Card.',
+                    rec.name,
+                    formatted_amt,
+                    f'{rec.extra_km:g}',
+                ))
+        if len(self) == 1 and opened_order:
+            return {
+                'name': _('Quotation'),
+                'type': 'ir.actions.act_window',
+                'res_model': 'sale.order',
+                'res_id': opened_order.id,
+                'view_mode': 'form',
+            }
+        return True
+
+    def action_view_extra_charge_payment(self):
+        """Open window action for the direct extra KM payment."""
+        self.ensure_one()
+        if not self.extra_charge_payment_id:
+            raise UserError(_('No direct payment is linked to test drive %s.', self.name))
+        return {
+            'name': _('Extra KM Charge Payment'),
+            'type': 'ir.actions.act_window',
+            'res_model': 'account.payment',
+            'res_id': self.extra_charge_payment_id.id,
+            'view_mode': 'form',
+        }
+
+    def action_view_extra_charge_quotation(self):
+        """Open window action for the Quotation containing the extra KM charge."""
+        self.ensure_one()
+        if not self.extra_charge_sale_order_id:
+            raise UserError(_('No Quotation is linked to test drive %s extra KM charge.', self.name))
+        return {
+            'name': _('Quotation'),
+            'type': 'ir.actions.act_window',
+            'res_model': 'sale.order',
+            'res_id': self.extra_charge_sale_order_id.id,
+            'view_mode': 'form',
+        }
 
     def action_view_job_card(self):
         """Open window action for job card."""
