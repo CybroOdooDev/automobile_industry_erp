@@ -57,11 +57,6 @@ access_license_plate_rto_user,automobile.license.plate rto user,automobile.licen
 access_license_plate_sales_manager,automobile.license.plate sales manager,automobile.license.plate,automobile_sales.group_automobile_sales_manager,crud,
 access_license_plate_fleet,automobile.license.plate fleet,automobile.license.plate,automobile_sales.group_automobile_fleet_mrp,r,
 rule_license_plate_company,Automobile License Plate multi-company,automobile.license.plate,,crud,"[('company_id', 'in', company_ids)]"
-access_rc_book_salesperson,automobile.rc.book salesperson,automobile.rc.book,automobile_sales.group_automobile_salesperson,r,
-access_rc_book_rto_user,automobile.rc.book rto user,automobile.rc.book,automobile_sales.group_rto_registration,cru,
-access_rc_book_sales_manager,automobile.rc.book sales manager,automobile.rc.book,automobile_sales.group_automobile_sales_manager,crud,
-access_rc_book_fleet,automobile.rc.book fleet,automobile.rc.book,automobile_sales.group_automobile_fleet_mrp,r,
-rule_rc_book_company,Automobile RC Book multi-company,automobile.rc.book,,crud,"[('company_id', 'in', company_ids)]"
 access_fancy_number_salesperson,automobile.fancy.number salesperson,automobile.fancy.number,automobile_sales.group_automobile_salesperson,r,
 access_fancy_number_rto_user,automobile.fancy.number rto user,automobile.fancy.number,automobile_sales.group_rto_registration,cru,
 access_fancy_number_sales_manager,automobile.fancy.number sales manager,automobile.fancy.number,automobile_sales.group_automobile_sales_manager,crud,

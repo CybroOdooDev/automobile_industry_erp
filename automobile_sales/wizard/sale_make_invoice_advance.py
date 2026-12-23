@@ -25,7 +25,12 @@ class SaleAdvancePaymentInv(models.TransientModel):
                     vals['advance_payment_method'] = 'percentage'
         return vals
 
-    @api.depends('sale_order_ids', 'sale_order_ids.is_automobile_order', 'sale_order_ids.is_operational_clearance_done')
+    @api.depends(
+        'sale_order_ids',
+        'sale_order_ids.is_automobile_order',
+        'sale_order_ids.insurance_policy_id',
+        'sale_order_ids.insurance_policy_id.state',
+    )
     def _compute_automobile_clearance_pending(self):
         for wiz in self:
             auto_orders = wiz.sale_order_ids.filtered('is_automobile_order')
@@ -60,13 +65,12 @@ class SaleAdvancePaymentInv(models.TransientModel):
             already_invoiced = sum(active_out.mapped('amount_total')) - sum(active_ref.mapped('amount_total'))
             if already_invoiced + prospective >= max(order.amount_total or 0.0, 0.0) - 0.01:
                 raise UserError(_(
-                    'Sales Order %s cannot be 100%% invoiced via down payment until PDI, Insurance, and RTO are completed:\n- %s\n\nPlease invoice only a partial Down Payment amount until all clearances are done.',
+                    'Sales Order %s cannot be 100%% invoiced via down payment until the Vehicle Insurance Policy is issued:\n- %s\n\nPlease invoice only a partial Down Payment amount until Insurance is issued.',
                     order.name,
                     '\n- '.join(blockers),
                 ))
 
     def create_invoices(self):
         """Handle create invoices."""
-        self.sale_order_ids._check_automobile_pdi_before_invoice()
         self._check_automobile_invoice_rules()
         return super().create_invoices()

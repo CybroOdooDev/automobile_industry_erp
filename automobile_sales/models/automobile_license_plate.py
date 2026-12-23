@@ -485,7 +485,7 @@ class AutomobileLicensePlate(models.Model):
             if rec.rto_id and not rec.rto_id.license_plate_id:
                 rec.rto_id.sudo().with_context(skip_state_lock=True).write({'license_plate_id': rec.id})
         records.filtered(
-            lambda r: r.rto_state == 'registered' and r.plate_number
+            lambda r: r.rto_state in ('registered', 'completed') and r.plate_number
         ).sudo()._send_customer_plate_email()
         return records
 
@@ -596,10 +596,8 @@ class AutomobileLicensePlate(models.Model):
             po = rec.hsrp_po_id
             if not po:
                 desc = _(
-                    'HSRP License Plate — %(plate)s (VIN: %(vin)s, SO: %(so)s)',
+                    'HSRP License Plate — %(plate)s',
                     plate=rec.plate_number,
-                    vin=rec.fleet_vehicle_id.vin_sn or '-',
-                    so=rec.sale_order_id.name or '-',
                 )
                 po = PurchaseOrder.create({
                     'partner_id': vendor.id,
@@ -770,7 +768,7 @@ class AutomobileLicensePlate(models.Model):
             if rec.rto_id:
                 rec.rto_id.sudo().message_post(body=msg)
             if rec.sale_order_id:
-                rec.sale_order_id.sudo()._check_and_send_delivery_ready_email()
+                rec.sale_order_id.sudo()._sync_automobile_delivery_readiness()
         return True
 
     def action_view_purchase_order(self):

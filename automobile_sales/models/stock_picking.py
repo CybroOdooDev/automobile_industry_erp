@@ -737,6 +737,7 @@ class StockPicking(models.Model):
         string='Customer Payment Completed',
     )
     rto_state = fields.Selection(related='sale_id.rto_state', string='RTO Status', help='RTO Status referenced from sale_id.rto_state.')
+    rto_plate_state = fields.Selection(related='sale_id.rto_plate_state', string='License Plate Status', help='License Plate Status referenced from sale_id.rto_plate_state.')
     can_process_delivery = fields.Boolean(
         string='Can Process Delivery',
         compute='_compute_can_process_delivery',

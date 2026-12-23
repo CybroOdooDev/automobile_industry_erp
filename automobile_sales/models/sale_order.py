@@ -368,7 +368,17 @@ class SaleOrder(models.Model):
         return paid_total - refund_total
 
     def _get_automobile_pre_payment_blockers(self):
-        """Return human-readable list of operational clearance items required before Final Invoice / Full Payment / Delivery."""
+        """Return human-readable list of blockers required before Final Invoice / Full Customer Payment."""
+        self.ensure_one()
+        blockers = []
+        if not self.is_automobile_order:
+            return blockers
+        if not self.insurance_policy_id or self.insurance_policy_id.state != 'issued':
+            blockers.append(_('Vehicle Insurance Policy must be marked Issued'))
+        return blockers
+
+    def _get_automobile_delivery_blockers(self):
+        """Return human-readable list of operational clearance items required before Vehicle Delivery."""
         self.ensure_one()
         blockers = []
         if not self.is_automobile_order:
@@ -380,10 +390,10 @@ class SaleOrder(models.Model):
         if not self.rto_id or self.rto_id.state != 'completed':
             blockers.append(_('RTO Registration must be marked Completed'))
         else:
-            if self.rto_id.plate_state != 'affixed':
-                blockers.append(_('HSRP License Plate must be Affixed on the vehicle'))
             if self.rto_id.rc_state != 'digital_issued':
                 blockers.append(_('Digital RC must be Issued in RC Book'))
+            if self.rto_id.plate_state != 'affixed':
+                blockers.append(_('HSRP License Plate must be Affixed on the vehicle'))
         return blockers
 
     @api.depends(
@@ -394,13 +404,13 @@ class SaleOrder(models.Model):
         'insurance_policy_id.state',
         'rto_id',
         'rto_id.state',
-        'rto_id.plate_state',
         'rto_id.rc_state',
+        'rto_id.plate_state',
     )
     def _compute_is_operational_clearance_done(self):
         for order in self:
             order.is_operational_clearance_done = bool(
-                order.is_automobile_order and not order._get_automobile_pre_payment_blockers()
+                order.is_automobile_order and not order._get_automobile_delivery_blockers()
             )
 
     @api.depends(
@@ -1042,7 +1052,7 @@ class SaleOrder(models.Model):
             blockers = order._get_automobile_pre_payment_blockers()
             if blockers:
                 raise UserError(_(
-                    'Final / Regular customer invoice cannot be created for %s until PDI, Insurance, and RTO are completed:\n- %s\n\nYou may create a partial Down Payment invoice in the meantime.',
+                    'Final / Regular customer invoice cannot be created for %s until the Vehicle Insurance Policy is issued:\n- %s\n\nYou may create a partial Down Payment invoice in the meantime.',
                     order.name,
                     '\n- '.join(blockers),
                 ))
@@ -1729,6 +1739,7 @@ class SaleOrder(models.Model):
     def _prepare_rto_vals(self, vehicle=False):
         """Prepare dictionary values for rto vals."""
         self.ensure_one()
+        vehicle = vehicle or self.fleet_vehicle_id
         road_tax_line = self.sudo().order_line.filtered(
             lambda l: not l.display_type and l.automobile_line_type == 'road_tax'
         )[:1]
@@ -1892,14 +1903,13 @@ class SaleOrder(models.Model):
     def _assign_or_create_fleet_unit(self):
         """Internal helper to assign or create fleet unit."""
         self.ensure_one()
-        vehicle_line = self.order_line.filtered(lambda l: l.automobile_line_type == 'vehicle' or l.product_id.is_vehicle)[:1]
-        vehicle_product = vehicle_line.product_id or self.vehicle_product_id
-        if not vehicle_product:
-            return False
-
         FleetVehicle = self.env['fleet.vehicle'].sudo()
         reserved_state = self.env.ref('automobile_sales.fleet_vehicle_state_reserved', raise_if_not_found=False)
         vehicle = self.fleet_vehicle_id
+        vehicle_line = self.order_line.filtered(lambda l: l.automobile_line_type == 'vehicle' or l.product_id.is_vehicle)[:1]
+        vehicle_product = vehicle_line.product_id or self.vehicle_product_id or (vehicle.product_id if vehicle else False)
+        if not vehicle and not vehicle_product:
+            return False
         if not vehicle:
             domain = [
                 ('vehicle_role', '=', 'showroom_stock'),
@@ -1926,11 +1936,11 @@ class SaleOrder(models.Model):
         return vehicle
 
     def _sync_automobile_delivery_readiness(self):
-        """Ensure Delivery Order is linked/assigned and send readiness notifications once PDI, Insurance, RTO, and Full Payment are all complete."""
+        """Ensure Delivery Order is linked/assigned and send readiness notifications once PDI, Insurance, RTO, Plate, and Full Payment are all complete."""
         for order in self:
             if not order.is_automobile_order or order.state != 'sale':
                 continue
-            if order.needs_order_change_approval or order._get_automobile_pre_payment_blockers():
+            if order.needs_order_change_approval or order._get_automobile_delivery_blockers():
                 continue
             out_pickings = order.picking_ids.filtered(
                 lambda p: p.picking_type_code == 'outgoing' and p.state != 'cancel'
@@ -1990,7 +2000,7 @@ class SaleOrder(models.Model):
             if out_pickings and order.pdi_id and not order.pdi_id.picking_id:
                 order.pdi_id.sudo().with_context(skip_state_lock=True).write({'picking_id': out_pickings[:1].id})
             order.invalidate_recordset(['is_customer_invoice_paid'])
-            if not order.is_customer_invoice_paid:
+            if not order.is_customer_invoice_paid or not order.rto_id or order.rto_id.plate_state != 'affixed':
                 continue
             order.sudo()._check_and_send_delivery_ready_email()
             primary_picking = out_pickings[:1]
@@ -2037,7 +2047,7 @@ class SaleOrder(models.Model):
                 continue
             if (
                 not order.needs_order_change_approval
-                and not order._get_automobile_pre_payment_blockers()
+                and not order._get_automobile_delivery_blockers()
                 and order.is_customer_invoice_paid
                 and order.picking_ids.filtered(lambda p: p.picking_type_code == 'outgoing' and p.state != 'cancel')
             ):

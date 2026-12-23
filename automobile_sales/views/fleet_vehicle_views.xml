@@ -231,7 +231,10 @@
                         <group string="Plate &amp; RC Details">
                             <field name="rto_perm_reg_no" readonly="1"/>
                             <field name="rto_registration_date" readonly="1"/>
-                            <field name="rto_rc_book_id" readonly="1" invisible="not rto_rc_book_id"/>
+                            <field name="rto_rc_state" widget="badge"
+                                   decoration-success="rto_rc_state == 'digital_issued'"
+                                   decoration-warning="rto_rc_state == 'pending'"
+                                   readonly="1" invisible="not rto_rc_state"/>
                             <field name="rto_rc_number" readonly="1" invisible="not rto_rc_number"/>
                             <field name="rto_license_plate_id" readonly="1" invisible="not rto_license_plate_id"/>
                         </group>

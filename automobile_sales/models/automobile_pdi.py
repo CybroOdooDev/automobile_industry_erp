@@ -1102,6 +1102,7 @@ class AutomobilePdi(models.Model):
                     'PDI Checklist (%s) marked PASSED.',
                     rec.name,
                 ))
+                rec.sale_order_id.sudo()._sync_automobile_delivery_readiness()
 
     def action_pass_pdi(self):
         """Execute workflow action: pass pdi."""

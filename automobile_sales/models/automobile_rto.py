@@ -17,8 +17,7 @@ _RTO_SYSTEM_WRITE_FIELDS = frozenset({
     'activity_ids',
 })
 
-_REG_NO_RE = re.compile(r'^[A-Z0-9][A-Z0-9\s-]{3,20}[A-Z0-9]$')
-
+_RTO_ELIGIBLE_VEHICLE_ROLES = ('showroom_stock', 'demo_test_drive', 'internal_fleet')
 
 class AutomobileRtoRegistration(models.Model):
     """Vehicle RTO Registration model."""
@@ -75,6 +74,9 @@ class AutomobileRtoRegistration(models.Model):
         'fleet.vehicle',
         string='Fleet Vehicle (VIN)',
         domain="[('id', 'in', available_fleet_vehicle_ids)]",
+        compute='_compute_fleet_vehicle_id',
+        store=True,
+        readonly=False,
         copy=False,
         tracking=True,
         help='Fleet Vehicle (VIN) linked to this record.',
@@ -413,13 +415,6 @@ class AutomobileRtoRegistration(models.Model):
         tracking=True,
         help='License Plate (HSRP) linked to this record.',
     )
-    rc_book_id = fields.Many2one(
-        'automobile.rc.book',
-        string='RC Book',
-        copy=False,
-        tracking=True,
-        help='RC Book linked to this record.',
-    )
     plate_state = fields.Selection(
         related='license_plate_id.state',
         string='License Plate Status',
@@ -427,40 +422,50 @@ class AutomobileRtoRegistration(models.Model):
         help='License Plate Status referenced from license_plate_id.state.',
     )
     rc_state = fields.Selection(
-        related='rc_book_id.state',
+        selection=[
+            ('pending', 'Pending'),
+            ('digital_issued', 'Digital RC Issued'),
+        ],
         string='RC Book Status',
-        store=True,
-        help='RC Book Status referenced from rc_book_id.state.',
+        default='pending',
+        copy=False,
+        tracking=True,
+        help='Current issuance status of the RC Book for this RTO Registration.',
     )
     rc_number = fields.Char(
-        related='rc_book_id.rc_number',
         string='RC Number',
-        readonly=True,
-        help='RC Number referenced from rc_book_id.rc_number.',
+        copy=False,
+        tracking=True,
+        help='Government Registration Certificate (RC) number.',
     )
     rc_issue_date = fields.Date(
-        related='rc_book_id.rc_issue_date',
         string='RC Issue Date',
-        readonly=True,
-        help='RC Issue Date referenced from rc_book_id.rc_issue_date.',
+        copy=False,
+        tracking=True,
+        help='Date on which the Digital RC was issued.',
     )
     rc_valid_upto = fields.Date(
-        related='rc_book_id.rc_valid_upto',
         string='RC Valid Upto',
-        readonly=True,
-        help='RC Valid Upto referenced from rc_book_id.rc_valid_upto.',
+        copy=False,
+        tracking=True,
+        help='Expiry / validity date of the RC Book.',
     )
     rc_digital_copy = fields.Binary(
-        related='rc_book_id.rc_digital_copy',
         string='RC Document (PDF)',
-        readonly=True,
-        help='RC Document (PDF) referenced from rc_book_id.rc_digital_copy.',
+        attachment=True,
+        copy=False,
+        help='Uploaded government Digital RC document in PDF format.',
     )
     rc_digital_filename = fields.Char(
-        related='rc_book_id.rc_digital_filename',
         string='RC PDF Filename',
-        readonly=True,
-        help='RC PDF Filename referenced from rc_book_id.rc_digital_filename.',
+        copy=False,
+        help='Filename of the uploaded RC Document PDF.',
+    )
+    rc_notes = fields.Text(
+        string='RC Notes',
+        copy=False,
+        tracking=True,
+        help='Notes related to RC Book issuance.',
     )
     plate_allotted_email_sent = fields.Boolean(
         related='license_plate_id.plate_allotted_email_sent',
@@ -476,6 +481,7 @@ class AutomobileRtoRegistration(models.Model):
         help='Indicates whether rto ready email sent is enabled or active.',
     )
     is_editable = fields.Boolean(compute='_compute_is_editable', help='Indicates whether is editable is enabled or active.')
+    is_rc_editable = fields.Boolean(compute='_compute_is_editable', help='Indicates whether RC Book fields can be edited on this RTO Registration.')
     is_reg_no_editable = fields.Boolean(compute='_compute_is_editable', help='Indicates whether is reg no editable is enabled or active.')
     has_active_rto = fields.Boolean(compute='_compute_has_active_rto', help='Indicates whether has active rto is enabled or active.')
     is_delivery_vehicle_in_stock = fields.Boolean(
@@ -498,11 +504,26 @@ class AutomobileRtoRegistration(models.Model):
         'partner_id',
     )
     def _compute_available_fleet_vehicle_ids(self):
-        """Filter selectable Fleet Vehicles by the linked Sales Order or selected Customer."""
+        """Filter selectable Fleet Vehicles to stock, demo, and internal vehicles without an active RTO.
+
+        - If a Customer is selected: only vehicles belonging to that customer.
+        - If no Customer is selected: all eligible vehicles (selecting one auto-populates Customer).
+        """
         FleetVehicle = self.env['fleet.vehicle']
+        base_domain = [
+            ('vehicle_role', 'in', _RTO_ELIGIBLE_VEHICLE_ROLES),
+            '|',
+            ('rto_id', '=', False),
+            ('rto_id.state', '=', 'cancelled'),
+            '|', '|',
+            ('sale_order_id', '=', False),
+            ('sale_order_id.rto_id', '=', False),
+            ('sale_order_id.rto_id.state', '=', 'cancelled'),
+        ]
         for rec in self:
             order = rec.sale_order_id._origin
             partner = rec.partner_id._origin
+            current_vehicle = rec.fleet_vehicle_id._origin
             if order:
                 vehicles = order.fleet_vehicle_id | FleetVehicle.search([
                     ('sale_order_id', '=', order.id),
@@ -510,14 +531,19 @@ class AutomobileRtoRegistration(models.Model):
                 if not vehicles and order.vehicle_product_id:
                     vehicles = FleetVehicle.search([
                         ('product_id', '=', order.vehicle_product_id.id),
-                        ('vehicle_role', 'in', ('showroom_stock', 'customer_sold')),
+                        ('vehicle_role', 'in', _RTO_ELIGIBLE_VEHICLE_ROLES),
                     ])
                 vehicles = vehicles.filtered(
-                    lambda v: not v.rto_id
-                    or v.rto_id.state == 'cancelled'
-                    or (rec._origin and v.rto_id == rec._origin)
+                    lambda v: (
+                        v.vehicle_role in _RTO_ELIGIBLE_VEHICLE_ROLES
+                        or (rec._origin and v.rto_id == rec._origin)
+                    )
+                    and (
+                        not v.rto_id
+                        or v.rto_id.state == 'cancelled'
+                        or (rec._origin and v.rto_id == rec._origin)
+                    )
                 )
-                current_vehicle = rec.fleet_vehicle_id._origin
                 if current_vehicle and (
                     not current_vehicle.sale_order_id or current_vehicle.sale_order_id == order
                 ):
@@ -525,31 +551,34 @@ class AutomobileRtoRegistration(models.Model):
                 rec.available_fleet_vehicle_ids = vehicles
             elif partner:
                 vehicles = FleetVehicle.search([
-                    ('trade_in_id', '=', False),
-                    ('vehicle_role', '!=', 'demo_test_drive'),
-                    '|',
-                    ('rto_id', '=', False),
-                    ('rto_id.state', '=', 'cancelled'),
-                    '|', '|',
-                    ('sale_order_id', '=', False),
-                    ('sale_order_id.rto_id', '=', False),
-                    ('sale_order_id.rto_id.state', '=', 'cancelled'),
+                    *base_domain,
                     '|', '|',
                     ('customer_id', '=', partner.id),
                     ('driver_id', '=', partner.id),
                     ('sale_order_id.partner_id', '=', partner.id),
                 ])
-                current_vehicle = rec.fleet_vehicle_id._origin
-                if (
-                    current_vehicle
-                    and rec._origin
-                    and current_vehicle.rto_id == rec._origin
-                    and not current_vehicle.trade_in_id
-                ):
+                if current_vehicle and rec._origin and current_vehicle.rto_id == rec._origin:
                     vehicles |= current_vehicle
                 rec.available_fleet_vehicle_ids = vehicles
             else:
-                rec.available_fleet_vehicle_ids = FleetVehicle.browse()
+                vehicles = FleetVehicle.search(base_domain)
+                if current_vehicle and rec._origin and current_vehicle.rto_id == rec._origin:
+                    vehicles |= current_vehicle
+                rec.available_fleet_vehicle_ids = vehicles
+
+    @api.depends('sale_order_id', 'sale_order_id.fleet_vehicle_id')
+    def _compute_fleet_vehicle_id(self):
+        """Auto-populate Fleet Vehicle from the linked Sales Order."""
+        FleetVehicle = self.env['fleet.vehicle'].sudo()
+        for rec in self:
+            if rec.sale_order_id and (rec.state in ('draft', False) or not rec.fleet_vehicle_id):
+                vehicle = rec.sale_order_id.fleet_vehicle_id
+                if not vehicle and rec.sale_order_id._origin.id:
+                    vehicle = FleetVehicle.search([
+                        ('sale_order_id', '=', rec.sale_order_id._origin.id),
+                    ], order='id asc', limit=1)
+                if vehicle:
+                    rec.fleet_vehicle_id = vehicle
 
     @api.depends(
         'fleet_vehicle_id',
@@ -599,6 +628,8 @@ class AutomobileRtoRegistration(models.Model):
         'sale_order_id.partner_id',
         'fleet_vehicle_id',
         'fleet_vehicle_id.customer_id',
+        'fleet_vehicle_id.driver_id',
+        'fleet_vehicle_id.sale_order_id.partner_id',
         'insurance_policy_id',
         'insurance_policy_id.partner_id',
     )
@@ -606,8 +637,14 @@ class AutomobileRtoRegistration(models.Model):
         for rec in self:
             if rec.sale_order_id:
                 rec.partner_id = rec.sale_order_id.partner_id
-            elif rec.fleet_vehicle_id and rec.fleet_vehicle_id.customer_id and not rec.partner_id:
-                rec.partner_id = rec.fleet_vehicle_id.customer_id
+            elif rec.fleet_vehicle_id:
+                owner = (
+                    rec.fleet_vehicle_id.customer_id
+                    or rec.fleet_vehicle_id.sale_order_id.partner_id
+                    or rec.fleet_vehicle_id.driver_id
+                )
+                if owner:
+                    rec.partner_id = owner
             elif rec.insurance_policy_id and rec.insurance_policy_id.partner_id and not rec.partner_id:
                 rec.partner_id = rec.insurance_policy_id.partner_id
 
@@ -734,7 +771,7 @@ class AutomobileRtoRegistration(models.Model):
     def _compute_is_delivery_vehicle_in_stock(self):
         for rec in self:
             rec.is_delivery_vehicle_in_stock = (
-                rec.sale_order_id.is_delivery_vehicle_in_stock if rec.sale_order_id else True
+                rec.sale_order_id.sudo().is_delivery_vehicle_in_stock if rec.sale_order_id else True
             )
 
     @api.depends(
@@ -816,8 +853,13 @@ class AutomobileRtoRegistration(models.Model):
                 continue
             rec.company_id = order.company_id
             rec.partner_id = order.partner_id
-            rec.fleet_vehicle_id = order.fleet_vehicle_id
-            rec.vehicle_product_id = order.vehicle_product_id
+            vehicle = order.fleet_vehicle_id
+            if not vehicle and order._origin.id:
+                vehicle = self.env['fleet.vehicle'].sudo().search([
+                    ('sale_order_id', '=', order._origin.id),
+                ], order='id asc', limit=1)
+            rec.fleet_vehicle_id = vehicle
+            rec.vehicle_product_id = order.vehicle_product_id or (vehicle.product_id if vehicle else False)
             rec.insurance_policy_id = order.insurance_policy_id
             if order.rto_user_id:
                 rec.rto_user_id = order.rto_user_id
@@ -886,8 +928,8 @@ class AutomobileRtoRegistration(models.Model):
                 rec.insurance_policy_filename = False
                 continue
             rec.vehicle_product_id = vehicle.product_id or vehicle.model_id.product_id or False
-            owner = vehicle.customer_id or vehicle.sale_order_id.partner_id
-            if owner and not rec.partner_id:
+            owner = vehicle.customer_id or vehicle.sale_order_id.partner_id or vehicle.driver_id
+            if owner:
                 rec.partner_id = owner
             policy = vehicle.insurance_policy_id
             if policy and policy.state != 'issued':
@@ -954,16 +996,42 @@ class AutomobileRtoRegistration(models.Model):
                     or False
                 )
 
+    def init(self):
+        """Migrate legacy automobile_rc_book data directly onto automobile_rto_registration if present."""
+        super().init()
+        self.env.cr.execute("SELECT to_regclass('public.automobile_rc_book')")
+        if self.env.cr.fetchone()[0]:
+            self.env.cr.execute("""
+                UPDATE automobile_rto_registration rto
+                SET
+                    rc_state = COALESCE(rto.rc_state, rc.state, 'pending'),
+                    rc_number = COALESCE(rto.rc_number, rc.rc_number),
+                    rc_issue_date = COALESCE(rto.rc_issue_date, rc.rc_issue_date),
+                    rc_valid_upto = COALESCE(rto.rc_valid_upto, rc.rc_valid_upto),
+                    rc_digital_filename = COALESCE(rto.rc_digital_filename, rc.rc_digital_filename),
+                    rc_notes = COALESCE(rto.rc_notes, rc.notes)
+                FROM automobile_rc_book rc
+                WHERE rc.rto_id = rto.id
+            """)
+
+    @api.depends('state', 'rc_state')
+    @api.depends_context('uid')
     def _compute_is_editable(self):
         """Compute is editable."""
+        is_mgr = self.env.user.has_group('automobile_sales.group_automobile_sales_manager')
+        is_rto = self.env.user.has_group('automobile_sales.group_rto_registration')
         for rec in self:
             rec.is_editable = rec.state == 'draft'
             rec.is_reg_no_editable = rec.state in ('draft', 'submitted', 'registration')
+            rec.is_rc_editable = bool(
+                rec.state in ('registered', 'completed')
+                and (is_mgr or (is_rto and rec.rc_state == 'pending'))
+            )
 
     @staticmethod
     def _normalize_vals(vals):
         """Internal helper to normalize vals."""
-        for fname in ('perm_reg_no', 'application_no'):
+        for fname in ('perm_reg_no', 'application_no', 'rc_number'):
             if fname in vals and isinstance(vals[fname], str):
                 vals[fname] = vals[fname].strip().upper() or False
         if 'rto_office' in vals and isinstance(vals['rto_office'], str):
@@ -989,6 +1057,34 @@ class AutomobileRtoRegistration(models.Model):
                         dict(dup._fields['state'].selection).get(dup.state, dup.state),
                     ))
 
+    @api.constrains('fleet_vehicle_id', 'state')
+    def _check_fleet_vehicle_rto_eligibility(self):
+        """Allow RTO Registration only for Showroom Stock, Demo, or Internal Fleet vehicles without another active RTO."""
+        if self.env.context.get('install_mode'):
+            return
+        for rec in self:
+            if not rec.fleet_vehicle_id or rec.state == 'cancelled':
+                continue
+            if rec.state == 'draft' and rec.fleet_vehicle_id.vehicle_role not in _RTO_ELIGIBLE_VEHICLE_ROLES:
+                raise ValidationError(_(
+                    'RTO Registration can only be created for Showroom Stock, Demo / Test Drive, or Internal Fleet vehicles (%s has role "%s").',
+                    rec.fleet_vehicle_id.display_name,
+                    dict(rec.fleet_vehicle_id._fields['vehicle_role'].selection).get(
+                        rec.fleet_vehicle_id.vehicle_role, rec.fleet_vehicle_id.vehicle_role
+                    ),
+                ))
+            dup = self.sudo().search([
+                ('id', '!=', rec.id),
+                ('fleet_vehicle_id', '=', rec.fleet_vehicle_id.id),
+                ('state', '!=', 'cancelled'),
+            ], limit=1)
+            if dup:
+                raise ValidationError(_(
+                    'Fleet Vehicle %s already has an active RTO Registration (%s).',
+                    rec.fleet_vehicle_id.display_name,
+                    dup.name,
+                ))
+
     @api.constrains('perm_reg_no', 'company_id', 'state')
     def _check_perm_reg_no(self):
         """Validate constraints on perm reg no."""
@@ -1007,6 +1103,70 @@ class AutomobileRtoRegistration(models.Model):
                         plate,
                         dup.name,
                     ))
+
+    @api.constrains('rc_number', 'company_id', 'state')
+    def _check_rc_number(self):
+        """Validate RC Number format and uniqueness per company."""
+        for rec in self.filtered('rc_number'):
+            code = rec.rc_number.strip().upper()
+
+            if rec.state != 'cancelled':
+                dup = self.sudo().search([
+                    ('id', '!=', rec.id),
+                    ('company_id', '=', rec.company_id.id),
+                    ('state', '!=', 'cancelled'),
+                    ('rc_number', '=', code),
+                ], limit=1)
+                if dup:
+                    raise ValidationError(_(
+                        'RC Number "%s" is already assigned to %s.',
+                        code,
+                        dup.name,
+                    ))
+
+    @api.constrains('rc_issue_date', 'rc_valid_upto', 'registration_date')
+    def _check_rc_dates(self):
+        """Validate RC Issue Date and RC Valid Upto."""
+        today = fields.Date.context_today(self)
+        for rec in self:
+            reg_date = rec.registration_date
+            if rec.rc_issue_date:
+                if rec.rc_issue_date > today:
+                    raise ValidationError(_('RC Issue Date cannot be in the future.'))
+                if reg_date and rec.rc_issue_date < reg_date:
+                    raise ValidationError(_(
+                        'RC Issue Date (%s) cannot be earlier than the RTO Registration Date (%s).',
+                        rec.rc_issue_date,
+                        reg_date,
+                    ))
+            if rec.rc_valid_upto:
+                base_date = rec.rc_issue_date or reg_date or today
+                if rec.rc_valid_upto <= base_date:
+                    raise ValidationError(_(
+                        'RC Valid Upto (%s) must be strictly after %s.',
+                        rec.rc_valid_upto,
+                        base_date,
+                    ))
+
+    def _validate_rc_pdf(self):
+        """Validate RC Document PDF magic bytes and filename."""
+        for rec in self:
+            if rec.rc_digital_copy:
+                rec._validate_pdf_binary(
+                    rec.rc_digital_copy,
+                    rec.rc_digital_filename,
+                    _('RC Document'),
+                )
+            elif rec.rc_state == 'digital_issued':
+                raise ValidationError(_(
+                    'RC Document (PDF) is required for %s once Digital RC is Issued.',
+                    rec.name,
+                ))
+
+    @api.constrains('rc_digital_copy', 'rc_digital_filename', 'rc_state')
+    def _check_rc_pdf(self):
+        """Validate constraints on RC PDF."""
+        self._validate_rc_pdf()
 
     @api.constrains('rto_fee_paid', 'road_tax_amount')
     def _check_fees_non_negative(self):
@@ -1207,16 +1367,6 @@ class AutomobileRtoRegistration(models.Model):
             if rec.fancy_number_id != fancy:
                 rec.with_context(skip_state_lock=True).write({'fancy_number_id': fancy.id})
 
-    def _ensure_rc_book_record(self):
-        """Ensure rc book record exists and is synchronized."""
-        RcBook = self.env['automobile.rc.book'].sudo()
-        for rec in self:
-            rc = rec.rc_book_id or RcBook.search([('rto_id', '=', rec.id)], limit=1)
-            if not rc:
-                rc = RcBook.create({'rto_id': rec.id})
-            if rec.rc_book_id != rc:
-                rec.with_context(skip_state_lock=True).write({'rc_book_id': rc.id})
-
     def _ensure_license_plate_record(self):
         """Ensure license plate record exists and is synchronized."""
         LicensePlate = self.env['automobile.license.plate'].sudo()
@@ -1250,6 +1400,7 @@ class AutomobileRtoRegistration(models.Model):
                 ('road_tax_request_receipt_pdf', 'road_tax_request_receipt_filename'),
                 ('road_tax_paid_receipt_pdf', 'road_tax_paid_receipt_filename'),
                 ('insurance_policy_pdf', 'insurance_policy_filename'),
+                ('rc_digital_copy', 'rc_digital_filename'),
             ):
                 if pdf_field in vals and not vals[pdf_field] and fname_field not in vals:
                     vals[fname_field] = False
@@ -1274,6 +1425,20 @@ class AutomobileRtoRegistration(models.Model):
                             existing_rto.name,
                         ))
                     seen_active_orders.add(order.id)
+                if not vals.get('fleet_vehicle_id'):
+                    vehicle = order.fleet_vehicle_id or order._assign_or_create_fleet_unit()
+                    if vehicle:
+                        vals['fleet_vehicle_id'] = vehicle.id
+                if not vals.get('partner_id') and order.partner_id:
+                    vals['partner_id'] = order.partner_id.id
+                if not vals.get('vehicle_product_id') and order.vehicle_product_id:
+                    vals['vehicle_product_id'] = order.vehicle_product_id.id
+            if vals.get('fleet_vehicle_id') and not vals.get('partner_id'):
+                fv = self.env['fleet.vehicle'].sudo().browse(vals['fleet_vehicle_id'])
+                if fv.exists():
+                    owner = fv.customer_id or fv.sale_order_id.partner_id or fv.driver_id
+                    if owner:
+                        vals['partner_id'] = owner.id
             if vals.get('insurance_policy_id') and not vals.get('sale_order_id'):
                 pol = self.env['automobile.insurance.policy'].sudo().browse(vals['insurance_policy_id'])
                 if pol.exists():
@@ -1330,6 +1495,7 @@ class AutomobileRtoRegistration(models.Model):
             ('road_tax_request_receipt_pdf', 'road_tax_request_receipt_filename'),
             ('road_tax_paid_receipt_pdf', 'road_tax_paid_receipt_filename'),
             ('insurance_policy_pdf', 'insurance_policy_filename'),
+            ('rc_digital_copy', 'rc_digital_filename'),
         ):
             if pdf_field in vals and not vals[pdf_field] and fname_field not in vals:
                 vals[fname_field] = False
@@ -1419,15 +1585,35 @@ class AutomobileRtoRegistration(models.Model):
                             'road_tax_paid_receipt_pdf',
                             'road_tax_paid_receipt_filename',
                         }
+                        rc_fields = {
+                            'rc_number',
+                            'rc_issue_date',
+                            'rc_valid_upto',
+                            'rc_digital_copy',
+                            'rc_digital_filename',
+                            'rc_notes',
+                        }
+                        if rec.rc_state == 'pending' or is_mgr:
+                            allowed |= rc_fields
                         if is_mgr:
                             allowed |= {'road_tax_payment_ref', 'rto_user_id'}
                         if not (written <= allowed):
                             raise AccessError(_(
-                                'RTO Registration %s is in Registered stage. Submit RTO details, RTO Application PDF, and Paid Road Tax Receipt to complete.',
+                                'RTO Registration %s is in Registered stage. Submit RTO details, RC Book details, RTO Application PDF, and Paid Road Tax Receipt to complete.',
                                 rec.name,
                             ))
                     elif rec.state != 'draft':
-                        if not (written <= {'notes'}):
+                        allowed = {'notes'}
+                        if rec.state == 'completed' and is_mgr:
+                            allowed |= {
+                                'rc_number',
+                                'rc_issue_date',
+                                'rc_valid_upto',
+                                'rc_digital_copy',
+                                'rc_digital_filename',
+                                'rc_notes',
+                            }
+                        if not (written <= allowed):
                             raise AccessError(_(
                                 'RTO Registration %s is locked once Completed or Cancelled. Only the Notes field can be updated.',
                                 rec.name,
@@ -1459,6 +1645,8 @@ class AutomobileRtoRegistration(models.Model):
             'state',
         } & set(vals):
             self._check_required_rto_documents()
+        if {'rc_digital_copy', 'rc_digital_filename', 'rc_state'} & set(vals):
+            self._validate_rc_pdf()
         if 'rto_fee_paid' in vals:
             self.filtered(lambda r: r.state not in ('draft', 'cancelled'))._sync_charges_to_sale_order()
         if 'fleet_vehicle_id' in vals:
@@ -1860,6 +2048,12 @@ class AutomobileRtoRegistration(models.Model):
             }
             if not rec.rto_user_id:
                 updates['rto_user_id'] = self.env.user.id
+            updates['rc_state'] = 'pending'
+            if not rec.rc_issue_date:
+                updates['rc_issue_date'] = today
+            if not rec.rc_valid_upto:
+                rc_issue = updates.get('rc_issue_date') or rec.rc_issue_date or today
+                updates['rc_valid_upto'] = fields.Date.add(rc_issue, years=15)
             rec.with_context(skip_state_lock=True).write(updates)
             if rec.fleet_vehicle_id:
                 fleet_vals = {'license_plate': plate, 'acquisition_date': today}
@@ -1868,31 +2062,20 @@ class AutomobileRtoRegistration(models.Model):
                 rec.fleet_vehicle_id.sudo().with_context(skip_fleet_product_sync=True).write(fleet_vals)
             rec._sync_charges_to_sale_order()
             rec._ensure_license_plate_record()
-            rec._ensure_rc_book_record()
-            if rec.rc_book_id and not rec.rc_book_id.rc_number:
-                rec.rc_book_id.sudo().with_context(skip_state_lock=True).write({'rc_number': plate})
             if rec.company_id.automobile_hsrp_vendor_id and rec.license_plate_id.state == 'not_ordered':
                 rec.license_plate_id.action_order_plate()
             rec.message_post(body=_(
-                'RTO Registered with plate %s by %s. License Plate (%s) and RC Book (%s) created.',
+                'RTO Registered with plate %s by %s. License Plate (%s) created and RC Book tab unlocked.',
                 plate,
                 self.env.user.name,
                 rec.license_plate_id.name,
-                rec.rc_book_id.name,
             ))
             rec.license_plate_id.sudo()._send_customer_plate_email()
         return True
 
-    def action_complete_rto(self):
-        """Assigned RTO member submits RTO details & PDF and completes Registration after HSRP affixed & Digital RC issued."""
-        self._check_rto_group()
+    def _validate_rto_completion_documents(self):
+        """Validate RTO Office, Application No/PDF, and Paid Road Tax Receipt PDF required for RTO completion."""
         for rec in self:
-            if rec.state != 'registered':
-                raise UserError(_('RTO Registration %s must be Registered (with Plate & RC Book) before marking Completed.', rec.name))
-            if rec.plate_state != 'affixed':
-                raise UserError(_('HSRP License Plate must be affixed before completing RTO Registration %s.', rec.name))
-            if not rec.rc_book_id or rec.rc_book_id.state != 'digital_issued' or not rec.rc_book_id.rc_digital_copy:
-                raise UserError(_('Digital RC must be issued in RC Book before completing RTO Registration %s.', rec.name))
             if not (rec.rto_office and rec.rto_office.strip()):
                 raise UserError(_('Please enter the RTO Office before completing RTO Registration %s.', rec.name))
             if not (rec.application_no and rec.application_no.strip()):
@@ -1911,13 +2094,87 @@ class AutomobileRtoRegistration(models.Model):
                 rec.road_tax_paid_receipt_filename,
                 _('Paid Road Tax Receipt PDF'),
             )
+
+    def action_rc_digital_issued(self):
+        """Mark the RC Book tab as Digital RC Issued and automatically complete RTO Registration."""
+        self._check_rto_group()
+        for rec in self:
+            if rec.state not in ('registered', 'completed'):
+                raise UserError(_('RTO Registration must be in Registered or Completed state before issuing Digital RC.'))
+            if rec.rc_state != 'pending':
+                raise UserError(_('RC Book for %s is already marked Digital RC Issued.', rec.name))
+            missing_fields = []
+            if not rec.partner_id:
+                missing_fields.append(_('Customer'))
+            if not rec.vehicle_product_id:
+                missing_fields.append(_('Vehicle Variant'))
+            if not rec.fleet_vehicle_id:
+                missing_fields.append(_('Fleet Vehicle (VIN)'))
+            if not (rec.perm_reg_no and rec.perm_reg_no.strip()):
+                missing_fields.append(_('Permanent Registration No.'))
+            if not (rec.rc_number and rec.rc_number.strip()):
+                missing_fields.append(_('RC Number'))
+            if not rec.rc_issue_date:
+                missing_fields.append(_('RC Issue Date'))
+            if not rec.rc_valid_upto:
+                missing_fields.append(_('RC Valid Upto'))
+            if not rec.rc_digital_copy:
+                missing_fields.append(_('RC Document (PDF)'))
+            if missing_fields:
+                raise ValidationError(_(
+                    'The following fields are required before marking RC Book on %s as Digital RC Issued:\n- %s',
+                    rec.name,
+                    '\n- '.join(missing_fields),
+                ))
+            rec._validate_rc_pdf()
+            auto_complete = rec.state == 'registered'
+            if auto_complete:
+                rec._validate_rto_completion_documents()
+            rc_no = rec.rc_number.strip().upper()
+            updates = {
+                'rc_state': 'digital_issued',
+                'rc_number': rc_no,
+            }
+            if auto_complete:
+                updates['state'] = 'completed'
+                updates['road_tax_payment_state'] = 'completed'
+            rec.with_context(skip_state_lock=True).write(updates)
+            if auto_complete:
+                rec.sudo().activity_feedback(['mail.mail_activity_data_todo'])
+                rec.message_post(body=_(
+                    'Digital RC issued (RC No: %s, Valid Upto: %s) by %s. RTO Registration %s is automatically marked Completed.',
+                    rc_no,
+                    rec.rc_valid_upto,
+                    self.env.user.name,
+                    rec.name,
+                ))
+                if rec.sale_order_id:
+                    rec.sale_order_id.sudo()._sync_automobile_delivery_readiness()
+            else:
+                rec.message_post(body=_(
+                    'Digital RC issued (RC No: %s, Valid Upto: %s) by %s.',
+                    rc_no,
+                    rec.rc_valid_upto,
+                    self.env.user.name,
+                ))
+        return True
+
+    def action_complete_rto(self):
+        """Complete RTO Registration once Digital RC is issued (HSRP fitment is gated before vehicle delivery)."""
+        self._check_rto_group()
+        for rec in self:
+            if rec.state != 'registered':
+                raise UserError(_('RTO Registration %s must be Registered (with Digital RC issued) before marking Completed.', rec.name))
+            if rec.rc_state != 'digital_issued' or not rec.rc_digital_copy:
+                raise UserError(_('Digital RC must be issued in the RC Book tab before completing RTO Registration %s.', rec.name))
+            rec._validate_rto_completion_documents()
             rec.with_context(skip_state_lock=True).write({
                 'state': 'completed',
                 'road_tax_payment_state': 'completed',
             })
             rec.sudo().activity_feedback(['mail.mail_activity_data_todo'])
             rec.message_post(body=_(
-                'RTO details, Application PDF (%s), HSRP, and Digital RC verified; RTO Registration %s marked Completed by %s.',
+                'RTO details, Application PDF (%s), and Digital RC verified; RTO Registration %s marked Completed by %s.',
                 rec.application_no,
                 rec.name,
                 self.env.user.name,
@@ -2032,21 +2289,6 @@ class AutomobileRtoRegistration(models.Model):
             'type': 'ir.actions.act_window',
             'res_model': 'automobile.license.plate',
             'res_id': self.license_plate_id.id,
-            'view_mode': 'form',
-        }
-
-    def action_open_rc_book(self):
-        """Open window action for rc book."""
-        self.ensure_one()
-        if not self.rc_book_id:
-            if self.state not in ('registered', 'completed'):
-                raise UserError(_('RC Book is available once RTO Registration is marked Registered.'))
-            self.sudo()._ensure_rc_book_record()
-        return {
-            'name': _('RC Book'),
-            'type': 'ir.actions.act_window',
-            'res_model': 'automobile.rc.book',
-            'res_id': self.rc_book_id.id,
             'view_mode': 'form',
         }
 

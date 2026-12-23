@@ -121,9 +121,9 @@
                 </div>
                 <div class="alert alert-info mb-0"
                      role="alert"
-                     invisible="not is_automobile_order or state != 'sale' or is_operational_clearance_done or needs_order_change_approval or insurance_policy_state == 'rejected'">
-                    <strong>Operational Clearance In Progress:</strong>
-                    You may create partial <strong>Down Payment</strong> invoice(s) now. Complete <strong>PDI (Passed)</strong>, <strong>Insurance (Issued)</strong>, and <strong>RTO Registration (Completed)</strong> before Final Invoice / Full Customer Payment and Vehicle Delivery.
+                     invisible="not is_automobile_order or state != 'sale' or insurance_policy_state == 'issued' or insurance_policy_state == 'rejected' or needs_order_change_approval">
+                    <strong>Insurance Policy Pending:</strong>
+                    You may create partial <strong>Down Payment</strong> invoice(s) now. Issue the <strong>Vehicle Insurance Policy</strong> before Final Invoice / Full Customer Payment.
                 </div>
                 <div class="alert alert-warning mb-0"
                      role="alert"
@@ -161,15 +161,21 @@
                 </div>
                 <div class="alert alert-info mb-0"
                      role="alert"
-                     invisible="not is_automobile_order or state != 'sale' or not is_operational_clearance_done or needs_order_change_approval or is_customer_invoice_paid">
-                    <strong>PDI, Insurance &amp; RTO Complete — Awaiting Full Customer Payment:</strong>
-                    Create the final customer invoice (deducting any down payments) and complete full payment to enable <strong>Vehicle Delivery</strong>.
+                     invisible="not is_automobile_order or state != 'sale' or insurance_policy_state != 'issued' or needs_order_change_approval or is_customer_invoice_paid">
+                    <strong>Insurance Issued — Ready for Final Invoice &amp; Full Payment:</strong>
+                    Create the final customer invoice (deducting any down payments) and complete full payment. Complete <strong>PDI (Passed)</strong>, <strong>RTO (Completed with Digital RC)</strong>, and <strong>HSRP License Plate (Affixed)</strong> before Vehicle Delivery.
+                </div>
+                <div class="alert alert-warning mb-0"
+                     role="alert"
+                     invisible="not is_automobile_order or state != 'sale' or needs_order_change_approval or not is_customer_invoice_paid or is_operational_clearance_done">
+                    <strong>Full Payment Complete — Operational Clearance Pending Before Delivery:</strong>
+                    Complete <strong>PDI (Passed)</strong>, <strong>RTO Registration (Completed with Digital RC)</strong>, and <strong>HSRP License Plate (Affixed)</strong> before validating the Delivery Order.
                 </div>
                 <div class="alert alert-success mb-0"
                      role="alert"
                      invisible="not is_automobile_order or state != 'sale' or not is_operational_clearance_done or needs_order_change_approval or not is_customer_invoice_paid">
                     <strong>Ready for Vehicle Delivery:</strong>
-                    PDI, Insurance, RTO Registration, and Full Customer Payment are complete. You may now validate the Delivery Order.
+                    PDI, Insurance, RTO Registration, HSRP License Plate, and Full Customer Payment are complete. You may now validate the Delivery Order.
                 </div>
             </xpath>
 

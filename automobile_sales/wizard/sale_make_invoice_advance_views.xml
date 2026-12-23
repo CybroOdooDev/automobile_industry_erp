@@ -9,9 +9,9 @@
                 <field name="automobile_clearance_pending" invisible="1"/>
                 <div class="alert alert-info pb-1" role="alert" invisible="not automobile_clearance_pending">
                     <strong>Down Payment Only Mode:</strong>
-                    PDI, Insurance, and RTO Registration are not all completed yet. You may create a partial
+                    Vehicle Insurance Policy is not issued yet. You may create a partial
                     <strong>Down Payment</strong> invoice now; <strong>Regular (Final) Invoice</strong> and full
-                    customer payment require PDI (Passed), Insurance (Issued), and RTO (Completed).
+                    customer payment require the <strong>Vehicle Insurance Policy (Issued)</strong>.
                 </div>
             </xpath>
         </field>
