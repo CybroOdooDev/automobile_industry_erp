@@ -969,13 +969,11 @@ class SaleOrder(models.Model):
         for vals in vals_list:
             if vals.get('job_card_id'):
                 jc = JobCard.browse(vals['job_card_id'])
-                jc._check_no_existing_active_quotation()
                 jc._check_quotation_creation_gates()
             elif vals.get('opportunity_id'):
                 lead = Lead.browse(vals['opportunity_id'])
                 if lead.job_card_id:
                     vals['job_card_id'] = lead.job_card_id.id
-                    lead.job_card_id._check_no_existing_active_quotation()
                     lead.job_card_id._check_quotation_creation_gates()
             if vals.get('fleet_vehicle_id') and not vals.get('vehicle_product_id'):
                 fv = FleetVehicle.browse(vals['fleet_vehicle_id'])
@@ -1216,7 +1214,7 @@ class SaleOrder(models.Model):
                 20,
                 _('Service Fees'),
                 lambda l: not l.display_type and l.automobile_line_type in (
-                    'road_tax', 'insurance', 'rto_charge', 'fancy_number', 'hsrp_plate',
+                    'road_tax', 'insurance', 'rto_charge', 'fancy_number', 'hsrp_plate', 'test_drive_extra_km',
                 ),
             ),
             (
@@ -1271,6 +1269,7 @@ class SaleOrder(models.Model):
                             'rto_charge': 40,
                             'fancy_number': 42,
                             'hsrp_plate': 44,
+                            'test_drive_extra_km': 45,
                         }
                         for idx, line in enumerate(matched_lines):
                             target_seq = fee_seq_map.get(line.automobile_line_type, item_base_seq + idx)
@@ -1487,6 +1486,7 @@ class SaleOrder(models.Model):
                 order.with_context(skip_discount_lock=True).write({'order_line': lines_cmds})
 
             order._sync_trade_in_lines()
+            order._sync_test_drive_extra_charge_lines()
             order._apply_job_card_global_discount()
             order._sync_automobile_line_sections()
         return True
@@ -1584,6 +1584,9 @@ class SaleOrder(models.Model):
             # 4. Trade-In lines (all customer-accepted trade-ins from Job Card)
             order.with_context(skip_line_approval_reset=True)._sync_trade_in_lines()
 
+            # 4b. Test Drive Extra KM Charge lines chosen for Quotation settlement
+            order.with_context(skip_line_approval_reset=True)._sync_test_drive_extra_charge_lines()
+
             # 5. Global Discount line via sale.order.discount.action_apply_discount()
             order.with_context(skip_line_approval_reset=True)._apply_job_card_global_discount()
             order.with_context(skip_line_approval_reset=True)._sync_automobile_line_sections()
@@ -1610,6 +1613,83 @@ class SaleOrder(models.Model):
                 if not trade_ins or any(ti.state not in ('customer_accepted', 'applied') for ti in trade_ins):
                     return _('Trade-In must be accepted by the customer (or removed) before confirming the Sales Order.')
         return False
+
+    def _sync_test_drive_extra_charge_lines(self):
+        """Sync Test Drive Extra KM Charge lines marked for Quotation settlement onto this draft/sent Quotation."""
+        for order in self:
+            if order.state in ('sale', 'cancel'):
+                continue
+            candidate_tds = self.env['automobile.test.drive']
+            if order.job_card_id:
+                candidate_tds |= order.job_card_id.test_drive_ids
+            if order.opportunity_id:
+                candidate_tds |= order.opportunity_id.test_drive_ids
+            candidate_tds |= order.order_line.mapped('test_drive_id')
+
+            eligible_tds = candidate_tds.filtered(
+                lambda td: td.state == 'done'
+                and td.conversion_status == 'converted'
+                and td.km_limit_exceeded
+                and td.extra_charge_amount > 0
+                and td.extra_charge_payment_mode == 'quotation'
+                and not (td.extra_charge_payment_id and td.extra_charge_payment_id.state not in ('draft', 'canceled', 'rejected'))
+                and (
+                    not td.extra_charge_sale_order_id
+                    or td.extra_charge_sale_order_id == order
+                    or td.extra_charge_sale_order_id.state == 'cancel'
+                )
+            )
+
+            existing_by_td = {
+                sol.test_drive_id.id: sol
+                for sol in order.order_line.filtered(
+                    lambda l: not l.display_type and l.automobile_line_type == 'test_drive_extra_km' and l.test_drive_id
+                )
+            }
+            eligible_ids = set(eligible_tds.ids)
+            cmds = []
+            for td_id, sol in existing_by_td.items():
+                if td_id not in eligible_ids:
+                    cmds.append(Command.delete(sol.id))
+
+            product = order.company_id._get_automobile_service_product('test_drive_extra_km') if eligible_tds else False
+            if product:
+                for td in eligible_tds:
+                    label = _(
+                        'Test Drive Extra KM Charge (%s — %s km extra)',
+                        td.name,
+                        f'{td.extra_km:g}',
+                    )
+                    line_vals = {
+                        'sequence': 45,
+                        'product_id': product.id,
+                        'name': label,
+                        'product_uom_qty': td.extra_km,
+                        'price_unit': td.extra_charge_per_km,
+                        'automobile_line_type': 'test_drive_extra_km',
+                        'test_drive_id': td.id,
+                    }
+                    if td.id in existing_by_td:
+                        cmds.append(Command.update(existing_by_td[td.id].id, line_vals))
+                    else:
+                        cmds.append(Command.create(line_vals))
+
+            if cmds:
+                order.with_context(skip_discount_lock=True).write({'order_line': cmds})
+
+            updated_by_td = {
+                sol.test_drive_id.id: sol
+                for sol in order.order_line.filtered(
+                    lambda l: not l.display_type and l.automobile_line_type == 'test_drive_extra_km' and l.test_drive_id
+                )
+            }
+            for td in eligible_tds:
+                sol = updated_by_td.get(td.id)
+                if sol and (td.extra_charge_sale_order_id != order or td.extra_charge_sale_line_id != sol):
+                    td.with_context(skip_state_lock=True).sudo().write({
+                        'extra_charge_sale_order_id': order.id,
+                        'extra_charge_sale_line_id': sol.id,
+                    })
 
     def _upsert_automobile_charge_line(self, line_type, product_key, label, price_unit, sequence=40):
         """Create or update a statutory/RTO/Fancy/HSRP charge line on the Sales Order (including confirmed SO)."""

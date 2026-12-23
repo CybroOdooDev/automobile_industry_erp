@@ -238,8 +238,14 @@ class TestAutomobileDealershipWorkflow(TransactionCase):
             td.write({'km_limit': 50.0})
         with self.assertRaises(UserError):
             td.write({'location': 'Blocked while scheduled'})
-        with self.assertRaises(UserError):
-            td.write({'notes': 'Blocked while scheduled'})
+        # Notes, Test Drive Experience, and Customer Experience Feedback remain editable in every state
+        td.write({
+            'notes': 'Editable while scheduled',
+            'customer_experience_rating': 'good',
+            'customer_feedback': 'Smooth drive so far',
+        })
+        self.assertEqual(td.notes, 'Editable while scheduled')
+        self.assertEqual(td.customer_experience_rating, 'good')
 
         td.end_odometer = 1025.0
         td.action_complete_test_drive()
@@ -256,12 +262,591 @@ class TestAutomobileDealershipWorkflow(TransactionCase):
         self.assertIn(td.name, km_mail.subject)
         self.assertIn(self.user_sales_mgr.email, km_mail.email_to or '')
 
-        with self.assertRaises(UserError):
-            td.with_user(self.user_sales).write({'notes': 'Tamper'})
+        # Notes and feedback remain editable even after completion; core fields remain locked
+        td.with_user(self.user_sales).write({
+            'notes': 'Post-drive note',
+            'customer_experience_rating': 'excellent',
+            'customer_feedback': 'Loved the handling',
+        })
+        self.assertEqual(td.notes, 'Post-drive note')
+        self.assertEqual(td.customer_experience_rating, 'excellent')
+        self.assertEqual(td.customer_feedback, 'Loved the handling')
         with self.assertRaises(UserError):
             td.with_user(self.user_sales_mgr).write({'end_odometer': 1050.0})
         with self.assertRaises(UserError):
             td.with_user(self.user_sales_mgr).write({'location': 'Tamper Location'})
+
+    def test_02b_demo_vehicle_extra_charge_per_km(self):
+        """Demo test-drive vehicles configure extra charge per km, clear it when role changes, and test drives compute extra charge when KM limit is exceeded."""
+        demo_vehicle = self.env['fleet.vehicle'].create({
+            'model_id': self.model_city.id,
+            'vehicle_role': 'demo_test_drive',
+            'odometer': 500.0,
+            'test_drive_extra_charge_per_km': 25.0,
+        })
+        self.assertEqual(demo_vehicle.test_drive_extra_charge_per_km, 25.0)
+
+        with self.assertRaises(ValidationError):
+            demo_vehicle.write({'test_drive_extra_charge_per_km': -10.0})
+
+        # Non-demo vehicles do not retain extra charge per km
+        non_demo = self.env['fleet.vehicle'].create({
+            'model_id': self.model_city.id,
+            'vehicle_role': 'showroom_stock',
+            'test_drive_extra_charge_per_km': 30.0,
+        })
+        self.assertEqual(non_demo.test_drive_extra_charge_per_km, 0.0)
+
+        # Within limit: extra_km and extra_charge_amount remain 0
+        td_within = self.env['automobile.test.drive'].with_user(self.user_sales).create({
+            'partner_id': self.customer.id,
+            'fleet_vehicle_id': demo_vehicle.id,
+            'employee_id': self.employee_driver.id,
+            'km_limit': 15.0,
+        })
+        self.assertEqual(td_within.extra_charge_per_km, 25.0)
+        td_within.action_schedule()
+        td_within.end_odometer = 510.0
+        td_within.action_complete_test_drive()
+        self.assertFalse(td_within.km_limit_exceeded)
+        self.assertEqual(td_within.extra_km, 0.0)
+        self.assertEqual(td_within.extra_charge_amount, 0.0)
+
+        # Exceeded limit: extra_km = 10, extra_charge_amount = 10 * 25 = 250
+        td_over = self.env['automobile.test.drive'].with_user(self.user_sales).create({
+            'partner_id': self.customer.id,
+            'fleet_vehicle_id': demo_vehicle.id,
+            'employee_id': self.employee_driver.id,
+            'km_limit': 15.0,
+        })
+        self.assertEqual(td_over.extra_charge_per_km, 25.0)
+        td_over.action_schedule()
+        td_over.end_odometer = 535.0
+        td_over.action_complete_test_drive()
+        self.assertTrue(td_over.km_limit_exceeded)
+        self.assertEqual(td_over.driven_km, 25.0)
+        self.assertEqual(td_over.extra_km, 10.0)
+        self.assertEqual(td_over.extra_charge_amount, 250.0)
+
+        # Switching vehicle role away from demo_test_drive clears extra charge per km
+        demo_vehicle.write({'vehicle_role': 'showroom_stock'})
+        self.assertEqual(demo_vehicle.test_drive_extra_charge_per_km, 0.0)
+
+    def test_02c_test_drive_extra_charge_direct_payment_and_quotation_flows(self):
+        """Test direct payment inside test drive form (not interested & interested) and adding extra KM charge to Quotation."""
+        demo_vehicle = self.env['fleet.vehicle'].create({
+            'model_id': self.model_city.id,
+            'vehicle_role': 'demo_test_drive',
+            'odometer': 200.0,
+            'test_drive_extra_charge_per_km': 20.0,
+        })
+        # Ensure Cash/Bank journal & an Insurance Line exist for direct payment and quotation creation
+        cash_journal = self.env['account.journal'].sudo().search([
+            ('company_id', '=', self.company.id),
+            ('type', 'in', ('cash', 'bank')),
+        ], limit=1)
+        self.assertTrue(cash_journal)
+        vtype_car = self.env.ref('automobile_sales.vehicle_type_car')
+        ins_co = self.env['res.partner'].sudo().create({
+            'name': 'TD Test Insurer Co',
+            'email': 'tdinsurer@example.com',
+        })
+        ins_partner = self.env['automobile.vehicle.insurance'].sudo().create({
+            'insurance_company_id': ins_co.id,
+            'line_ids': [Command.create({
+                'vehicle_type_id': vtype_car.id,
+                'insurance_type': 'comprehensive',
+                'min_years': '1',
+                'rate_pct': 2.0,
+            })],
+        })
+        ins_line = ins_partner.line_ids[:1]
+
+        # --- Flow 1: Not Interested -> Direct Payment on Test Drive form (no invoice) ---
+        td_not_int = self.env['automobile.test.drive'].with_user(self.user_sales).create({
+            'partner_id': self.customer.id,
+            'fleet_vehicle_id': demo_vehicle.id,
+            'employee_id': self.employee_driver.id,
+            'km_limit': 10.0,
+        })
+        td_not_int.action_schedule()
+        td_not_int.end_odometer = 215.0  # 15 km driven -> 5 extra km * 20 = 100
+        td_not_int.action_complete_test_drive()
+        self.assertEqual(td_not_int.extra_km, 5.0)
+        self.assertEqual(td_not_int.extra_charge_amount, 100.0)
+        self.assertEqual(td_not_int.extra_charge_payment_state, 'unpaid')
+
+        td_not_int.action_customer_not_interested(rating='average', feedback='Too pricey')
+        self.assertEqual(td_not_int.state, 'not_interested')
+        self.assertEqual(td_not_int.extra_charge_payment_state, 'unpaid')
+        with self.assertRaises(UserError):
+            td_not_int.action_add_extra_charge_to_quotation()
+
+        # Staff can record journal/reference directly on form while unpaid, then pay directly
+        td_not_int.write({
+            'extra_charge_journal_id': cash_journal.id,
+            'extra_charge_payment_ref': 'CASH-TD-001',
+        })
+        td_not_int.action_pay_extra_charge()
+        self.assertEqual(td_not_int.extra_charge_payment_mode, 'direct_payment')
+        self.assertEqual(td_not_int.extra_charge_payment_state, 'paid')
+        self.assertTrue(td_not_int.extra_charge_payment_id)
+        self.assertEqual(td_not_int.extra_charge_payment_id.payment_type, 'inbound')
+        self.assertEqual(td_not_int.extra_charge_payment_id.partner_type, 'customer')
+        self.assertEqual(td_not_int.extra_charge_payment_id.amount, 100.0)
+        self.assertTrue(td_not_int.extra_charge_paid_date)
+        self.assertEqual(td_not_int.action_view_extra_charge_payment()['res_id'], td_not_int.extra_charge_payment_id.id)
+        with self.assertRaises(UserError):
+            td_not_int.action_pay_extra_charge()
+
+        # --- Flow 2: Interested -> Direct Payment (must NOT be double-charged on Quotation) ---
+        lead_direct = self.env['crm.lead'].with_user(self.user_sales).create({
+            'name': 'Lead Direct TD Payment',
+            'type': 'opportunity',
+            'partner_id': self.customer.id,
+            'user_id': self.user_sales.id,
+            'fleet_model_id': self.model_city.id,
+            'vehicle_product_id': self.model_city.product_id.id,
+        })
+        td_direct = self.env['automobile.test.drive'].with_user(self.user_sales).create({
+            'lead_id': lead_direct.id,
+            'partner_id': self.customer.id,
+            'fleet_vehicle_id': demo_vehicle.id,
+            'employee_id': self.employee_driver.id,
+            'km_limit': 10.0,
+        })
+        td_direct.action_schedule()
+        td_direct.end_odometer = 233.0  # 18 km driven (215 -> 233) -> 8 extra km * 20 = 160
+        td_direct.action_complete_test_drive()
+        td_direct.action_customer_interested(rating='excellent', feedback='Loved it')
+        self.assertEqual(td_direct.conversion_status, 'converted')
+        self.assertTrue(td_direct.job_card_id)
+
+        td_direct.action_pay_extra_charge()
+        self.assertEqual(td_direct.extra_charge_payment_state, 'paid')
+        with self.assertRaises(UserError):
+            td_direct.action_add_extra_charge_to_quotation()
+
+        jc_direct = td_direct.job_card_id
+        jc_direct.with_user(self.user_sales).write({
+            'insurance_line_id': ins_line.id,
+            'customer_insurance_years': '1',
+        })
+        res_q_direct = jc_direct.with_user(self.user_sales).action_create_quotation()
+        order_direct = self.env['sale.order'].browse(res_q_direct['res_id'])
+        self.assertFalse(order_direct.order_line.filtered(lambda l: l.automobile_line_type == 'test_drive_extra_km'))
+
+        # --- Flow 3: Interested -> Add to Quotation (before Quotation & onto existing Quotation) ---
+        lead_quote = self.env['crm.lead'].with_user(self.user_sales).create({
+            'name': 'Lead Quotation TD Charge',
+            'type': 'opportunity',
+            'partner_id': self.customer.id,
+            'user_id': self.user_sales.id,
+            'fleet_model_id': self.model_city.id,
+            'vehicle_product_id': self.model_city.product_id.id,
+        })
+        td_q1 = self.env['automobile.test.drive'].with_user(self.user_sales).create({
+            'lead_id': lead_quote.id,
+            'partner_id': self.customer.id,
+            'fleet_vehicle_id': demo_vehicle.id,
+            'employee_id': self.employee_driver.id,
+            'km_limit': 10.0,
+        })
+        td_q1.action_schedule()
+        td_q1.end_odometer = 249.0  # 16 km driven (233 -> 249) -> 6 extra km * 20 = 120
+        td_q1.action_complete_test_drive()
+        td_q1.action_customer_interested(rating='good', feedback='Add extra km to quote')
+        td_q1.action_add_extra_charge_to_quotation()
+        self.assertEqual(td_q1.extra_charge_payment_mode, 'quotation')
+        self.assertEqual(td_q1.extra_charge_payment_state, 'in_quotation')
+        self.assertFalse(td_q1.extra_charge_sale_order_id)
+
+        # Creating Quotation from Job Card automatically adds td_q1 extra charge line
+        jc_quote = td_q1.job_card_id
+        jc_quote.with_user(self.user_sales).write({
+            'insurance_line_id': ins_line.id,
+            'customer_insurance_years': '1',
+        })
+        res_q = jc_quote.with_user(self.user_sales).action_create_quotation()
+        order_quote = self.env['sale.order'].browse(res_q['res_id'])
+        td_lines = order_quote.order_line.filtered(lambda l: l.automobile_line_type == 'test_drive_extra_km')
+        self.assertEqual(len(td_lines), 1)
+        self.assertEqual(td_lines.test_drive_id, td_q1)
+        self.assertEqual(td_lines.product_uom_qty, 6.0)
+        self.assertEqual(td_lines.price_unit, 20.0)
+        self.assertEqual(td_q1.extra_charge_sale_order_id, order_quote)
+        self.assertEqual(td_q1.action_view_extra_charge_quotation()['res_id'], order_quote.id)
+        with self.assertRaises(UserError):
+            td_q1.action_pay_extra_charge()
+
+        # Second test drive on same lead -> add directly onto already-existing draft Quotation
+        td_q2 = self.env['automobile.test.drive'].with_user(self.user_sales).create({
+            'lead_id': lead_quote.id,
+            'partner_id': self.customer.id,
+            'fleet_vehicle_id': demo_vehicle.id,
+            'employee_id': self.employee_driver.id,
+            'km_limit': 10.0,
+        })
+        td_q2.action_schedule()
+        td_q2.end_odometer = 263.0  # 14 km driven (249 -> 263) -> 4 extra km * 20 = 80
+        td_q2.action_complete_test_drive()
+        td_q2.action_customer_interested(rating='excellent', feedback='Second drive')
+        action_res = td_q2.action_add_extra_charge_to_quotation()
+        self.assertEqual(action_res['res_model'], 'sale.order')
+        self.assertEqual(action_res['res_id'], order_quote.id)
+        self.assertEqual(td_q2.extra_charge_sale_order_id, order_quote)
+        all_td_lines = order_quote.order_line.filtered(lambda l: l.automobile_line_type == 'test_drive_extra_km')
+        self.assertEqual(len(all_td_lines), 2)
+        self.assertEqual(sum(all_td_lines.mapped('price_subtotal')), 200.0)
+
+        # --- Flow 4: Queued for Quotation -> paid directly BEFORE Quotation is created -> removed from Quotation queue ---
+        lead_switch = self.env['crm.lead'].with_user(self.user_sales).create({
+            'name': 'Lead Queued Then Paid Direct',
+            'type': 'opportunity',
+            'partner_id': self.customer.id,
+            'user_id': self.user_sales.id,
+            'fleet_model_id': self.model_city.id,
+            'vehicle_product_id': self.model_city.product_id.id,
+        })
+        td_switch = self.env['automobile.test.drive'].with_user(self.user_sales).create({
+            'lead_id': lead_switch.id,
+            'partner_id': self.customer.id,
+            'fleet_vehicle_id': demo_vehicle.id,
+            'employee_id': self.employee_driver.id,
+            'km_limit': 10.0,
+        })
+        td_switch.action_schedule()
+        td_switch.end_odometer = 278.0  # 15 km driven (263 -> 278) -> 5 extra km * 20 = 100
+        td_switch.action_complete_test_drive()
+        td_switch.action_customer_interested(rating='good', feedback='Queue first then pay directly')
+        td_switch.action_add_extra_charge_to_quotation()
+        self.assertEqual(td_switch.extra_charge_payment_mode, 'quotation')
+        self.assertEqual(td_switch.extra_charge_payment_state, 'in_quotation')
+        self.assertFalse(td_switch.extra_charge_sale_order_id)
+        # Still payable directly until a Quotation is actually created
+        self.assertTrue(td_switch.can_pay_extra_charge_directly)
+
+        td_switch.write({
+            'extra_charge_journal_id': cash_journal.id,
+            'extra_charge_payment_ref': 'UPI-SWITCH-001',
+        })
+        td_switch.action_pay_extra_charge()
+        self.assertEqual(td_switch.extra_charge_payment_mode, 'direct_payment')
+        self.assertEqual(td_switch.extra_charge_payment_state, 'paid')
+        self.assertFalse(td_switch.can_pay_extra_charge_directly)
+        self.assertTrue(td_switch.extra_charge_payment_id)
+
+        # Creating Quotation afterwards must NOT include td_switch extra KM charge
+        jc_switch = td_switch.job_card_id
+        jc_switch.with_user(self.user_sales).write({
+            'insurance_line_id': ins_line.id,
+            'customer_insurance_years': '1',
+        })
+        res_q_switch = jc_switch.with_user(self.user_sales).action_create_quotation()
+        order_switch = self.env['sale.order'].browse(res_q_switch['res_id'])
+        self.assertFalse(order_switch.order_line.filtered(lambda l: l.automobile_line_type == 'test_drive_extra_km'))
+
+    def test_02d_crm_lead_vehicle_required_before_won_and_auto_name(self):
+        """CRM Lead requires Interested Vehicle & Variant before Won and auto-generates '<Customer> - <Variant Display Name>'."""
+        acme = self.env['res.partner'].create({'name': 'Acme Corporation'})
+        re_brand = self.env['fleet.vehicle.model.brand'].create({'name': 'Royal Enfield'})
+        re_parent = self.env['fleet.vehicle.model'].create({
+            'name': 'Classic 350',
+            'brand_id': re_brand.id,
+            'vehicle_type': 'bike',
+        })
+        re_variant = self.env['fleet.vehicle.model'].create({
+            'name': 'Signals Marsh Grey',
+            'parent_model': re_parent.id,
+            'brand_id': re_brand.id,
+            'vehicle_type': 'bike',
+            'model_year': '2026',
+            'default_fuel_type': 'gasoline',
+            'color': 'Marsh Grey',
+        })
+
+        # Lead without vehicle/variant cannot be marked Won (via action_set_won or stage_id change)
+        lead = self.env['crm.lead'].with_user(self.user_sales).create({
+            'type': 'opportunity',
+            'partner_id': acme.id,
+            'user_id': self.user_sales.id,
+        })
+        won_stage = self.env['crm.stage'].search([('is_won', '=', True)], limit=1)
+        with self.assertRaises(UserError):
+            lead.action_set_won()
+        with self.assertRaises(UserError):
+            lead.write({'stage_id': won_stage.id})
+
+        # Setting only parent vehicle updates name, but still blocks Won until variant is chosen
+        lead.write({'parent_fleet_model_id': re_parent.id})
+        self.assertEqual(lead.name, 'Acme Corporation - Royal Enfield / Classic 350')
+        with self.assertRaises(UserError):
+            lead.action_set_won()
+
+        # Setting Interested Vehicle Variant generates the exact formatted name and allows Won
+        lead.write({'fleet_model_id': re_variant.id})
+        self.assertEqual(
+            lead.name,
+            'Acme Corporation - Royal Enfield / Classic 350 Signals Marsh Grey 2026 (Gasoline, Marsh Grey)',
+        )
+        lead.action_set_won()
+        self.assertEqual(lead.won_status, 'won')
+
+    def test_02e_cascade_clear_dependent_fields_on_removal(self):
+        """Clearing a source field clears dependent auto-populated fields across Trade-In, Insurance Policy, RTO, Fancy Number, License Plate, and RC Book."""
+        # Setup customer vehicle, job card, insurance plan/policy, and RTO
+        sold_veh = self.env['fleet.vehicle'].create({
+            'model_id': self.model_city.id,
+            'vehicle_role': 'showroom_stock',
+            'customer_id': self.customer.id,
+            'vin_sn': 'VIN-CASCADE-001',
+            'license_plate': 'KL-07-CC-1234',
+            'car_value': 1200000.0,
+        })
+        vtype_car = self.env.ref('automobile_sales.vehicle_type_car')
+        ins_co = self.env['res.partner'].sudo().create({
+            'name': 'Cascade Insurer',
+            'is_company': True,
+            'email': 'cascade@insurer.example.com',
+        })
+        ins_agent = self.env['res.partner'].sudo().create({
+            'name': 'Cascade Agent',
+            'parent_id': ins_co.id,
+            'email': 'agent@insurer.example.com',
+        })
+        ins_partner = self.env['automobile.vehicle.insurance'].sudo().create({
+            'insurance_company_id': ins_co.id,
+            'agent_id': ins_agent.id,
+            'line_ids': [Command.create({
+                'vehicle_type_id': vtype_car.id,
+                'insurance_type': 'comprehensive',
+                'min_years': '1',
+                'rate_pct': 3.0,
+            })],
+        })
+        ins_line = ins_partner.line_ids[:1]
+
+        # 1. Trade-In: clearing brand_id clears trade_in_brand; clearing job_card_id clears auto-filled trade-in fields
+        jc = self.env['automobile.job.card'].sudo().create({
+            'partner_id': self.customer.id,
+            'parent_fleet_model_id': self.model_city_parent.id,
+            'fleet_model_id': self.model_city.id,
+            'has_trade_in': True,
+            'trade_in_brand_id': self.brand.id,
+            'trade_in_brand': self.brand.name,
+            'trade_in_model': 'Jazz',
+            'trade_in_year': '2021',
+            'trade_in_expected_value': 450000.0,
+            'trade_in_inspection_location': 'Showroom Bay 2',
+        })
+        ti = self.env['automobile.trade.in'].new({'partner_id': self.customer.id, 'job_card_id': jc.id})
+        ti._onchange_job_card_id()
+        self.assertEqual(ti.brand_id, self.brand)
+        self.assertEqual(ti.trade_in_brand, self.brand.name)
+        self.assertEqual(ti.trade_in_model, 'Jazz')
+        self.assertEqual(ti.expected_value, 450000.0)
+        ti.job_card_id = False
+        ti._onchange_job_card_id()
+        self.assertFalse(ti.brand_id)
+        self.assertFalse(ti.trade_in_brand)
+        self.assertFalse(ti.trade_in_model)
+        self.assertEqual(ti.expected_value, 0.0)
+        self.assertFalse(ti.inspection_location)
+
+        ti_saved = self.env['automobile.trade.in'].sudo().create({
+            'partner_id': self.customer.id,
+            'brand_id': self.brand.id,
+            'trade_in_model': 'Jazz',
+        })
+        self.assertEqual(ti_saved.trade_in_brand, self.brand.name)
+        ti_saved.write({'brand_id': False})
+        self.assertFalse(ti_saved.trade_in_brand)
+
+        # 2. Insurance Policy: clearing fleet_vehicle_id, insurance_company_id, insurance_line_id
+        pol = self.env['automobile.insurance.policy'].new({
+            'partner_id': self.customer.id,
+            'fleet_vehicle_id': sold_veh.id,
+            'insurance_company_id': ins_co.id,
+            'agent_id': ins_agent.id,
+            'insurance_line_id': ins_line.id,
+            'duration_years': '1',
+        })
+        pol._onchange_fleet_vehicle_id()
+        pol._onchange_calculate_customer_amount()
+        self.assertEqual(pol.fleet_model_id, self.model_city)
+        self.assertGreater(pol.ex_showroom_price, 0.0)
+        self.assertGreater(pol.customer_amount, 0.0)
+
+        pol.insurance_company_id = False
+        pol._onchange_insurance_company_id()
+        self.assertFalse(pol.agent_id)
+        self.assertFalse(pol.insurance_line_id)
+        self.assertEqual(pol.customer_amount, 0.0)
+
+        pol.fleet_vehicle_id = False
+        pol._onchange_fleet_vehicle_id()
+        self.assertFalse(pol.parent_fleet_model_id)
+        self.assertFalse(pol.fleet_model_id)
+        self.assertFalse(pol.vehicle_product_id)
+        self.assertEqual(pol.ex_showroom_price, 0.0)
+
+        # 3. RTO Registration: clearing fleet_vehicle_id & insurance_policy_id & partner_id
+        issued_pol = self.env['automobile.insurance.policy'].sudo().create({
+            'partner_id': self.customer.id,
+            'fleet_vehicle_id': sold_veh.id,
+            'insurance_company_id': ins_co.id,
+            'agent_id': ins_agent.id,
+            'insurance_line_id': ins_line.id,
+            'policy_number': 'POL-CASC-001',
+            'state': 'issued',
+        })
+        rto_new = self.env['automobile.rto.registration'].new({
+            'partner_id': self.customer.id,
+            'fleet_vehicle_id': sold_veh.id,
+        })
+        rto_new._onchange_fleet_vehicle_id()
+        self.assertEqual(rto_new.insurance_policy_id, issued_pol)
+        self.assertEqual(rto_new.insurance_company_id, ins_co)
+        self.assertEqual(rto_new.insurance_policy_number, 'POL-CASC-001')
+
+        rto_new.insurance_policy_id = False
+        rto_new._onchange_insurance_policy_id()
+        self.assertFalse(rto_new.insurance_company_id)
+        self.assertFalse(rto_new.insurance_policy_number)
+
+        rto_new.fleet_vehicle_id = False
+        rto_new._onchange_fleet_vehicle_id()
+        self.assertFalse(rto_new.vehicle_product_id)
+        self.assertFalse(rto_new.fleet_model_id)
+        self.assertFalse(rto_new.parent_fleet_model_id)
+
+        # Saved RTO used to test Fancy Number, License Plate, and RC Book
+        rto_saved = self.env['automobile.rto.registration'].sudo().create({
+            'partner_id': self.customer.id,
+            'fleet_vehicle_id': sold_veh.id,
+            'insurance_policy_id': issued_pol.id,
+            'perm_reg_no': 'KL-07-CC-9999',
+            'is_fancy_number': True,
+            'fancy_requested_no': '0007',
+            'fancy_number_fee': 15000.0,
+        })
+
+        # 4. Fancy Number: clearing rto_id clears fancy_requested_no and fancy_number_fee
+        fn = self.env['automobile.fancy.number'].new({'rto_id': rto_saved.id})
+        fn._onchange_rto_id()
+        self.assertEqual(fn.fancy_requested_no, '0007')
+        self.assertEqual(fn.fancy_number_fee, 15000.0)
+        fn.rto_id = False
+        fn._onchange_rto_id()
+        self.assertFalse(fn.fancy_requested_no)
+        self.assertEqual(fn.fancy_number_fee, 0.0)
+
+        # 5. License Plate: clearing rto_id or fleet_vehicle_id clears derived fields
+        lp = self.env['automobile.license.plate'].new({'rto_id': rto_saved.id})
+        lp._onchange_rto_id()
+        self.assertEqual(lp.partner_id, self.customer)
+        self.assertEqual(lp.fleet_vehicle_id, sold_veh)
+        self.assertEqual(lp.plate_number, 'KL-07-CC-9999')
+        lp.rto_id = False
+        lp._onchange_rto_id()
+        self.assertFalse(lp.partner_id)
+        self.assertFalse(lp.fleet_vehicle_id)
+        self.assertFalse(lp.vehicle_product_id)
+        self.assertFalse(lp.plate_number)
+        self.assertFalse(lp.is_fancy_number)
+
+        lp_manual = self.env['automobile.license.plate'].new({'fleet_vehicle_id': sold_veh.id})
+        lp_manual._onchange_fleet_vehicle_id()
+        self.assertEqual(lp_manual.partner_id, self.customer)
+        self.assertEqual(lp_manual.plate_number, 'KL-07-CC-1234')
+        lp_manual.fleet_vehicle_id = False
+        lp_manual._onchange_fleet_vehicle_id()
+        self.assertFalse(lp_manual.partner_id)
+        self.assertFalse(lp_manual.vehicle_product_id)
+        self.assertFalse(lp_manual.plate_number)
+
+        # 6. RC Book: clearing rto_id or fleet_vehicle_id clears derived fields
+        rc = self.env['automobile.rc.book'].new({'rto_id': rto_saved.id})
+        rc._onchange_rto_id()
+        self.assertEqual(rc.partner_id, self.customer)
+        self.assertEqual(rc.fleet_vehicle_id, sold_veh)
+        self.assertEqual(rc.plate_number, 'KL-07-CC-9999')
+        self.assertEqual(rc.rc_number, 'KL-07-CC-9999')
+        rc.rto_id = False
+        rc._onchange_rto_id()
+        self.assertFalse(rc.partner_id)
+        self.assertFalse(rc.fleet_vehicle_id)
+        self.assertFalse(rc.vehicle_product_id)
+        self.assertFalse(rc.plate_number)
+        self.assertFalse(rc.rc_number)
+
+        rc_manual = self.env['automobile.rc.book'].new({'fleet_vehicle_id': sold_veh.id})
+        rc_manual._onchange_fleet_vehicle_id()
+        self.assertEqual(rc_manual.partner_id, self.customer)
+        self.assertEqual(rc_manual.plate_number, 'KL-07-CC-1234')
+        rc_manual.fleet_vehicle_id = False
+        rc_manual._onchange_fleet_vehicle_id()
+        self.assertFalse(rc_manual.partner_id)
+        self.assertFalse(rc_manual.vehicle_product_id)
+        self.assertFalse(rc_manual.plate_number)
+
+    def test_02f_insurance_policy_all_non_delivered_vehicles_and_auto_partner(self):
+        """Insurance Policy allows all fleet vehicles except Delivered, shows all when no customer is selected, and auto-fills customer from vehicle."""
+        stock_veh = self.env['fleet.vehicle'].create({
+            'model_id': self.model_city.id,
+            'vehicle_role': 'showroom_stock',
+            'customer_id': self.customer.id,
+            'vin_sn': 'VIN-INS-STK-001',
+        })
+        demo_veh = self.env['fleet.vehicle'].create({
+            'model_id': self.model_city.id,
+            'vehicle_role': 'demo_test_drive',
+            'vin_sn': 'VIN-INS-DEMO-001',
+        })
+        trade_in_veh = self.env['fleet.vehicle'].create({
+            'model_id': self.model_city.id,
+            'vehicle_role': 'trade_in',
+            'vin_sn': 'VIN-INS-TI-001',
+        })
+        internal_veh = self.env['fleet.vehicle'].create({
+            'model_id': self.model_city.id,
+            'vehicle_role': 'internal_fleet',
+            'vin_sn': 'VIN-INS-INT-001',
+        })
+        delivered_veh = self.env['fleet.vehicle'].create({
+            'model_id': self.model_city.id,
+            'vehicle_role': 'customer_sold',
+            'customer_id': self.customer.id,
+            'vin_sn': 'VIN-INS-DEL-001',
+        })
+
+        # Without selecting customer: all non-delivered vehicles are available, delivered is excluded
+        pol_no_partner = self.env['automobile.insurance.policy'].new({})
+        pol_no_partner._compute_available_customer_vehicles()
+        avail = pol_no_partner.available_fleet_vehicle_ids._origin
+        self.assertIn(stock_veh, avail)
+        self.assertIn(demo_veh, avail)
+        self.assertIn(trade_in_veh, avail)
+        self.assertIn(internal_veh, avail)
+        self.assertNotIn(delivered_veh, avail)
+
+        # Selecting a vehicle with a customer auto-populates partner_id
+        pol_no_partner.fleet_vehicle_id = stock_veh
+        pol_no_partner._onchange_fleet_vehicle_id()
+        self.assertEqual(pol_no_partner.partner_id._origin, self.customer)
+
+        # Creating policy on a delivered vehicle is blocked
+        with self.assertRaises(ValidationError):
+            self.env['automobile.insurance.policy'].create({
+                'partner_id': self.customer.id,
+                'fleet_vehicle_id': delivered_veh.id,
+            })
+
+        # Creating policy on non-delivered vehicle without passing partner_id auto-fills customer
+        created_pol = self.env['automobile.insurance.policy'].create({
+            'fleet_vehicle_id': stock_veh.id,
+        })
+        self.assertEqual(created_pol.partner_id, self.customer)
 
     def test_03_trade_in_job_card_locks_and_workflow_gates(self):
         """Won Lead becomes read-only & auto-creates Job Card; Job Card handles Trade-In, Customisation & Discount -> Quotation -> MO & PDI/RTO."""
@@ -491,12 +1076,10 @@ class TestAutomobileDealershipWorkflow(TransactionCase):
         with self.assertRaises(AccessError):
             job_card.with_user(self.user_sales_mgr).write({'customisation_notes': 'Manager Tamper'})
 
-        # Reopen Negotiation: cannot create a new quotation; updates sync into the existing quotation
+        # Reopen Negotiation: updates sync into the existing quotation
         job_card.with_user(self.user_sales_mgr).action_reopen_negotiation()
         self.assertEqual(job_card.state, 'negotiation')
         self.assertEqual(job_card.active_sale_order_id, order)
-        with self.assertRaises(UserError):
-            job_card.with_user(self.user_sales).action_create_quotation()
         job_card.with_user(self.user_sales).write({
             'discount_requested_pct': 10.0,
         })

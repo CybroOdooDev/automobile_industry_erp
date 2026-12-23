@@ -170,6 +170,24 @@ class AutomobileFancyNumber(models.Model):
     notes = fields.Text(string='Notes', copy=False, tracking=True, help='Notes for this record.')
     is_editable = fields.Boolean(compute='_compute_is_editable', help='Indicates whether is editable is enabled or active.')
 
+    @api.onchange('rto_id')
+    def _onchange_rto_id(self):
+        """Prefill fancy request details from RTO, or clear them when RTO Registration is removed."""
+        for rec in self:
+            if not rec.rto_id:
+                rec.fancy_requested_no = False
+                rec.allotted_number = False
+                rec.fancy_booking_ref = False
+                rec.fancy_allotment_expiry = False
+                rec.fancy_number_fee = 0.0
+                rec.fancy_allotment_doc = False
+                rec.fancy_allotment_filename = False
+                continue
+            if rec.rto_id.fancy_requested_no and not rec.fancy_requested_no:
+                rec.fancy_requested_no = rec.rto_id.fancy_requested_no
+            if rec.rto_id.fancy_number_fee and not rec.fancy_number_fee:
+                rec.fancy_number_fee = rec.rto_id.fancy_number_fee
+
     def _compute_is_editable(self):
         """Compute is editable."""
         is_rto = self.env.user.has_group('automobile_sales.group_rto_registration')
@@ -261,6 +279,8 @@ class AutomobileFancyNumber(models.Model):
         seen_orders = set()
         for vals in vals_list:
             vals = self._normalize_vals(dict(vals))
+            if 'fancy_allotment_doc' in vals and not vals['fancy_allotment_doc'] and 'fancy_allotment_filename' not in vals:
+                vals['fancy_allotment_filename'] = False
             if vals.get('rto_id'):
                 rto = Rto.browse(vals['rto_id'])
                 if rto.state == 'cancelled':
@@ -299,6 +319,8 @@ class AutomobileFancyNumber(models.Model):
     def write(self, vals):
         """Update records while enforcing dealership workflow locks and syncs."""
         vals = self._normalize_vals(dict(vals))
+        if 'fancy_allotment_doc' in vals and not vals['fancy_allotment_doc'] and 'fancy_allotment_filename' not in vals:
+            vals['fancy_allotment_filename'] = False
         if not self.env.context.get('skip_state_lock') and not self.env.su:
             written = set(vals.keys()) - _FANCY_SYSTEM_WRITE_FIELDS
             if written:

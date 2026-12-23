@@ -104,6 +104,12 @@ class FleetVehicle(models.Model):
         group_expand='_expand_vehicle_roles',
         help='Current selection for dealership role.',
     )
+    test_drive_extra_charge_per_km = fields.Monetary(
+        string='Extra Charge per KM',
+        currency_field='currency_id',
+        tracking=True,
+        help='Extra charge per kilometer when the test drive KM limit is exceeded.',
+    )
     available_state_ids = fields.Many2many(
         'fleet.vehicle.state',
         string='Available Stages',
@@ -510,6 +516,8 @@ class FleetVehicle(models.Model):
             default_state = self._get_default_state_for_role(vehicle.vehicle_role)
             if default_state:
                 vehicle.state_id = default_state
+            if vehicle.vehicle_role != 'demo_test_drive':
+                vehicle.test_drive_extra_charge_per_km = 0.0
 
     @api.onchange('parent_model_id')
     def _onchange_parent_model_id(self):
@@ -613,6 +621,13 @@ class FleetVehicle(models.Model):
             vehicle.frame_type = model.frame_type
             vehicle.frame_size = model.frame_size
             vehicle.power_unit = model.power_unit or vehicle.power_unit or 'power'
+
+    @api.constrains('test_drive_extra_charge_per_km')
+    def _check_test_drive_extra_charge_per_km(self):
+        """Validate that extra charge per km is non-negative."""
+        for vehicle in self:
+            if vehicle.test_drive_extra_charge_per_km < 0:
+                raise ValidationError(_('Extra Charge per KM cannot be negative.'))
 
     @api.constrains('model_id', 'safety_feature_ids')
     def _check_features_match_vehicle_type(self):
@@ -816,11 +831,16 @@ class FleetVehicle(models.Model):
                         vals['safety_feature_ids'] = [Command.set(feat_ids)]
         vehicles = super().create(cleaned)
         for vehicle in vehicles:
+            cleanup_vals = {}
             if not vehicle.supports_airbags and (vehicle.has_airbags or vehicle.airbag_type_ids):
-                super(FleetVehicle, vehicle).write({
+                cleanup_vals.update({
                     'has_airbags': False,
                     'airbag_type_ids': [Command.clear()],
                 })
+            if vehicle.vehicle_role != 'demo_test_drive' and vehicle.test_drive_extra_charge_per_km > 0:
+                cleanup_vals['test_drive_extra_charge_per_km'] = 0.0
+            if cleanup_vals:
+                super(FleetVehicle, vehicle).write(cleanup_vals)
         if not self.env.context.get('skip_fleet_product_sync'):
             eligible_roles = ('showroom_stock', 'demo_test_drive')
             for vehicle, vals in zip(vehicles, cleaned):
@@ -857,11 +877,16 @@ class FleetVehicle(models.Model):
             vals['airbag_type_ids'] = [Command.clear()]
         res = super().write(vals)
         for vehicle in self:
+            cleanup_vals = {}
             if not vehicle.supports_airbags and (vehicle.has_airbags or vehicle.airbag_type_ids):
-                super(FleetVehicle, vehicle).write({
+                cleanup_vals.update({
                     'has_airbags': False,
                     'airbag_type_ids': [Command.clear()],
                 })
+            if vehicle.vehicle_role != 'demo_test_drive' and vehicle.test_drive_extra_charge_per_km > 0:
+                cleanup_vals['test_drive_extra_charge_per_km'] = 0.0
+            if cleanup_vals:
+                super(FleetVehicle, vehicle).write(cleanup_vals)
         if not self.env.context.get('skip_fleet_product_sync'):
             triggers = {'model_id', 'fuel_type', 'transmission', 'color', 'car_value', 'vin_sn', 'vehicle_role', 'product_id'}
             if triggers & set(vals):

@@ -628,6 +628,8 @@ class AutomobileRtoRegistration(models.Model):
                 rec.vehicle_product_id = rec.fleet_vehicle_id.product_id or rec.fleet_vehicle_id.model_id.product_id
             elif rec.insurance_policy_id and rec.insurance_policy_id.vehicle_product_id:
                 rec.vehicle_product_id = rec.insurance_policy_id.vehicle_product_id
+            else:
+                rec.vehicle_product_id = False
 
     @api.depends('partner_id', 'fleet_vehicle_id', 'sale_order_id')
     def _compute_available_insurance_policy_ids(self):
@@ -698,6 +700,8 @@ class AutomobileRtoRegistration(models.Model):
                         ('state', '=', 'issued'),
                     ], order='id desc', limit=1)
                 rec.insurance_policy_id = policy
+            else:
+                rec.insurance_policy_id = False
 
     @api.depends(
         'insurance_policy_id',
@@ -709,6 +713,9 @@ class AutomobileRtoRegistration(models.Model):
             if rec.insurance_policy_id:
                 rec.insurance_company_id = rec.insurance_policy_id.insurance_company_id
                 rec.insurance_policy_number = rec.insurance_policy_id.policy_number
+            else:
+                rec.insurance_company_id = False
+                rec.insurance_policy_number = False
 
     @api.depends('insurance_policy_id', 'insurance_policy_id.policy_attachment_ids')
     def _compute_insurance_policy_pdf(self):
@@ -719,6 +726,9 @@ class AutomobileRtoRegistration(models.Model):
                 raw = att.raw if att else False
                 rec.insurance_policy_pdf = base64.b64encode(bytes(raw)).decode() if raw else False
                 rec.insurance_policy_filename = att.name if att else False
+            else:
+                rec.insurance_policy_pdf = False
+                rec.insurance_policy_filename = False
 
     @api.depends('sale_order_id', 'sale_order_id.is_delivery_vehicle_in_stock')
     def _compute_is_delivery_vehicle_in_stock(self):
@@ -791,6 +801,18 @@ class AutomobileRtoRegistration(models.Model):
         for rec in self:
             order = rec.sale_order_id
             if not order:
+                rec.partner_id = False
+                rec.fleet_vehicle_id = False
+                rec.parent_fleet_model_id = False
+                rec.fleet_model_id = False
+                rec.vehicle_product_id = False
+                rec.insurance_policy_id = False
+                rec.insurance_company_id = False
+                rec.insurance_policy_number = False
+                rec.insurance_policy_pdf = False
+                rec.insurance_policy_filename = False
+                rec.road_tax_amount = 0.0
+                rec.is_fancy_number = False
                 continue
             rec.company_id = order.company_id
             rec.partner_id = order.partner_id
@@ -810,12 +832,26 @@ class AutomobileRtoRegistration(models.Model):
 
     @api.onchange('partner_id')
     def _onchange_partner_id(self):
-        """Filter and sync customer fleet vehicle and insurance details when Customer changes."""
+        """Filter and sync customer fleet vehicle and insurance details when Customer changes or is removed."""
         for rec in self:
+            if not rec.partner_id:
+                rec.sale_order_id = False
+                rec.fleet_vehicle_id = False
+                rec.parent_fleet_model_id = False
+                rec.fleet_model_id = False
+                rec.vehicle_product_id = False
+                rec.insurance_policy_id = False
+                rec.insurance_company_id = False
+                rec.insurance_policy_number = False
+                rec.insurance_policy_pdf = False
+                rec.insurance_policy_filename = False
+                continue
             if rec.sale_order_id and rec.sale_order_id.partner_id._origin != rec.partner_id._origin:
                 rec.sale_order_id = False
             if rec.fleet_vehicle_id and rec.fleet_vehicle_id._origin not in rec.available_fleet_vehicle_ids._origin:
                 rec.fleet_vehicle_id = False
+                rec.parent_fleet_model_id = False
+                rec.fleet_model_id = False
                 rec.vehicle_product_id = False
                 rec.insurance_policy_id = False
                 rec.insurance_company_id = False
@@ -840,6 +876,8 @@ class AutomobileRtoRegistration(models.Model):
             if rec.sale_order_id:
                 continue
             if not vehicle:
+                rec.parent_fleet_model_id = False
+                rec.fleet_model_id = False
                 rec.vehicle_product_id = False
                 rec.insurance_policy_id = False
                 rec.insurance_company_id = False
@@ -879,6 +917,10 @@ class AutomobileRtoRegistration(models.Model):
                     rec.insurance_policy_number = False
                     rec.insurance_policy_pdf = False
                     rec.insurance_policy_filename = False
+                    if not rec.fleet_vehicle_id:
+                        rec.vehicle_product_id = False
+                        rec.fleet_model_id = False
+                        rec.parent_fleet_model_id = False
                 continue
             rec.insurance_company_id = policy.insurance_company_id
             rec.insurance_policy_number = policy.policy_number
@@ -1203,6 +1245,14 @@ class AutomobileRtoRegistration(models.Model):
         seen_active_orders = set()
         for vals in vals_list:
             vals = self._normalize_vals(dict(vals))
+            for pdf_field, fname_field in (
+                ('rto_application_pdf', 'rto_application_filename'),
+                ('road_tax_request_receipt_pdf', 'road_tax_request_receipt_filename'),
+                ('road_tax_paid_receipt_pdf', 'road_tax_paid_receipt_filename'),
+                ('insurance_policy_pdf', 'insurance_policy_filename'),
+            ):
+                if pdf_field in vals and not vals[pdf_field] and fname_field not in vals:
+                    vals[fname_field] = False
             vals.pop('fancy_status', None)
             fancy_init = {f: vals.pop(f) for f in fancy_init_fields if f in vals}
             if vals.get('sale_order_id'):
@@ -1275,6 +1325,14 @@ class AutomobileRtoRegistration(models.Model):
     def write(self, vals):
         """Update records while enforcing dealership workflow locks and syncs."""
         vals = self._normalize_vals(dict(vals))
+        for pdf_field, fname_field in (
+            ('rto_application_pdf', 'rto_application_filename'),
+            ('road_tax_request_receipt_pdf', 'road_tax_request_receipt_filename'),
+            ('road_tax_paid_receipt_pdf', 'road_tax_paid_receipt_filename'),
+            ('insurance_policy_pdf', 'insurance_policy_filename'),
+        ):
+            if pdf_field in vals and not vals[pdf_field] and fname_field not in vals:
+                vals[fname_field] = False
         old_vehicles = (
             {rec.id: rec.fleet_vehicle_id for rec in self}
             if 'fleet_vehicle_id' in vals

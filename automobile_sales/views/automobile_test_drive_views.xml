@@ -30,6 +30,18 @@
                             class="btn-danger"
                             groups="automobile_sales.group_automobile_salesperson"
                             invisible="state != 'done' or conversion_status != 'pending'"/>
+                    <button name="action_pay_extra_charge"
+                            string="Pay Extra Charge"
+                            type="object"
+                            class="btn-primary"
+                            groups="automobile_sales.group_automobile_salesperson"
+                            invisible="not can_pay_extra_charge_directly"/>
+                    <button name="action_add_extra_charge_to_quotation"
+                            string="Add Extra Charge to Quotation"
+                            type="object"
+                            class="btn-secondary"
+                            groups="automobile_sales.group_automobile_salesperson"
+                            invisible="state != 'done' or conversion_status != 'converted' or extra_charge_amount &lt;= 0 or extra_charge_payment_state != 'unpaid'"/>
                     <button name="action_cancel"
                             string="Cancel"
                             type="object"
@@ -37,8 +49,28 @@
                             invisible="state in ('done', 'not_interested', 'cancelled')"/>
                     <field name="state" widget="statusbar" statusbar_visible="draft,scheduled,done,not_interested"/>
                 </header>
+                <div class="alert alert-warning mb-0"
+                     role="alert"
+                     invisible="extra_charge_payment_state != 'unpaid'">
+                    <strong>Extra KM Charge Due:</strong>
+                    This test drive exceeded the allowed KM limit. Collect payment directly with <strong>Pay Extra Charge</strong>
+                    or add it to the customer's Quotation once marked Interested.
+                </div>
+                <div class="alert alert-info mb-0"
+                     role="alert"
+                     invisible="extra_charge_payment_mode != 'quotation' or extra_charge_sale_order_id or not can_pay_extra_charge_directly">
+                    <strong>Queued for Quotation:</strong>
+                    The extra KM charge will be added automatically when a Quotation is created from the Job Card.
+                    You can still click <strong>Pay Extra Charge</strong> before the Quotation is created to pay directly and remove it from the Quotation queue.
+                </div>
                 <sheet>
                     <field name="calendar_event_id" invisible="1"/>
+                    <field name="job_card_id" invisible="1"/>
+                    <field name="conversion_status" invisible="1"/>
+                    <field name="currency_id" invisible="1"/>
+                    <field name="km_limit_exceeded" invisible="1"/>
+                    <field name="can_pay_extra_charge_directly" invisible="1"/>
+                    <field name="extra_charge_payment_id" invisible="1"/>
                     <div class="oe_button_box" name="button_box">
                         <button name="action_view_lead"
                                 type="object"
@@ -53,7 +85,7 @@
                         <button name="action_view_job_card"
                                 type="object"
                                 class="oe_stat_button"
-                                icon="fa-car"
+                                icon="directions_car"
                                 invisible="not job_card_id">
                             <div class="o_stat_info">
                                 <span class="o_stat_text">Job Card</span>
@@ -69,18 +101,39 @@
                                 <span class="o_stat_text">Appointment</span>
                             </div>
                         </button>
+                        <button name="action_view_extra_charge_payment"
+                                type="object"
+                                class="oe_stat_button"
+                                icon="credit_card"
+                                invisible="not extra_charge_payment_id">
+                            <div class="o_stat_info">
+                                <span class="o_stat_text">Extra KM Payment</span>
+                                <span class="o_stat_value"><field name="extra_charge_amount" widget="monetary" options="{'currency_field': 'currency_id'}"/></span>
+                            </div>
+                        </button>
+                        <button name="action_view_extra_charge_quotation"
+                                type="object"
+                                class="oe_stat_button"
+                                icon="edit_square"
+                                invisible="not extra_charge_sale_order_id">
+                            <div class="o_stat_info">
+                                <span class="o_stat_text">Quotation</span>
+                                <span class="o_stat_value"><field name="extra_charge_sale_order_id" readonly="1" options="{'no_open': True}"/></span>
+                            </div>
+                        </button>
                     </div>
-                    <widget name="web_ribbon" title="Limit Exceeded!" bg_color="text-bg-danger" invisible="not km_limit_exceeded"/>
+                    <widget name="web_ribbon" title="Limit Exceeded!" bg_color="text-bg-danger" invisible="not km_limit_exceeded or extra_charge_payment_state == 'paid'"/>
+                    <widget name="web_ribbon" title="Paid" bg_color="text-bg-success" invisible="extra_charge_payment_state != 'paid'"/>
                     <widget name="web_ribbon" title="Not Interested" bg_color="text-bg-warning" invisible="(state != 'not_interested' and conversion_status != 'not_interested') or km_limit_exceeded"/>
                     <div class="oe_title">
                         <h1><field name="name" readonly="1"/></h1>
                     </div>
                     <group>
-                        <group string="Appointment Details">
-                            <field name="company_id" groups="base.group_multi_company" readonly="state != 'draft'"/>
+                        <group string="Appointment Details" name="group_appointment_details">
                             <field name="partner_id" readonly="state != 'draft'"/>
+                            <field name="customer_email" widget="email" readonly="1"/>
+                            <field name="customer_phone" widget="phone" readonly="1"/>
                             <field name="fleet_vehicle_id" readonly="state != 'draft'"/>
-                            <field name="lead_id" invisible="lead_id" readonly="state != 'draft'"/>
                             <field name="employee_id" readonly="state != 'draft'"/>
                             <field name="location" readonly="state != 'draft'" placeholder="e.g. Showroom / Customer Address"/>
                             <field name="scheduled_start"
@@ -88,35 +141,92 @@
                                    widget="daterange"
                                    options="{'end_date_field': 'scheduled_end', 'always_range': True}"
                                    readonly="state != 'draft'"/>
+                            <field name="lead_id" invisible="state != 'draft'" readonly="state != 'draft'"/>
+                            <field name="company_id" groups="base.group_multi_company" readonly="state != 'draft'"/>
                         </group>
-                        <group string="Odometer &amp; KM Limit Tracking">
-                            <field name="start_odometer" readonly="1"/>
-                            <field name="km_limit" readonly="state != 'draft'"/>
-                            <field name="end_odometer" invisible="state == 'draft'" readonly="state != 'scheduled'"/>
-                            <field name="driven_km" invisible="state == 'draft'" readonly="1"/>
-                            <field name="km_limit_exceeded" invisible="1"/>
-                        </group>
-                    </group>
-                    <group string="Notes">
-                        <field name="notes" nolabel="1" readonly="state != 'draft'"/>
-                    </group>
-                    <group string="Customer Follow-Up &amp; Lead Conversion" invisible="state != 'done'">
-                        <group>
-                            <field name="followup_email_sent" readonly="1"/>
-                            <field name="conversion_status"
+                        <group string="Odometer &amp; KM Limit Tracking" name="group_odometer_tracking">
+                            <label for="start_odometer" string="Start Odometer"/>
+                            <div class="o_row">
+                                <field name="start_odometer" readonly="1"/>
+                                <span class="text-muted">km</span>
+                            </div>
+                            <label for="km_limit" string="KM Limit"/>
+                            <div class="o_row">
+                                <field name="km_limit" readonly="state != 'draft'"/>
+                                <span class="text-muted">km</span>
+                            </div>
+                            <label for="extra_charge_per_km" string="Extra Charge / KM"/>
+                            <div class="o_row">
+                                <field name="extra_charge_per_km"
+                                       widget="monetary"
+                                       options="{'currency_field': 'currency_id'}"
+                                       readonly="state != 'draft'"/>
+                                <span class="text-muted">/ km</span>
+                            </div>
+                            <label for="end_odometer" string="Ending Odometer" invisible="state == 'draft'"/>
+                            <div class="o_row" invisible="state == 'draft'">
+                                <field name="end_odometer" readonly="state != 'scheduled'"/>
+                                <span class="text-muted">km</span>
+                            </div>
+                            <label for="driven_km" string="Distance Driven" invisible="state == 'draft'"/>
+                            <div class="o_row" invisible="state == 'draft'">
+                                <field name="driven_km" readonly="1"/>
+                                <span class="text-muted">km</span>
+                            </div>
+                            <label for="extra_km" string="Extra Distance" invisible="not km_limit_exceeded"/>
+                            <div class="o_row" invisible="not km_limit_exceeded">
+                                <field name="extra_km" readonly="1" class="text-danger fw-bold"/>
+                                <span class="text-muted">km</span>
+                            </div>
+                            <field name="extra_charge_amount"
+                                   widget="monetary"
+                                   options="{'currency_field': 'currency_id'}"
+                                   invisible="not km_limit_exceeded"
+                                   readonly="1"
+                                   class="fw-bold"/>
+                            <field name="extra_charge_payment_state"
+                                   string="Payment Status"
                                    widget="badge"
-                                   decoration-info="conversion_status == 'pending'"
-                                   decoration-success="conversion_status == 'converted'"
-                                   decoration-danger="conversion_status == 'not_interested'"
+                                   decoration-danger="extra_charge_payment_state == 'unpaid'"
+                                   decoration-info="extra_charge_payment_state == 'in_quotation'"
+                                   decoration-success="extra_charge_payment_state == 'paid'"
+                                   invisible="extra_charge_payment_state == 'not_applicable'"
                                    readonly="1"/>
-                            <field name="customer_response_date" readonly="1" invisible="not customer_response_date"/>
-                            <field name="job_card_id" readonly="1" invisible="not job_card_id"/>
-                        </group>
-                        <group>
-                            <field name="customer_experience_rating" readonly="conversion_status != 'pending'"/>
-                            <field name="customer_feedback" readonly="conversion_status != 'pending'"/>
                         </group>
                     </group>
+                    <notebook>
+                        <page string="Extra KM Payment"
+                              name="page_extra_charge_payment"
+                              invisible="state not in ('done', 'not_interested') or not km_limit_exceeded or extra_charge_amount &lt;= 0">
+                            <group>
+                                <group string="Direct Payment"
+                                       invisible="not can_pay_extra_charge_directly and not extra_charge_payment_id">
+                                    <field name="extra_charge_journal_id"
+                                           options="{'no_create': True}"
+                                           readonly="not can_pay_extra_charge_directly"/>
+                                    <field name="extra_charge_payment_ref"
+                                           placeholder="Receipt / UPI / Card Ref..."
+                                           readonly="not can_pay_extra_charge_directly"/>
+                                </group>
+                                <group string="Settlement Status">
+                                    <field name="extra_charge_payment_mode" readonly="1"/>
+                                    <field name="extra_charge_paid_date" readonly="1" invisible="not extra_charge_paid_date"/>
+                                </group>
+                            </group>
+                        </page>
+                        <page string="Customer Feedback" name="page_followup">
+                            <group>
+                                <field name="customer_experience_rating"/>
+                                <field name="customer_feedback"
+                                       placeholder="Customer experience comments..."/>
+                            </group>
+                        </page>
+                        <page string="Notes" name="page_notes">
+                            <field name="notes"
+                                   nolabel="1"
+                                   placeholder="Add test drive notes, route details, or customer preferences..."/>
+                        </page>
+                    </notebook>
                 </sheet>
                 <chatter/>
             </form>
@@ -130,14 +240,25 @@
             <list string="Test Drive Appointments" decoration-warning="km_limit_exceeded">
                 <field name="name"/>
                 <field name="partner_id"/>
+                <field name="customer_email" optional="show"/>
+                <field name="customer_phone" optional="show"/>
                 <field name="fleet_vehicle_id"/>
                 <field name="employee_id"/>
                 <field name="location" optional="show"/>
                 <field name="scheduled_start"/>
                 <field name="start_odometer"/>
                 <field name="end_odometer"/>
+                <field name="currency_id" column_invisible="True"/>
                 <field name="driven_km"/>
                 <field name="km_limit"/>
+                <field name="extra_km" optional="hide"/>
+                <field name="extra_charge_amount" widget="monetary" options="{'currency_field': 'currency_id'}" optional="show"/>
+                <field name="extra_charge_payment_state"
+                       widget="badge"
+                       decoration-danger="extra_charge_payment_state == 'unpaid'"
+                       decoration-info="extra_charge_payment_state == 'in_quotation'"
+                       decoration-success="extra_charge_payment_state == 'paid'"
+                       optional="show"/>
                 <field name="km_limit_exceeded" optional="show"/>
                 <field name="conversion_status"
                        widget="badge"
@@ -157,13 +278,20 @@
             <search string="Test Drive Appointments">
                 <field name="name"/>
                 <field name="partner_id"/>
+                <field name="customer_email"/>
+                <field name="customer_phone"/>
                 <field name="fleet_vehicle_id"/>
                 <field name="employee_id"/>
                 <filter string="Awaiting Response" name="pending_conversion" domain="[('state', '=', 'done'), ('conversion_status', '=', 'pending')]"/>
                 <filter string="Converted to Lead" name="converted" domain="[('conversion_status', '=', 'converted')]"/>
                 <filter string="Not Interested" name="failed_to_convert" domain="['|', ('state', '=', 'not_interested'), ('conversion_status', '=', 'not_interested')]"/>
                 <separator/>
+                <filter string="Extra Charge Unpaid" name="extra_charge_unpaid" domain="[('extra_charge_payment_state', '=', 'unpaid')]"/>
+                <filter string="Extra Charge in Quotation" name="extra_charge_in_quotation" domain="[('extra_charge_payment_state', '=', 'in_quotation')]"/>
+                <filter string="Extra Charge Paid" name="extra_charge_paid" domain="[('extra_charge_payment_state', '=', 'paid')]"/>
+                <separator/>
                 <filter string="Conversion Status" name="group_conversion_status" context="{'group_by': 'conversion_status'}"/>
+                <filter string="Extra Charge Payment Status" name="group_extra_charge_payment_state" context="{'group_by': 'extra_charge_payment_state'}"/>
                 <filter string="Status" name="group_state" context="{'group_by': 'state'}"/>
             </search>
         </field>

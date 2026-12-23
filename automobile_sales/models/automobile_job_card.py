@@ -1101,17 +1101,6 @@ class AutomobileJobCard(models.Model):
                 self.insurance_line_id.min_years,
             ))
 
-    def _check_no_existing_active_quotation(self):
-        """Validate constraints on no existing active quotation."""
-        self.ensure_one()
-        existing = self.sale_order_ids.filtered(lambda o: o.state != 'cancel')
-        if existing:
-            raise UserError(_(
-                'Quotation %s already exists for Job Card %s. You cannot create a new quotation; update the current quotation instead.',
-                ', '.join(existing.mapped('name')),
-                self.name,
-            ))
-
     def _prepare_quotation_vals(self):
         """Prepare dictionary values for quotation vals."""
         self.ensure_one()
@@ -1193,7 +1182,7 @@ class AutomobileJobCard(models.Model):
         self.ensure_one()
         if self.state in ('done', 'cancelled'):
             raise UserError(_('Cannot create a Quotation from a Done or Cancelled Job Card.'))
-        self._check_no_existing_active_quotation()
+
         self._check_quotation_creation_gates()
         vehicle_product = self._resolve_vehicle_product()
         if vehicle_product and self.vehicle_product_id != vehicle_product:

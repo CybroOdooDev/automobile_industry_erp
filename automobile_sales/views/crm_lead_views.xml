@@ -170,8 +170,14 @@
                 <page string="Vehicle Inquiry" name="automobile_inquiry">
                     <group>
                         <group string="Vehicle Requirement &amp; Budget">
-                            <field name="parent_fleet_model_id" readonly="is_won_locked" string="Interested Vehicle"/>
-                            <field name="fleet_model_id" readonly="is_won_locked" string="Interested Vehicle Variant"/>
+                            <field name="parent_fleet_model_id"
+                                   readonly="is_won_locked"
+                                   required="won_status == 'won'"
+                                   string="Interested Vehicle"/>
+                            <field name="fleet_model_id"
+                                   readonly="is_won_locked"
+                                   required="won_status == 'won'"
+                                   string="Interested Vehicle Variant"/>
 <!--                            <field name="vehicle_product_id" readonly="is_won_locked"/>-->
                             <field name="vehicle_price" widget="monetary" options="{'currency_field': 'company_currency'}" readonly="1"/>
                             <field name="customer_budget" widget="monetary" options="{'currency_field': 'company_currency'}" readonly="is_won_locked"/>

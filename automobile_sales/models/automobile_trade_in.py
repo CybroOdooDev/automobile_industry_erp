@@ -280,17 +280,32 @@ class AutomobileTradeIn(models.Model):
 
     @api.onchange('partner_id')
     def _onchange_partner_id(self):
-        """Clear linked Job Card if it does not belong to the selected customer."""
+        """Clear linked Job Card and Sales Order (and dependent fields) if Customer is removed or mismatched."""
         for rec in self:
-            if rec.job_card_id and rec.job_card_id.sudo().partner_id != rec.partner_id:
+            jc_cleared = False
+            if rec.job_card_id and (not rec.partner_id or rec.job_card_id.sudo().partner_id != rec.partner_id):
                 rec.job_card_id = False
+                jc_cleared = True
+            if rec.sale_order_id and (not rec.partner_id or rec.sale_order_id.sudo().partner_id != rec.partner_id):
+                rec.sale_order_id = False
+            if jc_cleared:
+                rec._onchange_job_card_id()
 
     @api.onchange('job_card_id')
     def _onchange_job_card_id(self):
-        """Auto-fill Trade-In fields from the selected Job Card (without overwriting locked data after Draft)."""
+        """Auto-fill Trade-In fields from the selected Job Card, or clear them when Job Card is removed."""
         valid_years = {key for key, _label in self._get_year_selection()}
         for rec in self:
             if not rec.job_card_id:
+                rec.sale_order_id = False
+                if rec.state == 'draft':
+                    rec.brand_id = False
+                    rec.trade_in_brand = False
+                    rec.trade_in_model = False
+                    rec.vehicle_year = False
+                    rec.expected_value = 0.0
+                    rec.inspection_location = False
+                    rec.inspection_datetime = False
                 continue
             jc = rec.job_card_id.sudo()
             if jc.active_sale_order_id and not rec.sale_order_id:
@@ -325,14 +340,12 @@ class AutomobileTradeIn(models.Model):
     @api.depends('brand_id', 'brand_id.name')
     def _compute_trade_in_brand(self):
         for rec in self:
-            if rec.brand_id:
-                rec.trade_in_brand = rec.brand_id.name
+            rec.trade_in_brand = rec.brand_id.name if rec.brand_id else False
 
     @api.onchange('brand_id')
     def _onchange_brand_id(self):
         for rec in self:
-            if rec.brand_id:
-                rec.trade_in_brand = rec.brand_id.name
+            rec.trade_in_brand = rec.brand_id.name if rec.brand_id else False
 
     @api.model
     def _resolve_brand_from_name(self, brand_name):
@@ -524,14 +537,20 @@ class AutomobileTradeIn(models.Model):
                     ', '.join(locked.mapped('name')),
                 ))
         old_job_cards = {rec.id: rec.job_card_id for rec in self} if 'job_card_id' in vals else {}
-        if vals.get('job_card_id') and 'sale_order_id' not in vals:
-            jc = self.env['automobile.job.card'].sudo().browse(vals['job_card_id'])
-            if jc.exists() and jc.active_sale_order_id and not any(self.mapped('sale_order_id')):
-                vals['sale_order_id'] = jc.active_sale_order_id.id
-        if vals.get('brand_id') and 'trade_in_brand' not in vals:
-            brand = self.env['fleet.vehicle.model.brand'].sudo().browse(vals['brand_id'])
-            if brand.exists():
-                vals['trade_in_brand'] = brand.name
+        if 'job_card_id' in vals:
+            if vals['job_card_id'] and 'sale_order_id' not in vals:
+                jc = self.env['automobile.job.card'].sudo().browse(vals['job_card_id'])
+                if jc.exists() and jc.active_sale_order_id and not any(self.mapped('sale_order_id')):
+                    vals['sale_order_id'] = jc.active_sale_order_id.id
+            elif not vals['job_card_id'] and 'sale_order_id' not in vals:
+                vals['sale_order_id'] = False
+        if 'brand_id' in vals:
+            if vals['brand_id'] and 'trade_in_brand' not in vals:
+                brand = self.env['fleet.vehicle.model.brand'].sudo().browse(vals['brand_id'])
+                if brand.exists():
+                    vals['trade_in_brand'] = brand.name
+            elif not vals['brand_id'] and 'trade_in_brand' not in vals:
+                vals['trade_in_brand'] = False
         elif vals.get('trade_in_brand') and 'brand_id' not in vals:
             brand = self._resolve_brand_from_name(vals['trade_in_brand'])
             if brand:
