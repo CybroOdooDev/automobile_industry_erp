@@ -30,7 +30,6 @@ class AutomobileJobCard(models.Model):
         copy=False,
         default=lambda self: _('New'),
         tracking=True,
-        help='Job Card Reference for this record.',
     )
     company_id = fields.Many2one(
         'res.company',
@@ -39,13 +38,11 @@ class AutomobileJobCard(models.Model):
         default=lambda self: self.env.company,
         index=True,
         tracking=True,
-        help='Company linked to this record.',
     )
     currency_id = fields.Many2one(
         'res.currency',
         related='company_id.currency_id',
         store=True,
-        help='Currency referenced from company_id.currency_id.',
     )
     state = fields.Selection(
         selection=[
@@ -61,9 +58,8 @@ class AutomobileJobCard(models.Model):
         tracking=True,
         copy=False,
         group_expand=True,
-        help='Current selection for status.',
     )
-    is_editable = fields.Boolean(compute='_compute_is_editable', help='Indicates whether is editable is enabled or active.')
+    is_editable = fields.Boolean(compute='_compute_is_editable')
 
     # --- Lead & Customer Information (collected from CRM Lead) ---
     lead_id = fields.Many2one(
@@ -72,13 +68,11 @@ class AutomobileJobCard(models.Model):
         ondelete='set null',
         copy=False,
         tracking=True,
-        help='CRM Opportunity linked to this record.',
     )
     partner_id = fields.Many2one(
         'res.partner',
         string='Customer',
         tracking=True,
-        help='Customer linked to this record.',
     )
     email_from = fields.Char(
         string='Customer Email',
@@ -87,7 +81,6 @@ class AutomobileJobCard(models.Model):
         store=True,
         readonly=False,
         tracking=True,
-        help='Customer email address automatically synced from the selected Customer or CRM Opportunity.',
     )
     phone = fields.Char(
         string='Phone',
@@ -96,20 +89,17 @@ class AutomobileJobCard(models.Model):
         store=True,
         readonly=False,
         tracking=True,
-        help='Customer phone number automatically synced from the selected Customer or CRM Opportunity.',
     )
     user_id = fields.Many2one(
         'res.users',
         string='Salesperson',
         default=lambda self: self.env.user,
         tracking=True,
-        help='Salesperson linked to this record.',
     )
     team_id = fields.Many2one(
         'crm.team',
         string='Sales Team',
         tracking=True,
-        help='Sales Team linked to this record.',
     )
     tag_ids = fields.Many2many(
         'crm.tag',
@@ -117,7 +107,6 @@ class AutomobileJobCard(models.Model):
         'job_card_id',
         'tag_id',
         string='Tags',
-        help='Related tags associated with this record.',
     )
     # --- Vehicle Requirement & Budget ---
     parent_fleet_model_id = fields.Many2one(
@@ -125,34 +114,34 @@ class AutomobileJobCard(models.Model):
         string='Parent Vehicle Model',
         domain="[('parent_model', '=', False)]",
         tracking=True,
-        help='Parent Vehicle Model linked to this record.',
+        help='Select the Parent Vehicle Model to filter Child Models and variants.',
     )
     fleet_model_id = fields.Many2one(
         'fleet.vehicle.model',
         string='Child Vehicle Model',
         domain="[('parent_model', '!=', False), ('parent_model', '=', parent_fleet_model_id)]",
         tracking=True,
-        help='Child Vehicle Model linked to this record.',
+        help='Select the Child Model trim/specification; determines available customisations and Vehicle Type.',
     )
     vehicle_product_id = fields.Many2one(
         'product.product',
         string='Selected Variant',
         domain="[('is_vehicle', '=', True), ('fleet_model_id', '=?', fleet_model_id)]",
         tracking=True,
-        help='Selected Variant linked to this record.',
+        help='Exact vehicle variant to quote; sets the base Ex-Showroom Price on the Job Card and resulting Quotation.',
     )
     customer_budget = fields.Monetary(
         string='Customer Budget',
         currency_field='currency_id',
         tracking=True,
         copy=False,
-        help='Customer Budget value recorded for this record.',
+        help="Customer's stated budget for comparing against the estimated net total.",
     )
     vehicle_list_price = fields.Monetary(
         string='Ex-Showroom Price',
         currency_field='currency_id',
         compute='_compute_pricing_summary',
-        help='Ex-Showroom Price value recorded for this record.',
+        help='Base selling price of the Selected Variant before discounts, customisations, statutory fees, or trade-in deductions.',
     )
 
     # --- Vehicle Customisation & Accessories ---
@@ -160,25 +149,22 @@ class AutomobileJobCard(models.Model):
         'product.product',
         string='Possible Customizations for Vehicle',
         compute='_compute_available_customizations',
-        help='Related possible customizations for vehicle associated with this record.',
     )
     selectable_customization_ids = fields.Many2many(
         'product.product',
         string='Selectable Customizations',
         compute='_compute_available_customizations',
-        help='Related selectable customizations associated with this record.',
     )
     customisation_line_ids = fields.One2many(
         'automobile.job.card.line',
         'job_card_id',
         string='Vehicle Customisations & Accessories',
-        help='Related vehicle customisations & accessories associated with this record.',
+        help='Accessories and fitments chosen by the customer; automatically copied as order lines when generating the Quotation.',
     )
     customisation_total = fields.Monetary(
         string='Customisation Total',
         currency_field='currency_id',
         compute='_compute_pricing_summary',
-        help='Customisation Total value recorded for this record.',
     )
 
     # --- Discount ---
@@ -186,7 +172,7 @@ class AutomobileJobCard(models.Model):
         string='Discount (%)',
         tracking=True,
         copy=False,
-        help='Discount (%) value recorded for this record.',
+        help="Enter the discount percentage requested on the vehicle's Ex-Showroom Price (does not apply to accessories, insurance, or RTO fees).",
     )
     discount_amount = fields.Monetary(
         string='Discount Amount (on Ex-Showroom)',
@@ -208,20 +194,20 @@ class AutomobileJobCard(models.Model):
         string='Fancy / Choice Number Requested',
         tracking=True,
         copy=False,
-        help='Indicates whether fancy / choice number requested is enabled or active.',
+        help='Enable if the customer wants a specific fancy/choice registration number; creates a Fancy Number request during RTO registration.',
     )
     fancy_requested_no = fields.Char(
         string='Requested Fancy / Choice No.',
         tracking=True,
         copy=False,
-        help='Requested Fancy / Choice No. for this record.',
+        help="Enter the customer's preferred registration number or last 4 digits to be requested at RTO.",
     )
     fancy_number_fee = fields.Monetary(
         string='Estimated Fancy Number Fee',
         currency_field='currency_id',
         tracking=True,
         copy=False,
-        help='Estimated Fancy Number Fee value recorded for this record.',
+        help='Estimated RTO fee for reserving the fancy number; carried to the Quotation if billed through the dealership.',
     )
 
     # --- Trade-In Data (handled on Job Card & Trade-In Inspection) ---
@@ -229,7 +215,7 @@ class AutomobileJobCard(models.Model):
         string='Customer Has Trade-In',
         tracking=True,
         copy=False,
-        help='Indicates whether customer has trade-in is enabled or active.',
+        help='Enable if the customer is exchanging an existing vehicle so a Trade-In Evaluation can be scheduled and credited.',
     )
     trade_in_ids = fields.Many2many(
         'automobile.trade.in',
@@ -239,25 +225,21 @@ class AutomobileJobCard(models.Model):
         string='Trade-In Records',
         copy=False,
         tracking=True,
-        help='Related trade-in records associated with this record.',
     )
     trade_in_count = fields.Integer(
         string='Trade-Ins',
         compute='_compute_trade_in_summary',
-        help='Trade-Ins value recorded for this record.',
     )
     trade_in_id = fields.Many2one(
         'automobile.trade.in',
         string='Trade-In Record',
         copy=False,
         tracking=True,
-        help='Trade-In Record linked to this record.',
     )
     trade_in_state = fields.Selection(
         related='trade_in_id.state',
         string='Trade-In Status',
         copy=False,
-        help='Trade-In Status referenced from trade_in_id.state.',
     )
     @api.model
     def _get_trade_in_year_selection(self):
@@ -276,40 +258,35 @@ class AutomobileJobCard(models.Model):
         store=True,
         readonly=False,
         tracking=True,
-        help='Trade-In Brand for this record.',
     )
     trade_in_model = fields.Char(
         string='Trade-In Model',
         tracking=True,
-        help='Trade-In Model for this record.',
     )
     trade_in_year = fields.Selection(
         selection='_get_trade_in_year_selection',
         string='Model Year',
         tracking=True,
-        help='Model Year for the trade-in vehicle.',
     )
     trade_in_expected_value = fields.Monetary(
         string='Customer Expected Value',
         currency_field='currency_id',
         tracking=True,
-        help='Customer Expected Value value recorded for this record.',
+        help='Initial exchange price expected by the customer before physical inspection.',
     )
     trade_in_assessed_value = fields.Monetary(
         string='Approved Trade-In Value',
         compute='_compute_trade_in_summary',
         currency_field='currency_id',
-        help='Approved Trade-In Value value recorded for this record.',
+        help='Final valuation approved by the Trade-In Inspector and accepted by the customer; deducted from the Quotation total.',
     )
     trade_in_inspection_location = fields.Char(
         string='Inspection Location',
         tracking=True,
-        help='Inspection Location for this record.',
     )
     trade_in_inspection_datetime = fields.Datetime(
         string='Inspection Date & Time',
         tracking=True,
-        help='Inspection Date & Time for this record.',
     )
 
     # --- Insurance Selection & Calculation ---
@@ -318,7 +295,6 @@ class AutomobileJobCard(models.Model):
         string='Vehicle Type',
         compute='_compute_vehicle_type_model_id',
         store=True,
-        help='Vehicle Type linked to this record.',
     )
     customer_insurance_years = fields.Selection(
         selection=INSURANCE_DURATION_SELECTION,
@@ -326,13 +302,12 @@ class AutomobileJobCard(models.Model):
         default='1',
         tracking=True,
         copy=False,
-        help='Current selection for insurance duration (years).',
+        help="Number of policy years requested by the customer; used to multiply annual premium and filter plans by their minimum tenure.",
     )
     applicable_insurance_line_ids = fields.Many2many(
         'automobile.vehicle.insurance.line',
         string='Applicable Insurance Plans',
         compute='_compute_applicable_insurance_lines',
-        help='Related applicable insurance plans associated with this record.',
     )
     insurance_line_id = fields.Many2one(
         'automobile.vehicle.insurance.line',
@@ -340,87 +315,79 @@ class AutomobileJobCard(models.Model):
         domain="[('id', 'in', applicable_insurance_line_ids)]",
         tracking=True,
         copy=False,
-        help='Selected Insurance Policy linked to this record.',
+        help='Choose an applicable insurance plan (filtered by Vehicle Type and minimum duration) to estimate insurance cost on the Quotation.',
     )
     insurance_company_id = fields.Many2one(
         'res.partner',
         related='insurance_line_id.insurance_company_id',
         string='Insurance Company',
         readonly=True,
-        help='Insurance Company referenced from insurance_line_id.insurance_company_id.',
     )
     insurance_agent_id = fields.Many2one(
         'res.partner',
         related='insurance_line_id.agent_id',
         string='Agent',
         readonly=True,
-        help='Agent referenced from insurance_line_id.agent_id.',
     )
     insurance_branch_location = fields.Char(
         related='insurance_line_id.branch_location',
         string='Branch Location',
         readonly=True,
-        help='Branch Location referenced from insurance_line_id.branch_location.',
     )
     insurance_partnership_rate = fields.Float(
         related='insurance_line_id.partnership_rate',
         string='Partnership Rate (%)',
         readonly=True,
-        help='Partnership Rate (%) referenced from insurance_line_id.partnership_rate.',
     )
     coverage_type_id = fields.Many2one(
         'automobile.insurance.coverage.type',
         related='insurance_line_id.coverage_type_id',
         string='Coverage Type',
         readonly=True,
-        help='Coverage Type referenced from insurance_line_id.coverage_type_id.',
     )
     insurance_type = fields.Selection(
         related='insurance_line_id.insurance_type',
         string='Coverage Type (Legacy)',
         readonly=True,
-        help='Coverage Type referenced from insurance_line_id.insurance_type.',
+        help='Legacy selection key synchronized with Coverage Type.',
     )
     insurance_min_years = fields.Selection(
         related='insurance_line_id.min_years',
         string='Plan Min. Years',
         readonly=True,
-        help='Plan Min. Years referenced from insurance_line_id.min_years.',
     )
     insurance_rate_pct = fields.Float(
         related='insurance_line_id.rate_pct',
         string='Insurance Rate (%)',
         readonly=True,
-        help='Insurance Rate (%) referenced from insurance_line_id.rate_pct.',
     )
     insurance_base_amount = fields.Monetary(
         string='Base Ex-Showroom Amount',
         currency_field='currency_id',
         compute='_compute_insurance_amounts',
-        help='Base Ex-Showroom Amount value recorded for this record.',
+        help='Ex-Showroom Price used as the base amount for calculating the percentage-based insurance premium.',
     )
     insurance_annual_amount = fields.Monetary(
         string='Annual Insurance Premium',
         currency_field='currency_id',
         compute='_compute_insurance_amounts',
-        help='Annual Insurance Premium value recorded for this record.',
+        help='Estimated yearly insurance premium calculated as Ex-Showroom Price × Insurance Rate (%).',
     )
     insurance_calculated_amount = fields.Monetary(
         string='Total Insurance Amount',
         currency_field='currency_id',
         compute='_compute_insurance_amounts',
-        help='Total Insurance Amount value recorded for this record.',
+        help='Total estimated insurance premium across the selected Insurance Duration (Years).',
     )
     insurance_calculation_note = fields.Char(
         string='Calculation Breakdown',
         compute='_compute_insurance_amounts',
-        help='Calculation Breakdown for this record.',
+        help='Formula breakdown showing how the total insurance premium was computed.',
     )
     road_tax_rate = fields.Float(
         related='vehicle_type_model_id.road_tax_rate',
         string='Road Tax Rate (%)',
         readonly=True,
-        help='Road Tax Rate (%) referenced from vehicle_type_model_id.road_tax_rate.',
     )
 
     # --- Linked Test Drives & Quotations ---
@@ -428,29 +395,24 @@ class AutomobileJobCard(models.Model):
         'automobile.test.drive',
         string='Test Drive Appointments',
         compute='_compute_test_drives',
-        help='Related test drive appointments associated with this record.',
     )
     test_drive_count = fields.Integer(
         string='Test Drives',
         compute='_compute_test_drives',
-        help='Test Drives value recorded for this record.',
     )
     sale_order_ids = fields.One2many(
         'sale.order',
         'job_card_id',
         string='Quotations / Sales Orders',
-        help='Related quotations / sales orders associated with this record.',
     )
     sale_order_count = fields.Integer(
         string='Quotations',
         compute='_compute_sale_order_count',
-        help='Quotations value recorded for this record.',
     )
     active_sale_order_id = fields.Many2one(
         'sale.order',
         string='Current Quotation',
         compute='_compute_sale_order_count',
-        help='Current Quotation linked to this record.',
     )
 
     @api.depends('state')
@@ -1345,52 +1307,48 @@ class AutomobileJobCardLine(models.Model):
         required=True,
         ondelete='cascade',
         index=True,
-        help='Job Card linked to this record.',
     )
     company_id = fields.Many2one(
         'res.company',
         related='job_card_id.company_id',
         store=True,
-        help='Company referenced from job_card_id.company_id.',
     )
     currency_id = fields.Many2one(
         'res.currency',
         related='job_card_id.currency_id',
         store=True,
-        help='Currency referenced from job_card_id.currency_id.',
     )
-    sequence = fields.Integer(string='Sequence', default=10, help='Sequence value recorded for this record.')
+    sequence = fields.Integer(string='Sequence', default=10)
     product_id = fields.Many2one(
         'product.product',
         string='Accessory / Customisation',
         required=True,
         domain="[('is_vehicle_accessory', '=', True)]",
-        help='Accessory / Customisation linked to this record.',
     )
     name = fields.Char(
         string='Description',
         required=True,
-        help='Description for this record.',
     )
     quantity = fields.Float(
         string='Quantity',
         default=1.0,
         required=True,
-        help='Quantity value recorded for this record.',
     )
     price_unit = fields.Monetary(
         string='Unit Price',
         currency_field='currency_id',
-        help='Unit Price value recorded for this record.',
+        help='Unit selling price for this accessory/customisation carried over to the Quotation.',
     )
     price_subtotal = fields.Monetary(
         string='Subtotal',
         currency_field='currency_id',
         compute='_compute_price_subtotal',
         store=True,
-        help='Subtotal value recorded for this record.',
     )
-    notes = fields.Char(string='Customisation / Fitting Notes', help='Customisation / Fitting Notes for this record.')
+    notes = fields.Char(
+        string='Customisation / Fitting Notes',
+        help='Specify fitting instructions, color/finish details, or workshop remarks for this accessory.',
+    )
 
     @api.depends('quantity', 'price_unit')
     def _compute_price_subtotal(self):

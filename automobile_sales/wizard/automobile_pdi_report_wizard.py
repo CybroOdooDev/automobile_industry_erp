@@ -15,18 +15,16 @@ class AutomobilePdiReportWizard(models.TransientModel):
     _report_xmlid = 'automobile_sales.action_report_automobile_pdi'
     _report_file_prefix = 'pdi_report'
 
-    partner_id = fields.Many2one('res.partner', string='Customer', help='Customer linked to this record.')
+    partner_id = fields.Many2one('res.partner', string='Customer')
     quality_user_id = fields.Many2one(
         'res.users',
         string='Assigned Inspection Employee',
         domain="[('share', '=', False)]",
-        help='Assigned Inspection Employee linked to this record.',
     )
     inspector_id = fields.Many2one(
         'res.users',
         string='Quality Inspector',
         domain="[('share', '=', False)]",
-        help='Quality Inspector linked to this record.',
     )
     state = fields.Selection(
         selection=[
@@ -38,7 +36,6 @@ class AutomobilePdiReportWizard(models.TransientModel):
             ('failed', 'PDI Failed'),
         ],
         string='PDI Status',
-        help='Current selection for pdi status.',
     )
 
     def _get_specific_filename_parts(self):

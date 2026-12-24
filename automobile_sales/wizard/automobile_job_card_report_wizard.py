@@ -15,12 +15,11 @@ class AutomobileJobCardReportWizard(models.TransientModel):
     _report_xmlid = 'automobile_sales.action_report_automobile_job_card'
     _report_file_prefix = 'job_card_report'
 
-    partner_id = fields.Many2one('res.partner', string='Customer', help='Customer linked to this record.')
+    partner_id = fields.Many2one('res.partner', string='Customer')
     user_id = fields.Many2one(
         'res.users',
         string='Salesperson / Assigned Employee',
         domain="[('share', '=', False)]",
-        help='Salesperson / Assigned Employee linked to this record.',
     )
     state = fields.Selection(
         selection=[
@@ -31,7 +30,6 @@ class AutomobileJobCardReportWizard(models.TransientModel):
             ('cancelled', 'Cancelled'),
         ],
         string='Status',
-        help='Current selection for status.',
     )
 
     def _get_specific_filename_parts(self):

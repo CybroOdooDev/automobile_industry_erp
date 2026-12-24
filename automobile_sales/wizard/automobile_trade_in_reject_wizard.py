@@ -29,6 +29,7 @@ class AutomobileTradeInRejectWizard(models.TransientModel):
         string='Customer Follow-Up Request',
         default='none',
         required=True,
+        help='Choose "Re-Examine Same Vehicle" to open a new inspection attempt, or "Schedule Extra Trade-In Consultation Call" to book a follow-up call.',
     )
     preferred_call_datetime = fields.Datetime(
         string='Preferred Call Date & Time',

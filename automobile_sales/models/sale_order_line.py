@@ -46,27 +46,25 @@ class SaleOrderLine(models.Model):
         selection=AUTOMOBILE_LINE_TYPES,
         string='Automobile Line Type',
         default='other',
-        help='Current selection for automobile line type.',
+        help='Classifies the quotation line (Vehicle, Accessory, Road Tax, Insurance, RTO, Fancy Number, HSRP, Discount, Trade-In, or Test Drive Extra KM) for pricing and section rules.',
     )
     automobile_section_key = fields.Selection(
         selection=AUTOMOBILE_SECTION_KEYS,
         string='Automobile Section',
         copy=True,
-        help='Current selection for automobile section.',
+        help='Groups order lines under standard dealership quotation sections.',
     )
     job_card_line_id = fields.Many2one(
         'automobile.job.card.line',
         string='Job Card Customisation Line',
         copy=False,
         ondelete='set null',
-        help='Job Card Customisation Line linked to this record.',
     )
     trade_in_id = fields.Many2one(
         'automobile.trade.in',
         string='Trade-In Record',
         copy=False,
         ondelete='set null',
-        help='Trade-In Record linked to this record.',
     )
     test_drive_id = fields.Many2one(
         'automobile.test.drive',

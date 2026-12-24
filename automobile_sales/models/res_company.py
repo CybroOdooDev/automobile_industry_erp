@@ -31,42 +31,42 @@ class ResCompany(models.Model):
         string='Road Tax Service Product',
         domain="[('type', '=', 'service')]",
         default=lambda self: self.env.ref('automobile_sales.prod_service_road_tax', raise_if_not_found=False),
-        help='Road Tax Service Product linked to this record.',
+        help='Default service product used for the Road Tax line on automobile Quotations.',
     )
     automobile_insurance_product_id = fields.Many2one(
         'product.product',
         string='Vehicle Insurance Service Product',
         domain="[('type', '=', 'service')]",
         default=lambda self: self.env.ref('automobile_sales.prod_service_insurance', raise_if_not_found=False),
-        help='Vehicle Insurance Service Product linked to this record.',
+        help='Default service product used for the Vehicle Insurance line on automobile Quotations.',
     )
     automobile_rto_charge_product_id = fields.Many2one(
         'product.product',
         string='RTO Registration Fee Product',
         domain="[('type', '=', 'service')]",
         default=lambda self: self.env.ref('automobile_sales.prod_service_rto_fee', raise_if_not_found=False),
-        help='RTO Registration Fee Product linked to this record.',
+        help='Default service product used for the RTO Registration Fee line on automobile Quotations.',
     )
     automobile_fancy_number_product_id = fields.Many2one(
         'product.product',
         string='Fancy Number Fee Product',
         domain="[('type', '=', 'service')]",
         default=lambda self: self.env.ref('automobile_sales.prod_service_fancy_number', raise_if_not_found=False),
-        help='Fancy Number Fee Product linked to this record.',
+        help='Default service product used when billing a dealership-paid Fancy Number Fee on a Quotation.',
     )
     automobile_hsrp_charge_product_id = fields.Many2one(
         'product.product',
         string='HSRP License Plate Charge Product',
         domain="[('type', '=', 'service')]",
         default=lambda self: self.env.ref('automobile_sales.prod_service_hsrp_charge', raise_if_not_found=False),
-        help='HSRP License Plate Charge Product linked to this record.',
+        help='Default service product used for HSRP license plate charges on automobile Quotations.',
     )
     automobile_trade_in_product_id = fields.Many2one(
         'product.product',
         string='Trade-In Deduction Product',
         domain="[('type', '=', 'service')]",
         default=lambda self: self.env.ref('automobile_sales.prod_service_trade_in', raise_if_not_found=False),
-        help='Trade-In Deduction Product linked to this record.',
+        help='Default service product used to add the negative Trade-In deduction line on a Quotation.',
     )
     automobile_test_drive_charge_product_id = fields.Many2one(
         'product.product',
@@ -78,13 +78,13 @@ class ResCompany(models.Model):
     automobile_hsrp_vendor_id = fields.Many2one(
         'res.partner',
         string='Default HSRP Vendor',
-        help='Default HSRP Vendor linked to this record.',
+        help='Default vendor used to auto-create and confirm an HSRP Purchase Order when an RTO Registration is marked Registered.',
     )
     automobile_hsrp_product_id = fields.Many2one(
         'product.product',
         string='HSRP License Plate Product',
         domain="[('purchase_ok', '=', True)]",
-        help='HSRP License Plate Product linked to this record.',
+        help='Default purchase product used on automatically created HSRP Purchase Orders.',
     )
 
     def _get_automobile_service_product(self, key, create_if_missing=True):

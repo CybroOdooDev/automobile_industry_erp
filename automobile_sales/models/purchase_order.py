@@ -13,21 +13,21 @@ class PurchaseOrder(models.Model):
         string='Source Failed PDI',
         copy=False,
         tracking=True,
-        help='Source Failed PDI linked to this record.',
+        help='Failed PDI record that triggered this replacement vehicle Purchase Order.',
     )
     automobile_sale_order_id = fields.Many2one(
         'sale.order',
         string='Automobile Sales Order',
         copy=False,
         tracking=True,
-        help='Automobile Sales Order linked to this record.',
+        help='Customer Sales Order associated with this replacement vehicle or HSRP Purchase Order.',
     )
     automobile_license_plate_id = fields.Many2one(
         'automobile.license.plate',
         string='Automobile License Plate (HSRP)',
         copy=False,
         tracking=True,
-        help='Automobile License Plate (HSRP) linked to this record.',
+        help='HSRP License Plate record whose procurement cost and receipt status sync with this Purchase Order.',
     )
 
     def _sync_hsrp_plate_cost(self):

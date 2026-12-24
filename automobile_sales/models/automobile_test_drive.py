@@ -29,7 +29,6 @@ class AutomobileTestDrive(models.Model):
         copy=False,
         default=lambda self: _('New'),
         tracking=True,
-        help='Reference for this record.',
     )
     company_id = fields.Many2one(
         'res.company',
@@ -38,7 +37,6 @@ class AutomobileTestDrive(models.Model):
         default=lambda self: self.env.company,
         index=True,
         tracking=True,
-        help='Company linked to this record.',
     )
     currency_id = fields.Many2one(
         'res.currency',
@@ -51,26 +49,22 @@ class AutomobileTestDrive(models.Model):
         string='CRM Inquiry',
         ondelete='cascade',
         tracking=True,
-        help='CRM Inquiry linked to this record.',
     )
     partner_id = fields.Many2one(
         'res.partner',
         string='Customer',
         required=True,
         tracking=True,
-        help='Customer linked to this record.',
     )
     customer_email = fields.Char(
         related='partner_id.email',
         string='Customer Email',
         readonly=True,
-        help='Customer Email referenced from partner_id.email.',
     )
     customer_phone = fields.Char(
         related='partner_id.phone',
         string='Customer Phone',
         readonly=True,
-        help='Customer Phone referenced from partner_id.phone.',
     )
     fleet_vehicle_id = fields.Many2one(
         'fleet.vehicle',
@@ -78,14 +72,13 @@ class AutomobileTestDrive(models.Model):
         required=True,
         domain="[('vehicle_role', '=', 'demo_test_drive')]",
         tracking=True,
-        help='Demo Fleet Vehicle linked to this record.',
+        help='Select a fleet vehicle with Dealership Role set to "Demo / Test Drive Vehicle".',
     )
     employee_id = fields.Many2one(
         'hr.employee',
         string='Assigned Employee',
         required=True,
         tracking=True,
-        help='Assigned Employee linked to this record.',
     )
     calendar_event_id = fields.Many2one(
         'calendar.event',
@@ -93,39 +86,38 @@ class AutomobileTestDrive(models.Model):
         readonly=True,
         copy=False,
         tracking=True,
-        help='Calendar Appointment linked to this record.',
     )
     location = fields.Char(
         string='Location',
         tracking=True,
         required=True,
-        help='Location where the drive taken',
+        help='Enter where the test drive takes place (e.g., Showroom or Customer Address); included on the calendar invite.',
     )
     scheduled_start = fields.Datetime(
         string='Appointment Start',
         required=True,
         default=fields.Datetime.now,
         tracking=True,
-        help='Appointment Start for this record.',
+        help='Scheduled start date and time; automatically syncs with the linked Calendar Appointment.',
     )
     scheduled_end = fields.Datetime(
         string='Appointment End',
         required=True,
         default=lambda self: fields.Datetime.add(fields.Datetime.now(), hours=1),
         tracking=True,
-        help='Appointment End for this record.',
+        help='Scheduled end date and time; must be later than Appointment Start.',
     )
     start_odometer = fields.Float(
         string='Start Odometer (km)',
         tracking=True,
         copy=False,
-        help='Start Odometer (km) value recorded for this record.',
+        help="Record the vehicle's odometer reading in kilometres before starting the test drive.",
     )
     km_limit = fields.Float(
         string='KM Limit',
         default=lambda self: self.env.company.test_drive_km_limit or 15.0,
         tracking=True,
-        help='KM Limit value recorded for this record.',
+        help='Maximum distance in kilometres permitted without extra charge (defaults to company Test Drive KM Limit).',
     )
     extra_charge_per_km = fields.Monetary(
         string='Extra Charge per KM',
@@ -137,14 +129,14 @@ class AutomobileTestDrive(models.Model):
         string='Ending Odometer (km)',
         tracking=True,
         copy=False,
-        help='Ending Odometer (km) value recorded for this record.',
+        help="Record the vehicle's odometer reading in kilometres upon return; must be greater than or equal to Start Odometer.",
     )
     driven_km = fields.Float(
         string='Distance Driven (km)',
         compute='_compute_driven_km',
         store=True,
         tracking=True,
-        help='Distance Driven (km) value recorded for this record.',
+        help='Total kilometres driven during this test drive (Ending Odometer − Start Odometer).',
     )
     extra_km = fields.Float(
         string='Extra Distance (km)',
@@ -240,13 +232,12 @@ class AutomobileTestDrive(models.Model):
         compute='_compute_driven_km',
         store=True,
         tracking=True,
-        help='Indicates whether km limit exceeded is enabled or active.',
+        help='Automatically checked when Distance Driven exceeds the KM Limit, enabling extra KM settlement and alert emails.',
     )
     km_limit_email_sent = fields.Boolean(
         string='KM Limit Alert Email Sent',
         copy=False,
         tracking=True,
-        help='Indicates whether km limit alert email sent is enabled or active.',
     )
     state = fields.Selection(
         selection=[
@@ -262,11 +253,10 @@ class AutomobileTestDrive(models.Model):
         tracking=True,
         copy=False,
         group_expand=True,
-        help='Current selection for status.',
     )
-    notes = fields.Text(string='Test Drive Notes', tracking=True, help='Test Drive Notes for this record.')
-    followup_access_token = fields.Char(string='Follow-Up Portal Token', copy=False, readonly=True, help='Follow-Up Portal Token for this record.')
-    followup_email_sent = fields.Boolean(string='Follow-Up Email Sent', copy=False, readonly=True, tracking=True, help='Indicates whether follow-up email sent is enabled or active.')
+    notes = fields.Text(string='Test Drive Notes', tracking=True)
+    followup_access_token = fields.Char(string='Follow-Up Portal Token', copy=False, readonly=True)
+    followup_email_sent = fields.Boolean(string='Follow-Up Email Sent', copy=False, readonly=True, tracking=True)
     customer_experience_rating = fields.Selection(
         selection=[
             ('excellent', 'Excellent'),
@@ -277,10 +267,10 @@ class AutomobileTestDrive(models.Model):
         string='Test Drive Experience',
         tracking=True,
         copy=False,
-        help='Current selection for test drive experience.',
+        help="Customer's rating of the test drive collected via portal feedback or post-drive follow-up.",
     )
-    customer_feedback = fields.Text(string='Customer Experience Feedback', tracking=True, copy=False, help='Customer Experience Feedback for this record.')
-    customer_response_date = fields.Datetime(string='Customer Response On', readonly=True, tracking=True, copy=False, help='Customer Response On for this record.')
+    customer_feedback = fields.Text(string='Customer Experience Feedback', tracking=True, copy=False)
+    customer_response_date = fields.Datetime(string='Customer Response On', readonly=True, tracking=True, copy=False)
     conversion_status = fields.Selection(
         selection=[
             ('pending', 'Awaiting Customer Response'),
@@ -291,7 +281,7 @@ class AutomobileTestDrive(models.Model):
         default='pending',
         copy=False,
         tracking=True,
-        help='Current selection for lead conversion status.',
+        help='Tracks whether the customer intends to proceed to a Job Card/Quotation or is Not Interested after the test drive.',
     )
     job_card_id = fields.Many2one(
         'automobile.job.card',
@@ -299,9 +289,8 @@ class AutomobileTestDrive(models.Model):
         readonly=True,
         copy=False,
         tracking=True,
-        help='Job Card linked to this record.',
     )
-    is_editable = fields.Boolean(compute='_compute_is_editable', help='Indicates whether is editable is enabled or active.')
+    is_editable = fields.Boolean(compute='_compute_is_editable')
 
     def _compute_is_editable(self):
         """Compute is editable."""

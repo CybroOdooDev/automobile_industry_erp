@@ -22,32 +22,30 @@ class SaleOrder(models.Model):
         string='Job Card',
         copy=False,
         tracking=True,
-        help='Job Card linked to this record.',
     )
     cancel_reason = fields.Text(
         string='Cancellation Reason',
-        help='Cancellation Reason for this record.',
     )
     parent_fleet_model_id = fields.Many2one(
         'fleet.vehicle.model',
         string='Parent Vehicle Model',
         domain="[('parent_model', '=', False)]",
         tracking=True,
-        help='Parent Vehicle Model linked to this record.',
+        help='Parent Vehicle Model selected for this automobile quotation/order.',
     )
     fleet_model_id = fields.Many2one(
         'fleet.vehicle.model',
         string='Child Vehicle Model',
         domain="[('parent_model', '!=', False), ('parent_model', '=', parent_fleet_model_id)]",
         tracking=True,
-        help='Child Vehicle Model linked to this record.',
+        help='Child Vehicle Model specifying trim and Vehicle Type (used for Road Tax and Insurance rules).',
     )
     vehicle_product_id = fields.Many2one(
         'product.product',
         string='Vehicle Variant',
         domain="[('is_vehicle', '=', True), ('fleet_model_id', '=?', fleet_model_id)]",
         tracking=True,
-        help='Vehicle Variant linked to this record.',
+        help='Specific vehicle product variant sold on this order.',
     )
     fleet_vehicle_id = fields.Many2one(
         'fleet.vehicle',
@@ -56,28 +54,27 @@ class SaleOrder(models.Model):
         copy=False,
         tracking=True,
         check_company=True,
-        help='Allocated Fleet Vehicle (VIN) linked to this record.',
+        help='Assign the specific physical VIN from Showroom Stock; required before PDI, RTO registration, and vehicle delivery.',
     )
-    fleet_vin_sn = fields.Char(related='fleet_vehicle_id.vin_sn', string='VIN / Chassis No.', help='VIN / Chassis No. referenced from fleet_vehicle_id.vin_sn.')
-    fleet_license_plate = fields.Char(related='fleet_vehicle_id.license_plate', string='License Plate', help='License Plate referenced from fleet_vehicle_id.license_plate.')
+    fleet_vin_sn = fields.Char(related='fleet_vehicle_id.vin_sn', string='VIN / Chassis No.')
+    fleet_license_plate = fields.Char(related='fleet_vehicle_id.license_plate', string='License Plate')
     is_automobile_order = fields.Boolean(
         string='Is Automobile Sales Order',
         compute='_compute_is_automobile_order',
         store=True,
-        help='Indicates whether is automobile sales order is enabled or active.',
     )
     crm_approved_discount_pct = fields.Float(
         string='Approved Job Card Discount (%)',
         copy=False,
         tracking=True,
-        help='Approved Job Card Discount (%) value recorded for this record.',
+        help='Vehicle discount percentage transferred from the approved Job Card; increasing discount beyond this requires Sales Manager approval.',
     )
     insurance_line_id = fields.Many2one(
         'automobile.vehicle.insurance.line',
         string='Insurance Policy',
         copy=False,
         tracking=True,
-        help='Insurance Policy linked to this record.',
+        help="Selected insurance plan used to price the Quotation's insurance line and initialize the Insurance Policy request upon order confirmation.",
     )
     customer_insurance_years = fields.Selection(
         selection=INSURANCE_DURATION_SELECTION,
@@ -85,16 +82,16 @@ class SaleOrder(models.Model):
         default='1',
         copy=False,
         tracking=True,
-        help='Current selection for insurance duration (years).',
+        help='Policy tenure in years used to calculate the quoted insurance total and prefill the Insurance Policy request.',
     )
     insurance_amount = fields.Monetary(
         string='Calculated Insurance Amount',
         currency_field='currency_id',
         copy=False,
         tracking=True,
-        help='Calculated Insurance Amount value recorded for this record.',
+        help='Total insurance premium quoted on this order based on Ex-Showroom Price, plan rate, and duration.',
     )
-    has_trade_in = fields.Boolean(string='Has Trade-In', tracking=True, help='Indicates whether has trade-in is enabled or active.')
+    has_trade_in = fields.Boolean(string='Has Trade-In', tracking=True)
     trade_in_ids = fields.Many2many(
         'automobile.trade.in',
         'sale_order_automobile_trade_in_rel',
@@ -103,10 +100,9 @@ class SaleOrder(models.Model):
         string='Trade-In Records',
         copy=False,
         tracking=True,
-        help='Related trade-in records associated with this record.',
     )
-    trade_in_id = fields.Many2one('automobile.trade.in', string='Trade-In Record', copy=False, tracking=True, help='Trade-In Record linked to this record.')
-    trade_in_state = fields.Selection(related='trade_in_id.state', string='Trade-In Status', help='Trade-In Status referenced from trade_in_id.state.')
+    trade_in_id = fields.Many2one('automobile.trade.in', string='Trade-In Record', copy=False, tracking=True)
+    trade_in_state = fields.Selection(related='trade_in_id.state', string='Trade-In Status')
 
     # Sales Manager Approval & Customer Decision Workflow
     manager_approval_state = fields.Selection(
@@ -120,7 +116,7 @@ class SaleOrder(models.Model):
         default='draft',
         copy=False,
         tracking=True,
-        help='Current selection for manager approval status.',
+        help='Tracks Sales Manager review; quotations must be Approved before they can be sent to the customer or confirmed.',
     )
     manager_approved_by_id = fields.Many2one(
         'res.users',
@@ -128,19 +124,16 @@ class SaleOrder(models.Model):
         copy=False,
         readonly=True,
         tracking=True,
-        help='Reviewed By Manager linked to this record.',
     )
     manager_approval_date = fields.Datetime(
         string='Manager Decision Date',
         copy=False,
         readonly=True,
-        help='Manager Decision Date for this record.',
     )
     manager_rejection_reason = fields.Text(
         string='Manager Rejection Reason',
         copy=False,
         tracking=True,
-        help='Manager Rejection Reason for this record.',
     )
     customer_approval_state = fields.Selection(
         [
@@ -152,19 +145,17 @@ class SaleOrder(models.Model):
         default='pending',
         copy=False,
         tracking=True,
-        help='Current selection for customer decision.',
+        help='Tracks customer acceptance or rejection of the sent quotation (via portal link or manual recording).',
     )
     customer_response_date = fields.Datetime(
         string='Customer Decision Date',
         copy=False,
         readonly=True,
-        help='Customer Decision Date for this record.',
     )
     customer_rejection_reason = fields.Text(
         string='Customer Rejection Reason',
         copy=False,
         tracking=True,
-        help='Customer Rejection Reason for this record.',
     )
     customer_followup_call_event_id = fields.Many2one(
         'calendar.event',
@@ -172,25 +163,23 @@ class SaleOrder(models.Model):
         readonly=True,
         copy=False,
         tracking=True,
-        help='Customer Follow-Up Call Event linked to this record.',
     )
     quotation_decision_token = fields.Char(
         string='Customer Quotation Decision Token',
         copy=False,
         groups='base.group_system',
-        help='Customer Quotation Decision Token for this record.',
     )
     order_change_summary = fields.Text(
         string='Order Line Change Summary',
         copy=False,
         readonly=True,
         tracking=True,
-        help='Order Line Change Summary for this record.',
+        help='Summary of order line or discount modifications detected after approval that require Sales Manager re-approval.',
     )
     needs_order_change_approval = fields.Boolean(
         string='Needs Revision Approval',
         compute='_compute_needs_order_change_approval',
-        help='Indicates whether needs revision approval is enabled or active.',
+        help='True when a confirmed or approved order was modified (such as insurance re-application) and requires Sales Manager re-approval before invoicing.',
     )
     automobile_stage = fields.Selection(
         [
@@ -209,13 +198,13 @@ class SaleOrder(models.Model):
         store=True,
         readonly=True,
         tracking=True,
-        help='Current selection for quotation stage.',
+        help='Dealership quotation lifecycle stage combining standard Odoo Sales state with Manager Approval and Customer Decision.',
     )
 
-    pdi_id = fields.Many2one('automobile.pdi', string='Active PDI Checklist', copy=False, tracking=True, help='Active PDI Checklist linked to this record.')
-    pdi_ids = fields.One2many('automobile.pdi', 'sale_order_id', string='All PDI Inspections', help='Related all pdi inspections associated with this record.')
-    pdi_count = fields.Integer(string='PDI Inspections', compute='_compute_pdi_count', help='PDI Inspections value recorded for this record.')
-    pdi_state = fields.Selection(related='pdi_id.state', string='PDI Status', store=True, help='PDI Status referenced from pdi_id.state.')
+    pdi_id = fields.Many2one('automobile.pdi', string='Active PDI Checklist', copy=False, tracking=True)
+    pdi_ids = fields.One2many('automobile.pdi', 'sale_order_id', string='All PDI Inspections')
+    pdi_count = fields.Integer(string='PDI Inspections', compute='_compute_pdi_count')
+    pdi_state = fields.Selection(related='pdi_id.state', string='PDI Status', store=True)
     rto_user_id = fields.Many2one(
         'res.users',
         string='Assigned RTO Member',
@@ -224,42 +213,58 @@ class SaleOrder(models.Model):
         tracking=True,
         help='RTO team member assigned by Sales to handle vehicle registration on this order.',
     )
-    rto_id = fields.Many2one('automobile.rto.registration', string='RTO Registration', copy=False, tracking=True, help='RTO Registration linked to this record.')
-    rto_state = fields.Selection(related='rto_id.state', string='RTO Status', store=True, help='RTO Status referenced from rto_id.state.')
+    rto_id = fields.Many2one('automobile.rto.registration', string='RTO Registration', copy=False, tracking=True)
+    rto_state = fields.Selection(related='rto_id.state', string='RTO Status', store=True)
     is_customer_invoice_paid = fields.Boolean(
         string='Customer Invoice Paid',
         compute='_compute_is_customer_invoice_paid',
         compute_sudo=True,
-        help='Indicates whether customer invoice paid is enabled or active.',
+        help='True once the full order amount has been invoiced and paid/reconciled; required before final vehicle delivery.',
     )
     is_operational_clearance_done = fields.Boolean(
         string='PDI, Insurance & RTO Completed',
         compute='_compute_is_operational_clearance_done',
+        help='True when PDI is Passed, Insurance is Issued, RTO is Registered/Completed, and HSRP plates are Affixed; required before final invoice ("Delivered quantities") and delivery.',
     )
     delivery_call_activity_scheduled = fields.Boolean(
         string='Delivery Call Activity Scheduled',
         copy=False,
-        help='Indicates whether delivery call activity scheduled is enabled or active.',
     )
-    insurance_policy_id = fields.Many2one('automobile.insurance.policy', string='Active Insurance Policy', copy=False, tracking=True, help='Active Insurance Policy linked to this record.')
-    insurance_policy_ids = fields.One2many('automobile.insurance.policy', 'sale_order_id', string='All Insurance Requests', help='Related all insurance requests associated with this record.')
-    insurance_policy_count = fields.Integer(string='Insurance Policies', compute='_compute_insurance_policy_count', help='Insurance Policies value recorded for this record.')
-    insurance_policy_state = fields.Selection(related='insurance_policy_id.state', string='Insurance Status', store=True, help='Insurance Status referenced from insurance_policy_id.state.')
-    rto_plate_state = fields.Selection(related='rto_id.plate_state', string='License Plate Status', store=True, help='License Plate Status referenced from rto_id.plate_state.')
-    rto_rc_state = fields.Selection(related='rto_id.rc_state', string='RC Book Status', store=True, help='RC Book Status referenced from rto_id.rc_state.')
-    is_fancy_number = fields.Boolean(string='Fancy / Choice Number Requested', copy=False, tracking=True, help='Indicates whether fancy / choice number requested is enabled or active.')
-    fancy_requested_no = fields.Char(string='Requested Fancy / Choice No.', copy=False, tracking=True, help='Requested Fancy / Choice No. for this record.')
-    fancy_number_fee = fields.Monetary(string='Estimated Fancy Number Fee', currency_field='currency_id', copy=False, tracking=True, help='Estimated Fancy Number Fee value recorded for this record.')
-    delivery_ready_email_sent = fields.Boolean(string='Delivery Ready Email Sent', copy=False, tracking=True, help='Indicates whether delivery ready email sent is enabled or active.')
+    insurance_policy_id = fields.Many2one('automobile.insurance.policy', string='Active Insurance Policy', copy=False, tracking=True)
+    insurance_policy_ids = fields.One2many('automobile.insurance.policy', 'sale_order_id', string='All Insurance Requests')
+    insurance_policy_count = fields.Integer(string='Insurance Policies', compute='_compute_insurance_policy_count')
+    insurance_policy_state = fields.Selection(related='insurance_policy_id.state', string='Insurance Status', store=True)
+    rto_plate_state = fields.Selection(related='rto_id.plate_state', string='License Plate Status', store=True)
+    rto_rc_state = fields.Selection(related='rto_id.rc_state', string='RC Book Status', store=True)
+    is_fancy_number = fields.Boolean(
+        string='Fancy / Choice Number Requested',
+        copy=False,
+        tracking=True,
+        help='When enabled, creates a linked Fancy Number Request when RTO Registration is initiated.',
+    )
+    fancy_requested_no = fields.Char(
+        string='Requested Fancy / Choice No.',
+        copy=False,
+        tracking=True,
+        help="Customer's requested fancy/choice registration number carried over to RTO Registration.",
+    )
+    fancy_number_fee = fields.Monetary(
+        string='Estimated Fancy Number Fee',
+        currency_field='currency_id',
+        copy=False,
+        tracking=True,
+        help='Estimated fee for the fancy number; updated if the dealership pays and bills the customer.',
+    )
+    delivery_ready_email_sent = fields.Boolean(string='Delivery Ready Email Sent', copy=False, tracking=True)
     can_process_delivery = fields.Boolean(
         string='Can Process Delivery',
         compute='_compute_can_process_delivery',
-        help='Indicates whether can process delivery is enabled or active.',
+        help='True when operational clearance (PDI, Insurance, RTO, HSRP) and full customer payment are complete.',
     )
     is_delivery_vehicle_in_stock = fields.Boolean(
         string='Delivery Vehicles On Hand',
         compute='_compute_is_delivery_vehicle_in_stock',
-        help='Indicates whether delivery vehicles on hand is enabled or active.',
+        help='Indicates whether the ordered vehicle variant or allocated VIN is currently available in internal stock.',
     )
 
     def _get_rto_user_domain(self):

@@ -15,20 +15,18 @@ class AutomobileTradeInReportWizard(models.TransientModel):
     _report_xmlid = 'automobile_sales.action_report_automobile_trade_in'
     _report_file_prefix = 'trade_in_report'
 
-    partner_id = fields.Many2one('res.partner', string='Customer', help='Customer linked to this record.')
-    trade_in_brand = fields.Char(string='Trade-In Brand', help='Trade-In Brand for this record.')
-    trade_in_model = fields.Char(string='Trade-In Model', help='Trade-In Model for this record.')
+    partner_id = fields.Many2one('res.partner', string='Customer')
+    trade_in_brand = fields.Char(string='Trade-In Brand')
+    trade_in_model = fields.Char(string='Trade-In Model')
     trade_employee_id = fields.Many2one(
         'res.users',
         string='Appraiser (Trade Employee)',
         domain="[('share', '=', False)]",
-        help='Appraiser (Trade Employee) linked to this record.',
     )
     inspector_id = fields.Many2one(
         'res.users',
         string='Trade-In Inspector',
         domain="[('share', '=', False)]",
-        help='Trade-In Inspector linked to this record.',
     )
     state = fields.Selection(
         selection=[
@@ -43,7 +41,6 @@ class AutomobileTradeInReportWizard(models.TransientModel):
             ('cancelled', 'Cancelled'),
         ],
         string='Status',
-        help='Current selection for status.',
     )
 
     def _get_specific_filename_parts(self):

@@ -35,7 +35,6 @@ class AutomobileLicensePlate(models.Model):
         copy=False,
         default=lambda self: _('New'),
         tracking=True,
-        help='HSRP Reference for this record.',
     )
     rto_id = fields.Many2one(
         'automobile.rto.registration',
@@ -57,20 +56,17 @@ class AutomobileLicensePlate(models.Model):
         default=lambda self: self.env.company,
         string='Company',
         index=True,
-        help='Company linked to this License Plate.',
     )
     currency_id = fields.Many2one(
         'res.currency',
         related='company_id.currency_id',
         store=True,
-        help='Currency referenced from company_id.currency_id.',
     )
     sale_order_id = fields.Many2one(
         'sale.order',
         related='rto_id.sale_order_id',
         string='Sales Order',
         store=True,
-        help='Sales Order referenced from rto_id.sale_order_id.',
     )
     partner_id = fields.Many2one(
         'res.partner',
@@ -79,7 +75,6 @@ class AutomobileLicensePlate(models.Model):
         readonly=False,
         string='Customer',
         tracking=True,
-        help='Customer linked to this License Plate.',
     )
     fleet_vehicle_id = fields.Many2one(
         'fleet.vehicle',
@@ -88,7 +83,6 @@ class AutomobileLicensePlate(models.Model):
         readonly=False,
         string='Fleet Vehicle (VIN)',
         tracking=True,
-        help='Fleet Vehicle (VIN) linked to this License Plate.',
     )
     vehicle_product_id = fields.Many2one(
         'product.product',
@@ -97,13 +91,11 @@ class AutomobileLicensePlate(models.Model):
         readonly=False,
         string='Vehicle Variant',
         tracking=True,
-        help='Vehicle Variant linked to this License Plate.',
     )
     rto_state = fields.Selection(
         related='rto_id.state',
         string='RTO Status',
         store=True,
-        help='RTO Status referenced from rto_id.state.',
     )
     plate_number = fields.Char(
         compute='_compute_from_rto',
@@ -111,20 +103,18 @@ class AutomobileLicensePlate(models.Model):
         readonly=False,
         string='Allotted Plate Number',
         tracking=True,
-        help='Allotted Plate Number for this License Plate.',
+        help="Registration number embossed on the HSRP plates; automatically synced from the linked RTO Registration's Permanent Registration No.",
     )
     is_fancy_number = fields.Boolean(
         string='Fancy / Choice Number',
         compute='_compute_is_fancy_number',
         store=True,
         readonly=False,
-        help='Indicates whether fancy / choice number is enabled or active.',
     )
     fancy_status = fields.Selection(
         related='rto_id.fancy_status',
         string='Fancy Status',
         store=True,
-        help='Fancy Status referenced from rto_id.fancy_status.',
     )
     state = fields.Selection(
         selection=[
@@ -138,7 +128,6 @@ class AutomobileLicensePlate(models.Model):
         required=True,
         copy=False,
         tracking=True,
-        help='Current selection for plate status.',
     )
     hsrp_vendor_id = fields.Many2one(
         'res.partner',
@@ -146,7 +135,7 @@ class AutomobileLicensePlate(models.Model):
         copy=False,
         default=lambda self: self.env.company.automobile_hsrp_vendor_id,
         tracking=True,
-        help='HSRP Vendor linked to this record.',
+        help='Authorized HSRP manufacturer/vendor from whom the license plates are ordered (defaults from Dealership Settings).',
     )
     hsrp_product_id = fields.Many2one(
         'product.product',
@@ -155,14 +144,14 @@ class AutomobileLicensePlate(models.Model):
         copy=False,
         default=lambda self: self.env.company._get_automobile_hsrp_product(),
         tracking=True,
-        help='HSRP Product linked to this record.',
+        help='Purchase product used on the HSRP Purchase Order generated for this plate set.',
     )
     hsrp_unit_cost = fields.Monetary(
         string='HSRP Cost',
         currency_field='currency_id',
         copy=False,
         tracking=True,
-        help='HSRP Cost value recorded for this record.',
+        help='Procurement cost of the HSRP plate set, automatically synced from the confirmed HSRP Purchase Order.',
     )
     hsrp_po_id = fields.Many2one(
         'purchase.order',
@@ -170,21 +159,50 @@ class AutomobileLicensePlate(models.Model):
         readonly=True,
         copy=False,
         tracking=True,
-        help='HSRP Purchase Order linked to this record.',
     )
     hsrp_po_state = fields.Selection(
         related='hsrp_po_id.state',
         string='PO Status',
         readonly=True,
-        help='PO Status referenced from hsrp_po_id.state.',
     )
-    hsrp_order_no = fields.Char(string='HSRP Order No.', copy=False, tracking=True, help='HSRP Order No. for this record.')
-    hsrp_order_date = fields.Date(string='HSRP Order Date', copy=False, tracking=True, help='HSRP Order Date for this record.')
-    hsrp_front_laser_code = fields.Char(string='Front Plate Laser Code', copy=False, tracking=True, help='Front Plate Laser Code for this record.')
-    hsrp_rear_laser_code = fields.Char(string='Rear Plate Laser Code', copy=False, tracking=True, help='Rear Plate Laser Code for this record.')
-    plate_affixed_date = fields.Date(string='Plate Affixed Date', copy=False, tracking=True, help='Plate Affixed Date for this record.')
-    plate_fitment_photo = fields.Image(string='Plate Fitment Photo', max_width=1024, max_height=1024, copy=False, help='Plate Fitment Photo for this record.')
-    plate_allotted_email_sent = fields.Boolean(string='Plate Allotted Email Sent', copy=False, tracking=True, help='Indicates whether plate allotted email sent is enabled or active.')
+    hsrp_order_no = fields.Char(
+        string='HSRP Order No.',
+        copy=False,
+        tracking=True,
+        help='Order reference number from the HSRP vendor or Purchase Order.',
+    )
+    hsrp_order_date = fields.Date(
+        string='HSRP Order Date',
+        copy=False,
+        tracking=True,
+        help='Date the HSRP plates were ordered from the vendor.',
+    )
+    hsrp_front_laser_code = fields.Char(
+        string='Front Plate Laser Code',
+        copy=False,
+        tracking=True,
+        help='Enter the unique laser-etched serial code printed on the front HSRP plate upon receipt.',
+    )
+    hsrp_rear_laser_code = fields.Char(
+        string='Rear Plate Laser Code',
+        copy=False,
+        tracking=True,
+        help='Enter the unique laser-etched serial code printed on the rear HSRP plate upon receipt.',
+    )
+    plate_affixed_date = fields.Date(
+        string='Plate Affixed Date',
+        copy=False,
+        tracking=True,
+        help='Date the HSRP plates were physically riveted onto the vehicle.',
+    )
+    plate_fitment_photo = fields.Image(
+        string='Plate Fitment Photo',
+        max_width=1024,
+        max_height=1024,
+        copy=False,
+        help='Upload photo proof of the affixed HSRP plates on the vehicle before delivery.',
+    )
+    plate_allotted_email_sent = fields.Boolean(string='Plate Allotted Email Sent', copy=False, tracking=True)
     repair_order_id = fields.Many2one(
         'repair.order',
         string='Plate Fitment Repair Order',
@@ -199,8 +217,8 @@ class AutomobileLicensePlate(models.Model):
         readonly=True,
         help='Current status of the plate fitment repair order.',
     )
-    notes = fields.Text(string='HSRP Notes', copy=False, tracking=True, help='HSRP Notes for this record.')
-    is_editable = fields.Boolean(compute='_compute_is_editable', help='Indicates whether is editable is enabled or active.')
+    notes = fields.Text(string='HSRP Notes', copy=False, tracking=True)
+    is_editable = fields.Boolean(compute='_compute_is_editable')
 
     @api.depends(
         'rto_id',

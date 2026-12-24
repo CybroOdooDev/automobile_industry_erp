@@ -16,7 +16,6 @@ class AutomobileQuotationRejectWizard(models.TransientModel):
         required=True,
         readonly=True,
         ondelete='cascade',
-        help='Quotation linked to this record.',
     )
     rejection_type = fields.Selection(
         selection=[
@@ -27,6 +26,7 @@ class AutomobileQuotationRejectWizard(models.TransientModel):
         default='manager',
         required=True,
         readonly=True,
+        help='Indicates whether this rejection is recorded by the Sales Manager during approval or on behalf of the Customer after sending the quotation.',
     )
     rejection_reason = fields.Text(
         string='Rejection Reason',

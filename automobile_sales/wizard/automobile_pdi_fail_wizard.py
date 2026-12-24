@@ -18,7 +18,6 @@ class AutomobilePdiFailWizard(models.TransientModel):
         required=True,
         readonly=True,
         ondelete='cascade',
-        help='PDI Record linked to this record.',
     )
     disposition = fields.Selection(
         selection=[
@@ -29,7 +28,7 @@ class AutomobilePdiFailWizard(models.TransientModel):
         string='Disposition Action',
         required=True,
         default='repair',
-        help='Current selection for disposition action.',
+        help='Select how to handle the failed vehicle: Repair Vehicle creates a Repair Order, Return to Purchase Vendor creates a vendor return (and optional replacement PO), or Re-PDI schedules a fresh inspection.',
     )
     failure_reason = fields.Text(
         string='Failure / Return Reason',
@@ -41,9 +40,12 @@ class AutomobilePdiFailWizard(models.TransientModel):
         string='Assigned Repair Responsible',
         domain="[('share', '=', False)]",
         default=lambda self: self.env.user,
-        help='Assigned Repair Responsible linked to this record.',
+        help='User assigned as responsible on the Repair Order created for fixing PDI defects.',
     )
-    repair_notes = fields.Text(string='Repair Instructions', help='Repair Instructions for this record.')
+    repair_notes = fields.Text(
+        string='Repair Instructions',
+        help='Describe the repairs required; copied into the generated Repair Order notes.',
+    )
     re_pdi_employee_mode = fields.Selection(
         selection=[
             ('same', 'Same Inspection Employee'),
@@ -51,35 +53,33 @@ class AutomobilePdiFailWizard(models.TransientModel):
         ],
         string='Re-PDI Employee Option',
         default='same',
-        help='Current selection for re-pdi employee option.',
+        help='Choose whether to assign the follow-up Re-PDI inspection to the same employee or select a different one.',
     )
     re_pdi_user_id = fields.Many2one(
         'res.users',
         string='Inspection Employee',
         domain=lambda self: self.env['automobile.pdi']._get_quality_team_domain(),
-        help='Inspection Employee linked to this record.',
     )
     re_pdi_deadline = fields.Datetime(
         string='New Inspection Deadline',
         default=lambda self: fields.Datetime.now() + timedelta(days=1),
-        help='New Inspection Deadline for this record.',
+        help='Target completion date and time for the scheduled Re-PDI inspection.',
     )
 
     source_picking_id = fields.Many2one(
         'stock.picking',
         string='Original Purchase Receipt',
         domain="[('picking_type_code', '=', 'incoming'), ('state', '=', 'done')]",
-        help='Original Purchase Receipt linked to this record.',
+        help='Incoming receipt from which this VIN was originally received; used to generate the vendor return picking.',
     )
     vendor_id = fields.Many2one(
         'res.partner',
         string='Purchase Vendor',
-        help='Purchase Vendor linked to this record.',
     )
     replacement_in_stock = fields.Boolean(
         string='Replacement Available In Stock',
         compute='_compute_replacement_in_stock',
-        help='Indicates whether replacement available in stock is enabled or active.',
+        help='Indicates whether another unallocated Showroom Stock unit of the same variant is available instead of ordering a replacement.',
     )
 
     @api.model

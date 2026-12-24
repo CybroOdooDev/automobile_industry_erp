@@ -23,8 +23,8 @@ class AutomobileReportWizardMixin(models.AbstractModel):
     _name = 'automobile.report.wizard.mixin'
     _description = 'Automobile Report Wizard Mixin'
 
-    date_from = fields.Date(string='Date From', help='Date From for this record.')
-    date_to = fields.Date(string='Date To', help='Date To for this record.')
+    date_from = fields.Date(string='Date From')
+    date_to = fields.Date(string='Date To')
     company_id = fields.Many2one(
         'res.company',
         string='Company',

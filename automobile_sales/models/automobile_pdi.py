@@ -26,7 +26,6 @@ class AutomobilePdi(models.Model):
         copy=False,
         default=lambda self: _('New'),
         tracking=True,
-        help='PDI Reference for this record.',
     )
     company_id = fields.Many2one(
         'res.company',
@@ -35,7 +34,6 @@ class AutomobilePdi(models.Model):
         default=lambda self: self.env.company,
         index=True,
         tracking=True,
-        help='Company linked to this record.',
     )
     sale_order_id = fields.Many2one(
         'sale.order',
@@ -44,35 +42,33 @@ class AutomobilePdi(models.Model):
         ondelete='cascade',
         domain="[('id', 'in', available_sale_order_ids)]",
         tracking=True,
-        help='Sales Order linked to this record.',
+        help='Confirmed automobile Sales Order requiring Pre-Delivery Inspection before vehicle handover.',
     )
     picking_id = fields.Many2one(
         'stock.picking',
         string='Delivery Order',
         copy=False,
         tracking=True,
-        help='Delivery Order linked to this record.',
+        help='Outgoing delivery order whose validation is gated until this PDI passes.',
     )
     partner_id = fields.Many2one(
         'res.partner',
         string='Customer',
         index=True,
         tracking=True,
-        help='Customer linked to this PDI record.',
     )
     fleet_vehicle_id = fields.Many2one(
         'fleet.vehicle',
         string='Vehicle Variant',
         domain="[('id', 'in', available_fleet_vehicle_ids)]",
         tracking=True,
-        help='Vehicle Variant (Fleet Vehicle) linked to this PDI record.',
+        help='Specific physical Fleet Vehicle (VIN) undergoing this Pre-Delivery Inspection.',
     )
     vin_sn = fields.Char(
         related='fleet_vehicle_id.vin_sn',
         string='VIN Number',
         store=True,
         readonly=True,
-        help='VIN / Chassis Number referenced from the selected Fleet Vehicle.',
     )
     fleet_model_id = fields.Many2one(
         'fleet.vehicle.model',
@@ -81,7 +77,6 @@ class AutomobilePdi(models.Model):
         store=True,
         readonly=False,
         tracking=True,
-        help='Vehicle Model resolved from Sales Order or Fleet Vehicle.',
     )
     vehicle_product_id = fields.Many2one(
         'product.product',
@@ -89,26 +84,23 @@ class AutomobilePdi(models.Model):
         compute='_compute_vehicle_product_id',
         store=True,
         readonly=True,
-        help='Vehicle Product resolved from Sales Order, Vehicle Model, or Fleet Vehicle.',
     )
     available_fleet_vehicle_ids = fields.Many2many(
         'fleet.vehicle',
         string='Available Fleet Vehicles',
         compute='_compute_available_vehicle_options',
-        help='Fleet vehicles available based on selected customer or sales order.',
     )
     available_sale_order_ids = fields.Many2many(
         'sale.order',
         string='Available Sales Orders',
         compute='_compute_available_vehicle_options',
-        help='Confirmed automobile sales orders available for selection.',
     )
     quality_user_id = fields.Many2one(
         'res.users',
         string='Assigned Inspection Employee',
         domain=lambda self: self._get_quality_team_domain(),
         tracking=True,
-        help='Assigned Inspection Employee linked to this record.',
+        help='Technician or quality team member assigned to perform the physical PDI checklist.',
     )
     inspector_id = fields.Many2one(
         'res.users',
@@ -116,31 +108,28 @@ class AutomobilePdi(models.Model):
         default=lambda self: self._resolve_default_inspector(),
         domain=lambda self: self._get_quality_inspector_domain(),
         tracking=True,
-        help='Quality Inspector linked to this record.',
+        help='Supervisor responsible for reviewing submitted checklists and approving, overriding, or failing the PDI.',
     )
     inspector_role = fields.Char(
         string='Inspector Role',
         compute='_compute_inspector_role',
-        help='Inspector Role for this record.',
     )
     inspection_date = fields.Datetime(
         string='Inspection Date',
         default=fields.Datetime.now,
         tracking=True,
-        help='Inspection Date for this record.',
     )
     inspection_deadline = fields.Datetime(
         string='Inspection Deadline',
         copy=False,
         tracking=True,
-        help='Inspection Deadline for this record.',
+        help='Target date and time by which the assigned employee must complete and submit the checklist.',
     )
     employee_notified = fields.Boolean(
         string='Inspection Employee Notified',
         copy=False,
         readonly=True,
         tracking=True,
-        help='Indicates whether inspection employee notified is enabled or active.',
     )
     state = fields.Selection(
         selection=[
@@ -155,21 +144,19 @@ class AutomobilePdi(models.Model):
         default='draft',
         required=True,
         tracking=True,
-        help='Current selection for pdi status.',
     )
     line_ids = fields.One2many(
         'automobile.pdi.line',
         'pdi_id',
         string='Checklist Items',
-        help='Related checklist items associated with this record.',
     )
-    notes = fields.Text(string='Inspection Notes', tracking=True, help='Inspection Notes for this record.')
+    notes = fields.Text(string='Inspection Notes', tracking=True)
     override_reason = fields.Text(
         string='Failed Check Override Reason',
         readonly=True,
         copy=False,
         tracking=True,
-        help='Failed Check Override Reason for this record.',
+        help='Audit explanation recorded by the Quality Inspector when approving a PDI despite one or more failed checklist items.',
     )
     overridden_by_id = fields.Many2one(
         'res.users',
@@ -177,14 +164,12 @@ class AutomobilePdi(models.Model):
         readonly=True,
         copy=False,
         tracking=True,
-        help='Overridden By linked to this record.',
     )
     override_date = fields.Datetime(
         string='Override Date & Time',
         readonly=True,
         copy=False,
         tracking=True,
-        help='Override Date & Time for this record.',
     )
     attempt_number = fields.Integer(
         string='Attempt #',
@@ -192,7 +177,7 @@ class AutomobilePdi(models.Model):
         readonly=True,
         copy=False,
         tracking=True,
-        help='Attempt # value recorded for this record.',
+        help='Sequential PDI inspection attempt number for this vehicle (increments on Re-PDI after a failure).',
     )
     previous_pdi_ids = fields.Many2many(
         'automobile.pdi',
@@ -204,7 +189,6 @@ class AutomobilePdi(models.Model):
         copy=False,
         tracking=True,
         groups='automobile_sales.group_quality_inspector,automobile_sales.group_automobile_admin,base.group_system',
-        help='Related previous failed pdis associated with this record.',
     )
     followup_pdi_ids = fields.Many2many(
         'automobile.pdi',
@@ -215,7 +199,6 @@ class AutomobilePdi(models.Model):
         readonly=True,
         copy=False,
         groups='automobile_sales.group_quality_inspector,automobile_sales.group_automobile_admin,base.group_system',
-        help='Related re-pdi attempts associated with this record.',
     )
     related_pdi_ids = fields.Many2many(
         'automobile.pdi',
@@ -234,14 +217,14 @@ class AutomobilePdi(models.Model):
         readonly=True,
         copy=False,
         tracking=True,
-        help='Current selection for failure disposition.',
+        help='Action chosen when the PDI failed: Repair Vehicle (creates a Repair Order), Return Vehicle to Purchase Vendor (creates return & replacement PO), or Re-PDI Inspection.',
     )
     failure_reason = fields.Text(
         string='Failure / Return Reason',
         readonly=True,
         copy=False,
         tracking=True,
-        help='Failure / Return Reason for this record.',
+        help='Recorded reason explaining the PDI failure and chosen disposition.',
     )
     repair_order_id = fields.Many2one(
         'repair.order',
@@ -257,7 +240,7 @@ class AutomobilePdi(models.Model):
         readonly=True,
         copy=False,
         tracking=True,
-        help='Vendor Return Picking linked to this record.',
+        help='Return transfer created to send a defective vehicle back to the purchase vendor.',
     )
     replacement_po_id = fields.Many2one(
         'purchase.order',
@@ -265,25 +248,22 @@ class AutomobilePdi(models.Model):
         readonly=True,
         copy=False,
         tracking=True,
-        help='Replacement Purchase Order linked to this record.',
+        help='Replacement Purchase Order generated to procure a substitute unit after a vendor return.',
     )
     pdi_result_email_sent = fields.Boolean(
         string='PDI Result Email Sent',
         copy=False,
         tracking=True,
-        help='Indicates whether pdi result email sent is enabled or active.',
     )
-    is_editable = fields.Boolean(compute='_compute_is_editable', help='Indicates whether is editable is enabled or active.')
-    is_inspector_user = fields.Boolean(compute='_compute_is_editable', help='Indicates whether is inspector user is enabled or active.')
+    is_editable = fields.Boolean(compute='_compute_is_editable')
+    is_inspector_user = fields.Boolean(compute='_compute_is_editable')
     all_lines_checked = fields.Boolean(
         compute='_compute_all_lines_checked',
         string='All Checklist Items Checked',
-        help='True when all checklist items are marked Passed or Failed.',
     )
     is_delivery_vehicle_in_stock = fields.Boolean(
         compute='_compute_is_delivery_vehicle_in_stock',
         string='Delivery Vehicles On Hand',
-        help='Indicates whether the vehicle for this PDI is on hand in stock.',
     )
 
     @api.model
@@ -1491,11 +1471,10 @@ class AutomobilePdiLine(models.Model):
         string='PDI Record',
         required=True,
         ondelete='cascade',
-        help='PDI Record linked to this record.',
     )
-    company_id = fields.Many2one(related='pdi_id.company_id', store=True, help='Company referenced from pdi_id.company_id.')
-    sequence = fields.Integer(default=10, help='Sequence value recorded for this record.')
-    name = fields.Char(string='Check Item', required=True, help='Check Item for this record.')
+    company_id = fields.Many2one(related='pdi_id.company_id', store=True)
+    sequence = fields.Integer(default=10)
+    name = fields.Char(string='Check Item', required=True)
     status = fields.Selection(
         selection=[
             ('pending', 'Pending'),
@@ -1504,13 +1483,20 @@ class AutomobilePdiLine(models.Model):
         ],
         default='pending',
         required=True,
-        help='Current selection for status.',
+        help='Mark each check item as Passed or Failed before submitting the PDI to the Quality Inspector.',
     )
-    verified_by_id = fields.Many2one('res.users', string='Verified By', readonly=True, help='Verified By linked to this record.')
-    checked_date = fields.Datetime(string='Checked Date & Time', readonly=True, help='Checked Date & Time for this record.')
-    photo = fields.Binary(string='Photo', attachment=True, help='Photo for this record.')
-    photo_filename = fields.Char(string='Photo File Name', help='Photo File Name for this record.')
-    remarks = fields.Char(string='Remarks', help='Remarks for this record.')
+    verified_by_id = fields.Many2one('res.users', string='Verified By', readonly=True)
+    checked_date = fields.Datetime(string='Checked Date & Time', readonly=True)
+    photo = fields.Binary(
+        string='Photo',
+        attachment=True,
+        help='Upload photo evidence of the inspected item (especially recommended when marking an item Failed).',
+    )
+    photo_filename = fields.Char(string='Photo File Name')
+    remarks = fields.Char(
+        string='Remarks',
+        help='Record observations, measurements, or defect details for this check item.',
+    )
 
     def _check_parent_lock(self, records=None, vals=None):
         """Validate constraints on parent lock."""

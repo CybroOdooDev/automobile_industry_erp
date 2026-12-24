@@ -27,11 +27,13 @@ class StockLot(models.Model):
         related='product_id.is_serial_engine_tracked',
         string='Tracked by Chassis & Engine No.',
         store=True,
+        help='Indicates this serial number is formatted as "Chassis No. / Engine No." and enforces uniqueness across both numbers.',
     )
     is_vehicle_lot = fields.Boolean(
         related='product_id.is_vehicle',
         string='Is Vehicle Serial',
         store=True,
+        help='Indicates this serial lot corresponds to a sellable dealership vehicle product.',
     )
     fleet_vehicle_id = fields.Many2one(
         'fleet.vehicle',
@@ -426,6 +428,7 @@ class StockQuant(models.Model):
         store=True,
         readonly=False,
         index=True,
+        help='Unique chassis/VIN number stored on this individual vehicle stock unit (quantity = 1).',
     )
     engine_number = fields.Char(
         string='Engine No.',
@@ -433,16 +436,19 @@ class StockQuant(models.Model):
         store=True,
         readonly=False,
         index=True,
+        help='Unique engine number stored on this individual vehicle stock unit.',
     )
     fleet_vehicle_id = fields.Many2one(
         'fleet.vehicle',
         string='Fleet Vehicle',
         compute='_compute_fleet_vehicle_info',
+        help='Physical Fleet Vehicle record automatically created or linked to this chassis/engine serial unit.',
     )
     fleet_vehicle_state_id = fields.Many2one(
         'fleet.vehicle.state',
         string='Vehicle Stage',
         compute='_compute_fleet_vehicle_info',
+        help='Current dealership lifecycle stage of the linked Fleet Vehicle.',
     )
 
     @api.model
@@ -723,55 +729,55 @@ class StockPicking(models.Model):
     is_automobile_delivery = fields.Boolean(
         compute='_compute_is_automobile_delivery',
         store=True,
-        help='Indicates whether is automobile delivery is enabled or active.',
     )
     is_vehicle_available = fields.Boolean(
         string='Vehicle Forecast Available',
         compute='_compute_is_vehicle_available',
-        help='Indicates whether vehicle forecast available is enabled or active.',
+        help='Indicates whether the ordered vehicle variant has sufficient available stock to proceed with delivery.',
     )
     automobile_pdi_id = fields.Many2one(
         'automobile.pdi',
         related='sale_id.pdi_id',
         string='PDI Checklist',
-        help='PDI Checklist referenced from sale_id.pdi_id.',
     )
     automobile_rto_id = fields.Many2one(
         'automobile.rto.registration',
         related='sale_id.rto_id',
         string='RTO Registration',
-        help='RTO Registration referenced from sale_id.rto_id.',
     )
     automobile_insurance_policy_id = fields.Many2one(
         'automobile.insurance.policy',
         related='sale_id.insurance_policy_id',
         string='Insurance Policy',
+        help='Active Insurance Policy linked to the Sales Order; must be Issued before validating delivery.',
     )
-    pdi_state = fields.Selection(related='sale_id.pdi_state', string='PDI Status', help='PDI Status referenced from sale_id.pdi_state.')
+    pdi_state = fields.Selection(related='sale_id.pdi_state', string='PDI Status')
     pdi_inspector_id = fields.Many2one(
         'res.users',
         related='automobile_pdi_id.inspector_id',
         string='PDI Quality Inspector',
-        help='PDI Quality Inspector referenced from automobile_pdi_id.inspector_id.',
     )
     insurance_policy_state = fields.Selection(
         related='sale_id.insurance_policy_state',
         string='Insurance Status',
+        help='Current status of the linked Insurance Policy (must be Issued to release delivery).',
     )
     is_customer_invoice_paid = fields.Boolean(
         related='sale_id.is_customer_invoice_paid',
         string='Customer Payment Completed',
+        help='Indicates whether the customer has paid the full Sales Order amount, which is required before vehicle handover.',
     )
-    rto_state = fields.Selection(related='sale_id.rto_state', string='RTO Status', help='RTO Status referenced from sale_id.rto_state.')
-    rto_plate_state = fields.Selection(related='sale_id.rto_plate_state', string='License Plate Status', help='License Plate Status referenced from sale_id.rto_plate_state.')
+    rto_state = fields.Selection(related='sale_id.rto_state', string='RTO Status')
+    rto_plate_state = fields.Selection(related='sale_id.rto_plate_state', string='License Plate Status')
     can_process_delivery = fields.Boolean(
         string='Can Process Delivery',
         compute='_compute_can_process_delivery',
-        help='Indicates whether can process delivery is enabled or active.',
+        help='True only when PDI is Passed, Insurance is Issued, RTO Registration is Registered/Completed, HSRP plates are Affixed, and customer payment is completed.',
     )
     has_serial_engine_lines = fields.Boolean(
         string='Has Chassis & Engine Lines',
         compute='_compute_has_serial_engine_lines',
+        help='True when this transfer includes products requiring individual Chassis No. and Engine No. entry per unit.',
     )
 
     @api.depends('move_ids.product_id.is_serial_engine_tracked')

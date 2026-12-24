@@ -32,6 +32,7 @@ class AutomobileStockMoveSerialWizard(models.TransientModel):
         related='move_id.product_uom_qty',
         string='Demand',
         readonly=True,
+        help='Total units expected on this receipt line; each unit requires its own Chassis No. and Engine No. row.',
     )
     state = fields.Selection(
         related='move_id.state',
@@ -44,6 +45,7 @@ class AutomobileStockMoveSerialWizard(models.TransientModel):
         'automobile.stock.move.serial.wizard.line',
         'wizard_id',
         string='Unit Details',
+        help='Enter one unique Chassis No. and Engine No. pair per physical unit being received.',
     )
 
     @api.depends('move_id.state')
@@ -183,17 +185,26 @@ class AutomobileStockMoveSerialWizardLine(models.TransientModel):
         'stock.lot',
         string='Serial Number',
         readonly=True,
+        help='Generated or existing serial lot record created when the receipt is validated.',
     )
-    chassis_number = fields.Char(string='Chassis No.')
-    engine_number = fields.Char(string='Engine No.')
+    chassis_number = fields.Char(
+        string='Chassis No.',
+        help="Enter the manufacturer's unique Chassis / VIN number for this unit; must not duplicate any existing unit.",
+    )
+    engine_number = fields.Char(
+        string='Engine No.',
+        help="Enter the manufacturer's unique Engine number for this unit; must not duplicate any existing unit.",
+    )
     serial_preview = fields.Char(
         string='Serial Number (Preview)',
         compute='_compute_serial_preview',
+        help='Read-only preview of the combined serial number ("Chassis No. / Engine No.") that will be assigned on validation.',
     )
     quantity = fields.Float(
         string='Quantity',
         default=1.0,
         readonly=True,
+        help='Fixed at 1.0 unit per unique Chassis & Engine serial number.',
     )
 
     @api.depends('lot_id', 'lot_id.name', 'chassis_number', 'engine_number')

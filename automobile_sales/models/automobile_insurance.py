@@ -29,11 +29,11 @@ class AutomobileInsuranceCoverageType(models.Model):
     _description = 'Insurance Coverage Type'
     _order = 'sequence, name'
 
-    name = fields.Char(string='Coverage Type', required=True, translate=True, help='Display name of the insurance coverage type.')
+    name = fields.Char(string='Coverage Type', required=True, translate=True)
     code = fields.Char(string='Code', help='Optional technical code for this coverage type.')
-    sequence = fields.Integer(default=10, help='Display order.')
+    sequence = fields.Integer(default=10)
     description = fields.Text(string='Description', help='Optional details about what this coverage type includes.')
-    active = fields.Boolean(default=True, help='Indicates whether this coverage type is active.')
+    active = fields.Boolean(default=True)
 
     def _load_records_create(self, vals_list):
         """Reuse existing coverage type records if a matching code or name already exists in DB."""
@@ -73,7 +73,6 @@ class AutomobileVehicleInsurance(models.Model):
         store=True,
         required=True,
         tracking=True,
-        help='Insurance Reference for this record.',
     )
     company_id = fields.Many2one(
         'res.company',
@@ -81,7 +80,6 @@ class AutomobileVehicleInsurance(models.Model):
         default=lambda self: self.env.company,
         index=True,
         tracking=True,
-        help='Company linked to this record.',
     )
     insurance_company_id = fields.Many2one(
         'res.partner',
@@ -99,7 +97,6 @@ class AutomobileVehicleInsurance(models.Model):
     agent_name = fields.Char(
         related='agent_id.name',
         string='Agent Name',
-        help='Display name of the assigned insurance agent.',
     )
     branch_id = fields.Many2one(
         'res.partner',
@@ -111,7 +108,7 @@ class AutomobileVehicleInsurance(models.Model):
     branch_location = fields.Char(
         string='Branch Location',
         tracking=True,
-        help='Branch Location for this record.',
+        help='City or branch label appended to the Insurance Partner name to distinguish regional branches.',
     )
     branch_address = fields.Char(
         string='Formatted Branch Address',
@@ -125,12 +122,11 @@ class AutomobileVehicleInsurance(models.Model):
         tracking=True,
         help='Dealership partnership percentage with this insurance provider.',
     )
-    active = fields.Boolean(default=True, help='Indicates whether active is enabled or active.')
+    active = fields.Boolean(default=True)
     line_ids = fields.One2many(
         'automobile.vehicle.insurance.line',
         'insurance_id',
         string='Insurance Plans',
-        help='Related insurance plans associated with this record.',
     )
 
     @api.onchange('insurance_company_id')
@@ -192,14 +188,12 @@ class AutomobileVehicleInsuranceLine(models.Model):
         required=True,
         ondelete='cascade',
         index=True,
-        help='Insurance Partner linked to this record.',
     )
     company_id = fields.Many2one(
         'res.company',
         related='insurance_id.company_id',
         store=True,
         readonly=True,
-        help='Company referenced from insurance_id.company_id.',
     )
     insurance_company_id = fields.Many2one(
         'res.partner',
@@ -207,7 +201,6 @@ class AutomobileVehicleInsuranceLine(models.Model):
         string='Insurance Company',
         store=True,
         readonly=True,
-        help='Insurance Company referenced from insurance_id.insurance_company_id.',
     )
     agent_id = fields.Many2one(
         'res.partner',
@@ -215,34 +208,30 @@ class AutomobileVehicleInsuranceLine(models.Model):
         string='Agent',
         store=True,
         readonly=True,
-        help='Agent referenced from insurance_id.agent_id.',
     )
     branch_location = fields.Char(
         related='insurance_id.branch_location',
         string='Branch Location',
         store=True,
         readonly=True,
-        help='Branch Location referenced from insurance_id.branch_location.',
     )
     partnership_rate = fields.Float(
         related='insurance_id.partnership_rate',
         string='Partnership Rate (%)',
         store=True,
         readonly=True,
-        help='Partnership Rate (%) referenced from insurance_id.partnership_rate.',
     )
     name = fields.Char(
         string='Policy Name',
         compute='_compute_name',
         store=True,
         readonly=False,
-        help='Policy Name for this record.',
     )
     vehicle_type_id = fields.Many2one(
         'fleet.vehicle.type',
         string='Vehicle Type',
         required=True,
-        help='Vehicle Type linked to this record.',
+        help='Restricts this insurance plan to quotations and policies matching this Vehicle Type.',
     )
     coverage_type_id = fields.Many2one(
         'automobile.insurance.coverage.type',
@@ -267,9 +256,9 @@ class AutomobileVehicleInsuranceLine(models.Model):
         string='Insurance Rate (%)',
         required=True,
         default=0.0,
-        help='Insurance Rate (%) value recorded for this record.',
+        help="Annual percentage of the vehicle's Ex-Showroom Price charged to the customer per year of coverage.",
     )
-    active = fields.Boolean(default=True, help='Indicates whether active is enabled or active.')
+    active = fields.Boolean(default=True)
 
     @api.model
     def _resolve_coverage_type_for_code(self, code):

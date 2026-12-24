@@ -24,6 +24,7 @@ class ProductTemplate(models.Model):
         string='Tracked by Chassis & Engine No.',
         compute='_compute_is_serial_engine_tracked',
         store=True,
+        help='Automatically enabled for storable serial-tracked products marked as Track by Unique Chassis & Engine No. or linked to an automobile vehicle.',
     )
 
     @api.depends('is_storable', 'tracking', 'track_by_chassis_engine', 'product_variant_ids.is_vehicle')
@@ -163,7 +164,7 @@ class ProductProduct(models.Model):
     is_vehicle_accessory = fields.Boolean(
         string='Is Vehicle Accessory',
         tracking=True,
-        help='Indicates whether is vehicle accessory is enabled or active.',
+        help='Enable for accessories and customisation items so they can be selected on Vehicle Models (Possible Customizations) and Job Cards.',
     )
     parent_fleet_model_id = fields.Many2one(
         'fleet.vehicle.model',
@@ -172,7 +173,7 @@ class ProductProduct(models.Model):
         copy=False,
         ondelete='set null',
         tracking=True,
-        help='Parent Vehicle Model linked to this record.',
+        help='Parent Vehicle Model associated with this vehicle product variant.',
     )
     fleet_model_id = fields.Many2one(
         'fleet.vehicle.model',
@@ -181,18 +182,16 @@ class ProductProduct(models.Model):
         copy=False,
         ondelete='set null',
         tracking=True,
-        help='Child Vehicle Model linked to this record.',
+        help='Child Vehicle Model whose specifications, price, and vendors sync with this product variant.',
     )
     fleet_vehicle_ids = fields.One2many(
         'fleet.vehicle',
         'product_id',
         string='Fleet Vehicles',
-        help='Related fleet vehicles associated with this record.',
     )
     fleet_vehicle_count = fields.Integer(
         string='Fleet Units',
         compute='_compute_fleet_vehicle_count',
-        help='Fleet Units value recorded for this record.',
     )
     fleet_catalog_price = fields.Float(
         string='Fleet Variant Price',
@@ -203,6 +202,7 @@ class ProductProduct(models.Model):
         string='Tracked by Chassis & Engine No.',
         compute='_compute_product_serial_engine_tracked',
         store=True,
+        help='Indicates that incoming and outgoing stock moves for this variant require both a unique Chassis No. and Engine No. (1 unit per serial).',
     )
 
     @api.depends('is_vehicle', 'is_storable', 'tracking', 'product_tmpl_id.track_by_chassis_engine')
