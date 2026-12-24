@@ -35,7 +35,6 @@ class AutomobileLicensePlate(models.Model):
         copy=False,
         default=lambda self: _('New'),
         tracking=True,
-        help='HSRP Reference for this record.',
     )
     rto_id = fields.Many2one(
         'automobile.rto.registration',
@@ -57,20 +56,17 @@ class AutomobileLicensePlate(models.Model):
         default=lambda self: self.env.company,
         string='Company',
         index=True,
-        help='Company linked to this License Plate.',
     )
     currency_id = fields.Many2one(
         'res.currency',
         related='company_id.currency_id',
         store=True,
-        help='Currency referenced from company_id.currency_id.',
     )
     sale_order_id = fields.Many2one(
         'sale.order',
         related='rto_id.sale_order_id',
         string='Sales Order',
         store=True,
-        help='Sales Order referenced from rto_id.sale_order_id.',
     )
     partner_id = fields.Many2one(
         'res.partner',
@@ -79,7 +75,6 @@ class AutomobileLicensePlate(models.Model):
         readonly=False,
         string='Customer',
         tracking=True,
-        help='Customer linked to this License Plate.',
     )
     fleet_vehicle_id = fields.Many2one(
         'fleet.vehicle',
@@ -88,7 +83,6 @@ class AutomobileLicensePlate(models.Model):
         readonly=False,
         string='Fleet Vehicle (VIN)',
         tracking=True,
-        help='Fleet Vehicle (VIN) linked to this License Plate.',
     )
     vehicle_product_id = fields.Many2one(
         'product.product',
@@ -97,13 +91,11 @@ class AutomobileLicensePlate(models.Model):
         readonly=False,
         string='Vehicle Variant',
         tracking=True,
-        help='Vehicle Variant linked to this License Plate.',
     )
     rto_state = fields.Selection(
         related='rto_id.state',
         string='RTO Status',
         store=True,
-        help='RTO Status referenced from rto_id.state.',
     )
     plate_number = fields.Char(
         compute='_compute_from_rto',
@@ -111,20 +103,18 @@ class AutomobileLicensePlate(models.Model):
         readonly=False,
         string='Allotted Plate Number',
         tracking=True,
-        help='Allotted Plate Number for this License Plate.',
+        help="Registration number embossed on the HSRP plates; automatically synced from the linked RTO Registration's Permanent Registration No.",
     )
     is_fancy_number = fields.Boolean(
         string='Fancy / Choice Number',
         compute='_compute_is_fancy_number',
         store=True,
         readonly=False,
-        help='Indicates whether fancy / choice number is enabled or active.',
     )
     fancy_status = fields.Selection(
         related='rto_id.fancy_status',
         string='Fancy Status',
         store=True,
-        help='Fancy Status referenced from rto_id.fancy_status.',
     )
     state = fields.Selection(
         selection=[
@@ -138,7 +128,6 @@ class AutomobileLicensePlate(models.Model):
         required=True,
         copy=False,
         tracking=True,
-        help='Current selection for plate status.',
     )
     hsrp_vendor_id = fields.Many2one(
         'res.partner',
@@ -146,7 +135,7 @@ class AutomobileLicensePlate(models.Model):
         copy=False,
         default=lambda self: self.env.company.automobile_hsrp_vendor_id,
         tracking=True,
-        help='HSRP Vendor linked to this record.',
+        help='Authorized HSRP manufacturer/vendor from whom the license plates are ordered (defaults from Dealership Settings).',
     )
     hsrp_product_id = fields.Many2one(
         'product.product',
@@ -155,14 +144,14 @@ class AutomobileLicensePlate(models.Model):
         copy=False,
         default=lambda self: self.env.company._get_automobile_hsrp_product(),
         tracking=True,
-        help='HSRP Product linked to this record.',
+        help='Purchase product used on the HSRP Purchase Order generated for this plate set.',
     )
     hsrp_unit_cost = fields.Monetary(
         string='HSRP Cost',
         currency_field='currency_id',
         copy=False,
         tracking=True,
-        help='HSRP Cost value recorded for this record.',
+        help='Procurement cost of the HSRP plate set, automatically synced from the confirmed HSRP Purchase Order.',
     )
     hsrp_po_id = fields.Many2one(
         'purchase.order',
@@ -170,21 +159,51 @@ class AutomobileLicensePlate(models.Model):
         readonly=True,
         copy=False,
         tracking=True,
-        help='HSRP Purchase Order linked to this record.',
     )
     hsrp_po_state = fields.Selection(
         related='hsrp_po_id.state',
         string='PO Status',
         readonly=True,
-        help='PO Status referenced from hsrp_po_id.state.',
+        compute_sudo=True,
     )
-    hsrp_order_no = fields.Char(string='HSRP Order No.', copy=False, tracking=True, help='HSRP Order No. for this record.')
-    hsrp_order_date = fields.Date(string='HSRP Order Date', copy=False, tracking=True, help='HSRP Order Date for this record.')
-    hsrp_front_laser_code = fields.Char(string='Front Plate Laser Code', copy=False, tracking=True, help='Front Plate Laser Code for this record.')
-    hsrp_rear_laser_code = fields.Char(string='Rear Plate Laser Code', copy=False, tracking=True, help='Rear Plate Laser Code for this record.')
-    plate_affixed_date = fields.Date(string='Plate Affixed Date', copy=False, tracking=True, help='Plate Affixed Date for this record.')
-    plate_fitment_photo = fields.Image(string='Plate Fitment Photo', max_width=1024, max_height=1024, copy=False, help='Plate Fitment Photo for this record.')
-    plate_allotted_email_sent = fields.Boolean(string='Plate Allotted Email Sent', copy=False, tracking=True, help='Indicates whether plate allotted email sent is enabled or active.')
+    hsrp_order_no = fields.Char(
+        string='HSRP Order No.',
+        copy=False,
+        tracking=True,
+        help='Order reference number from the HSRP vendor or Purchase Order.',
+    )
+    hsrp_order_date = fields.Date(
+        string='HSRP Order Date',
+        copy=False,
+        tracking=True,
+        help='Date the HSRP plates were ordered from the vendor.',
+    )
+    hsrp_front_laser_code = fields.Char(
+        string='Front Plate Laser Code',
+        copy=False,
+        tracking=True,
+        help='Enter the unique laser-etched serial code printed on the front HSRP plate upon receipt.',
+    )
+    hsrp_rear_laser_code = fields.Char(
+        string='Rear Plate Laser Code',
+        copy=False,
+        tracking=True,
+        help='Enter the unique laser-etched serial code printed on the rear HSRP plate upon receipt.',
+    )
+    plate_affixed_date = fields.Date(
+        string='Plate Affixed Date',
+        copy=False,
+        tracking=True,
+        help='Date the HSRP plates were physically riveted onto the vehicle.',
+    )
+    plate_fitment_photo = fields.Image(
+        string='Plate Fitment Photo',
+        max_width=1024,
+        max_height=1024,
+        copy=False,
+        help='Upload photo proof of the affixed HSRP plates on the vehicle before delivery.',
+    )
+    plate_allotted_email_sent = fields.Boolean(string='Plate Allotted Email Sent', copy=False, tracking=True)
     repair_order_id = fields.Many2one(
         'repair.order',
         string='Plate Fitment Repair Order',
@@ -197,10 +216,11 @@ class AutomobileLicensePlate(models.Model):
         related='repair_order_id.state',
         string='Repair Status',
         readonly=True,
+        compute_sudo=True,
         help='Current status of the plate fitment repair order.',
     )
-    notes = fields.Text(string='HSRP Notes', copy=False, tracking=True, help='HSRP Notes for this record.')
-    is_editable = fields.Boolean(compute='_compute_is_editable', help='Indicates whether is editable is enabled or active.')
+    notes = fields.Text(string='HSRP Notes', copy=False, tracking=True)
+    is_editable = fields.Boolean(compute='_compute_is_editable')
 
     @api.depends(
         'rto_id',
@@ -308,14 +328,15 @@ class AutomobileLicensePlate(models.Model):
                 rec.is_fancy_number = False
 
     @api.depends('state', 'rto_id', 'rto_state')
+    @api.depends_context('uid')
     def _compute_is_editable(self):
-        """Compute is editable."""
+        """Allow Salesperson and Sales Manager to edit License Plate records (RTO Officers have no access)."""
         is_mgr = self.env.user.has_group('automobile_sales.group_automobile_sales_manager')
-        is_rto = self.env.user.has_group('automobile_sales.group_rto_registration')
+        is_sales = self.env.user.has_group('automobile_sales.group_automobile_salesperson')
         for rec in self:
             if is_mgr:
                 rec.is_editable = True
-            elif is_rto and rec.state != 'affixed':
+            elif is_sales and rec.state != 'affixed':
                 rec.is_editable = (not rec.rto_id) or (rec.rto_state in ('registered', 'completed'))
             else:
                 rec.is_editable = False
@@ -535,16 +556,22 @@ class AutomobileLicensePlate(models.Model):
             raise UserError(_('License Plate records cannot be deleted once HSRP has been ordered.'))
 
     def _check_rto_group(self):
-        """Validate constraints on rto group."""
-        if self.env.su or self.env.user.has_group('automobile_sales.group_automobile_sales_manager'):
+        """Allow only Salesperson (for their own orders), Sales Manager, or Admin to manage License Plate (HSRP) records."""
+        if (
+            self.env.su
+            or self.env.user.has_group('automobile_sales.group_automobile_sales_manager')
+            or self.env.user.has_group('automobile_sales.group_automobile_admin')
+            or self.env.user.has_group('base.group_system')
+        ):
             return
-        if not self.env.user.has_group('automobile_sales.group_rto_registration'):
-            raise AccessError(_('Only Registration Group members can manage License Plate (HSRP) records.'))
+        if not self.env.user.has_group('automobile_sales.group_automobile_salesperson'):
+            raise AccessError(_('Only the Salesperson or Sales Manager can manage License Plate (HSRP) records.'))
         for rec in self:
-            if rec.rto_id and rec.rto_id.rto_user_id and rec.rto_id.rto_user_id != self.env.user:
+            order = rec.sudo().sale_order_id
+            if order and order.user_id and order.user_id != self.env.user:
                 raise AccessError(_(
-                    'Only the assigned RTO Member (%s) or a Sales Manager can manage License Plate %s.',
-                    rec.rto_id.rto_user_id.display_name,
+                    'Only the responsible Salesperson (%s) or a Sales Manager can manage License Plate %s.',
+                    order.user_id.display_name,
                     rec.name,
                 ))
 
@@ -593,7 +620,7 @@ class AutomobileLicensePlate(models.Model):
             product = rec.hsrp_product_id or rec.company_id._get_automobile_hsrp_product()
             unit_price = rec.hsrp_unit_cost or product.standard_price or product.list_price or 0.0
 
-            po = rec.hsrp_po_id
+            po = rec.sudo().hsrp_po_id
             if not po:
                 desc = _(
                     'HSRP License Plate — %(plate)s',
@@ -616,7 +643,7 @@ class AutomobileLicensePlate(models.Model):
                 if unit_price > 0:
                     po.button_confirm()
 
-            rec.with_context(skip_state_lock=True).write({
+            rec.sudo().with_context(skip_state_lock=True).write({
                 'state': 'ordered',
                 'hsrp_vendor_id': vendor.id,
                 'hsrp_product_id': product.id,
@@ -692,6 +719,7 @@ class AutomobileLicensePlate(models.Model):
             repair = RepairOrder.with_company(rec.company_id).create({
                 'product_id': product.id,
                 'lot_id': lot.id if lot else False,
+                'fleet_vehicle_id': rec.fleet_vehicle_id.id if rec.fleet_vehicle_id else False,
                 'company_id': rec.company_id.id,
                 'picking_id': out_picking.id if out_picking else False,
                 'partner_id': rec.partner_id.id if rec.partner_id else False,
@@ -720,37 +748,42 @@ class AutomobileLicensePlate(models.Model):
         return True
 
     def action_receive_plate(self):
-        """Execute workflow action: receive plate."""
+        """Mark HSRP plates as Received (required before fixing/affixing plates onto the vehicle)."""
         self._check_rto_group()
         for rec in self:
-            if rec.state != 'ordered':
-                raise UserError(_('HSRP must be in Ordered state to mark as Received.'))
-            rec.with_context(skip_state_lock=True).write({'state': 'received'})
-            rec._receive_hsrp_purchase_order()
-            rec._ensure_plate_fitment_repair_order()
-            if rec.hsrp_po_id:
+            if rec.state not in ('not_ordered', 'ordered'):
+                raise UserError(_('HSRP plates for %s have already been marked %s.', rec.name, rec.state))
+            rec.sudo().with_context(skip_state_lock=True).write({'state': 'received'})
+            rec.sudo()._receive_hsrp_purchase_order()
+            rec.sudo()._ensure_plate_fitment_repair_order()
+            hsrp_po = rec.sudo().hsrp_po_id
+            if hsrp_po:
                 msg = _(
-                    'HSRP plates received at dealership for %s (Purchase Order %s received automatically).',
+                    'HSRP plates received at dealership for %s by %s (Purchase Order %s received automatically). Ready to fix on vehicle.',
                     rec.plate_number,
-                    rec.hsrp_po_id.name,
+                    self.env.user.name,
+                    hsrp_po.name,
                 )
             else:
-                msg = _('HSRP plates received at dealership for %s.', rec.plate_number)
+                msg = _('HSRP plates received at dealership for %s by %s. Ready to fix on vehicle.', rec.plate_number, self.env.user.name)
             rec.message_post(body=msg)
             if rec.rto_id:
                 rec.rto_id.sudo().message_post(body=msg)
         return True
 
     def action_affix_plate(self):
-        """Execute workflow action: affix plate."""
+        """Confirm HSRP plates are affixed on the vehicle (requires Plates Received first)."""
         self._check_rto_group()
         today = fields.Date.context_today(self)
         for rec in self:
             if rec.rto_id and rec.rto_state not in ('registered', 'completed'):
                 raise UserError(_('RTO Registration must be marked Registered before confirming HSRP fitment.'))
-            if rec.state not in ('ordered', 'received'):
-                raise UserError(_('HSRP must be Ordered or Received before confirming fitment.'))
-            rec.with_context(skip_state_lock=True).write({
+            if rec.state != 'received':
+                raise UserError(_(
+                    'Please mark the HSRP plates as Received first before fixing/affixing them on the vehicle for %s.',
+                    rec.name,
+                ))
+            rec.sudo().with_context(skip_state_lock=True).write({
                 'state': 'affixed',
                 'plate_affixed_date': rec.plate_affixed_date or today,
             })
@@ -758,16 +791,16 @@ class AutomobileLicensePlate(models.Model):
                 rec.fleet_vehicle_id.sudo().with_context(skip_fleet_product_sync=True).write({
                     'license_plate': rec.plate_number,
                 })
+            repair_sudo = rec.sudo().repair_order_id
             if (
                 not self.env.context.get('skip_repair_sync')
-                and rec.repair_order_id
-                and rec.repair_order_id.state not in ('done', 'cancel')
+                and repair_sudo
+                and repair_sudo.state not in ('done', 'cancel')
             ):
-                repair = rec.repair_order_id.sudo()
-                if repair.state == 'draft':
-                    repair.action_validate()
-                if repair.state not in ('done', 'cancel'):
-                    repair.with_context(skip_plate_sync=True).action_repair_done()
+                if repair_sudo.state == 'draft':
+                    repair_sudo.action_validate()
+                if repair_sudo.state not in ('done', 'cancel'):
+                    repair_sudo.with_context(skip_plate_sync=True).action_repair_done()
             msg = _(
                 'HSRP affixed on vehicle %s (Front: %s, Rear: %s).',
                 rec.plate_number,

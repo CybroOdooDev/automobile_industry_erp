@@ -15,7 +15,6 @@ class AutomobileSaleCancelWizard(models.TransientModel):
         string='Sales Orders',
         required=True,
         readonly=True,
-        help='Related sales orders associated with this record.',
     )
     cancel_reason = fields.Text(
         string='Cancellation Reason',

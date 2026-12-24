@@ -10,20 +10,20 @@
                             string="Order HSRP (Create PO)"
                             type="object"
                             class="btn-primary"
-                            groups="automobile_sales.group_rto_registration,automobile_sales.group_automobile_sales_manager"
+                            groups="automobile_sales.group_automobile_salesperson,automobile_sales.group_automobile_sales_manager,automobile_sales.group_automobile_admin,base.group_system"
                             invisible="state != 'not_ordered' or not plate_number or (rto_id and rto_state not in ('registered', 'completed'))"/>
                     <button name="action_receive_plate"
                             string="Mark Plates Received"
                             type="object"
-                            class="btn-secondary"
-                            groups="automobile_sales.group_rto_registration,automobile_sales.group_automobile_sales_manager"
-                            invisible="state != 'ordered'"/>
+                            class="btn-primary"
+                            groups="automobile_sales.group_automobile_salesperson,automobile_sales.group_automobile_sales_manager,automobile_sales.group_automobile_admin,base.group_system"
+                            invisible="state not in ('not_ordered', 'ordered') or not plate_number or (rto_id and rto_state not in ('registered', 'completed'))"/>
                     <button name="action_affix_plate"
                             string="Affixed on Vehicle"
                             type="object"
                             class="btn-success"
-                            groups="automobile_sales.group_rto_registration,automobile_sales.group_automobile_sales_manager"
-                            invisible="state not in ('ordered', 'received') or (rto_id and rto_state not in ('registered', 'completed'))"/>
+                            groups="automobile_sales.group_automobile_salesperson,automobile_sales.group_automobile_sales_manager,automobile_sales.group_automobile_admin,base.group_system"
+                            invisible="state != 'received' or (rto_id and rto_state not in ('registered', 'completed'))"/>
                     <field name="state" widget="statusbar" statusbar_visible="not_ordered,ordered,received,affixed"/>
                 </header>
                 <div class="alert alert-warning mb-0"
@@ -41,25 +41,32 @@
                                 type="object"
                                 class="oe_stat_button"
                                 icon="shopping_cart"
+                                groups="automobile_sales.group_automobile_inventory_manager,automobile_sales.group_quality_inspector,automobile_sales.group_automobile_sales_manager,automobile_sales.group_automobile_admin,purchase.group_purchase_user,base.group_system"
                                 invisible="not hsrp_po_id">
                             <div class="o_stat_info">
                                 <span class="o_stat_text">Purchase Order</span>
                                 <span class="o_stat_value"><field name="hsrp_po_id" readonly="1" options="{'no_open': True}"/></span>
                             </div>
                         </button>
-                        <button name="action_view_rto" type="object" class="oe_stat_button" icon="assignment" invisible="not rto_id">
+                        <button name="action_view_rto" type="object" class="oe_stat_button" icon="assignment"
+                                groups="automobile_sales.group_rto_registration,automobile_sales.group_automobile_salesperson,automobile_sales.group_automobile_sales_manager,automobile_sales.group_automobile_admin,base.group_system"
+                                invisible="not rto_id">
                             <div class="o_stat_info">
                                 <span class="o_stat_text">RTO Registration</span>
                                 <span class="o_stat_value"><field name="rto_id" readonly="1" options="{'no_open': True}"/></span>
                             </div>
                         </button>
-                        <button name="action_view_fleet_vehicle" type="object" class="oe_stat_button" icon="directions_car" invisible="not fleet_vehicle_id">
+                        <button name="action_view_fleet_vehicle" type="object" class="oe_stat_button" icon="directions_car"
+                                groups="fleet.fleet_group_user,automobile_sales.group_automobile_admin,base.group_system"
+                                invisible="not fleet_vehicle_id">
                             <div class="o_stat_info">
                                 <span class="o_stat_text">Fleet Unit</span>
                                 <span class="o_stat_value"><field name="fleet_vehicle_id" readonly="1" options="{'no_open': True}"/></span>
                             </div>
                         </button>
-                        <button name="action_view_repair_order" type="object" class="oe_stat_button" icon="build" invisible="not repair_order_id">
+                        <button name="action_view_repair_order" type="object" class="oe_stat_button" icon="build"
+                                groups="automobile_sales.group_automobile_salesperson,automobile_sales.group_quality_team,automobile_sales.group_quality_inspector,automobile_sales.group_automobile_sales_manager,automobile_sales.group_automobile_inventory_manager,automobile_sales.group_automobile_admin,stock.group_stock_user,base.group_system"
+                                invisible="not repair_order_id">
                             <div class="o_stat_info">
                                 <span class="o_stat_text">Repair Order</span>
                                 <span class="o_stat_value"><field name="repair_order_state" readonly="1"/></span>
@@ -82,6 +89,7 @@
                                    force_save="1"/>
                             <field name="fleet_vehicle_id"
                                    readonly="not is_editable or bool(rto_id)"
+                                   options="{'no_create': True, 'no_create_edit': True}"
                                    force_save="1"/>
                             <field name="vehicle_product_id"
                                    readonly="not is_editable or bool(rto_id)"
@@ -97,7 +105,8 @@
                             <field name="hsrp_po_state" readonly="1" invisible="not hsrp_po_id"/>
                             <field name="hsrp_order_no" readonly="not is_editable" placeholder="Auto-filled from PO"/>
                             <field name="hsrp_order_date" readonly="not is_editable"/>
-                            <field name="repair_order_id" readonly="1" invisible="not repair_order_id"/>
+                            <field name="repair_order_id" readonly="1" invisible="not repair_order_id"
+                                   groups="automobile_sales.group_automobile_salesperson,automobile_sales.group_quality_team,automobile_sales.group_quality_inspector,automobile_sales.group_automobile_sales_manager,automobile_sales.group_automobile_inventory_manager,automobile_sales.group_automobile_admin,stock.group_stock_user,base.group_system"/>
                         </group>
                     </group>
                     <group string="Laser Codes &amp; Fitment Proof">
@@ -129,7 +138,8 @@
                 <field name="plate_number"/>
                 <field name="is_fancy_number" optional="show"/>
                 <field name="hsrp_vendor_id"/>
-                <field name="hsrp_po_id"/>
+                <field name="hsrp_po_id"
+                       groups="automobile_sales.group_automobile_inventory_manager,automobile_sales.group_quality_inspector,automobile_sales.group_automobile_sales_manager,automobile_sales.group_automobile_admin,purchase.group_purchase_user,base.group_system"/>
                 <field name="hsrp_order_no" optional="hide"/>
                 <field name="plate_affixed_date" optional="show"/>
                 <field name="state" widget="badge"
@@ -151,7 +161,8 @@
                 <field name="fleet_vehicle_id"/>
                 <field name="plate_number"/>
                 <field name="hsrp_vendor_id"/>
-                <field name="hsrp_po_id"/>
+                <field name="hsrp_po_id"
+                       groups="automobile_sales.group_automobile_inventory_manager,automobile_sales.group_quality_inspector,automobile_sales.group_automobile_sales_manager,automobile_sales.group_automobile_admin,purchase.group_purchase_user,base.group_system"/>
                 <field name="hsrp_order_no"/>
                 <field name="hsrp_front_laser_code"/>
                 <field name="hsrp_rear_laser_code"/>

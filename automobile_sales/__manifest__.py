@@ -44,6 +44,12 @@
         'data/fleet_vehicle_state_data.xml',
         'data/automobile_pdi_template_data.xml',
         'report/trade_in_report.xml',
+        'report/automobile_job_card_report.xml',
+        'report/automobile_test_drive_report.xml',
+        'report/automobile_pdi_report.xml',
+        'report/automobile_insurance_report.xml',
+        'report/automobile_rto_report.xml',
+        'report/automobile_crm_fleet_report.xml',
         'report/automobile_report_actions.xml',
         'report/automobile_report_templates.xml',
         'data/mail_template_data.xml',
@@ -62,6 +68,9 @@
         'views/crm_lead_views.xml',
         'views/automobile_trade_in_views.xml',
         'views/automobile_pdi_views.xml',
+        'views/automobile_vehicle_allotment_views.xml',
+        'views/repair_order_views.xml',
+        'views/purchase_order_views.xml',
         'wizard/automobile_pdi_override_wizard_views.xml',
         'wizard/automobile_pdi_fail_wizard_views.xml',
         'wizard/automobile_quotation_reject_wizard_views.xml',
@@ -85,9 +94,7 @@
         'views/automobile_pdi_line_views.xml',
         'views/automobile_dashboard_views.xml',
         'views/automobile_sales_menus.xml',
-
-    ],
-    'demo': [
+        # demo data for test need to move back to demo
         'demo/res_users_demo.xml',
         'demo/hr_employee_demo.xml',
         'demo/res_partner_demo.xml',
@@ -95,8 +102,10 @@
         'demo/automobile_vehicle_insurance_demo.xml',
         'demo/automobile_vehicle_insurance_line_demo.xml',
         'demo/fleet_vehicle_model_brand_demo.xml',
-        'demo/fleet_vehicle_model_demo.xml',
-        'demo/fleet_vehicle_demo.xml',
+
+
+    ],
+    'demo': [
         'demo/crm_lead_demo.xml',
         'demo/automobile_test_drive_demo.xml',
         'demo/automobile_job_card_demo.xml',

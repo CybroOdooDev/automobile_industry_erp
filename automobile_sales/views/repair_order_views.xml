@@ -1,0 +1,110 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="view_repair_order_form_automobile" model="ir.ui.view">
+        <field name="name">repair.order.form.inherit.automobile.sales</field>
+        <field name="model">repair.order</field>
+        <field name="inherit_id" ref="repair.view_repair_order_form"/>
+        <field name="arch" type="xml">
+            <xpath expr="//header/button[@name='action_validate']" position="attributes">
+                <attribute name="groups">automobile_sales.group_automobile_inventory_manager,automobile_sales.group_automobile_admin,base.group_system</attribute>
+            </xpath>
+            <xpath expr="//header/button[@name='action_repair_end'][hasclass('oe_highlight')]" position="attributes">
+                <attribute name="groups">automobile_sales.group_automobile_inventory_manager,automobile_sales.group_automobile_admin,base.group_system</attribute>
+            </xpath>
+            <xpath expr="//header/button[@name='action_repair_end'][hasclass('btn-secondary')]" position="attributes">
+                <attribute name="groups">automobile_sales.group_automobile_inventory_manager,automobile_sales.group_automobile_admin,base.group_system</attribute>
+            </xpath>
+            <xpath expr="//header/button[@name='action_assign']" position="attributes">
+                <attribute name="groups">automobile_sales.group_automobile_inventory_manager,automobile_sales.group_automobile_admin,base.group_system</attribute>
+            </xpath>
+            <xpath expr="//header/button[@name='action_create_sale_order']" position="attributes">
+                <attribute name="groups">automobile_sales.group_automobile_inventory_manager,automobile_sales.group_automobile_admin,base.group_system</attribute>
+            </xpath>
+            <xpath expr="//header/button[@name='action_create_invoice']" position="attributes">
+                <attribute name="groups">automobile_sales.group_automobile_inventory_manager,automobile_sales.group_automobile_admin,base.group_system</attribute>
+            </xpath>
+            <xpath expr="//header/button[@name='action_repair_cancel_draft']" position="attributes">
+                <attribute name="groups">automobile_sales.group_automobile_inventory_manager,automobile_sales.group_automobile_admin,base.group_system</attribute>
+            </xpath>
+            <xpath expr="//header/button[@name='action_repair_cancel']" position="attributes">
+                <attribute name="groups">automobile_sales.group_automobile_inventory_manager,automobile_sales.group_automobile_admin,base.group_system</attribute>
+            </xpath>
+            <xpath expr="//button[@name='action_generate_serial']" position="attributes">
+                <attribute name="groups">automobile_sales.group_automobile_inventory_manager,automobile_sales.group_automobile_admin,base.group_system</attribute>
+            </xpath>
+            <xpath expr="//button[@name='action_view_invoice']" position="attributes">
+                <attribute name="groups">account.group_account_invoice,automobile_sales.group_automobile_sales_manager,automobile_sales.group_automobile_admin,base.group_system</attribute>
+            </xpath>
+            <xpath expr="//button[@name='action_view_sale_order']" position="attributes">
+                <attribute name="groups">automobile_sales.group_automobile_salesperson,automobile_sales.group_automobile_sales_manager,automobile_sales.group_automobile_inventory_manager,automobile_sales.group_automobile_admin,sales_team.group_sale_salesman,base.group_system</attribute>
+            </xpath>
+            <xpath expr="//div[@name='button_box']" position="inside">
+                <button name="action_view_fleet_vehicle"
+                        type="object"
+                        class="oe_stat_button"
+                        icon="directions_car"
+                        groups="fleet.fleet_group_user,automobile_sales.group_automobile_admin,base.group_system"
+                        invisible="not fleet_vehicle_id">
+                    <div class="o_stat_info">
+                        <span class="o_stat_text">Fleet Vehicle</span>
+                        <span class="o_stat_value"><field name="fleet_vin_sn" readonly="1"/></span>
+                    </div>
+                </button>
+            </xpath>
+            <xpath expr="//field[@name='product_id']" position="after">
+                <field name="fleet_vehicle_id"
+                       readonly="state in ('done', 'cancel')"
+                       options="{'no_create': True, 'no_create_edit': True}"
+                       invisible="not fleet_vehicle_id and not automobile_sale_order_id and not is_automobile_customisation"/>
+                <field name="fleet_vin_sn" readonly="1" invisible="not fleet_vehicle_id"/>
+                <field name="fleet_engine_number" readonly="1" invisible="not fleet_vehicle_id"/>
+                <field name="is_automobile_customisation" readonly="1" invisible="not is_automobile_customisation"/>
+                <field name="automobile_allotment_id" readonly="1" invisible="not automobile_allotment_id"
+                       groups="automobile_sales.group_automobile_inventory_manager,automobile_sales.group_automobile_salesperson,automobile_sales.group_automobile_sales_manager,automobile_sales.group_quality_team,automobile_sales.group_automobile_admin,base.group_system"/>
+                <field name="automobile_pdi_id" readonly="1" invisible="not automobile_pdi_id"
+                       groups="automobile_sales.group_quality_team,automobile_sales.group_automobile_salesperson,automobile_sales.group_automobile_sales_manager,automobile_sales.group_automobile_admin,base.group_system"/>
+                <field name="automobile_sale_order_id" readonly="1" invisible="not automobile_sale_order_id"/>
+                <field name="automobile_license_plate_id" readonly="1" invisible="not automobile_license_plate_id"
+                       groups="automobile_sales.group_automobile_salesperson,automobile_sales.group_automobile_sales_manager,automobile_sales.group_automobile_admin,base.group_system"/>
+            </xpath>
+        </field>
+    </record>
+
+    <record id="view_repair_order_tree_automobile" model="ir.ui.view">
+        <field name="name">repair.order.list.inherit.automobile.sales</field>
+        <field name="model">repair.order</field>
+        <field name="inherit_id" ref="repair.view_repair_order_tree"/>
+        <field name="arch" type="xml">
+            <xpath expr="//field[@name='product_id']" position="after">
+                <field name="fleet_vehicle_id" optional="show"/>
+                <field name="fleet_vin_sn" optional="show"/>
+                <field name="automobile_sale_order_id" optional="show"/>
+                <field name="is_automobile_customisation" optional="show"/>
+                <field name="automobile_pdi_id" optional="hide"
+                       groups="automobile_sales.group_quality_team,automobile_sales.group_automobile_salesperson,automobile_sales.group_automobile_sales_manager,automobile_sales.group_automobile_admin,base.group_system"/>
+            </xpath>
+        </field>
+    </record>
+
+    <record id="view_repair_order_search_automobile" model="ir.ui.view">
+        <field name="name">repair.order.search.inherit.automobile.sales</field>
+        <field name="model">repair.order</field>
+        <field name="inherit_id" ref="repair.view_repair_order_form_filter"/>
+        <field name="arch" type="xml">
+            <xpath expr="//field[@name='sale_order_id']" position="after">
+                <field name="automobile_sale_order_id"/>
+                <field name="fleet_vehicle_id"/>
+                <field name="fleet_vin_sn"/>
+            </xpath>
+            <xpath expr="//filter[@name='filter_cancel']" position="after">
+                <separator/>
+                <filter string="Vehicle Customisations" name="filter_automobile_customisation"
+                        domain="[('is_automobile_customisation', '=', True)]"/>
+                <filter string="Failed PDI Repairs" name="filter_automobile_pdi"
+                        domain="[('automobile_pdi_id', '!=', False)]"/>
+                <filter string="HSRP Plate Fitment" name="filter_automobile_hsrp"
+                        domain="[('automobile_license_plate_id', '!=', False)]"/>
+            </xpath>
+        </field>
+    </record>
+</odoo>

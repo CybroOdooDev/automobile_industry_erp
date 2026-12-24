@@ -83,13 +83,13 @@
                             string="Agent Accept"
                             type="object"
                             class="btn-success"
-                            groups="automobile_sales.group_rto_registration,automobile_sales.group_automobile_admin,base.group_system"
+                            groups="automobile_sales.group_automobile_salesperson,automobile_sales.group_automobile_sales_manager,automobile_sales.group_automobile_admin,base.group_system"
                             invisible="state != 'requested'"/>
                     <button name="action_open_reject_wizard"
                             string="Agent Reject"
                             type="object"
                             class="btn-danger"
-                            groups="automobile_sales.group_rto_registration,automobile_sales.group_automobile_admin,base.group_system"
+                            groups="automobile_sales.group_automobile_salesperson,automobile_sales.group_automobile_sales_manager,automobile_sales.group_automobile_admin,base.group_system"
                             invisible="state != 'requested'"/>
                     <button name="action_open_reapply_wizard"
                             string="Choose Another Plan / Re-Request"
@@ -138,6 +138,7 @@
                                 type="object"
                                 class="oe_stat_button"
                                 icon="shopping_cart"
+                                groups="automobile_sales.group_automobile_salesperson,automobile_sales.group_automobile_sales_manager,automobile_sales.group_automobile_inventory_manager,automobile_sales.group_automobile_admin,sales_team.group_sale_salesman,base.group_system"
                                 invisible="not sale_order_id">
                             <div class="o_stat_info">
                                 <span class="o_stat_text">Sales Order</span>
@@ -150,6 +151,7 @@
                                 type="object"
                                 class="oe_stat_button"
                                 icon="receipt_long"
+                                groups="automobile_sales.group_automobile_salesperson,automobile_sales.group_automobile_sales_manager,automobile_sales.group_automobile_inventory_manager,automobile_sales.group_automobile_admin,account.group_account_invoice,base.group_system"
                                 invisible="not vendor_bill_id">
                             <div class="o_stat_info">
                                 <span class="o_stat_text">Vendor Bill</span>
@@ -162,6 +164,7 @@
                                 type="object"
                                 class="oe_stat_button"
                                 icon="history"
+                                groups="automobile_sales.group_automobile_salesperson,automobile_sales.group_automobile_sales_manager,automobile_sales.group_automobile_admin,base.group_system"
                                 invisible="previous_attempt_count == 0">
                             <field name="previous_attempt_count" widget="statinfo" string="Attempts"/>
                         </button>
@@ -195,6 +198,7 @@
                             <field name="customer_email" readonly="1"/>
                             <field name="fleet_vehicle_id"
                                    readonly="state in ('issued', 'cancelled') or so_has_fleet_vehicle"
+                                   options="{'no_create': True, 'no_create_edit': True}"
                                    force_save="1"/>
                             <field name="parent_fleet_model_id"
                                    readonly="1"

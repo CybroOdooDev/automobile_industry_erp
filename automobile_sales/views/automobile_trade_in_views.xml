@@ -76,6 +76,7 @@
                                 type="object"
                                 class="oe_stat_button"
                                 icon="assignment"
+                                groups="automobile_sales.group_automobile_salesperson,automobile_sales.group_automobile_sales_manager,automobile_sales.group_trade_employee,automobile_sales.group_trade_in_inspector,automobile_sales.group_automobile_inventory_manager,automobile_sales.group_automobile_admin,base.group_system"
                                 invisible="not job_card_id">
                             <div class="o_stat_info">
                                 <span class="o_stat_text">Job Card</span>
@@ -86,6 +87,7 @@
                                 type="object"
                                 class="oe_stat_button"
                                 icon="show_chart"
+                                groups="automobile_sales.group_automobile_salesperson,automobile_sales.group_automobile_sales_manager,automobile_sales.group_automobile_inventory_manager,automobile_sales.group_automobile_admin,sales_team.group_sale_salesman,base.group_system"
                                 invisible="not sale_order_id">
                             <div class="o_stat_info">
                                 <span class="o_stat_text">Sales Order</span>
@@ -96,6 +98,7 @@
                                 type="object"
                                 class="oe_stat_button"
                                 icon="directions_car"
+                                groups="fleet.fleet_group_user,automobile_sales.group_automobile_admin,base.group_system"
                                 invisible="not fleet_vehicle_id">
                             <div class="o_stat_info">
                                 <span class="o_stat_text">Fleet Vehicle</span>
@@ -106,8 +109,9 @@
                                 type="object"
                                 class="oe_stat_button"
                                 icon="refresh"
+                                groups="automobile_sales.group_automobile_salesperson,automobile_sales.group_trade_employee,automobile_sales.group_trade_in_inspector,automobile_sales.group_automobile_sales_manager,automobile_sales.group_automobile_admin,base.group_system"
                                 invisible="reexamination_count == 0">
-                            <field name="reexamination_count" widget="statinfo" string="Re-Examinations"/>
+                            <field name="reexamination_count" widget="statinfo" string="Follow-Up Trade-Ins"/>
                         </button>
                     </div>
                     <div class="oe_title">

@@ -32,7 +32,7 @@ class AutomobileDashboard(models.AbstractModel):
         is_quality_insp = has_group('automobile_sales.group_quality_inspector')
         is_rto = has_group('automobile_sales.group_rto_registration')
         is_fleet = (
-            has_group('automobile_sales.group_automobile_fleet_mrp')
+            has_group('automobile_sales.group_automobile_inventory_manager')
             or has_group('fleet.fleet_group_manager')
         )
 
@@ -73,11 +73,13 @@ class AutomobileDashboard(models.AbstractModel):
     @api.model
     def _has_read(self, model_name):
         """Return True if current user has read access to model_name without sudo."""
-        return bool(self.env[model_name].has_access('read'))
+        return bool(model_name in self.env and self.env[model_name].has_access('read'))
 
     @api.model
     def _has_cru(self, model_name):
         """Return True if current user has read + create or write access on model_name."""
+        if model_name not in self.env:
+            return False
         model = self.env[model_name]
         return bool(model.has_access('read') and (model.has_access('write') or model.has_access('create')))
 
@@ -439,15 +441,15 @@ class AutomobileDashboard(models.AbstractModel):
                 'action': {'name': _('Expiring Fancy Numbers'), 'res_model': 'automobile.fancy.number', 'domain': dom},
             })
 
-        if role['can_rto'] and not role['is_manager'] and self._has_cru('automobile.rc.book'):
-            dom = [('state', '=', 'pending'), ('rto_state', '!=', 'cancelled')]
-            cnt = self.env['automobile.rc.book'].search_count(dom)
+        if role['can_rto'] and not role['is_manager'] and self._has_cru('automobile.rto.registration'):
+            dom = [('state', '=', 'registered'), ('rc_state', '=', 'pending')]
+            cnt = self.env['automobile.rto.registration'].search_count(dom)
             queue.append({
                 'waiting_on': _('RTO Team'),
                 'item': _('RC books pending issue'),
                 'count': cnt,
                 'severity': 'warning' if cnt else 'neutral',
-                'action': {'name': _('Pending RC Books'), 'res_model': 'automobile.rc.book', 'domain': dom},
+                'action': {'name': _('Pending Digital RC'), 'res_model': 'automobile.rto.registration', 'domain': dom},
             })
 
         if role['can_fleet'] and not role['can_crm_sales'] and self._has_read('stock.picking'):

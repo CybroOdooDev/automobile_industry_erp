@@ -46,27 +46,25 @@ class SaleOrderLine(models.Model):
         selection=AUTOMOBILE_LINE_TYPES,
         string='Automobile Line Type',
         default='other',
-        help='Current selection for automobile line type.',
+        help='Classifies the quotation line (Vehicle, Accessory, Road Tax, Insurance, RTO, Fancy Number, HSRP, Discount, Trade-In, or Test Drive Extra KM) for pricing and section rules.',
     )
     automobile_section_key = fields.Selection(
         selection=AUTOMOBILE_SECTION_KEYS,
         string='Automobile Section',
         copy=True,
-        help='Current selection for automobile section.',
+        help='Groups order lines under standard dealership quotation sections.',
     )
     job_card_line_id = fields.Many2one(
         'automobile.job.card.line',
         string='Job Card Customisation Line',
         copy=False,
         ondelete='set null',
-        help='Job Card Customisation Line linked to this record.',
     )
     trade_in_id = fields.Many2one(
         'automobile.trade.in',
         string='Trade-In Record',
         copy=False,
         ondelete='set null',
-        help='Trade-In Record linked to this record.',
     )
     test_drive_id = fields.Many2one(
         'automobile.test.drive',
@@ -225,4 +223,15 @@ class SaleOrderLine(models.Model):
         return res
 
     def _action_launch_stock_rule(self, *, previous_product_uom_qty=False):
+        """Defer Delivery Order procurement for automobile orders until a Fleet Vehicle is allotted."""
+        if not self.env.context.get('allow_automobile_delivery_procurement'):
+            deferred = self.filtered(
+                lambda l: l.order_id and l.order_id.is_automobile_order and not l.order_id.fleet_vehicle_id
+            )
+            proceed = self - deferred
+            if not proceed:
+                return True
+            return super(SaleOrderLine, proceed)._action_launch_stock_rule(
+                previous_product_uom_qty=previous_product_uom_qty,
+            )
         return super()._action_launch_stock_rule(previous_product_uom_qty=previous_product_uom_qty)

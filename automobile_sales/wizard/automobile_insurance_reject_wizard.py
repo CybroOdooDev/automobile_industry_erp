@@ -14,6 +14,7 @@ class AutomobileInsuranceRejectWizard(models.TransientModel):
         required=True,
         readonly=True,
         ondelete='cascade',
+        help='Insurance Policy request being marked as rejected by the insurer/agent.',
     )
     rejection_reason = fields.Text(
         string='Agent Rejection Reason',

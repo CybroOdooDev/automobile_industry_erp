@@ -35,7 +35,7 @@ class TestAutomobileDealershipWorkflow(TransactionCase):
         cls.user_quality = _make_user('td_quality', 'group_quality_team')
         cls.user_quality_insp = _make_user('td_quality_insp', 'group_quality_inspector')
         cls.user_rto = _make_user('td_rto', 'group_rto_registration')
-        cls.user_fleet = _make_user('td_fleet', 'group_automobile_fleet_mrp')
+        cls.user_fleet = _make_user('td_fleet', 'group_automobile_inventory_manager')
 
         cls.employee_driver = cls.env['hr.employee'].create({
             'name': 'Test Drive Driver',
@@ -159,7 +159,7 @@ class TestAutomobileDealershipWorkflow(TransactionCase):
         return rto
 
     def test_01_fleet_variants_and_per_variant_pricing(self):
-        """Fleet Officer can create vehicle models/brands/categories & Fleet records with per-variant pricing."""
+        """Inventory Manager can create vehicle models/brands/categories & Fleet records with per-variant pricing."""
         brand_h = self.env['fleet.vehicle.model.brand'].with_user(self.user_fleet).create({'name': 'Hyundai'})
         cat_suv = self.env['fleet.vehicle.model.category'].with_user(self.user_fleet).create({'name': 'SUV'})
         creta_model = self.env['fleet.vehicle.model'].with_user(self.user_fleet).create({
@@ -1825,7 +1825,7 @@ class TestAutomobileDealershipWorkflow(TransactionCase):
             rto.unlink()
 
     def test_04_model_attribute_variant_builder(self):
-        """Fleet Officer configures attributes directly on fleet.vehicle.model and auto-generates product variants."""
+        """Inventory Manager configures attributes directly on fleet.vehicle.model and auto-generates product variants."""
         attr_trim = self.env.ref('automobile_sales.attr_vehicle_trim')
         attr_trans = self.env.ref('automobile_sales.attr_vehicle_transmission')
         val_ex = self.env['product.attribute.value'].with_user(self.user_fleet).create({

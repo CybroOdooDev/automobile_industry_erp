@@ -5,25 +5,55 @@
         <field name="model">fleet.vehicle</field>
         <field name="inherit_id" ref="fleet.fleet_vehicle_view_form"/>
         <field name="arch" type="xml">
-            <!-- Filter statusbar stages dynamically based on Dealership Role -->
+            <!-- Lock statusbar stages (automatic transitions only) & add Showroom <-> Demo buttons -->
             <xpath expr="//header/field[@name='state_id']" position="before">
                 <field name="available_state_ids" invisible="1"/>
+                <field name="is_in_showroom_stock" invisible="1"/>
+                <field name="is_demo_test_drive" invisible="1"/>
+                <field name="has_test_drive_usage" invisible="1"/>
+                <field name="can_move_back_to_showroom" invisible="1"/>
+                <button name="action_move_to_demo_test_drive"
+                        string="Move to Demo Test Drive"
+                        type="object"
+                        class="btn-primary"
+                        groups="automobile_sales.group_automobile_inventory_manager,automobile_sales.group_automobile_admin,base.group_system"
+                        invisible="not is_in_showroom_stock"/>
+                <button name="action_move_to_showroom_stock"
+                        string="Move Back to Showroom Stock"
+                        type="object"
+                        class="btn-secondary"
+                        groups="automobile_sales.group_automobile_inventory_manager,automobile_sales.group_automobile_admin,base.group_system"
+                        invisible="not can_move_back_to_showroom"/>
             </xpath>
             <xpath expr="//header/field[@name='state_id']" position="attributes">
                 <attribute name="domain">[('id', 'in', available_state_ids)]</attribute>
+                <attribute name="options">{'clickable': '0'}</attribute>
+                <attribute name="readonly">1</attribute>
+            </xpath>
+            <xpath expr="//header" position="after">
+                <div class="alert alert-info mb-0" role="alert"
+                     invisible="not is_demo_test_drive or not has_test_drive_usage">
+                    <strong>Demo Vehicle Used in Test Drive:</strong>
+                    This vehicle has Test Drive / odometer history and cannot be moved back to <strong>In Showroom Stock</strong>.
+                </div>
             </xpath>
 
             <!-- Select Parent Model first, then Child Model filtered by Parent -->
             <xpath expr="//field[@name='model_id']" position="before">
-                <field name="parent_model_id" placeholder="Select Parent Model..." class="w-100"/>
+                <field name="parent_model_id" required="1" placeholder="Select Parent Model..." class="w-100"/>
             </xpath>
             <xpath expr="//field[@name='model_id']" position="attributes">
                 <attribute name="string">Child Model</attribute>
+                <attribute name="required">1</attribute>
                 <attribute name="domain">[('parent_model', '!=', False), ('parent_model', '=', parent_model_id)]</attribute>
                 <attribute name="placeholder">Select Child Model...</attribute>
             </xpath>
+            <xpath expr="//field[@name='vin_sn']" position="attributes">
+                <attribute name="required">1</attribute>
+                <attribute name="placeholder">Enter Chassis / VIN Number...</attribute>
+            </xpath>
             <xpath expr="//field[@name='vin_sn']" position="after">
-                <field name="engine_number"/>
+                <field name="engine_number" required="1" placeholder="Enter Engine Number..."/>
                 <field name="lot_id" readonly="1" invisible="not lot_id"/>
             </xpath>
 
@@ -42,25 +72,32 @@
             <xpath expr="//group[field[@name='driver_id']]" position="after">
                 <group string="Customer &amp; Dealership" name="automobile_dealership_group">
                     <field name="customer_id" placeholder="Select Customer..."/>
-                    <field name="vehicle_role"/>
+                    <field name="vehicle_role" readonly="1" force_save="1"/>
                     <field name="test_drive_extra_charge_per_km"
                            widget="monetary"
                            options="{'currency_field': 'currency_id'}"
                            invisible="vehicle_role != 'demo_test_drive'"/>
                     <field name="car_value" string="Ex-Showroom Price" widget="monetary" options="{'currency_field': 'currency_id'}"/>
-                    <field name="product_id" domain="[('fleet_model_id', '=?', model_id), ('is_vehicle', '=', True)]" options="{'no_create': True, 'no_create_edit': True}"/>
+                    <field name="product_id" required="1" domain="[('fleet_model_id', '=?', model_id), ('is_vehicle', '=', True)]" options="{'no_create': True, 'no_create_edit': True}"/>
+                    <field name="vendor_id" options="{'no_create': True, 'no_create_edit': True}" placeholder="Vendor from Purchase..."/>
                     <field name="sale_order_id" readonly="1" invisible="not sale_order_id"/>
                     <field name="trade_in_id" readonly="1" invisible="not trade_in_id"/>
-                    <field name="rto_id" readonly="1" invisible="not rto_id"/>
+                    <field name="rto_id" readonly="1" invisible="not rto_id"
+                           groups="automobile_sales.group_rto_registration,automobile_sales.group_automobile_salesperson,automobile_sales.group_automobile_sales_manager,automobile_sales.group_quality_inspector,automobile_sales.group_automobile_admin,base.group_system"/>
                     <field name="rto_state" widget="badge"
                            decoration-success="rto_state in ('registered', 'completed')"
                            decoration-danger="rto_state == 'cancelled'"
-                           readonly="1" invisible="not rto_id"/>
+                           readonly="1" invisible="not rto_id"
+                           groups="automobile_sales.group_rto_registration,automobile_sales.group_automobile_salesperson,automobile_sales.group_automobile_sales_manager,automobile_sales.group_quality_inspector,automobile_sales.group_automobile_admin,base.group_system"/>
                     <field name="insurance_policy_state" invisible="1"/>
-                    <field name="insurance_policy_id" readonly="1" invisible="not insurance_policy_id or insurance_policy_state != 'issued'"/>
-                    <field name="insurance_company_id" readonly="1" invisible="not insurance_company_id or insurance_policy_state != 'issued'"/>
-                    <field name="insurance_policy_number" readonly="1" invisible="not insurance_policy_number or insurance_policy_state != 'issued'"/>
-                    <field name="insurance_expiry_date" readonly="1" invisible="not insurance_expiry_date or insurance_policy_state != 'issued'"/>
+                    <field name="insurance_policy_id" readonly="1" invisible="not insurance_policy_id or insurance_policy_state != 'issued'"
+                           groups="automobile_sales.group_automobile_salesperson,automobile_sales.group_automobile_sales_manager,automobile_sales.group_automobile_admin,base.group_system"/>
+                    <field name="insurance_company_id" readonly="1" invisible="not insurance_company_id or insurance_policy_state != 'issued'"
+                           groups="automobile_sales.group_automobile_salesperson,automobile_sales.group_automobile_sales_manager,automobile_sales.group_automobile_admin,base.group_system"/>
+                    <field name="insurance_policy_number" readonly="1" invisible="not insurance_policy_number or insurance_policy_state != 'issued'"
+                           groups="automobile_sales.group_automobile_salesperson,automobile_sales.group_automobile_sales_manager,automobile_sales.group_automobile_admin,base.group_system"/>
+                    <field name="insurance_expiry_date" readonly="1" invisible="not insurance_expiry_date or insurance_policy_state != 'issued'"
+                           groups="automobile_sales.group_automobile_salesperson,automobile_sales.group_automobile_sales_manager,automobile_sales.group_automobile_admin,base.group_system"/>
                     <field name="company_id" groups="base.group_multi_company" placeholder="Visible to all"/>
                 </group>
             </xpath>
@@ -70,6 +107,7 @@
                         type="object"
                         class="oe_stat_button"
                         icon="inventory_2"
+                        groups="stock.group_stock_user,sales_team.group_sale_salesman,automobile_sales.group_automobile_salesperson,automobile_sales.group_automobile_sales_manager,automobile_sales.group_automobile_inventory_manager,automobile_sales.group_automobile_admin,base.group_system"
                         invisible="not product_id">
                     <div class="o_stat_info">
                         <span class="o_stat_value"><field name="stock_qty_available"/></span>
@@ -80,6 +118,7 @@
                         type="object"
                         class="oe_stat_button"
                         icon="shopping_cart"
+                        groups="automobile_sales.group_automobile_salesperson,automobile_sales.group_automobile_sales_manager,automobile_sales.group_automobile_inventory_manager,automobile_sales.group_automobile_admin,sales_team.group_sale_salesman,base.group_system"
                         invisible="not sale_order_id">
                     <div class="o_stat_info">
                         <span class="o_stat_text">Sales Order</span>
@@ -90,6 +129,7 @@
                         type="object"
                         class="oe_stat_button"
                         icon="security"
+                        groups="automobile_sales.group_automobile_salesperson,automobile_sales.group_automobile_sales_manager,automobile_sales.group_automobile_admin,base.group_system"
                         invisible="issued_insurance_count == 0 and insurance_policy_state != 'issued'">
                     <field name="issued_insurance_count" widget="statinfo" string="Insurance"/>
                 </button>
@@ -97,6 +137,7 @@
                         type="object"
                         class="oe_stat_button"
                         icon="badge"
+                        groups="automobile_sales.group_rto_registration,automobile_sales.group_automobile_salesperson,automobile_sales.group_automobile_sales_manager,automobile_sales.group_automobile_admin,base.group_system"
                         invisible="not rto_id">
                     <div class="o_stat_info">
                         <span class="o_stat_text">RTO</span>
@@ -194,6 +235,7 @@
             </xpath>
             <xpath expr="//notebook" position="inside">
                 <page string="Insurance" name="page_insurance"
+                      groups="automobile_sales.group_automobile_salesperson,automobile_sales.group_automobile_sales_manager,automobile_sales.group_automobile_admin,base.group_system"
                       invisible="insurance_policy_state != 'issued'">
                     <group>
                         <group string="Active Insurance Policy">
@@ -216,7 +258,9 @@
                         </group>
                     </group>
                 </page>
-                <page string="RTO Registration" name="page_rto" invisible="not rto_id">
+                <page string="RTO Registration" name="page_rto"
+                      groups="automobile_sales.group_rto_registration,automobile_sales.group_automobile_salesperson,automobile_sales.group_automobile_sales_manager,automobile_sales.group_quality_inspector,automobile_sales.group_automobile_admin,base.group_system"
+                      invisible="not rto_id">
                     <group>
                         <group string="Registration Details">
                             <field name="rto_id" readonly="1"/>
@@ -236,7 +280,8 @@
                                    decoration-warning="rto_rc_state == 'pending'"
                                    readonly="1" invisible="not rto_rc_state"/>
                             <field name="rto_rc_number" readonly="1" invisible="not rto_rc_number"/>
-                            <field name="rto_license_plate_id" readonly="1" invisible="not rto_license_plate_id"/>
+                            <field name="rto_license_plate_id" readonly="1" invisible="not rto_license_plate_id"
+                                   groups="automobile_sales.group_automobile_salesperson,automobile_sales.group_automobile_sales_manager,automobile_sales.group_automobile_admin,base.group_system"/>
                         </group>
                     </group>
                 </page>
@@ -267,11 +312,13 @@
                 <field name="airbag_count" optional="hide"/>
                 <field name="car_value" string="Ex-Showroom Price" widget="monetary" options="{'currency_field': 'currency_id'}" optional="show"/>
                 <field name="product_id" optional="show" readonly="1"/>
+                <field name="vendor_id" optional="show"/>
                 <field name="sale_order_id" optional="hide" readonly="1"/>
                 <field name="insurance_company_id" optional="hide" readonly="1"/>
                 <field name="insurance_policy_number" optional="hide" readonly="1"/>
                 <field name="insurance_expiry_date" optional="hide" readonly="1"/>
-                <field name="rto_id" optional="hide" readonly="1"/>
+                <field name="rto_id" optional="hide" readonly="1"
+                       groups="automobile_sales.group_rto_registration,automobile_sales.group_automobile_salesperson,automobile_sales.group_automobile_sales_manager,automobile_sales.group_quality_inspector,automobile_sales.group_automobile_admin,base.group_system"/>
                 <field name="rto_state" widget="badge" optional="hide" readonly="1"/>
             </xpath>
         </field>
@@ -287,9 +334,11 @@
             </xpath>
             <xpath expr="//field[@name='model_id']" position="after">
                 <field name="customer_id"/>
+                <field name="vendor_id"/>
                 <field name="insurance_policy_number"/>
                 <field name="insurance_company_id"/>
-                <field name="rto_id"/>
+                <field name="rto_id"
+                       groups="automobile_sales.group_rto_registration,automobile_sales.group_automobile_salesperson,automobile_sales.group_automobile_sales_manager,automobile_sales.group_quality_inspector,automobile_sales.group_automobile_admin,base.group_system"/>
                 <field name="rto_application_no"/>
             </xpath>
             <xpath expr="//filter[@name='available']" position="after">
@@ -303,6 +352,7 @@
             <xpath expr="//group" position="inside">
                 <filter string="Parent Model" name="groupby_parent_model" context="{'group_by': 'parent_model_id'}"/>
                 <filter string="Customer" name="groupby_customer" context="{'group_by': 'customer_id'}"/>
+                <filter string="Vendor" name="groupby_vendor" context="{'group_by': 'vendor_id'}"/>
                 <filter string="Category" name="groupby_category" context="{'group_by': 'category_id'}"/>
                 <filter string="Dealership Role" name="groupby_role" context="{'group_by': 'vehicle_role'}"/>
                 <filter string="Product Variant" name="groupby_product" context="{'group_by': 'product_id'}"/>
@@ -317,6 +367,8 @@
         <field name="arch" type="xml">
             <xpath expr="//kanban" position="attributes">
                 <attribute name="default_group_by">vehicle_role</attribute>
+                <attribute name="records_draggable">0</attribute>
+                <attribute name="group_create">0</attribute>
             </xpath>
             <xpath expr="//field[@name='tag_ids']" position="after">
                 <div class="d-flex flex-wrap gap-1 mt-1">
@@ -352,11 +404,12 @@
         <field name="arch" type="xml">
             <xpath expr="//sheet" position="before">
                 <header>
-<!--                    <button name="action_sync_product_variants"-->
-<!--                            string="Generate / Sync Product Variants"-->
-<!--                            type="object"-->
-<!--                            class="btn-primary"-->
-<!--                            groups="automobile_sales.group_automobile_fleet_mrp,automobile_sales.group_automobile_sales_manager,automobile_sales.group_automobile_admin"/>-->
+                    <button name="action_create_purchase_order"
+                            string="Create Purchase Order"
+                            type="object"
+                            class="btn-primary"
+                            groups="automobile_sales.group_automobile_inventory_manager,purchase.group_purchase_user,automobile_sales.group_automobile_admin,base.group_system"
+                            invisible="not parent_model"/>
                 </header>
             </xpath>
             <!-- Show Vehicles Kanban smart button on both Parent and Child Models -->
@@ -364,7 +417,8 @@
                 <button name="action_model_vehicle"
                         type="object"
                         icon="directions_car"
-                        class="oe_stat_button">
+                        class="oe_stat_button"
+                        groups="fleet.fleet_group_user,automobile_sales.group_automobile_admin,base.group_system">
                     <field name="vehicle_count" widget="statinfo" string="Vehicles"/>
                 </button>
             </xpath>
@@ -373,6 +427,7 @@
                         type="object"
                         icon="directions_car"
                         class="oe_stat_button"
+                        groups="fleet.fleet_group_user,automobile_sales.group_automobile_admin,base.group_system"
                         invisible="parent_model">
                     <field name="child_model_count" widget="statinfo" string="Child Models"/>
                 </button>
@@ -380,6 +435,7 @@
                         type="object"
                         icon="inventory_2"
                         class="oe_stat_button"
+                        groups="stock.group_stock_user,sales_team.group_sale_salesman,automobile_sales.group_automobile_salesperson,automobile_sales.group_automobile_sales_manager,automobile_sales.group_automobile_inventory_manager,automobile_sales.group_automobile_admin,base.group_system"
                         invisible="not parent_model">
                     <field name="product_variant_count" widget="statinfo" string="Product"/>
                 </button>
@@ -387,11 +443,20 @@
                         type="object"
                         icon="storefront"
                         class="oe_stat_button"
+                        groups="stock.group_stock_user,sales_team.group_sale_salesman,automobile_sales.group_automobile_salesperson,automobile_sales.group_automobile_sales_manager,automobile_sales.group_automobile_inventory_manager,automobile_sales.group_automobile_admin,base.group_system"
                         invisible="not parent_model">
                     <div class="o_stat_info">
                         <span class="o_stat_value"><field name="qty_available"/></span>
                         <span class="o_stat_text">On Hand</span>
                     </div>
+                </button>
+                <button name="action_view_purchase_orders"
+                        type="object"
+                        icon="receipt_long"
+                        class="oe_stat_button"
+                        groups="automobile_sales.group_automobile_inventory_manager,purchase.group_purchase_user,automobile_sales.group_automobile_admin,base.group_system"
+                        invisible="not parent_model or purchase_order_count == 0">
+                    <field name="purchase_order_count" widget="statinfo" string="Purchase Orders"/>
                 </button>
             </xpath>
 
@@ -542,10 +607,18 @@
                             <field name="min_qty" optional="show"/>
                             <field name="delay" optional="show"/>
                             <field name="company_id" groups="base.group_multi_company" optional="hide"/>
+                            <button name="action_create_purchase_order"
+                                    string="Create PO"
+                                    type="object"
+                                    class="btn-link"
+                                    icon="fa-shopping-cart"
+                                    groups="automobile_sales.group_automobile_inventory_manager,purchase.group_purchase_user,automobile_sales.group_automobile_admin,base.group_system"/>
                         </list>
                     </field>
                 </page>
-                <page string="On-Hand Stock" name="page_on_hand_stock" invisible="not parent_model">
+                <page string="On-Hand Stock" name="page_on_hand_stock"
+                      groups="stock.group_stock_user,sales_team.group_sale_salesman,automobile_sales.group_automobile_salesperson,automobile_sales.group_automobile_sales_manager,automobile_sales.group_automobile_inventory_manager,automobile_sales.group_automobile_admin,base.group_system"
+                      invisible="not parent_model">
                     <field name="stock_quant_ids" readonly="1" nolabel="1">
                         <list create="false" edit="false" delete="false">
                             <field name="lot_id" string="Serial Number"/>

@@ -16,12 +16,10 @@ class AutomobilePdiOverrideWizard(models.TransientModel):
         required=True,
         readonly=True,
         ondelete='cascade',
-        help='PDI Record linked to this record.',
     )
     failed_line_summary = fields.Text(
         string='Failed Checklist Items',
         compute='_compute_failed_line_summary',
-        help='Failed Checklist Items for this record.',
     )
     override_reason = fields.Text(
         string='Reason for Override & Approval',

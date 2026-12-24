@@ -26,6 +26,7 @@
                                 type="object"
                                 class="oe_stat_button"
                                 icon="security"
+                                groups="automobile_sales.group_automobile_salesperson,automobile_sales.group_automobile_sales_manager,automobile_sales.group_rto_registration,automobile_sales.group_automobile_admin,base.group_system"
                                 invisible="not id">
                             <field name="policy_count" widget="statinfo" string="Policies"/>
                         </button>

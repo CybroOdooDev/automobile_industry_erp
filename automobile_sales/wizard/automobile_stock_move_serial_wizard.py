@@ -32,6 +32,7 @@ class AutomobileStockMoveSerialWizard(models.TransientModel):
         related='move_id.product_uom_qty',
         string='Demand',
         readonly=True,
+        help='Total units expected on this receipt line; each unit requires its own Chassis No. and Engine No. row.',
     )
     state = fields.Selection(
         related='move_id.state',
@@ -44,6 +45,7 @@ class AutomobileStockMoveSerialWizard(models.TransientModel):
         'automobile.stock.move.serial.wizard.line',
         'wizard_id',
         string='Unit Details',
+        help='Enter one unique Chassis No. and Engine No. pair per physical unit being received.',
     )
 
     @api.depends('move_id.state')
@@ -183,17 +185,26 @@ class AutomobileStockMoveSerialWizardLine(models.TransientModel):
         'stock.lot',
         string='Serial Number',
         readonly=True,
+        help='Generated or existing serial lot record created when the receipt is validated.',
     )
-    chassis_number = fields.Char(string='Chassis No.')
-    engine_number = fields.Char(string='Engine No.')
+    chassis_number = fields.Char(
+        string='Chassis No.',
+        help="Enter the manufacturer's unique Chassis / VIN number for this unit; must not duplicate any existing unit.",
+    )
+    engine_number = fields.Char(
+        string='Engine No.',
+        help="Enter the manufacturer's unique Engine number for this unit; must not duplicate any existing unit.",
+    )
     serial_preview = fields.Char(
         string='Serial Number (Preview)',
         compute='_compute_serial_preview',
+        help='Read-only preview of the combined serial number ("Chassis No. / Engine No.") that will be assigned on validation.',
     )
     quantity = fields.Float(
         string='Quantity',
         default=1.0,
         readonly=True,
+        help='Fixed at 1.0 unit per unique Chassis & Engine serial number.',
     )
 
     @api.depends('lot_id', 'lot_id.name', 'chassis_number', 'engine_number')
@@ -235,10 +246,7 @@ class AutomobileStockMoveSerialWizardLine(models.TransientModel):
             return _('%sDuplicate Chassis No. "%s" in popup.', row_prefix, chassis)
         if seen_engines is not None and engine and engine.casefold() in seen_engines:
             return _('%sDuplicate Engine No. "%s" in popup.', row_prefix, engine)
-        if seen_engines is not None and chassis and chassis.casefold() in seen_engines:
-            return _('%sChassis No. "%s" matches an Engine No. in another row.', row_prefix, chassis)
-        if seen_chassis is not None and engine and engine.casefold() in seen_chassis:
-            return _('%sEngine No. "%s" matches a Chassis No. in another row.', row_prefix, engine)
+
 
         if seen_chassis is None and seen_engines is None:
             for sib in self._other_sibling_lines():
@@ -247,13 +255,11 @@ class AutomobileStockMoveSerialWizardLine(models.TransientModel):
                 if field_changed != 'engine' and chassis:
                     if sib_c and sib_c.casefold() == chassis.casefold():
                         return _('Duplicate Chassis No. "%s" already entered in another row of this popup.', chassis)
-                    if sib_e and sib_e.casefold() == chassis.casefold():
-                        return _('Chassis No. "%s" matches an Engine No. entered in another row of this popup.', chassis)
+
                 if field_changed != 'chassis' and engine:
                     if sib_e and sib_e.casefold() == engine.casefold():
                         return _('Duplicate Engine No. "%s" already entered in another row of this popup.', engine)
-                    if sib_c and sib_c.casefold() == engine.casefold():
-                        return _('Engine No. "%s" matches a Chassis No. entered in another row of this popup.', engine)
+
 
         for other_ml in self._other_picking_lines():
             other_c = (other_ml.chassis_number or (other_ml.lot_id.chassis_number if other_ml.lot_id else '') or '').strip()

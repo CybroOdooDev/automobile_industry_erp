@@ -49,6 +49,12 @@
                             invisible="state in ('done', 'not_interested', 'cancelled')"/>
                     <field name="state" widget="statusbar" statusbar_visible="draft,scheduled,done,not_interested"/>
                 </header>
+                <div class="alert alert-danger mb-0"
+                     role="alert"
+                     invisible="not has_schedule_conflict or state not in ('draft', 'scheduled')">
+                    <strong>Vehicle Schedule Clash:</strong>
+                    <field name="schedule_conflict_message" readonly="1" class="d-block mt-1 mb-0"/>
+                </div>
                 <div class="alert alert-warning mb-0"
                      role="alert"
                      invisible="extra_charge_payment_state != 'unpaid'">
@@ -70,13 +76,16 @@
                     <field name="currency_id" invisible="1"/>
                     <field name="km_limit_exceeded" invisible="1"/>
                     <field name="can_pay_extra_charge_directly" invisible="1"/>
-                    <field name="extra_charge_payment_id" invisible="1"/>
+                    <field name="has_schedule_conflict" invisible="1"/>
+                    <field name="extra_charge_payment_id" invisible="1"
+                           groups="account.group_account_invoice,account.group_account_readonly,automobile_sales.group_automobile_admin,base.group_system"/>
                     <div class="oe_button_box" name="button_box">
                         <button name="action_view_lead"
                                 type="object"
                                 class="oe_stat_button"
                                 icon="star"
                                 icon_class="oi-filled"
+                                groups="automobile_sales.group_automobile_salesperson,automobile_sales.group_trade_employee,automobile_sales.group_trade_in_inspector,automobile_sales.group_automobile_sales_manager,automobile_sales.group_automobile_admin,sales_team.group_sale_salesman,base.group_system"
                                 invisible="not lead_id">
                             <div class="o_stat_info">
                                 <span class="o_stat_text">Opportunity</span>
@@ -86,6 +95,7 @@
                                 type="object"
                                 class="oe_stat_button"
                                 icon="directions_car"
+                                groups="automobile_sales.group_automobile_salesperson,automobile_sales.group_automobile_sales_manager,automobile_sales.group_trade_employee,automobile_sales.group_trade_in_inspector,automobile_sales.group_automobile_inventory_manager,automobile_sales.group_automobile_admin,base.group_system"
                                 invisible="not job_card_id">
                             <div class="o_stat_info">
                                 <span class="o_stat_text">Job Card</span>
@@ -105,6 +115,7 @@
                                 type="object"
                                 class="oe_stat_button"
                                 icon="credit_card"
+                                groups="account.group_account_invoice,account.group_account_readonly,automobile_sales.group_automobile_admin,base.group_system"
                                 invisible="not extra_charge_payment_id">
                             <div class="o_stat_info">
                                 <span class="o_stat_text">Extra KM Payment</span>
@@ -115,6 +126,7 @@
                                 type="object"
                                 class="oe_stat_button"
                                 icon="edit_square"
+                                groups="automobile_sales.group_automobile_salesperson,automobile_sales.group_automobile_sales_manager,automobile_sales.group_automobile_inventory_manager,automobile_sales.group_automobile_admin,sales_team.group_sale_salesman,base.group_system"
                                 invisible="not extra_charge_sale_order_id">
                             <div class="o_stat_info">
                                 <span class="o_stat_text">Quotation</span>
@@ -133,7 +145,9 @@
                             <field name="partner_id" readonly="state != 'draft'"/>
                             <field name="customer_email" widget="email" readonly="1"/>
                             <field name="customer_phone" widget="phone" readonly="1"/>
-                            <field name="fleet_vehicle_id" readonly="state != 'draft'"/>
+                            <field name="fleet_vehicle_id"
+                                   readonly="state != 'draft'"
+                                   options="{'no_create': True, 'no_create_edit': True}"/>
                             <field name="employee_id" readonly="state != 'draft'"/>
                             <field name="location" readonly="state != 'draft'" placeholder="e.g. Showroom / Customer Address"/>
                             <field name="scheduled_start"
@@ -195,12 +209,17 @@
                         </group>
                     </group>
                     <notebook>
+                        <page string="Vehicle Schedule"
+                              name="page_vehicle_schedule"
+                              invisible="not fleet_vehicle_id or state not in ('draft', 'scheduled')">
+                            <field name="vehicle_booked_slots_html" readonly="1" nolabel="1"/>
+                        </page>
                         <page string="Extra KM Payment"
                               name="page_extra_charge_payment"
                               invisible="state not in ('done', 'not_interested') or not km_limit_exceeded or extra_charge_amount &lt;= 0">
                             <group>
                                 <group string="Direct Payment"
-                                       invisible="not can_pay_extra_charge_directly and not extra_charge_payment_id">
+                                       invisible="not can_pay_extra_charge_directly and extra_charge_payment_mode != 'direct_payment'">
                                     <field name="extra_charge_journal_id"
                                            options="{'no_create': True}"
                                            readonly="not can_pay_extra_charge_directly"/>
@@ -246,6 +265,7 @@
                 <field name="employee_id"/>
                 <field name="location" optional="show"/>
                 <field name="scheduled_start"/>
+                <field name="scheduled_end" optional="show"/>
                 <field name="start_odometer"/>
                 <field name="end_odometer"/>
                 <field name="currency_id" column_invisible="True"/>

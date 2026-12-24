@@ -26,7 +26,6 @@ class AutomobilePdi(models.Model):
         copy=False,
         default=lambda self: _('New'),
         tracking=True,
-        help='PDI Reference for this record.',
     )
     company_id = fields.Many2one(
         'res.company',
@@ -35,7 +34,6 @@ class AutomobilePdi(models.Model):
         default=lambda self: self.env.company,
         index=True,
         tracking=True,
-        help='Company linked to this record.',
     )
     sale_order_id = fields.Many2one(
         'sale.order',
@@ -44,35 +42,33 @@ class AutomobilePdi(models.Model):
         ondelete='cascade',
         domain="[('id', 'in', available_sale_order_ids)]",
         tracking=True,
-        help='Sales Order linked to this record.',
+        help='Confirmed automobile Sales Order requiring Pre-Delivery Inspection before vehicle handover.',
     )
     picking_id = fields.Many2one(
         'stock.picking',
         string='Delivery Order',
         copy=False,
         tracking=True,
-        help='Delivery Order linked to this record.',
+        help='Outgoing delivery order whose validation is gated until this PDI passes.',
     )
     partner_id = fields.Many2one(
         'res.partner',
         string='Customer',
         index=True,
         tracking=True,
-        help='Customer linked to this PDI record.',
     )
     fleet_vehicle_id = fields.Many2one(
         'fleet.vehicle',
         string='Vehicle Variant',
         domain="[('id', 'in', available_fleet_vehicle_ids)]",
         tracking=True,
-        help='Vehicle Variant (Fleet Vehicle) linked to this PDI record.',
+        help='Specific physical Fleet Vehicle (VIN) undergoing this Pre-Delivery Inspection.',
     )
     vin_sn = fields.Char(
         related='fleet_vehicle_id.vin_sn',
         string='VIN Number',
         store=True,
         readonly=True,
-        help='VIN / Chassis Number referenced from the selected Fleet Vehicle.',
     )
     fleet_model_id = fields.Many2one(
         'fleet.vehicle.model',
@@ -81,7 +77,6 @@ class AutomobilePdi(models.Model):
         store=True,
         readonly=False,
         tracking=True,
-        help='Vehicle Model resolved from Sales Order or Fleet Vehicle.',
     )
     vehicle_product_id = fields.Many2one(
         'product.product',
@@ -89,26 +84,25 @@ class AutomobilePdi(models.Model):
         compute='_compute_vehicle_product_id',
         store=True,
         readonly=True,
-        help='Vehicle Product resolved from Sales Order, Vehicle Model, or Fleet Vehicle.',
     )
     available_fleet_vehicle_ids = fields.Many2many(
         'fleet.vehicle',
         string='Available Fleet Vehicles',
         compute='_compute_available_vehicle_options',
-        help='Fleet vehicles available based on selected customer or sales order.',
+        compute_sudo=True,
     )
     available_sale_order_ids = fields.Many2many(
         'sale.order',
         string='Available Sales Orders',
         compute='_compute_available_vehicle_options',
-        help='Confirmed automobile sales orders available for selection.',
+        compute_sudo=True,
     )
     quality_user_id = fields.Many2one(
         'res.users',
         string='Assigned Inspection Employee',
         domain=lambda self: self._get_quality_team_domain(),
         tracking=True,
-        help='Assigned Inspection Employee linked to this record.',
+        help='Technician or quality team member assigned to perform the physical PDI checklist.',
     )
     inspector_id = fields.Many2one(
         'res.users',
@@ -116,31 +110,28 @@ class AutomobilePdi(models.Model):
         default=lambda self: self._resolve_default_inspector(),
         domain=lambda self: self._get_quality_inspector_domain(),
         tracking=True,
-        help='Quality Inspector linked to this record.',
+        help='Supervisor responsible for reviewing submitted checklists and approving, overriding, or failing the PDI.',
     )
     inspector_role = fields.Char(
         string='Inspector Role',
         compute='_compute_inspector_role',
-        help='Inspector Role for this record.',
     )
     inspection_date = fields.Datetime(
         string='Inspection Date',
         default=fields.Datetime.now,
         tracking=True,
-        help='Inspection Date for this record.',
     )
     inspection_deadline = fields.Datetime(
         string='Inspection Deadline',
         copy=False,
         tracking=True,
-        help='Inspection Deadline for this record.',
+        help='Target date and time by which the assigned employee must complete and submit the checklist.',
     )
     employee_notified = fields.Boolean(
         string='Inspection Employee Notified',
         copy=False,
         readonly=True,
         tracking=True,
-        help='Indicates whether inspection employee notified is enabled or active.',
     )
     state = fields.Selection(
         selection=[
@@ -155,21 +146,19 @@ class AutomobilePdi(models.Model):
         default='draft',
         required=True,
         tracking=True,
-        help='Current selection for pdi status.',
     )
     line_ids = fields.One2many(
         'automobile.pdi.line',
         'pdi_id',
         string='Checklist Items',
-        help='Related checklist items associated with this record.',
     )
-    notes = fields.Text(string='Inspection Notes', tracking=True, help='Inspection Notes for this record.')
+    notes = fields.Text(string='Inspection Notes', tracking=True)
     override_reason = fields.Text(
         string='Failed Check Override Reason',
         readonly=True,
         copy=False,
         tracking=True,
-        help='Failed Check Override Reason for this record.',
+        help='Audit explanation recorded by the Quality Inspector when approving a PDI despite one or more failed checklist items.',
     )
     overridden_by_id = fields.Many2one(
         'res.users',
@@ -177,14 +166,12 @@ class AutomobilePdi(models.Model):
         readonly=True,
         copy=False,
         tracking=True,
-        help='Overridden By linked to this record.',
     )
     override_date = fields.Datetime(
         string='Override Date & Time',
         readonly=True,
         copy=False,
         tracking=True,
-        help='Override Date & Time for this record.',
     )
     attempt_number = fields.Integer(
         string='Attempt #',
@@ -192,7 +179,7 @@ class AutomobilePdi(models.Model):
         readonly=True,
         copy=False,
         tracking=True,
-        help='Attempt # value recorded for this record.',
+        help='Sequential PDI inspection attempt number for this vehicle (increments on Re-PDI after a failure).',
     )
     previous_pdi_ids = fields.Many2many(
         'automobile.pdi',
@@ -204,7 +191,6 @@ class AutomobilePdi(models.Model):
         copy=False,
         tracking=True,
         groups='automobile_sales.group_quality_inspector,automobile_sales.group_automobile_admin,base.group_system',
-        help='Related previous failed pdis associated with this record.',
     )
     followup_pdi_ids = fields.Many2many(
         'automobile.pdi',
@@ -215,7 +201,6 @@ class AutomobilePdi(models.Model):
         readonly=True,
         copy=False,
         groups='automobile_sales.group_quality_inspector,automobile_sales.group_automobile_admin,base.group_system',
-        help='Related re-pdi attempts associated with this record.',
     )
     related_pdi_ids = fields.Many2many(
         'automobile.pdi',
@@ -234,14 +219,14 @@ class AutomobilePdi(models.Model):
         readonly=True,
         copy=False,
         tracking=True,
-        help='Current selection for failure disposition.',
+        help='Action chosen when the PDI failed: Repair Vehicle (creates a Repair Order), Return Vehicle to Purchase Vendor (creates return & replacement PO), or Re-PDI Inspection.',
     )
     failure_reason = fields.Text(
         string='Failure / Return Reason',
         readonly=True,
         copy=False,
         tracking=True,
-        help='Failure / Return Reason for this record.',
+        help='Recorded reason explaining the PDI failure and chosen disposition.',
     )
     repair_order_id = fields.Many2one(
         'repair.order',
@@ -257,7 +242,7 @@ class AutomobilePdi(models.Model):
         readonly=True,
         copy=False,
         tracking=True,
-        help='Vendor Return Picking linked to this record.',
+        help='Return transfer created to send a defective vehicle back to the purchase vendor.',
     )
     replacement_po_id = fields.Many2one(
         'purchase.order',
@@ -265,25 +250,22 @@ class AutomobilePdi(models.Model):
         readonly=True,
         copy=False,
         tracking=True,
-        help='Replacement Purchase Order linked to this record.',
+        help='Replacement Purchase Order generated to procure a substitute unit after a vendor return.',
     )
     pdi_result_email_sent = fields.Boolean(
         string='PDI Result Email Sent',
         copy=False,
         tracking=True,
-        help='Indicates whether pdi result email sent is enabled or active.',
     )
-    is_editable = fields.Boolean(compute='_compute_is_editable', help='Indicates whether is editable is enabled or active.')
-    is_inspector_user = fields.Boolean(compute='_compute_is_editable', help='Indicates whether is inspector user is enabled or active.')
+    is_editable = fields.Boolean(compute='_compute_is_editable')
+    is_inspector_user = fields.Boolean(compute='_compute_is_editable')
     all_lines_checked = fields.Boolean(
         compute='_compute_all_lines_checked',
         string='All Checklist Items Checked',
-        help='True when all checklist items are marked Passed or Failed.',
     )
     is_delivery_vehicle_in_stock = fields.Boolean(
         compute='_compute_is_delivery_vehicle_in_stock',
         string='Delivery Vehicles On Hand',
-        help='Indicates whether the vehicle for this PDI is on hand in stock.',
     )
 
     @api.model
@@ -1096,6 +1078,7 @@ class AutomobilePdi(models.Model):
             else:
                 rec.message_post(body=_('PDI marked PASSED by Quality Inspector %s.', self.env.user.name))
             rec._send_customer_pdi_result_email()
+            rec._send_salesperson_pdi_passed_email()
             if rec.sale_order_id:
                 rec.sale_order_id.sudo()._ensure_insurance_policy_request()
                 rec.sale_order_id.sudo().message_post(body=_(
@@ -1103,6 +1086,38 @@ class AutomobilePdi(models.Model):
                     rec.name,
                 ))
                 rec.sale_order_id.sudo()._sync_automobile_delivery_readiness()
+
+    def _get_responsible_salesperson(self):
+        """Return the Salesperson responsible for the linked Sales Order."""
+        self.ensure_one()
+        order = self.sudo().sale_order_id
+        if not order:
+            return self.env['res.users']
+        return order.user_id or (order.job_card_id.user_id if order.job_card_id else self.env['res.users'])
+
+    def _send_salesperson_pdi_passed_email(self):
+        """Email the responsible Salesperson of the linked Sales Order when PDI passes."""
+        template = self.env.ref('automobile_sales.mail_template_pdi_passed_salesperson', raise_if_not_found=False)
+        for rec in self:
+            salesperson = rec._get_responsible_salesperson()
+            if not template or not salesperson:
+                continue
+            recipient_partner = salesperson.partner_id
+            target_email = salesperson.email or recipient_partner.email
+            if not target_email:
+                continue
+            rec.company_id._send_automobile_mail(
+                template,
+                rec.id,
+                recipient_partner=recipient_partner if recipient_partner.email else None,
+                email_to=None if recipient_partner.email else target_email,
+                sender_user=self.env.user,
+                force_send=False,
+            )
+            rec.sudo().message_post(body=_(
+                'PDI Passed notification email sent to responsible Salesperson %s.',
+                salesperson.name,
+            ))
 
     def action_pass_pdi(self):
         """Execute workflow action: pass pdi."""
@@ -1197,8 +1212,32 @@ class AutomobilePdi(models.Model):
         return new_pdi
 
     def _find_vendor_source_for_product(self):
-        """Internal helper to find vendor source for product."""
+        """Find original purchase receipt & vendor matching the failed vehicle's exact Chassis/Lot first."""
         self.ensure_one()
+        Picking = self.env['stock.picking'].sudo()
+        MoveLine = self.env['stock.move.line'].sudo()
+        if self.fleet_vehicle_id:
+            target_lot = Picking._resolve_lot_for_fleet_vehicle(self.fleet_vehicle_id)
+            chassis = (self.fleet_vehicle_id.vin_sn or '').strip()
+            line_domain = [
+                ('state', '=', 'done'),
+                ('picking_id.picking_type_code', '=', 'incoming'),
+                ('picking_id.location_id.usage', '=', 'supplier'),
+            ]
+            if target_lot and chassis:
+                line_domain.extend(['|', ('lot_id', '=', target_lot.id), ('chassis_number', '=', chassis)])
+            elif target_lot:
+                line_domain.append(('lot_id', '=', target_lot.id))
+            elif chassis:
+                line_domain.append(('chassis_number', '=', chassis))
+            else:
+                line_domain = []
+            if line_domain:
+                in_ml = MoveLine.search(line_domain, order='date desc, id desc', limit=1)
+                if in_ml and in_ml.picking_id:
+                    picking = in_ml.picking_id
+                    vendor = picking.partner_id or (picking.purchase_id.partner_id if picking.purchase_id else False)
+                    return picking, vendor
         if self.vehicle_product_id:
             in_move = self.env['stock.move'].sudo().search([
                 ('product_id', '=', self.vehicle_product_id.id),
@@ -1213,16 +1252,27 @@ class AutomobilePdi(models.Model):
         return self.env['stock.picking'], self.env['res.partner']
 
     def _initiate_vendor_return_picking(self, source_picking, vendor, reason):
-        """Internal helper to initiate vendor return picking."""
+        """Create a supplier return picking auto-selecting the exact Fleet Vehicle & stock serial by Chassis No."""
         self.ensure_one()
+        Picking = self.env['stock.picking'].sudo()
         so_picking = self.picking_id or self.sale_order_id.picking_ids.filtered(
             lambda pk: pk.picking_type_code == 'outgoing' and pk.state not in ('done', 'cancel')
         )[:1]
-        product = self.vehicle_product_id or (so_picking.move_ids[:1].product_id if so_picking else False)
+        failed_vehicle = self.fleet_vehicle_id or self.sale_order_id.fleet_vehicle_id
+        target_lot = Picking._resolve_lot_for_fleet_vehicle(failed_vehicle) if failed_vehicle else self.env['stock.lot'].sudo()
+        product = self.vehicle_product_id or (failed_vehicle.product_id if failed_vehicle else False) or (so_picking.move_ids[:1].product_id if so_picking else False)
+
         if so_picking and so_picking.state in ('confirmed', 'waiting', 'partially_available', 'assigned'):
             so_picking.sudo().do_unreserve()
-        if self.sale_order_id.fleet_vehicle_id:
+            if so_picking.fleet_vehicle_id == failed_vehicle:
+                so_picking.sudo().write({'fleet_vehicle_id': False})
+        if self.sale_order_id and self.sale_order_id.fleet_vehicle_id == failed_vehicle:
             self.sale_order_id.sudo().write({'fleet_vehicle_id': False})
+        if failed_vehicle and failed_vehicle.sale_order_id == self.sale_order_id:
+            failed_vehicle.sudo().with_context(skip_fleet_product_sync=True).write({
+                'sale_order_id': False,
+                'customer_id': False,
+            })
 
         return_picking = False
         if source_picking and source_picking.exists():
@@ -1238,9 +1288,14 @@ class AutomobilePdi(models.Model):
                     'partner_id': vendor.id if vendor else return_picking.partner_id.id,
                     'origin': f'{source_picking.name} / {self.name}',
                     'note': reason,
+                    'fleet_vehicle_id': failed_vehicle.id if failed_vehicle else return_picking.fleet_vehicle_id.id,
                 })
-                return_picking.action_confirm()
-                return_picking.action_assign()
+                if return_picking.state == 'draft':
+                    return_picking.action_confirm()
+                if target_lot:
+                    return_picking._reserve_exact_lot_on_move(ret_move, target_lot)
+                else:
+                    return_picking.action_assign()
         else:
             warehouse = (
                 so_picking.picking_type_id.warehouse_id
@@ -1253,7 +1308,7 @@ class AutomobilePdi(models.Model):
                 ('code', '=', 'outgoing'),
             ], limit=1)
             if warehouse and supplier_loc and out_type and product:
-                return_picking = self.env['stock.picking'].sudo().create({
+                return_picking = Picking.create({
                     'picking_type_id': out_type.id,
                     'location_id': warehouse.lot_stock_id.id,
                     'location_dest_id': supplier_loc.id,
@@ -1261,8 +1316,9 @@ class AutomobilePdi(models.Model):
                     'origin': f'{self.name} (Vendor Return)',
                     'note': reason,
                     'company_id': self.company_id.id,
+                    'fleet_vehicle_id': failed_vehicle.id if failed_vehicle else False,
                 })
-                self.env['stock.move'].sudo().create({
+                ret_move = self.env['stock.move'].sudo().create({
                     'product_id': product.id,
                     'product_uom_qty': 1.0,
                     'uom_id': product.uom_id.id,
@@ -1272,7 +1328,27 @@ class AutomobilePdi(models.Model):
                     'company_id': self.company_id.id,
                 })
                 return_picking.action_confirm()
-                return_picking.action_assign()
+                if target_lot:
+                    return_picking._reserve_exact_lot_on_move(ret_move, target_lot)
+                else:
+                    return_picking.action_assign()
+        if return_picking:
+            return_picking.sudo()._sync_return_fleet_vehicle_from_stock()
+            inv_mgr = self.env['automobile.vehicle.allotment'].sudo()._get_inventory_managers()[:1]
+            if inv_mgr:
+                return_picking.sudo().activity_schedule(
+                    act_type_xmlid='mail.mail_activity_data_todo',
+                    date_deadline=fields.Date.context_today(self),
+                    summary=_('Validate Vendor Return for Failed PDI %s (%s)', self.name, failed_vehicle.vin_sn if failed_vehicle else '-'),
+                    note=_(
+                        'Defective vehicle %s (Chassis/VIN: %s) failed PDI %s. Please validate Vendor Return %s to return it to supplier and automatically remove it from Fleet Vehicles.',
+                        failed_vehicle.display_name if failed_vehicle else (product.display_name if product else '-'),
+                        failed_vehicle.vin_sn if failed_vehicle else '-',
+                        self.name,
+                        return_picking.name,
+                    ),
+                    user_id=inv_mgr.id,
+                )
         return return_picking, so_picking
 
     def _has_other_stock_for_replacement(self, so_picking):
@@ -1326,6 +1402,7 @@ class AutomobilePdi(models.Model):
             repair = RepairOrder.with_company(self.company_id).create({
                 'product_id': self.vehicle_product_id.id,
                 'lot_id': lot.id if lot else False,
+                'fleet_vehicle_id': self.fleet_vehicle_id.id if self.fleet_vehicle_id else False,
                 'picking_id': self.picking_id.id if self.picking_id else False,
                 'partner_id': self.partner_id.id if self.partner_id else False,
                 'user_id': repair_user.id if repair_user else self.env.user.id,
@@ -1352,19 +1429,21 @@ class AutomobilePdi(models.Model):
             if return_picking:
                 vals['return_picking_id'] = return_picking.id
 
-            has_stock = self._has_other_stock_for_replacement(so_picking)
-            if has_stock and so_picking:
-                self.with_context(skip_state_lock=True).write(vals)
-                so_picking.sudo().action_assign()
-                new_pdi = self._create_followup_pdi(
-                    reason='stock_replacement_reserved',
-                    source_label=_('In-Stock Replacement Reserved'),
+            self.with_context(skip_state_lock=True).write(vals)
+            allotment = False
+            if self.sale_order_id:
+                allotment = self.sale_order_id.sudo()._create_vehicle_allotment(
+                    allotment_type='replacement',
+                    source_pdi=self,
                 )
+
+            has_stock = bool(allotment.is_in_stock) if allotment else self._has_other_stock_for_replacement(so_picking)
+            if has_stock:
                 self.message_post(body=_(
-                    'PDI marked FAILED by %s. Disposition: Return to Vendor (%s). Replacement already in stock: reserved available vehicle and created fresh PDI %s.',
+                    'PDI marked FAILED by %s. Disposition: Return to Vendor (%s). Replacement showroom stock is available — Vehicle Allotment %s created for the Inventory Manager to allot a replacement vehicle.',
                     self.env.user.name,
                     return_picking.name if return_picking else '-',
-                    new_pdi.name,
+                    allotment.name if allotment else '-',
                 ))
             else:
                 if not vendor:
@@ -1374,6 +1453,7 @@ class AutomobilePdi(models.Model):
                     'origin': f'{self.name} / {self.sale_order_id.name}' if self.sale_order_id else self.name,
                     'automobile_source_pdi_id': self.id,
                     'automobile_sale_order_id': self.sale_order_id.id if self.sale_order_id else False,
+                    'automobile_allotment_id': allotment.id if allotment else False,
                     'order_line': [
                         Command.create({
                             'product_id': self.vehicle_product_id.id,
@@ -1382,13 +1462,27 @@ class AutomobilePdi(models.Model):
                         })
                     ],
                 })
-                vals['replacement_po_id'] = po.id
-                self.with_context(skip_state_lock=True).write(vals)
+                self.with_context(skip_state_lock=True).write({'replacement_po_id': po.id})
+                inv_mgr = self.env['automobile.vehicle.allotment'].sudo()._get_inventory_managers()[:1]
+                if inv_mgr:
+                    po.sudo().activity_schedule(
+                        act_type_xmlid='mail.mail_activity_data_todo',
+                        date_deadline=fields.Date.context_today(self),
+                        summary=_('Process Replacement PO %s for Failed PDI %s', po.name, self.name),
+                        note=_(
+                            'Please confirm and receive Replacement Purchase Order %s for failed PDI %s, then allot the new Showroom Stock vehicle on Allotment %s.',
+                            po.name,
+                            self.name,
+                            allotment.name if allotment else '-',
+                        ),
+                        user_id=inv_mgr.id,
+                    )
                 self.message_post(body=_(
-                    'PDI marked FAILED by %s. Disposition: Return to Vendor (%s). Replacement Purchase Order %s created because no good stock is available.',
+                    'PDI marked FAILED by %s. Disposition: Return to Vendor (%s). Replacement Purchase Order %s and Allotment %s created for the Inventory Manager because no good showroom stock is available.',
                     self.env.user.name,
                     return_picking.name if return_picking else '-',
                     po.name,
+                    allotment.name if allotment else '-',
                 ))
         elif disposition == 're_pdi':
             self.with_context(skip_state_lock=True).write(vals)
@@ -1491,11 +1585,10 @@ class AutomobilePdiLine(models.Model):
         string='PDI Record',
         required=True,
         ondelete='cascade',
-        help='PDI Record linked to this record.',
     )
-    company_id = fields.Many2one(related='pdi_id.company_id', store=True, help='Company referenced from pdi_id.company_id.')
-    sequence = fields.Integer(default=10, help='Sequence value recorded for this record.')
-    name = fields.Char(string='Check Item', required=True, help='Check Item for this record.')
+    company_id = fields.Many2one(related='pdi_id.company_id', store=True)
+    sequence = fields.Integer(default=10)
+    name = fields.Char(string='Check Item', required=True)
     status = fields.Selection(
         selection=[
             ('pending', 'Pending'),
@@ -1504,13 +1597,20 @@ class AutomobilePdiLine(models.Model):
         ],
         default='pending',
         required=True,
-        help='Current selection for status.',
+        help='Mark each check item as Passed or Failed before submitting the PDI to the Quality Inspector.',
     )
-    verified_by_id = fields.Many2one('res.users', string='Verified By', readonly=True, help='Verified By linked to this record.')
-    checked_date = fields.Datetime(string='Checked Date & Time', readonly=True, help='Checked Date & Time for this record.')
-    photo = fields.Binary(string='Photo', attachment=True, help='Photo for this record.')
-    photo_filename = fields.Char(string='Photo File Name', help='Photo File Name for this record.')
-    remarks = fields.Char(string='Remarks', help='Remarks for this record.')
+    verified_by_id = fields.Many2one('res.users', string='Verified By', readonly=True)
+    checked_date = fields.Datetime(string='Checked Date & Time', readonly=True)
+    photo = fields.Binary(
+        string='Photo',
+        attachment=True,
+        help='Upload photo evidence of the inspected item (especially recommended when marking an item Failed).',
+    )
+    photo_filename = fields.Char(string='Photo File Name')
+    remarks = fields.Char(
+        string='Remarks',
+        help='Record observations, measurements, or defect details for this check item.',
+    )
 
     def _check_parent_lock(self, records=None, vals=None):
         """Validate constraints on parent lock."""

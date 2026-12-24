@@ -14,6 +14,10 @@
             </xpath>
             <xpath expr="//button[@name='action_view_sale_quotation']" position="attributes">
                 <attribute name="invisible">quotation_count == 0 or type == 'lead'</attribute>
+                <attribute name="groups">automobile_sales.group_automobile_salesperson,automobile_sales.group_automobile_sales_manager,automobile_sales.group_automobile_inventory_manager,automobile_sales.group_automobile_admin,sales_team.group_sale_salesman,base.group_system</attribute>
+            </xpath>
+            <xpath expr="//button[@name='action_view_sale_order']" position="attributes">
+                <attribute name="groups">automobile_sales.group_automobile_salesperson,automobile_sales.group_automobile_sales_manager,automobile_sales.group_automobile_inventory_manager,automobile_sales.group_automobile_admin,sales_team.group_sale_salesman,base.group_system</attribute>
             </xpath>
 
             <xpath expr="//header" position="inside">
@@ -41,6 +45,7 @@
                         type="object"
                         class="oe_stat_button"
                         icon="assignment"
+                        groups="automobile_sales.group_automobile_salesperson,automobile_sales.group_automobile_sales_manager,automobile_sales.group_trade_employee,automobile_sales.group_trade_in_inspector,automobile_sales.group_automobile_inventory_manager,automobile_sales.group_automobile_admin,base.group_system"
                         invisible="not job_card_id">
                     <div class="o_stat_info">
                         <span class="o_stat_text">Job Card</span>
@@ -51,6 +56,7 @@
                         type="object"
                         class="oe_stat_button"
                         icon="directions_car"
+                        groups="automobile_sales.group_automobile_salesperson,automobile_sales.group_automobile_sales_manager,automobile_sales.group_automobile_inventory_manager,automobile_sales.group_automobile_admin,base.group_system"
                         invisible="test_drive_count == 0">
                     <field name="test_drive_count" widget="statinfo" string="Test Drives"/>
                 </button>

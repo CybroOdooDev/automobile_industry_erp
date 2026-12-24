@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="purchase_order_form_automobile" model="ir.ui.view">
+        <field name="name">purchase.order.form.inherit.automobile.sales</field>
+        <field name="model">purchase.order</field>
+        <field name="inherit_id" ref="purchase.purchase_order_form"/>
+        <field name="arch" type="xml">
+            <xpath expr="//field[@name='partner_id']" position="before">
+                <field name="automobile_allowed_vendor_ids" invisible="1"/>
+            </xpath>
+            <xpath expr="//field[@name='partner_id']" position="attributes">
+                <attribute name="domain">[('id', 'in', automobile_allowed_vendor_ids)] if automobile_allowed_vendor_ids else [('company_id', 'in', [False, company_id])]</attribute>
+            </xpath>
+            <xpath expr="//field[@name='partner_ref']" position="after">
+                <field name="automobile_fleet_model_id" readonly="1" invisible="not automobile_fleet_model_id"/>
+                <field name="automobile_sale_order_id" readonly="1" invisible="not automobile_sale_order_id"/>
+                <field name="automobile_allotment_id" readonly="1" invisible="not automobile_allotment_id"/>
+                <field name="automobile_source_pdi_id" readonly="1" invisible="not automobile_source_pdi_id"
+                       groups="automobile_sales.group_quality_team,automobile_sales.group_automobile_salesperson,automobile_sales.group_automobile_sales_manager,automobile_sales.group_automobile_admin,base.group_system"/>
+                <field name="automobile_license_plate_id" readonly="1" invisible="not automobile_license_plate_id"
+                       groups="automobile_sales.group_automobile_salesperson,automobile_sales.group_automobile_sales_manager,automobile_sales.group_automobile_admin,base.group_system"/>
+            </xpath>
+        </field>
+    </record>
+</odoo>

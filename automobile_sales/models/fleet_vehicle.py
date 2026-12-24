@@ -1,7 +1,9 @@
 # -*- coding: utf-8 -*-
 
+from lxml import etree
+
 from odoo import Command, api, fields, models, _
-from odoo.exceptions import UserError, ValidationError
+from odoo.exceptions import AccessError, UserError, ValidationError
 
 
 class AutomobileSafetyFeature(models.Model):
@@ -11,15 +13,15 @@ class AutomobileSafetyFeature(models.Model):
     _description = 'Vehicle Feature'
     _order = 'name'
 
-    name = fields.Char(string='Feature', required=True, translate=True, help='Feature for this record.')
-    color = fields.Integer(string='Color', help='Color value recorded for this record.')
+    name = fields.Char(string='Feature', required=True, translate=True)
+    color = fields.Integer(string='Color')
     vehicle_type_ids = fields.Many2many(
         'fleet.vehicle.type',
         'automobile_feature_vehicle_type_rel',
         'feature_id',
         'vehicle_type_id',
         string='Supported Vehicle Types',
-        help='Related supported vehicle types associated with this record.',
+        help='Restricts this feature so it can only be selected on models and vehicles of these Vehicle Types.',
     )
 
     _name_unique = models.Constraint(
@@ -35,11 +37,11 @@ class AutomobileAirbagType(models.Model):
     _description = 'Vehicle Airbag Type'
     _order = 'sequence, name'
 
-    name = fields.Char(string='Airbag Type', required=True, translate=True, help='Airbag Type for this record.')
-    code = fields.Char(string='Code', help='Code for this record.')
-    sequence = fields.Integer(default=10, help='Sequence value recorded for this record.')
-    color = fields.Integer(string='Color', help='Color value recorded for this record.')
-    active = fields.Boolean(default=True, help='Indicates whether active is enabled or active.')
+    name = fields.Char(string='Airbag Type', required=True, translate=True)
+    code = fields.Char(string='Code')
+    sequence = fields.Integer(default=10)
+    color = fields.Integer(string='Color')
+    active = fields.Boolean(default=True)
 
     # _name_unique = models.Constraint(
     #     'unique(name)',
@@ -76,11 +78,10 @@ class FleetVehicle(models.Model):
         string='Parent Model',
         domain="[('parent_model', '=', False)]",
         tracking=True,
-        help='Parent Model linked to this record.',
+        help='Select the Parent Vehicle Model first to filter available Child Models (trims/variants) for this vehicle.',
     )
     model_id = fields.Many2one(
         domain="[('parent_model', '!=', False), ('parent_model', '=', parent_model_id)]",
-        help='Model for this record.',
     )
     customer_id = fields.Many2one(
         'res.partner',
@@ -88,6 +89,15 @@ class FleetVehicle(models.Model):
         tracking=True,
         check_company=True,
         help='Customer associated with this vehicle.',
+    )
+    vendor_id = fields.Many2one(
+        'res.partner',
+        string='Vendor',
+        domain="[('is_company', '=', True)]",
+        copy=False,
+        tracking=True,
+        check_company=True,
+        help='Vendor / supplier from whom this vehicle was purchased.',
     )
     vehicle_role = fields.Selection(
         selection=[
@@ -102,7 +112,7 @@ class FleetVehicle(models.Model):
         required=True,
         tracking=True,
         group_expand='_expand_vehicle_roles',
-        help='Current selection for dealership role.',
+        help='Controls where this vehicle can be used: Showroom Stock for customer allocation/delivery, Demo for test drives, Customer/Delivered for sold units, or Trade-In for evaluated used vehicles.',
     )
     test_drive_extra_charge_per_km = fields.Monetary(
         string='Extra Charge per KM',
@@ -119,51 +129,43 @@ class FleetVehicle(models.Model):
         compute='_compute_model_extra_specs',
         store=True,
         readonly=False,
-        help='Color for this record.',
     )
     trailer_hook = fields.Boolean(
         compute='_compute_model_extra_specs',
         store=True,
         readonly=False,
-        help='Indicates whether trailer hook is enabled or active.',
     )
     frame_type = fields.Selection(
         compute='_compute_model_extra_specs',
         store=True,
         readonly=False,
-        help='Current selection for frame type.',
     )
     frame_size = fields.Float(
         compute='_compute_model_extra_specs',
         store=True,
         readonly=False,
-        help='Frame size value recorded for this record.',
     )
     power_unit = fields.Selection(
         compute='_compute_model_extra_specs',
         store=True,
         readonly=False,
-        help='Current selection for power unit.',
     )
     drive_type = fields.Selection(
         related='model_id.drive_type',
         string='Drive Type',
         readonly=True,
-        help='Drive Type referenced from model_id.drive_type.',
     )
     fuel_capacity = fields.Float(
         string='Fuel Capacity (L)',
         related='model_id.fuel_capacity',
         store=True,
         readonly=True,
-        help='Fuel Capacity (L) referenced from model_id.fuel_capacity.',
     )
     airbag_count = fields.Integer(
         string='Airbag Count',
         compute='_compute_airbag_count',
         store=True,
         readonly=True,
-        help='Airbag Count value recorded for this record.',
     )
     vehicle_type_model_id = fields.Many2one(
         'fleet.vehicle.type',
@@ -171,18 +173,16 @@ class FleetVehicle(models.Model):
         string='Vehicle Type',
         store=True,
         readonly=True,
-        help='Vehicle Type referenced from model_id.vehicle_type_model_id.',
     )
     supports_airbags = fields.Boolean(
         string='Supports Airbags',
         compute='_compute_supports_airbags',
-        help='Indicates whether supports airbags is enabled or active.',
     )
     has_airbags = fields.Boolean(
         string='Enable Airbags',
         default=False,
         tracking=True,
-        help='Indicates whether enable airbags is enabled or active.',
+        help='Enable to specify the airbag types equipped on this physical vehicle (available only when the Vehicle Type supports airbags).',
     )
     airbag_type_ids = fields.Many2many(
         'automobile.airbag.type',
@@ -191,7 +191,6 @@ class FleetVehicle(models.Model):
         'airbag_type_id',
         string='Airbag Types',
         tracking=True,
-        help='Related airbag types associated with this record.',
     )
     safety_feature_ids = fields.Many2many(
         'automobile.safety.feature',
@@ -200,7 +199,6 @@ class FleetVehicle(models.Model):
         'feature_id',
         string='Features',
         domain="[('vehicle_type_ids', 'in', [vehicle_type_model_id])]",
-        help='Related features associated with this record.',
     )
     product_id = fields.Many2one(
         'product.product',
@@ -209,7 +207,7 @@ class FleetVehicle(models.Model):
         copy=False,
         tracking=True,
         index=True,
-        help='Vehicle Product linked to this record.',
+        help='Sellable inventory product variant represented by this physical vehicle unit.',
     )
     engine_number = fields.Char(
         string='Engine Number',
@@ -233,14 +231,14 @@ class FleetVehicle(models.Model):
         copy=False,
         tracking=True,
         check_company=True,
-        help='Assigned Sales Order linked to this record.',
+        help='Sales Order to which this physical VIN is currently allocated or delivered.',
     )
     trade_in_id = fields.Many2one(
         'automobile.trade.in',
         string='Trade-In Evaluation',
         copy=False,
         tracking=True,
-        help='Trade-In Evaluation linked to this record.',
+        help='Trade-In inspection record from which this used vehicle was acquired into dealership fleet.',
     )
     insurance_policy_id = fields.Many2one(
         'automobile.insurance.policy',
@@ -254,7 +252,6 @@ class FleetVehicle(models.Model):
         string='Insurance Status',
         store=True,
         readonly=True,
-        help='Insurance Status referenced from insurance_policy_id.state.',
     )
     insurance_company_id = fields.Many2one(
         'res.partner',
@@ -262,7 +259,6 @@ class FleetVehicle(models.Model):
         string='Insurance Company',
         store=True,
         readonly=True,
-        help='Insurance Company referenced from insurance_policy_id.insurance_company_id.',
     )
     insurance_agent_id = fields.Many2one(
         'res.partner',
@@ -270,7 +266,6 @@ class FleetVehicle(models.Model):
         string='Insurance Agent',
         store=True,
         readonly=True,
-        help='Insurance Agent referenced from insurance_policy_id.agent_id.',
     )
     insurance_line_id = fields.Many2one(
         'automobile.vehicle.insurance.line',
@@ -278,7 +273,6 @@ class FleetVehicle(models.Model):
         string='Insurance Plan',
         store=True,
         readonly=True,
-        help='Insurance Plan referenced from insurance_policy_id.insurance_line_id.',
     )
     insurance_coverage_type_id = fields.Many2one(
         'automobile.insurance.coverage.type',
@@ -286,42 +280,36 @@ class FleetVehicle(models.Model):
         string='Coverage Type',
         store=True,
         readonly=True,
-        help='Coverage Type referenced from insurance_policy_id.coverage_type_id.',
     )
     insurance_type = fields.Selection(
         related='insurance_policy_id.insurance_type',
         string='Coverage Type (Legacy)',
         store=True,
         readonly=True,
-        help='Coverage Type referenced from insurance_policy_id.insurance_type.',
     )
     insurance_duration_years = fields.Selection(
         related='insurance_policy_id.duration_years',
         string='Insurance Duration (Years)',
         store=True,
         readonly=True,
-        help='Insurance Duration referenced from insurance_policy_id.duration_years.',
     )
     insurance_policy_number = fields.Char(
         related='insurance_policy_id.policy_number',
         string='Policy Number',
         store=True,
         readonly=True,
-        help='Policy Number referenced from insurance_policy_id.policy_number.',
     )
     insurance_start_date = fields.Date(
         related='insurance_policy_id.start_date',
         string='Insurance Start Date',
         store=True,
         readonly=True,
-        help='Insurance Start Date referenced from insurance_policy_id.start_date.',
     )
     insurance_expiry_date = fields.Date(
         related='insurance_policy_id.expiry_date',
         string='Insurance Expiry Date',
         store=True,
         readonly=True,
-        help='Insurance Expiry Date referenced from insurance_policy_id.expiry_date.',
     )
     insurance_customer_amount = fields.Monetary(
         related='insurance_policy_id.customer_amount',
@@ -329,14 +317,12 @@ class FleetVehicle(models.Model):
         currency_field='currency_id',
         store=True,
         readonly=True,
-        help='Insurance Premium referenced from insurance_policy_id.customer_amount.',
     )
     insurance_attachment_ids = fields.Many2many(
         'ir.attachment',
         related='insurance_policy_id.policy_attachment_ids',
         string='Policy Documents',
         readonly=True,
-        help='Policy Documents referenced from insurance_policy_id.policy_attachment_ids.',
     )
     issued_insurance_policy_ids = fields.One2many(
         'automobile.insurance.policy',
@@ -349,7 +335,7 @@ class FleetVehicle(models.Model):
     issued_insurance_count = fields.Integer(
         string='Insurance Policies',
         compute='_compute_issued_insurance_count',
-        help='Number of issued insurance policies linked to this vehicle.',
+        compute_sudo=True,
     )
     rto_id = fields.Many2one(
         'automobile.rto.registration',
@@ -363,35 +349,30 @@ class FleetVehicle(models.Model):
         string='RTO Status',
         store=True,
         readonly=True,
-        help='RTO Status referenced from rto_id.state.',
     )
     rto_office = fields.Char(
         related='rto_id.rto_office',
         string='RTO Office',
         store=True,
         readonly=True,
-        help='RTO Office referenced from rto_id.rto_office.',
     )
     rto_application_no = fields.Char(
         related='rto_id.application_no',
         string='RTO Application Number',
         store=True,
         readonly=True,
-        help='RTO Application Number referenced from rto_id.application_no.',
     )
     rto_perm_reg_no = fields.Char(
         related='rto_id.perm_reg_no',
         string='Permanent Registration No.',
         store=True,
         readonly=True,
-        help='Permanent Registration Number referenced from rto_id.perm_reg_no.',
     )
     rto_registration_date = fields.Date(
         related='rto_id.registration_date',
         string='Registration Date',
         store=True,
         readonly=True,
-        help='Registration Date referenced from rto_id.registration_date.',
     )
     rto_user_id = fields.Many2one(
         'res.users',
@@ -399,21 +380,18 @@ class FleetVehicle(models.Model):
         string='RTO Officer',
         store=True,
         readonly=True,
-        help='RTO Officer referenced from rto_id.rto_user_id.',
     )
     rto_rc_state = fields.Selection(
         related='rto_id.rc_state',
         string='RC Book Status',
         store=True,
         readonly=True,
-        help='RC Book Status referenced from rto_id.rc_state.',
     )
     rto_rc_number = fields.Char(
         related='rto_id.rc_number',
         string='RC Number',
         store=True,
         readonly=True,
-        help='RC Number referenced from rto_id.rc_number.',
     )
     rto_license_plate_id = fields.Many2one(
         'automobile.license.plate',
@@ -421,12 +399,32 @@ class FleetVehicle(models.Model):
         string='License Plate (HSRP)',
         store=True,
         readonly=True,
-        help='HSRP License Plate record referenced from rto_id.license_plate_id.',
     )
     stock_qty_available = fields.Float(
         string='Variant On Hand (Showroom)',
         compute='_compute_stock_qty_available',
-        help='Variant On Hand (Showroom) value recorded for this record.',
+        help="Current on-hand stock quantity of this vehicle's product variant across internal showroom locations.",
+    )
+    is_in_showroom_stock = fields.Boolean(
+        string='Is In Showroom Stock',
+        compute='_compute_demo_transition_flags',
+        compute_sudo=True,
+    )
+    is_demo_test_drive = fields.Boolean(
+        string='Is Demo Test Drive',
+        compute='_compute_demo_transition_flags',
+        compute_sudo=True,
+    )
+    has_test_drive_usage = fields.Boolean(
+        string='Used in Test Drive',
+        compute='_compute_demo_transition_flags',
+        compute_sudo=True,
+        help='True if this vehicle has any Test Drive record or recorded odometer reading.',
+    )
+    can_move_back_to_showroom = fields.Boolean(
+        string='Can Move Back to Showroom Stock',
+        compute='_compute_demo_transition_flags',
+        compute_sudo=True,
     )
 
     @api.model
@@ -776,11 +774,13 @@ class FleetVehicle(models.Model):
             return
         if self.product_id.tracking == 'serial':
             Lot = self.env['stock.lot'].sudo().with_company(company)
-            chassis_no = (
-                (self.vin_sn or '').strip()
-                or f'VEH-{self.id}'
-            )
-            engine_no = (self.engine_number or '').strip() or f'ENG-{chassis_no}'
+            chassis_no = (self.vin_sn or '').strip()
+            engine_no = (self.engine_number or '').strip()
+            if not chassis_no or not engine_no:
+                raise ValidationError(_(
+                    'Chassis Number (VIN) and Engine Number must be entered manually for vehicle %s before receiving into showroom stock.',
+                    self.display_name,
+                ))
             serial_name = Lot._format_serial_engine_name(chassis_no, engine_no)
             lot = Lot.search([
                 ('chassis_number', '=', chassis_no),
@@ -799,15 +799,8 @@ class FleetVehicle(models.Model):
                     'product_id': self.product_id.id,
                     'company_id': company.id,
                 })
-            updates = {}
             if self.lot_id != lot:
-                updates['lot_id'] = lot.id
-            if not self.vin_sn:
-                updates['vin_sn'] = chassis_no
-            if self.engine_number != engine_no:
-                updates['engine_number'] = engine_no
-            if updates:
-                self.with_context(skip_fleet_product_sync=True).write(updates)
+                self.with_context(skip_fleet_product_sync=True).write({'lot_id': lot.id})
             existing_qty = sum(Quant._gather(self.product_id, warehouse.lot_stock_id, lot_id=lot).mapped('quantity'))
             if existing_qty < 1.0:
                 Quant.with_context(inventory_mode=True).create({
@@ -834,6 +827,32 @@ class FleetVehicle(models.Model):
         if 'engine_number' in vals and isinstance(vals['engine_number'], str):
             vals['engine_number'] = vals['engine_number'].strip() or False
         return vals
+
+    @api.constrains('parent_model_id', 'model_id', 'product_id', 'vin_sn', 'engine_number', 'vehicle_role')
+    def _check_required_vehicle_fields(self):
+        """Require Parent Model, Child Model, Product, Chassis Number, and Engine Number on dealership vehicles."""
+        if self.env.context.get('install_mode'):
+            return
+        for vehicle in self:
+            if vehicle.vehicle_role in ('trade_in', 'internal_fleet'):
+                continue
+            missing = []
+            if not vehicle.parent_model_id:
+                missing.append(_('Parent Model'))
+            if not vehicle.model_id:
+                missing.append(_('Child Model'))
+            if not vehicle.product_id:
+                missing.append(_('Vehicle Product'))
+            if not (vehicle.vin_sn or '').strip():
+                missing.append(_('Chassis Number'))
+            if not (vehicle.engine_number or '').strip():
+                missing.append(_('Engine Number'))
+            if missing:
+                raise ValidationError(_(
+                    'Please enter the following required fields on Fleet Vehicle %s:\n- %s',
+                    vehicle.display_name or _('New'),
+                    '\n- '.join(missing),
+                ))
 
     @api.constrains('vin_sn', 'engine_number', 'company_id', 'active')
     def _check_unique_engine_number(self):
@@ -897,9 +916,101 @@ class FleetVehicle(models.Model):
                         dup_eng_self.display_name,
                     ))
 
+    @api.model
+    def _is_inventory_manager_user(self):
+        user = self.env.user
+        return bool(
+            user.has_group('automobile_sales.group_automobile_inventory_manager')
+            or user.has_group('automobile_sales.group_automobile_admin')
+            or user.has_group('base.group_system')
+        )
+
+    @api.model
+    def _strip_unauthorized_fleet_buttons(self, arch_str):
+        """Remove optional smart buttons (e.g. account_fleet Bills) when user lacks target model access."""
+        if not arch_str or self.env.su:
+            return arch_str
+        can_read_move = self.env['account.move'].has_access('read')
+        can_create = self._is_inventory_manager_user()
+        if can_read_move and can_create:
+            return arch_str
+        root = etree.fromstring(arch_str.encode('utf-8'))
+        changed = False
+        if not can_create and root.tag in ('list', 'tree', 'kanban', 'form'):
+            root.set('create', '0')
+            root.set('delete', '0')
+            changed = True
+        if not can_read_move and root.tag == 'form':
+            for btn in root.xpath(".//button[@name='action_view_bills']"):
+                parent = btn.getparent()
+                if parent is not None:
+                    parent.remove(btn)
+                    changed = True
+        return etree.tostring(root, encoding='unicode') if changed else arch_str
+
+    @api.model
+    def get_view(self, view_id=None, view_type='form', **options):
+        """Hide Create and unauthorized optional smart buttons on Fleet Vehicle views."""
+        res = super().get_view(view_id=view_id, view_type=view_type, **options)
+        if res and res.get('arch'):
+            res['arch'] = self._strip_unauthorized_fleet_buttons(res['arch'])
+        return res
+
+    @api.model
+    def get_views(self, views, options=None):
+        """Hide the New/Create button and unauthorized optional smart buttons on Fleet Vehicle views."""
+        res = super().get_views(views, options=options)
+        if not self.env.su:
+            for view_type in ('list', 'kanban', 'form'):
+                view_info = res.get('views', {}).get(view_type)
+                if view_info and view_info.get('arch'):
+                    view_info['arch'] = self._strip_unauthorized_fleet_buttons(view_info['arch'])
+        return res
+
+    @api.depends('vehicle_role', 'state_id', 'sale_order_id', 'odometer')
+    def _compute_demo_transition_flags(self):
+        """Compute visibility flags for Showroom Stock <-> Demo Test Drive transitions."""
+        showroom_state = self.env.ref('automobile_sales.fleet_vehicle_state_showroom_stock', raise_if_not_found=False)
+        demo_state = self.env.ref('automobile_sales.fleet_vehicle_state_demo', raise_if_not_found=False)
+        TestDrive = self.env['automobile.test.drive'].sudo()
+        Odometer = self.env['fleet.vehicle.odometer'].sudo()
+        real_ids = [vid for vid in self.ids if isinstance(vid, int)]
+        td_veh_ids = set(
+            TestDrive.search([('fleet_vehicle_id', 'in', real_ids)]).mapped('fleet_vehicle_id').ids
+        ) if real_ids else set()
+        odo_veh_ids = set(
+            Odometer.search([('vehicle_id', 'in', real_ids), ('value', '>', 0.0)]).mapped('vehicle_id').ids
+        ) if real_ids else set()
+        for vehicle in self:
+            in_showroom = bool(
+                vehicle.vehicle_role == 'showroom_stock'
+                and (not showroom_state or vehicle.state_id == showroom_state)
+                and not vehicle.sale_order_id
+            )
+            in_demo = bool(
+                vehicle.vehicle_role == 'demo_test_drive'
+                and (not demo_state or vehicle.state_id == demo_state)
+            )
+            used_in_td = bool(
+                (vehicle.id in td_veh_ids)
+                or (vehicle.id in odo_veh_ids)
+                or ((vehicle.odometer or 0.0) > 0.0)
+            )
+            vehicle.is_in_showroom_stock = in_showroom
+            vehicle.is_demo_test_drive = in_demo
+            vehicle.has_test_drive_usage = used_in_td
+            vehicle.can_move_back_to_showroom = bool(in_demo and not used_in_td)
+
     @api.model_create_multi
     def create(self, vals_list):
-        """Create records with automobile dealership defaults and validations."""
+        """Restrict Fleet Vehicle creation to Inventory Manager, enforce automatic initial stage, and update inventory."""
+        is_system_create = bool(
+            self.env.context.get('allow_system_fleet_create')
+            or self.env.context.get('install_mode')
+        )
+        if not is_system_create and not self.env.su and not self._is_inventory_manager_user():
+            raise AccessError(_('Only an Inventory Manager can create new Fleet Vehicles.'))
+
         cleaned = [self._normalize_fleet_vals(dict(vals)) for vals in vals_list]
         Model = self.env['fleet.vehicle.model']
         for vals in cleaned:
@@ -941,11 +1052,46 @@ class FleetVehicle(models.Model):
             for vehicle, vals in zip(vehicles, cleaned):
                 if vehicle.model_id and vehicle.vehicle_role in eligible_roles:
                     vehicle._sync_product_variant(preserve_explicit_product=bool(vals.get('product_id')))
+
+        # When Inventory Manager manually creates Showroom Stock vehicles, automatically update inventory quantity (+1)
+        if (
+            not self.env.context.get('skip_auto_stock_receive')
+            and not self.env.context.get('install_mode')
+            and not self.env.context.get('allow_system_fleet_create')
+        ):
+            manual_showroom = vehicles.filtered(
+                lambda v: v.vehicle_role == 'showroom_stock' and v.product_id
+            )
+            for vehicle in manual_showroom:
+                vehicle.sudo()._receive_into_showroom_stock(vehicle.company_id or self.env.company)
+            if manual_showroom:
+                self.env['automobile.vehicle.allotment'].sudo()._notify_waiting_allotments_on_stock_arrival(
+                    manual_showroom
+                )
         return vehicles
 
     def write(self, vals):
-        """Update records while enforcing dealership workflow locks and syncs."""
+        """Lock Fleet Vehicle stage & role against manual edits; allow only automated workflow transitions."""
         vals = self._normalize_fleet_vals(dict(vals))
+        if (
+            ('state_id' in vals or 'vehicle_role' in vals)
+            and not self.env.context.get('allow_fleet_stage_transition')
+            and not self.env.context.get('install_mode')
+        ):
+            stage_changed = False
+            if 'state_id' in vals:
+                target_state = vals['state_id'] or False
+                if any((v.state_id.id or False) != target_state for v in self):
+                    stage_changed = True
+            if 'vehicle_role' in vals:
+                target_role = vals['vehicle_role'] or False
+                if any((v.vehicle_role or False) != target_role for v in self):
+                    stage_changed = True
+            if stage_changed:
+                raise UserError(_(
+                    'Vehicle stages cannot be changed manually. Stages are updated automatically through dealership workflows '
+                    '(use the "Move to Demo Test Drive" / "Move Back to Showroom Stock" buttons for Demo transfers).'
+                ))
         if 'vehicle_role' in vals and 'state_id' not in vals:
             default_state = self._get_default_state_for_role(vals['vehicle_role'])
             if default_state:
@@ -990,6 +1136,196 @@ class FleetVehicle(models.Model):
                     lambda v: v.model_id and v.vehicle_role in ('showroom_stock', 'demo_test_drive')
                 )._sync_product_variant(preserve_explicit_product=preserve)
         return res
+
+    def _get_connected_record_labels(self):
+        """Return human-readable labels for any records connected to this Fleet Vehicle."""
+        self.ensure_one()
+        links = []
+        if self.sale_order_id:
+            links.append(_('Sales Order (%s)', self.sale_order_id.name))
+        if self.rto_id:
+            links.append(_('RTO Registration (%s)', self.rto_id.name))
+        if self.insurance_policy_id:
+            links.append(_('Insurance Policy (%s)', self.insurance_policy_id.name))
+        if self.trade_in_id:
+            links.append(_('Trade-In (%s)', self.trade_in_id.name))
+
+        reverse_checks = [
+            ('sale.order', 'fleet_vehicle_id', _('Sales Order')),
+            ('automobile.vehicle.allotment', 'fleet_vehicle_id', _('Vehicle Allotment')),
+            ('automobile.pdi', 'fleet_vehicle_id', _('PDI Checklist')),
+            ('automobile.rto.registration', 'fleet_vehicle_id', _('RTO Registration')),
+            ('automobile.insurance.policy', 'fleet_vehicle_id', _('Insurance Policy')),
+            ('automobile.license.plate', 'fleet_vehicle_id', _('License Plate (HSRP)')),
+            ('automobile.fancy.number', 'fleet_vehicle_id', _('Fancy Number Request')),
+            ('automobile.test.drive', 'fleet_vehicle_id', _('Test Drive')),
+            ('automobile.trade.in', 'fleet_vehicle_id', _('Trade-In')),
+            ('repair.order', 'fleet_vehicle_id', _('Repair Order')),
+            ('stock.picking', 'fleet_vehicle_id', _('Stock Transfer / Delivery')),
+            ('fleet.vehicle.odometer', 'vehicle_id', _('Odometer Log')),
+            ('fleet.vehicle.log.services', 'vehicle_id', _('Service Log')),
+            ('fleet.vehicle.log.contract', 'vehicle_id', _('Contract')),
+        ]
+        for model_name, field_name, label in reverse_checks:
+            if model_name not in self.env:
+                continue
+            recs = self.env[model_name].sudo().search([(field_name, '=', self.id)], limit=5)
+            if recs:
+                names = ', '.join(recs.mapped('display_name'))
+                entry = f'{label} ({names})'
+                if entry not in links:
+                    links.append(entry)
+        return links
+
+    def _remove_from_showroom_stock(self):
+        """Subtract 1 unit from internal inventory stock when an unconnected Fleet Vehicle is deleted."""
+        Quant = self.env['stock.quant'].sudo()
+        Lot = self.env['stock.lot'].sudo()
+        for vehicle in self:
+            if not vehicle.product_id or not vehicle.product_id.is_storable:
+                continue
+            company = vehicle.company_id or self.env.company
+            if vehicle.product_id.tracking == 'serial':
+                lot = vehicle.lot_id
+                if not lot and vehicle.vin_sn:
+                    chassis_no = vehicle.vin_sn.strip()
+                    lot = Lot.search([
+                        ('product_id', '=', vehicle.product_id.id),
+                        ('company_id', 'in', [company.id, False]),
+                        '|',
+                        ('chassis_number', '=', chassis_no),
+                        ('name', '=', chassis_no),
+                    ], limit=1)
+                if not lot:
+                    continue
+                quants = Quant.search([
+                    ('product_id', '=', vehicle.product_id.id),
+                    ('lot_id', '=', lot.id),
+                    ('company_id', 'in', [company.id, False]),
+                    ('location_id.usage', '=', 'internal'),
+                    ('quantity', '>', 0.0),
+                ])
+                if any(q.reserved_quantity > 0.0 for q in quants):
+                    raise UserError(_(
+                        'Cannot delete Fleet Vehicle %s because its serial stock (%s) is currently reserved on an active transfer.',
+                        vehicle.display_name,
+                        lot.name,
+                    ))
+                for quant in quants:
+                    new_qty = max(quant.quantity - 1.0, 0.0)
+                    quant.with_context(inventory_mode=True).write({'inventory_quantity': new_qty})
+                    quant.action_apply_inventory()
+            else:
+                quants = Quant.search([
+                    ('product_id', '=', vehicle.product_id.id),
+                    ('company_id', 'in', [company.id, False]),
+                    ('location_id.usage', '=', 'internal'),
+                    ('quantity', '>', 0.0),
+                ], order='quantity desc')
+                target = quants.filtered(lambda q: (q.quantity - q.reserved_quantity) >= 1.0)[:1]
+                if target:
+                    new_qty = max(target.quantity - 1.0, 0.0)
+                    target.with_context(inventory_mode=True).write({'inventory_quantity': new_qty})
+                    target.action_apply_inventory()
+
+    def unlink(self):
+        """Allow deleting Fleet Vehicles only if unconnected to any record, and subtract their stock quantity."""
+        is_vendor_return = bool(self.env.context.get('allow_returned_fleet_unlink'))
+        is_install = bool(self.env.context.get('install_mode'))
+        if not is_vendor_return and not is_install:
+            if not self.env.su and not self._is_inventory_manager_user():
+                raise AccessError(_('Only an Inventory Manager or Dealership Administrator can delete Fleet Vehicles.'))
+            for vehicle in self:
+                connected = vehicle._get_connected_record_labels()
+                if connected:
+                    raise UserError(_(
+                        'Cannot delete Fleet Vehicle %s because it is connected to the following record(s):\n- %s',
+                        vehicle.display_name,
+                        '\n- '.join(connected),
+                    ))
+            self._remove_from_showroom_stock()
+        return super().unlink()
+
+    def action_move_to_demo_test_drive(self):
+        """Move an unallocated In Showroom Stock vehicle to Demo Test Drive stage (kept in internal stock)."""
+        if not self.env.su and not self._is_inventory_manager_user():
+            raise AccessError(_('Only an Inventory Manager can move a Showroom Stock vehicle to Demo Test Drive.'))
+        showroom_state = self.env.ref('automobile_sales.fleet_vehicle_state_showroom_stock', raise_if_not_found=False)
+        demo_state = self.env.ref('automobile_sales.fleet_vehicle_state_demo', raise_if_not_found=False)
+        for vehicle in self:
+            if vehicle.vehicle_role != 'showroom_stock' or (showroom_state and vehicle.state_id != showroom_state):
+                raise UserError(_(
+                    'Only vehicles currently in "In Showroom Stock" stage can be moved to Demo Test Drive (%s).',
+                    vehicle.display_name,
+                ))
+            if vehicle.sale_order_id:
+                raise UserError(_(
+                    'Vehicle %s is allotted to Sales Order %s and cannot be moved to Demo Test Drive.',
+                    vehicle.display_name,
+                    vehicle.sale_order_id.name,
+                ))
+            vals = {'vehicle_role': 'demo_test_drive'}
+            if demo_state:
+                vals['state_id'] = demo_state.id
+            vehicle.sudo().with_context(
+                allow_fleet_stage_transition=True,
+                skip_fleet_product_sync=True,
+            ).write(vals)
+            vehicle.message_post(body=_(
+                'Vehicle moved from In Showroom Stock to Demo Test Drive by %s.',
+                self.env.user.name,
+            ))
+        return True
+
+    def action_move_to_showroom_stock(self):
+        """Move a Demo Test Drive vehicle back to In Showroom Stock ONLY if never used in any Test Drive / odometer not updated."""
+        if not self.env.su and not self._is_inventory_manager_user():
+            raise AccessError(_('Only an Inventory Manager can move a Demo vehicle back to Showroom Stock.'))
+        showroom_state = self.env.ref('automobile_sales.fleet_vehicle_state_showroom_stock', raise_if_not_found=False)
+        demo_state = self.env.ref('automobile_sales.fleet_vehicle_state_demo', raise_if_not_found=False)
+        TestDrive = self.env['automobile.test.drive'].sudo()
+        Odometer = self.env['fleet.vehicle.odometer'].sudo()
+        moved_vehicles = self.env['fleet.vehicle'].sudo()
+        for vehicle in self:
+            if vehicle.vehicle_role != 'demo_test_drive' or (demo_state and vehicle.state_id != demo_state):
+                raise UserError(_(
+                    'Only vehicles currently in "Demo Test Drive" stage can be moved back to Showroom Stock (%s).',
+                    vehicle.display_name,
+                ))
+            td_count = TestDrive.search_count([('fleet_vehicle_id', '=', vehicle.id)])
+            if td_count > 0:
+                raise UserError(_(
+                    'Vehicle %s cannot be moved back to Showroom Stock because it has been used in %s Test Drive record(s).',
+                    vehicle.display_name,
+                    td_count,
+                ))
+            odo_count = Odometer.search_count([('vehicle_id', '=', vehicle.id), ('value', '>', 0.0)])
+            if (vehicle.odometer or 0.0) > 0.0 or odo_count > 0:
+                raise UserError(_(
+                    'Vehicle %s cannot be moved back to Showroom Stock because its odometer has already been updated (%s km).',
+                    vehicle.display_name,
+                    vehicle.odometer or 0.0,
+                ))
+            vals = {
+                'vehicle_role': 'showroom_stock',
+                'test_drive_extra_charge_per_km': 0.0,
+            }
+            if showroom_state:
+                vals['state_id'] = showroom_state.id
+            vehicle.sudo().with_context(
+                allow_fleet_stage_transition=True,
+                skip_fleet_product_sync=True,
+            ).write(vals)
+            vehicle.message_post(body=_(
+                'Unused Demo vehicle moved back to In Showroom Stock by %s.',
+                self.env.user.name,
+            ))
+            moved_vehicles |= vehicle
+        if moved_vehicles:
+            self.env['automobile.vehicle.allotment'].sudo()._notify_waiting_allotments_on_stock_arrival(
+                moved_vehicles
+            )
+        return True
 
     def action_sync_product_variant(self):
         """Execute workflow action: sync product variant."""

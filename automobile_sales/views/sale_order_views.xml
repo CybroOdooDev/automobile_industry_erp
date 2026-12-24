@@ -108,6 +108,18 @@
                     <strong>Customer Accepted Quotation:</strong>
                     Sales Manager approval and customer acceptance are complete. You may now confirm this quotation.
                 </div>
+                <div class="alert alert-warning mb-0"
+                     role="alert"
+                     invisible="not is_automobile_order or state != 'sale' or fleet_vehicle_id or allotment_state != 'pending'">
+                    <strong>Pending Vehicle Allotment:</strong>
+                    Waiting for the <strong>Inventory Manager</strong> to allot an available Showroom Stock vehicle before PDI, Insurance, RTO, and Delivery records are created.
+                </div>
+                <div class="alert alert-danger mb-0"
+                     role="alert"
+                     invisible="not is_automobile_order or state != 'sale' or fleet_vehicle_id or allotment_state != 'waiting_stock'">
+                    <strong>Vehicle Out of Showroom Stock:</strong>
+                    No matching unit is currently in Showroom Stock. Customer out-of-stock notification &amp; call activity have been triggered; awaiting Inventory Manager purchase &amp; allotment.
+                </div>
                 <div class="alert alert-danger mb-0"
                      role="alert"
                      invisible="not is_automobile_order or state != 'sale' or insurance_policy_state != 'rejected'">
@@ -117,11 +129,12 @@
                             string="Choose Another Insurance Plan"
                             type="object"
                             class="btn btn-sm btn-danger ms-2"
+                            groups="automobile_sales.group_automobile_salesperson,automobile_sales.group_automobile_sales_manager,automobile_sales.group_automobile_admin,base.group_system"
                             context="{'open_active_policy_form': True}"/>
                 </div>
                 <div class="alert alert-info mb-0"
                      role="alert"
-                     invisible="not is_automobile_order or state != 'sale' or insurance_policy_state == 'issued' or insurance_policy_state == 'rejected' or needs_order_change_approval">
+                     invisible="not is_automobile_order or state != 'sale' or not fleet_vehicle_id or insurance_policy_state == 'issued' or insurance_policy_state == 'rejected' or needs_order_change_approval">
                     <strong>Insurance Policy Pending:</strong>
                     You may create partial <strong>Down Payment</strong> invoice(s) now. Issue the <strong>Vehicle Insurance Policy</strong> before Final Invoice / Full Customer Payment.
                 </div>
@@ -169,13 +182,7 @@
                      role="alert"
                      invisible="not is_automobile_order or state != 'sale' or needs_order_change_approval or not is_customer_invoice_paid or is_operational_clearance_done">
                     <strong>Full Payment Complete — Operational Clearance Pending Before Delivery:</strong>
-                    Complete <strong>PDI (Passed)</strong>, <strong>RTO Registration (Completed with Digital RC)</strong>, and <strong>HSRP License Plate (Affixed)</strong> before validating the Delivery Order.
-                </div>
-                <div class="alert alert-success mb-0"
-                     role="alert"
-                     invisible="not is_automobile_order or state != 'sale' or not is_operational_clearance_done or needs_order_change_approval or not is_customer_invoice_paid">
-                    <strong>Ready for Vehicle Delivery:</strong>
-                    PDI, Insurance, RTO Registration, HSRP License Plate, and Full Customer Payment are complete. You may now validate the Delivery Order.
+                    Complete <strong>PDI</strong>, <strong>RTO Registration</strong>, <strong>License Plate Fixing</strong>, and <strong>Customisation Repair</strong> (if applicable) before validating the Delivery Order.
                 </div>
             </xpath>
 
@@ -184,15 +191,28 @@
                         type="object"
                         class="oe_stat_button"
                         icon="assignment"
+                        groups="automobile_sales.group_automobile_salesperson,automobile_sales.group_automobile_sales_manager,automobile_sales.group_trade_employee,automobile_sales.group_trade_in_inspector,automobile_sales.group_automobile_inventory_manager,automobile_sales.group_automobile_admin,base.group_system"
                         invisible="not job_card_id">
                     <div class="o_stat_info">
                         <span class="o_stat_text">Job Card</span>
+                    </div>
+                </button>
+                <button name="action_open_allotment"
+                        type="object"
+                        class="oe_stat_button"
+                        icon="key"
+                        groups="automobile_sales.group_automobile_inventory_manager,automobile_sales.group_automobile_salesperson,automobile_sales.group_automobile_sales_manager,automobile_sales.group_quality_team,automobile_sales.group_rto_registration,automobile_sales.group_automobile_admin,base.group_system"
+                        invisible="not allotment_id">
+                    <div class="o_stat_info">
+                        <span class="o_stat_text">Vehicle Allotment</span>
+                        <span class="o_stat_value"><field name="allotment_state" readonly="1"/></span>
                     </div>
                 </button>
                 <button name="action_open_pdi"
                         type="object"
                         class="oe_stat_button"
                         icon="checklist"
+                        groups="automobile_sales.group_quality_team,automobile_sales.group_automobile_salesperson,automobile_sales.group_automobile_sales_manager,automobile_sales.group_automobile_admin,base.group_system"
                         invisible="not pdi_id">
                     <div class="o_stat_info">
                         <span class="o_stat_text">PDI Checklist</span>
@@ -203,6 +223,7 @@
                         type="object"
                         class="oe_stat_button"
                         icon="badge"
+                        groups="automobile_sales.group_rto_registration,automobile_sales.group_automobile_salesperson,automobile_sales.group_automobile_sales_manager,automobile_sales.group_automobile_admin,base.group_system"
                         invisible="not rto_id">
                     <div class="o_stat_info">
                         <span class="o_stat_text">RTO Registration</span>
@@ -213,16 +234,29 @@
                         type="object"
                         class="oe_stat_button"
                         icon="security"
+                        groups="automobile_sales.group_automobile_salesperson,automobile_sales.group_automobile_sales_manager,automobile_sales.group_automobile_admin,base.group_system"
                         invisible="not insurance_policy_id">
                     <div class="o_stat_info">
                         <span class="o_stat_text">Insurance</span>
                         <span class="o_stat_value"><field name="insurance_policy_state" readonly="1"/></span>
                     </div>
                 </button>
+                <button name="action_open_customisation_repair"
+                        type="object"
+                        class="oe_stat_button"
+                        icon="build"
+                        groups="automobile_sales.group_automobile_salesperson,automobile_sales.group_quality_team,automobile_sales.group_quality_inspector,automobile_sales.group_automobile_sales_manager,automobile_sales.group_automobile_inventory_manager,automobile_sales.group_automobile_admin,stock.group_stock_user,base.group_system"
+                        invisible="not customisation_repair_id">
+                    <div class="o_stat_info">
+                        <span class="o_stat_text">Customisation</span>
+                        <span class="o_stat_value"><field name="customisation_repair_state" readonly="1"/></span>
+                    </div>
+                </button>
                 <button name="action_view_fleet_vehicle"
                         type="object"
                         class="oe_stat_button"
                         icon="directions_car"
+                        groups="fleet.fleet_group_user,automobile_sales.group_automobile_admin,base.group_system"
                         invisible="not fleet_vehicle_id">
                     <div class="o_stat_info">
                         <span class="o_stat_text">Fleet Unit</span>
@@ -250,9 +284,14 @@
                         <group string="Vehicle &amp; VIN Assignment">
                             <field name="is_automobile_order" invisible="1"/>
                             <field name="needs_order_change_approval" invisible="1"/>
-                            <field name="pdi_id" invisible="1"/>
-                            <field name="rto_id" invisible="1"/>
-                            <field name="insurance_policy_id" invisible="1"/>
+                            <field name="allotment_id" invisible="1"/>
+                            <field name="allotment_state" invisible="1"/>
+                            <field name="pdi_id" invisible="1" groups="automobile_sales.group_quality_team,automobile_sales.group_automobile_salesperson,automobile_sales.group_automobile_sales_manager,automobile_sales.group_automobile_admin,base.group_system"/>
+                            <field name="rto_id" invisible="1" groups="automobile_sales.group_rto_registration,automobile_sales.group_automobile_salesperson,automobile_sales.group_automobile_sales_manager,automobile_sales.group_quality_inspector,automobile_sales.group_automobile_admin,base.group_system"/>
+                            <field name="insurance_policy_id" invisible="1" groups="automobile_sales.group_automobile_salesperson,automobile_sales.group_automobile_sales_manager,automobile_sales.group_automobile_admin,base.group_system"/>
+                            <field name="customisation_repair_id" invisible="1" groups="automobile_sales.group_automobile_salesperson,automobile_sales.group_quality_team,automobile_sales.group_quality_inspector,automobile_sales.group_automobile_sales_manager,automobile_sales.group_automobile_inventory_manager,automobile_sales.group_automobile_admin,stock.group_stock_user,base.group_system"/>
+                            <field name="customisation_repair_state" invisible="1"/>
+                            <field name="has_automobile_customisations" invisible="1"/>
                             <field name="is_customer_invoice_paid" invisible="1"/>
                             <field name="is_operational_clearance_done" invisible="1"/>
                             <field name="insurance_line_id" readonly="state in ('sale', 'cancel')" options="{'no_create': True, 'no_create_edit': True}"/>
@@ -261,7 +300,7 @@
                             <field name="parent_fleet_model_id" readonly="state in ('sale', 'cancel')"/>
                             <field name="fleet_model_id" readonly="state in ('sale', 'cancel')"/>
                             <field name="vehicle_product_id" readonly="state in ('sale', 'cancel')" options="{'no_create': True, 'no_create_edit': True}"/>
-                            <field name="fleet_vehicle_id" readonly="state in ('sale', 'cancel')"/>
+                            <field name="fleet_vehicle_id" readonly="state in ('sale', 'cancel')" options="{'no_create': True, 'no_create_edit': True}"/>
                             <field name="fleet_vin_sn" readonly="1" invisible="not fleet_vehicle_id"/>
                             <field name="fleet_license_plate" readonly="1" invisible="not fleet_license_plate"/>
                         </group>

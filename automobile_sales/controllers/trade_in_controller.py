@@ -163,10 +163,12 @@ class AutomobileTradeInController(http.Controller):
                 trade_in.vehicle_display,
             )
         elif followup_action == 'extra_trade_in':
-            title = _('Extra Trade-In Call Scheduled')
+            new_ti = trade_in.reexamination_ids.sorted('id', reverse=True)[:1]
+            title = _('New Trade-In Created & Call Scheduled')
             message = _(
-                'Your rejection reason for Trade-In %s has been recorded and a call has been scheduled between you and our Trade-In Inspector (%s) to discuss an extra trade-in.',
+                'Your rejection reason for Trade-In %s has been recorded. A new Trade-In record (%s) has been created for your other vehicle and a consultation call has been scheduled with our Trade-In Inspector (%s).',
                 trade_in.name,
+                new_ti.name if new_ti else _('New Trade-In'),
                 trade_in.inspector_id.name or _('Trade-In Inspector'),
             )
         else:

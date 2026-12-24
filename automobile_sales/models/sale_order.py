@@ -22,32 +22,30 @@ class SaleOrder(models.Model):
         string='Job Card',
         copy=False,
         tracking=True,
-        help='Job Card linked to this record.',
     )
     cancel_reason = fields.Text(
         string='Cancellation Reason',
-        help='Cancellation Reason for this record.',
     )
     parent_fleet_model_id = fields.Many2one(
         'fleet.vehicle.model',
         string='Parent Vehicle Model',
         domain="[('parent_model', '=', False)]",
         tracking=True,
-        help='Parent Vehicle Model linked to this record.',
+        help='Parent Vehicle Model selected for this automobile quotation/order.',
     )
     fleet_model_id = fields.Many2one(
         'fleet.vehicle.model',
         string='Child Vehicle Model',
         domain="[('parent_model', '!=', False), ('parent_model', '=', parent_fleet_model_id)]",
         tracking=True,
-        help='Child Vehicle Model linked to this record.',
+        help='Child Vehicle Model specifying trim and Vehicle Type (used for Road Tax and Insurance rules).',
     )
     vehicle_product_id = fields.Many2one(
         'product.product',
         string='Vehicle Variant',
         domain="[('is_vehicle', '=', True), ('fleet_model_id', '=?', fleet_model_id)]",
         tracking=True,
-        help='Vehicle Variant linked to this record.',
+        help='Specific vehicle product variant sold on this order.',
     )
     fleet_vehicle_id = fields.Many2one(
         'fleet.vehicle',
@@ -56,28 +54,27 @@ class SaleOrder(models.Model):
         copy=False,
         tracking=True,
         check_company=True,
-        help='Allocated Fleet Vehicle (VIN) linked to this record.',
+        help='Assign the specific physical VIN from Showroom Stock; required before PDI, RTO registration, and vehicle delivery.',
     )
-    fleet_vin_sn = fields.Char(related='fleet_vehicle_id.vin_sn', string='VIN / Chassis No.', help='VIN / Chassis No. referenced from fleet_vehicle_id.vin_sn.')
-    fleet_license_plate = fields.Char(related='fleet_vehicle_id.license_plate', string='License Plate', help='License Plate referenced from fleet_vehicle_id.license_plate.')
+    fleet_vin_sn = fields.Char(related='fleet_vehicle_id.vin_sn', string='VIN / Chassis No.')
+    fleet_license_plate = fields.Char(related='fleet_vehicle_id.license_plate', string='License Plate')
     is_automobile_order = fields.Boolean(
         string='Is Automobile Sales Order',
         compute='_compute_is_automobile_order',
         store=True,
-        help='Indicates whether is automobile sales order is enabled or active.',
     )
     crm_approved_discount_pct = fields.Float(
         string='Approved Job Card Discount (%)',
         copy=False,
         tracking=True,
-        help='Approved Job Card Discount (%) value recorded for this record.',
+        help='Vehicle discount percentage transferred from the approved Job Card; increasing discount beyond this requires Sales Manager approval.',
     )
     insurance_line_id = fields.Many2one(
         'automobile.vehicle.insurance.line',
         string='Insurance Policy',
         copy=False,
         tracking=True,
-        help='Insurance Policy linked to this record.',
+        help="Selected insurance plan used to price the Quotation's insurance line and initialize the Insurance Policy request upon order confirmation.",
     )
     customer_insurance_years = fields.Selection(
         selection=INSURANCE_DURATION_SELECTION,
@@ -85,16 +82,16 @@ class SaleOrder(models.Model):
         default='1',
         copy=False,
         tracking=True,
-        help='Current selection for insurance duration (years).',
+        help='Policy tenure in years used to calculate the quoted insurance total and prefill the Insurance Policy request.',
     )
     insurance_amount = fields.Monetary(
         string='Calculated Insurance Amount',
         currency_field='currency_id',
         copy=False,
         tracking=True,
-        help='Calculated Insurance Amount value recorded for this record.',
+        help='Total insurance premium quoted on this order based on Ex-Showroom Price, plan rate, and duration.',
     )
-    has_trade_in = fields.Boolean(string='Has Trade-In', tracking=True, help='Indicates whether has trade-in is enabled or active.')
+    has_trade_in = fields.Boolean(string='Has Trade-In', tracking=True)
     trade_in_ids = fields.Many2many(
         'automobile.trade.in',
         'sale_order_automobile_trade_in_rel',
@@ -103,10 +100,9 @@ class SaleOrder(models.Model):
         string='Trade-In Records',
         copy=False,
         tracking=True,
-        help='Related trade-in records associated with this record.',
     )
-    trade_in_id = fields.Many2one('automobile.trade.in', string='Trade-In Record', copy=False, tracking=True, help='Trade-In Record linked to this record.')
-    trade_in_state = fields.Selection(related='trade_in_id.state', string='Trade-In Status', help='Trade-In Status referenced from trade_in_id.state.')
+    trade_in_id = fields.Many2one('automobile.trade.in', string='Trade-In Record', copy=False, tracking=True)
+    trade_in_state = fields.Selection(related='trade_in_id.state', string='Trade-In Status')
 
     # Sales Manager Approval & Customer Decision Workflow
     manager_approval_state = fields.Selection(
@@ -120,7 +116,7 @@ class SaleOrder(models.Model):
         default='draft',
         copy=False,
         tracking=True,
-        help='Current selection for manager approval status.',
+        help='Tracks Sales Manager review; quotations must be Approved before they can be sent to the customer or confirmed.',
     )
     manager_approved_by_id = fields.Many2one(
         'res.users',
@@ -128,19 +124,16 @@ class SaleOrder(models.Model):
         copy=False,
         readonly=True,
         tracking=True,
-        help='Reviewed By Manager linked to this record.',
     )
     manager_approval_date = fields.Datetime(
         string='Manager Decision Date',
         copy=False,
         readonly=True,
-        help='Manager Decision Date for this record.',
     )
     manager_rejection_reason = fields.Text(
         string='Manager Rejection Reason',
         copy=False,
         tracking=True,
-        help='Manager Rejection Reason for this record.',
     )
     customer_approval_state = fields.Selection(
         [
@@ -152,19 +145,17 @@ class SaleOrder(models.Model):
         default='pending',
         copy=False,
         tracking=True,
-        help='Current selection for customer decision.',
+        help='Tracks customer acceptance or rejection of the sent quotation (via portal link or manual recording).',
     )
     customer_response_date = fields.Datetime(
         string='Customer Decision Date',
         copy=False,
         readonly=True,
-        help='Customer Decision Date for this record.',
     )
     customer_rejection_reason = fields.Text(
         string='Customer Rejection Reason',
         copy=False,
         tracking=True,
-        help='Customer Rejection Reason for this record.',
     )
     customer_followup_call_event_id = fields.Many2one(
         'calendar.event',
@@ -172,25 +163,23 @@ class SaleOrder(models.Model):
         readonly=True,
         copy=False,
         tracking=True,
-        help='Customer Follow-Up Call Event linked to this record.',
     )
     quotation_decision_token = fields.Char(
         string='Customer Quotation Decision Token',
         copy=False,
         groups='base.group_system',
-        help='Customer Quotation Decision Token for this record.',
     )
     order_change_summary = fields.Text(
         string='Order Line Change Summary',
         copy=False,
         readonly=True,
         tracking=True,
-        help='Order Line Change Summary for this record.',
+        help='Summary of order line or discount modifications detected after approval that require Sales Manager re-approval.',
     )
     needs_order_change_approval = fields.Boolean(
         string='Needs Revision Approval',
         compute='_compute_needs_order_change_approval',
-        help='Indicates whether needs revision approval is enabled or active.',
+        help='True when a confirmed or approved order was modified (such as insurance re-application) and requires Sales Manager re-approval before invoicing.',
     )
     automobile_stage = fields.Selection(
         [
@@ -209,13 +198,33 @@ class SaleOrder(models.Model):
         store=True,
         readonly=True,
         tracking=True,
-        help='Current selection for quotation stage.',
+        help='Dealership quotation lifecycle stage combining standard Odoo Sales state with Manager Approval and Customer Decision.',
     )
 
-    pdi_id = fields.Many2one('automobile.pdi', string='Active PDI Checklist', copy=False, tracking=True, help='Active PDI Checklist linked to this record.')
-    pdi_ids = fields.One2many('automobile.pdi', 'sale_order_id', string='All PDI Inspections', help='Related all pdi inspections associated with this record.')
-    pdi_count = fields.Integer(string='PDI Inspections', compute='_compute_pdi_count', help='PDI Inspections value recorded for this record.')
-    pdi_state = fields.Selection(related='pdi_id.state', string='PDI Status', store=True, help='PDI Status referenced from pdi_id.state.')
+    allotment_id = fields.Many2one(
+        'automobile.vehicle.allotment',
+        string='Active Vehicle Allotment',
+        copy=False,
+        tracking=True,
+    )
+    allotment_ids = fields.One2many(
+        'automobile.vehicle.allotment',
+        'sale_order_id',
+        string='Vehicle Allotments',
+    )
+    allotment_count = fields.Integer(
+        string='Allotments',
+        compute='_compute_allotment_count',
+    )
+    allotment_state = fields.Selection(
+        related='allotment_id.state',
+        string='Allotment Status',
+        store=True,
+    )
+    pdi_id = fields.Many2one('automobile.pdi', string='Active PDI Checklist', copy=False, tracking=True)
+    pdi_ids = fields.One2many('automobile.pdi', 'sale_order_id', string='All PDI Inspections')
+    pdi_count = fields.Integer(string='PDI Inspections', compute='_compute_pdi_count')
+    pdi_state = fields.Selection(related='pdi_id.state', string='PDI Status', store=True)
     rto_user_id = fields.Many2one(
         'res.users',
         string='Assigned RTO Member',
@@ -224,42 +233,78 @@ class SaleOrder(models.Model):
         tracking=True,
         help='RTO team member assigned by Sales to handle vehicle registration on this order.',
     )
-    rto_id = fields.Many2one('automobile.rto.registration', string='RTO Registration', copy=False, tracking=True, help='RTO Registration linked to this record.')
-    rto_state = fields.Selection(related='rto_id.state', string='RTO Status', store=True, help='RTO Status referenced from rto_id.state.')
+    rto_id = fields.Many2one('automobile.rto.registration', string='RTO Registration', copy=False, tracking=True)
+    rto_state = fields.Selection(related='rto_id.state', string='RTO Status', store=True)
+    customisation_repair_id = fields.Many2one(
+        'repair.order',
+        string='Customisation Repair Order',
+        copy=False,
+        tracking=True,
+        help='Repair Order created after vehicle allotment to install customer-selected vehicle customisation accessories; must be completed before delivery.',
+    )
+    customisation_repair_state = fields.Selection(
+        related='customisation_repair_id.state',
+        string='Customisation Repair Status',
+        store=True,
+        compute_sudo=True,
+    )
+    has_automobile_customisations = fields.Boolean(
+        string='Has Vehicle Customisations',
+        compute='_compute_has_automobile_customisations',
+        compute_sudo=True,
+    )
     is_customer_invoice_paid = fields.Boolean(
         string='Customer Invoice Paid',
         compute='_compute_is_customer_invoice_paid',
         compute_sudo=True,
-        help='Indicates whether customer invoice paid is enabled or active.',
+        help='True once the full order amount has been invoiced and paid/reconciled; required before final vehicle delivery.',
     )
     is_operational_clearance_done = fields.Boolean(
         string='PDI, Insurance & RTO Completed',
         compute='_compute_is_operational_clearance_done',
+        compute_sudo=True,
+        help='True when PDI is Passed, Insurance is Issued, RTO is Registered/Completed, and HSRP plates are Affixed; required before final invoice ("Delivered quantities") and delivery.',
     )
     delivery_call_activity_scheduled = fields.Boolean(
         string='Delivery Call Activity Scheduled',
         copy=False,
-        help='Indicates whether delivery call activity scheduled is enabled or active.',
     )
-    insurance_policy_id = fields.Many2one('automobile.insurance.policy', string='Active Insurance Policy', copy=False, tracking=True, help='Active Insurance Policy linked to this record.')
-    insurance_policy_ids = fields.One2many('automobile.insurance.policy', 'sale_order_id', string='All Insurance Requests', help='Related all insurance requests associated with this record.')
-    insurance_policy_count = fields.Integer(string='Insurance Policies', compute='_compute_insurance_policy_count', help='Insurance Policies value recorded for this record.')
-    insurance_policy_state = fields.Selection(related='insurance_policy_id.state', string='Insurance Status', store=True, help='Insurance Status referenced from insurance_policy_id.state.')
-    rto_plate_state = fields.Selection(related='rto_id.plate_state', string='License Plate Status', store=True, help='License Plate Status referenced from rto_id.plate_state.')
-    rto_rc_state = fields.Selection(related='rto_id.rc_state', string='RC Book Status', store=True, help='RC Book Status referenced from rto_id.rc_state.')
-    is_fancy_number = fields.Boolean(string='Fancy / Choice Number Requested', copy=False, tracking=True, help='Indicates whether fancy / choice number requested is enabled or active.')
-    fancy_requested_no = fields.Char(string='Requested Fancy / Choice No.', copy=False, tracking=True, help='Requested Fancy / Choice No. for this record.')
-    fancy_number_fee = fields.Monetary(string='Estimated Fancy Number Fee', currency_field='currency_id', copy=False, tracking=True, help='Estimated Fancy Number Fee value recorded for this record.')
-    delivery_ready_email_sent = fields.Boolean(string='Delivery Ready Email Sent', copy=False, tracking=True, help='Indicates whether delivery ready email sent is enabled or active.')
+    insurance_policy_id = fields.Many2one('automobile.insurance.policy', string='Active Insurance Policy', copy=False, tracking=True)
+    insurance_policy_ids = fields.One2many('automobile.insurance.policy', 'sale_order_id', string='All Insurance Requests')
+    insurance_policy_count = fields.Integer(string='Insurance Policies', compute='_compute_insurance_policy_count')
+    insurance_policy_state = fields.Selection(related='insurance_policy_id.state', string='Insurance Status', store=True)
+    rto_plate_state = fields.Selection(related='rto_id.plate_state', string='License Plate Status', store=True)
+    rto_rc_state = fields.Selection(related='rto_id.rc_state', string='RC Book Status', store=True)
+    is_fancy_number = fields.Boolean(
+        string='Fancy / Choice Number Requested',
+        copy=False,
+        tracking=True,
+        help='When enabled, creates a linked Fancy Number Request when RTO Registration is initiated.',
+    )
+    fancy_requested_no = fields.Char(
+        string='Requested Fancy / Choice No.',
+        copy=False,
+        tracking=True,
+        help="Customer's requested fancy/choice registration number carried over to RTO Registration.",
+    )
+    fancy_number_fee = fields.Monetary(
+        string='Estimated Fancy Number Fee',
+        currency_field='currency_id',
+        copy=False,
+        tracking=True,
+        help='Estimated fee for the fancy number; updated if the dealership pays and bills the customer.',
+    )
+    delivery_ready_email_sent = fields.Boolean(string='Delivery Ready Email Sent', copy=False, tracking=True)
     can_process_delivery = fields.Boolean(
         string='Can Process Delivery',
         compute='_compute_can_process_delivery',
-        help='Indicates whether can process delivery is enabled or active.',
+        help='True when operational clearance (PDI, Insurance, RTO, HSRP) and full customer payment are complete.',
     )
     is_delivery_vehicle_in_stock = fields.Boolean(
         string='Delivery Vehicles On Hand',
         compute='_compute_is_delivery_vehicle_in_stock',
-        help='Indicates whether delivery vehicles on hand is enabled or active.',
+        compute_sudo=True,
+        help='Indicates whether the ordered vehicle variant or allocated VIN is currently available in internal stock.',
     )
 
     def _get_rto_user_domain(self):
@@ -268,6 +313,11 @@ class SaleOrder(models.Model):
         if group:
             return [('share', '=', False), ('all_group_ids', 'in', [group.id])]
         return [('share', '=', False)]
+
+    def _compute_allotment_count(self):
+        """Compute vehicle allotment count."""
+        for order in self:
+            order.allotment_count = len(order.allotment_ids)
 
     def _compute_pdi_count(self):
         """Compute pdi count."""
@@ -287,12 +337,13 @@ class SaleOrder(models.Model):
         )
         StockQuant = self.env['stock.quant'].sudo()
         if not pickings:
+            order_sudo = self.sudo()
             if (
-                self.pdi_id
-                and self.pdi_id.state == 'failed'
-                and self.pdi_id.failure_disposition == 'vendor_return'
-                and self.pdi_id.replacement_po_id
-                and not self.pdi_id.replacement_po_id.picking_ids.filtered(
+                order_sudo.pdi_id
+                and order_sudo.pdi_id.state == 'failed'
+                and order_sudo.pdi_id.failure_disposition == 'vendor_return'
+                and order_sudo.pdi_id.replacement_po_id
+                and not order_sudo.pdi_id.replacement_po_id.picking_ids.filtered(
                     lambda pk: pk.picking_type_code == 'incoming' and pk.state == 'done'
                 )
             ):
@@ -373,9 +424,25 @@ class SaleOrder(models.Model):
         blockers = []
         if not self.is_automobile_order:
             return blockers
-        if not self.insurance_policy_id or self.insurance_policy_id.state != 'issued':
+        order_sudo = self.sudo()
+        if not order_sudo.insurance_policy_id or order_sudo.insurance_policy_id.state != 'issued':
             blockers.append(_('Vehicle Insurance Policy must be marked Issued'))
         return blockers
+
+    def _get_customisation_order_lines(self):
+        """Return Sales Order lines representing vehicle customisation accessories."""
+        self.ensure_one()
+        return self.sudo().order_line.filtered(
+            lambda l: not l.display_type
+            and l.product_id
+            and l.product_uom_qty > 0
+            and (l.automobile_line_type == 'accessory' or l.product_id.is_vehicle_accessory)
+        )
+
+    @api.depends('order_line.display_type', 'order_line.product_id', 'order_line.product_id.is_vehicle_accessory', 'order_line.automobile_line_type', 'order_line.product_uom_qty')
+    def _compute_has_automobile_customisations(self):
+        for order in self:
+            order.has_automobile_customisations = bool(order._get_customisation_order_lines())
 
     def _get_automobile_delivery_blockers(self):
         """Return human-readable list of operational clearance items required before Vehicle Delivery."""
@@ -383,17 +450,21 @@ class SaleOrder(models.Model):
         blockers = []
         if not self.is_automobile_order:
             return blockers
-        if not self.pdi_id or self.pdi_id.state != 'passed':
+        order_sudo = self.sudo()
+        if not order_sudo.pdi_id or order_sudo.pdi_id.state != 'passed':
             blockers.append(_('Vehicle PDI Checklist must be marked Passed'))
-        if not self.insurance_policy_id or self.insurance_policy_id.state != 'issued':
+        if not order_sudo.insurance_policy_id or order_sudo.insurance_policy_id.state != 'issued':
             blockers.append(_('Vehicle Insurance Policy must be marked Issued'))
-        if not self.rto_id or self.rto_id.state != 'completed':
+        if not order_sudo.rto_id or order_sudo.rto_id.state != 'completed':
             blockers.append(_('RTO Registration must be marked Completed'))
         else:
-            if self.rto_id.rc_state != 'digital_issued':
+            if order_sudo.rto_id.rc_state != 'digital_issued':
                 blockers.append(_('Digital RC must be Issued in RC Book'))
-            if self.rto_id.plate_state != 'affixed':
+            if order_sudo.rto_id.plate_state != 'affixed':
                 blockers.append(_('HSRP License Plate must be Affixed on the vehicle'))
+        if order_sudo._get_customisation_order_lines():
+            if not order_sudo.customisation_repair_id or order_sudo.customisation_repair_id.state != 'done':
+                blockers.append(_('Vehicle Customisation Repair Order must be Completed (Done)'))
         return blockers
 
     @api.depends(
@@ -406,6 +477,11 @@ class SaleOrder(models.Model):
         'rto_id.state',
         'rto_id.rc_state',
         'rto_id.plate_state',
+        'customisation_repair_id',
+        'customisation_repair_id.state',
+        'order_line.automobile_line_type',
+        'order_line.product_id.is_vehicle_accessory',
+        'order_line.product_uom_qty',
     )
     def _compute_is_operational_clearance_done(self):
         for order in self:
@@ -493,9 +569,12 @@ class SaleOrder(models.Model):
             user.has_group('base.group_system')
             or user.has_group('automobile_sales.group_automobile_admin')
             or user.has_group('automobile_sales.group_automobile_sales_manager')
+            or user.has_group('automobile_sales.group_automobile_inventory_manager')
             or (self.user_id and self.user_id == user)
         )
 
+    @api.depends('user_id')
+    @api.depends_context('uid')
     def _compute_can_process_delivery(self):
         """Compute can process delivery."""
         for order in self:
@@ -1118,7 +1197,29 @@ class SaleOrder(models.Model):
     def _action_cancel(self):
         """Internal helper to action cancel."""
         res = super()._action_cancel()
+        showroom_state = self.env.ref('automobile_sales.fleet_vehicle_state_showroom_stock', raise_if_not_found=False)
         for order in self:
+            # Release reserved Showroom Stock fleet vehicle if order cancelled prior to delivery
+            if (
+                order.fleet_vehicle_id
+                and order.fleet_vehicle_id.vehicle_role == 'showroom_stock'
+                and order.fleet_vehicle_id.sale_order_id == order
+            ):
+                release_vals = {
+                    'sale_order_id': False,
+                    'customer_id': False,
+                }
+                if showroom_state:
+                    release_vals['state_id'] = showroom_state.id
+                order.fleet_vehicle_id.sudo().with_context(
+                    skip_fleet_product_sync=True,
+                    allow_fleet_stage_transition=True,
+                ).write(release_vals)
+                order.sudo().write({'fleet_vehicle_id': False})
+            open_allotments = order.allotment_ids.filtered(lambda a: a.state in ('pending', 'waiting_stock'))
+            if open_allotments:
+                open_allotments.sudo().write({'state': 'cancelled'})
+                open_allotments.sudo().activity_feedback(['mail.mail_activity_data_todo'])
             trade_ins = (order.trade_in_ids | order.trade_in_id).filtered(
                 lambda ti: ti.sale_order_id == order and ti.state == 'applied'
             )
@@ -1764,16 +1865,19 @@ class SaleOrder(models.Model):
         return vals
 
     def _ensure_post_confirmation_records(self, picking=None):
-        """Ensure PDI, Insurance Policy, RTO Registration, and Delivery cross-links exist and are synchronized."""
+        """Ensure PDI, Insurance Policy, RTO Registration, and Delivery cross-links exist once a Fleet Vehicle is allotted."""
         Pdi = self.env['automobile.pdi'].sudo()
         Rto = self.env['automobile.rto.registration'].sudo()
         for order in self:
             if not order.is_automobile_order or order.state != 'sale':
                 continue
+            vehicle = order.fleet_vehicle_id
+            if not vehicle:
+                # Wait until Inventory Manager allots a Showroom Stock vehicle
+                continue
             out_picking = picking or order.picking_ids.filtered(
                 lambda p: p.picking_type_code == 'outgoing' and p.state != 'cancel'
             )[:1]
-            vehicle = order.sudo()._assign_or_create_fleet_unit()
 
             created_items = []
 
@@ -1785,7 +1889,7 @@ class SaleOrder(models.Model):
                     'sale_order_id': order.id,
                     'picking_id': out_picking.id if out_picking else False,
                     'company_id': order.company_id.id,
-                    'fleet_vehicle_id': vehicle.id if vehicle else False,
+                    'fleet_vehicle_id': vehicle.id,
                     'inspector_id': default_insp.id,
                 })
                 order.sudo().write({'pdi_id': pdi.id})
@@ -1794,7 +1898,7 @@ class SaleOrder(models.Model):
                 updates = {}
                 if out_picking and not pdi.picking_id:
                     updates['picking_id'] = out_picking.id
-                if vehicle and not pdi.fleet_vehicle_id:
+                if vehicle and pdi.fleet_vehicle_id != vehicle:
                     updates['fleet_vehicle_id'] = vehicle.id
                 if updates:
                     pdi.with_context(skip_state_lock=True).write(updates)
@@ -1803,10 +1907,12 @@ class SaleOrder(models.Model):
             had_policy = bool(order.insurance_policy_id)
             if order.insurance_line_id:
                 order.sudo()._ensure_insurance_policy_request()
+                if order.insurance_policy_id and order.insurance_policy_id.fleet_vehicle_id != vehicle:
+                    order.insurance_policy_id.sudo().write({'fleet_vehicle_id': vehicle.id})
                 if not had_policy and order.insurance_policy_id:
                     created_items.append(_('Insurance Policy (%s)', order.insurance_policy_id.name))
 
-            # 3. RTO Registration (created in Draft immediately; no full payment required)
+            # 3. RTO Registration (created in Draft immediately after allotment)
             rto = order.rto_id
             if not rto or rto.state == 'cancelled':
                 existing_active_rto = Rto.search([
@@ -1820,12 +1926,24 @@ class SaleOrder(models.Model):
                     created_items.append(_('RTO Registration (%s)', rto.name))
                 order.sudo().write({'rto_id': rto.id})
                 rto.sudo()._notify_assigned_rto_member()
-            elif vehicle and not rto.fleet_vehicle_id:
+            elif vehicle and rto.fleet_vehicle_id != vehicle:
                 rto.with_context(skip_state_lock=True).write({'fleet_vehicle_id': vehicle.id})
 
-            # 4. Cross-link Delivery Order (stock.picking)
+            # 4. Vehicle Customisation Repair Order (if customisation accessories exist on the order)
+            had_custom_repair = bool(order.customisation_repair_id and order.customisation_repair_id.state != 'cancel')
+            custom_repair = order.sudo()._ensure_customisation_repair_order(
+                vehicle=vehicle,
+                picking=out_picking,
+                allotment=order.allotment_id,
+            )
+            if not had_custom_repair and custom_repair:
+                created_items.append(_('Customisation Repair (%s)', custom_repair.name))
+
+            # 5. Cross-link Delivery Order (stock.picking)
             if out_picking:
                 picking_updates = {}
+                if out_picking.fleet_vehicle_id != vehicle:
+                    picking_updates['fleet_vehicle_id'] = vehicle.id
                 if pdi and not out_picking.automobile_pdi_id:
                     picking_updates['automobile_pdi_id'] = pdi.id
                 if rto and not out_picking.automobile_rto_id:
@@ -1837,7 +1955,9 @@ class SaleOrder(models.Model):
 
             if created_items:
                 order.sudo().message_post(body=_(
-                    'Post-confirmation records initialized: %s. Down Payment invoicing is enabled; complete PDI, Insurance, and RTO before Final Invoice / Full Payment and Vehicle Delivery.',
+                    'Post-allotment records initialized for Fleet Vehicle %s (Chassis/VIN: %s): %s. Down Payment invoicing is enabled; complete PDI, Insurance, and RTO before Final Invoice / Full Payment and Vehicle Delivery.',
+                    vehicle.display_name,
+                    vehicle.vin_sn or '-',
                     ', '.join(created_items),
                 ))
         return True
@@ -1887,8 +2007,159 @@ class SaleOrder(models.Model):
             policy.action_send_to_agent()
         return True
 
+    def _ensure_allotted_delivery_order(self, vehicle):
+        """Create (if missing) the Delivery Order for an allotted vehicle and reserve its exact Chassis/Lot."""
+        self.ensure_one()
+        out_pickings = self.picking_ids.filtered(
+            lambda p: p.picking_type_code == 'outgoing' and p.state != 'cancel'
+        )
+        if not out_pickings:
+            self.order_line.with_context(allow_automobile_delivery_procurement=True).sudo()._action_launch_stock_rule()
+            out_pickings = self.picking_ids.filtered(
+                lambda p: p.picking_type_code == 'outgoing' and p.state != 'cancel'
+            )
+        out_picking = out_pickings[:1]
+        if not out_picking:
+            return self.env['stock.picking']
+        if vehicle and out_picking.fleet_vehicle_id != vehicle:
+            out_picking.sudo().write({'fleet_vehicle_id': vehicle.id})
+        if out_picking.state == 'draft':
+            out_picking.sudo().action_confirm()
+        if out_picking.state not in ('done', 'cancel'):
+            out_picking.sudo().action_assign()
+            target_lot = out_picking.sudo()._resolve_lot_for_fleet_vehicle(vehicle)
+            if target_lot:
+                veh_prod = (vehicle.product_id if vehicle else False) or self.vehicle_product_id
+                veh_move = out_picking.move_ids.filtered(
+                    lambda m: m.state not in ('done', 'cancel') and (
+                        m.product_id == veh_prod or m.product_id.is_vehicle
+                    )
+                )[:1]
+                if veh_move and target_lot.product_id == veh_move.product_id:
+                    out_picking.sudo()._reserve_exact_lot_on_move(veh_move, target_lot)
+        return out_picking
+
+    def _ensure_customisation_repair_order(self, vehicle=False, picking=False, allotment=False, force_new_for_replacement=False):
+        """Create and confirm a Repair Order with customisation accessory product lines when the order has customisations."""
+        self.ensure_one()
+        custom_lines = self._get_customisation_order_lines()
+        if not custom_lines:
+            return self.env['repair.order']
+        vehicle = vehicle or self.fleet_vehicle_id
+        product = (vehicle.product_id if vehicle else False) or self.vehicle_product_id
+        if not product:
+            return self.env['repair.order']
+
+        existing = self.sudo().customisation_repair_id
+        if existing and existing.state != 'cancel':
+            if not force_new_for_replacement or (vehicle and existing.fleet_vehicle_id == vehicle):
+                return existing
+            if existing.state in ('draft', 'confirmed', 'under_repair'):
+                existing.action_repair_cancel()
+
+        out_picking = picking or self.picking_ids.filtered(
+            lambda p: p.picking_type_code == 'outgoing' and p.state != 'cancel'
+        )[:1]
+        RepairOrder = self.env['repair.order'].sudo()
+        lot = RepairOrder._resolve_repair_lot(
+            product,
+            fleet_vehicle=vehicle,
+            picking=out_picking,
+            company=self.company_id,
+        )
+        part_commands = []
+        custom_summary_parts = []
+        for line in custom_lines:
+            part_commands.append(Command.create({
+                'repair_line_type': 'add',
+                'product_id': line.product_id.id,
+                'product_uom_qty': line.product_uom_qty,
+                'uom_id': line.product_uom_id.id or line.product_id.uom_id.id,
+                'company_id': self.company_id.id,
+            }))
+            custom_summary_parts.append(f'{line.product_id.display_name} × {line.product_uom_qty:g}')
+
+        responsible = (
+            RepairOrder._get_customisation_inventory_managers()[:1]
+            or (allotment.allotted_by_id if allotment and allotment.allotted_by_id else False)
+            or self.user_id
+            or self.env.user
+        )
+        repair = RepairOrder.with_company(self.company_id).with_context(skip_customisation_mail=True).create({
+            'product_id': product.id,
+            'lot_id': lot.id if lot else False,
+            'fleet_vehicle_id': vehicle.id if vehicle else False,
+            'company_id': self.company_id.id,
+            'picking_id': out_picking.id if out_picking else False,
+            'partner_id': self.partner_id.id if self.partner_id else False,
+            'user_id': responsible.id,
+            'is_automobile_customisation': True,
+            'automobile_sale_order_id': self.id,
+            'automobile_allotment_id': allotment.id if allotment else (self.allotment_id.id if self.allotment_id else False),
+            'move_ids': part_commands,
+            'internal_notes': _(
+                'Install customer-selected vehicle customisations for Sales Order %s on vehicle %s (Chassis/VIN: %s): %s.',
+                self.name,
+                product.display_name,
+                vehicle.vin_sn if vehicle and vehicle.vin_sn else '-',
+                ', '.join(custom_summary_parts),
+            ),
+        })
+        repair.action_validate()
+        self.sudo().write({'customisation_repair_id': repair.id})
+        repair.sudo()._send_inventory_manager_customisation_email()
+        return repair
+
+    def _sync_replacement_vehicle_records(self, vehicle, picking, source_pdi):
+        """Synchronize Delivery, Insurance, RTO, Customisation Repair, and create a fresh follow-up PDI for a replacement vehicle."""
+        self.ensure_one()
+        if picking and picking.fleet_vehicle_id != vehicle:
+            picking.sudo().write({'fleet_vehicle_id': vehicle.id})
+        if self.insurance_policy_id and self.insurance_policy_id.state != 'cancelled':
+            self.insurance_policy_id.sudo().write({'fleet_vehicle_id': vehicle.id})
+        elif self.insurance_line_id:
+            self.sudo()._ensure_insurance_policy_request()
+        if self.rto_id and self.rto_id.state != 'cancelled':
+            self.rto_id.sudo().with_context(skip_state_lock=True).write({'fleet_vehicle_id': vehicle.id})
+        else:
+            rto = self.env['automobile.rto.registration'].sudo().create(self._prepare_rto_vals(vehicle=vehicle))
+            self.sudo().write({'rto_id': rto.id})
+            rto.sudo()._notify_assigned_rto_member()
+        self.sudo()._ensure_customisation_repair_order(
+            vehicle=vehicle,
+            picking=picking,
+            allotment=self.allotment_id,
+            force_new_for_replacement=True,
+        )
+        if source_pdi and source_pdi.exists():
+            source_pdi.sudo()._create_followup_pdi(
+                reason='stock_replacement_reserved',
+                source_label=_('Replacement Vehicle Allotted (%s)', vehicle.vin_sn or vehicle.display_name),
+            )
+        else:
+            self.sudo()._ensure_post_confirmation_records(picking=picking)
+        return True
+
+    def _create_vehicle_allotment(self, allotment_type='initial', source_pdi=False):
+        """Create a Vehicle Allotment record for the Inventory Manager."""
+        self.ensure_one()
+        Allotment = self.env['automobile.vehicle.allotment'].sudo()
+        existing = self.allotment_ids.filtered(lambda a: a.state in ('pending', 'waiting_stock'))[:1]
+        if existing:
+            if self.allotment_id != existing:
+                self.sudo().write({'allotment_id': existing.id})
+            return existing
+        allotment = Allotment.create({
+            'sale_order_id': self.id,
+            'company_id': self.company_id.id,
+            'allotment_type': allotment_type,
+            'source_pdi_id': source_pdi.id if source_pdi else False,
+        })
+        self.sudo().write({'allotment_id': allotment.id})
+        return allotment
+
     def _action_confirm(self):
-        """Internal helper to action confirm."""
+        """Confirm Sales Order: close Job Card and create Vehicle Allotment for Inventory Manager."""
         res = super()._action_confirm()
         for order in self:
             job_card = order.job_card_id
@@ -1897,42 +2168,37 @@ class SaleOrder(models.Model):
                 job_card.sudo().message_post(
                     body=_('Job Card confirmed and marked as Done upon confirmation of Sales Order %s.', order.name)
                 )
-        self.sudo()._ensure_post_confirmation_records()
+            if order.is_automobile_order:
+                if order.fleet_vehicle_id:
+                    # If a showroom vehicle was already explicitly linked, ensure delivery & post-confirmation records
+                    out_picking = order.sudo()._ensure_allotted_delivery_order(order.fleet_vehicle_id)
+                    order.sudo()._ensure_post_confirmation_records(picking=out_picking)
+                else:
+                    allotment = order.sudo()._create_vehicle_allotment(allotment_type='initial')
+                    order.sudo().message_post(body=_(
+                        'Vehicle Allotment %s created for Inventory Manager. Delivery, PDI, Insurance, and RTO will be generated once a Showroom Stock vehicle is allotted.',
+                        allotment.name,
+                    ))
         return res
 
     def _assign_or_create_fleet_unit(self):
-        """Internal helper to assign or create fleet unit."""
+        """Return the allotted Fleet Vehicle (strictly allotted by Inventory Manager; never auto-creates blank units)."""
         self.ensure_one()
-        FleetVehicle = self.env['fleet.vehicle'].sudo()
         reserved_state = self.env.ref('automobile_sales.fleet_vehicle_state_reserved', raise_if_not_found=False)
         vehicle = self.fleet_vehicle_id
-        vehicle_line = self.order_line.filtered(lambda l: l.automobile_line_type == 'vehicle' or l.product_id.is_vehicle)[:1]
-        vehicle_product = vehicle_line.product_id or self.vehicle_product_id or (vehicle.product_id if vehicle else False)
-        if not vehicle and not vehicle_product:
-            return False
-        if not vehicle:
-            domain = [
-                ('vehicle_role', '=', 'showroom_stock'),
-                ('product_id', '=', vehicle_product.id),
-                ('company_id', 'in', [self.company_id.id, False]),
-                '|', ('sale_order_id', '=', False), ('sale_order_id', '=', self.id),
-            ]
-            vehicle = FleetVehicle.search(domain, order='id asc', limit=1)
-        if not vehicle and vehicle_product.fleet_model_id:
-            vehicle = FleetVehicle.with_context(skip_fleet_product_sync=True).create({
-                'model_id': vehicle_product.fleet_model_id.id,
-                'product_id': vehicle_product.id,
-                'company_id': self.company_id.id,
-                'vehicle_role': 'showroom_stock',
-                'sale_order_id': self.id,
-                'state_id': reserved_state.id if reserved_state else False,
-            })
         if vehicle:
-            updates = {'sale_order_id': self.id}
-            if reserved_state and vehicle.vehicle_role == 'showroom_stock':
+            updates = {}
+            if vehicle.sale_order_id != self:
+                updates['sale_order_id'] = self.id
+            if self.partner_id and vehicle.customer_id != self.partner_id:
+                updates['customer_id'] = self.partner_id.id
+            if reserved_state and vehicle.vehicle_role == 'showroom_stock' and vehicle.state_id != reserved_state:
                 updates['state_id'] = reserved_state.id
-            vehicle.with_context(skip_fleet_product_sync=True).write(updates)
-            self.fleet_vehicle_id = vehicle.id
+            if updates:
+                vehicle.sudo().with_context(
+                    skip_fleet_product_sync=True,
+                    allow_fleet_stage_transition=True,
+                ).write(updates)
         return vehicle
 
     def _sync_automobile_delivery_readiness(self):
@@ -1962,41 +2228,14 @@ class SaleOrder(models.Model):
                     if picking.state == 'draft':
                         picking.sudo().action_confirm()
                     picking.sudo().action_assign()
-                    target_lot = order.fleet_vehicle_id.lot_id if order.fleet_vehicle_id else False
+                    target_lot = picking.sudo()._resolve_lot_for_fleet_vehicle(order.fleet_vehicle_id) if order.fleet_vehicle_id else False
                     if target_lot:
                         veh_prod = order.fleet_vehicle_id.product_id or order.vehicle_product_id
                         veh_move = picking.move_ids.filtered(
                             lambda m: m.product_id == veh_prod and m.state not in ('done', 'cancel')
                         )[:1]
                         if veh_move and target_lot.product_id == veh_move.product_id:
-                            if target_lot not in veh_move.move_line_ids.mapped('lot_id'):
-                                Quant = self.env['stock.quant'].sudo()
-                                avail = Quant._get_available_quantity(
-                                    veh_move.product_id,
-                                    veh_move.location_id,
-                                    lot_id=target_lot,
-                                )
-                                if avail >= 1.0:
-                                    veh_move.sudo()._do_unreserve()
-                                    Quant._update_reserved_quantity(
-                                        veh_move.product_id,
-                                        veh_move.location_id,
-                                        1.0,
-                                        lot_id=target_lot,
-                                    )
-                                    self.env['stock.move.line'].sudo().create({
-                                        'move_id': veh_move.id,
-                                        'picking_id': picking.id,
-                                        'product_id': veh_move.product_id.id,
-                                        'product_uom_id': veh_move.product_uom.id,
-                                        'location_id': veh_move.location_id.id,
-                                        'location_dest_id': veh_move.location_dest_id.id,
-                                        'lot_id': target_lot.id,
-                                        'chassis_number': target_lot.chassis_number,
-                                        'engine_number': target_lot.engine_number,
-                                        'quantity': 1.0,
-                                        'company_id': picking.company_id.id,
-                                    })
+                            picking.sudo()._reserve_exact_lot_on_move(veh_move, target_lot)
             if out_pickings and order.pdi_id and not order.pdi_id.picking_id:
                 order.pdi_id.sudo().with_context(skip_state_lock=True).write({'picking_id': out_pickings[:1].id})
             order.invalidate_recordset(['is_customer_invoice_paid'])
@@ -2085,6 +2324,25 @@ class SaleOrder(models.Model):
             'view_mode': 'form',
         }
 
+    def action_open_allotment(self):
+        """Open window action for vehicle allotment."""
+        self.ensure_one()
+        if len(self.allotment_ids) > 1 and not self.env.context.get('open_active_allotment_form'):
+            return {
+                'name': _('Vehicle Allotments'),
+                'type': 'ir.actions.act_window',
+                'res_model': 'automobile.vehicle.allotment',
+                'view_mode': 'list,form',
+                'domain': [('sale_order_id', '=', self.id)],
+            }
+        return {
+            'name': _('Vehicle Allotment'),
+            'type': 'ir.actions.act_window',
+            'res_model': 'automobile.vehicle.allotment',
+            'res_id': self.allotment_id.id,
+            'view_mode': 'form',
+        }
+
     def action_open_pdi(self):
         """Open window action for pdi."""
         self.ensure_one()
@@ -2131,6 +2389,19 @@ class SaleOrder(models.Model):
             'type': 'ir.actions.act_window',
             'res_model': 'automobile.insurance.policy',
             'res_id': self.insurance_policy_id.id,
+            'view_mode': 'form',
+        }
+
+    def action_open_customisation_repair(self):
+        """Open window action for the vehicle customisation repair order."""
+        self.ensure_one()
+        if not self.customisation_repair_id:
+            return False
+        return {
+            'name': _('Customisation Repair Order'),
+            'type': 'ir.actions.act_window',
+            'res_model': 'repair.order',
+            'res_id': self.customisation_repair_id.id,
             'view_mode': 'form',
         }
 
