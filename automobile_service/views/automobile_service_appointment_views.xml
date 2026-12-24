@@ -1,0 +1,151 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="automobile_service_appointment_view_list" model="ir.ui.view">
+        <field name="name">automobile.service.appointment.view.list</field>
+        <field name="model">automobile.service.appointment</field>
+        <field name="arch" type="xml">
+            <list string="Service Appointments" sample="1" decoration-muted="state in ('cancelled', 'no_show')">
+                <field name="name"/>
+                <field name="scheduled_start"/>
+                <field name="partner_id"/>
+                <field name="fleet_vehicle_id"/>
+                <field name="license_plate" optional="show"/>
+                <field name="request_mode" optional="show"/>
+                <field name="service_plan_id" optional="show"/>
+                <field name="service_type" optional="show"/>
+                <field name="advisor_id" widget="many2one_avatar_user"/>
+                <field name="technician_id" widget="many2one_avatar_user" optional="show"/>
+                <field name="job_card_id" optional="show"/>
+                <field name="state" widget="badge"
+                       decoration-info="state == 'draft'"
+                       decoration-warning="state == 'submitted'"
+                       decoration-primary="state == 'confirmed'"
+                       decoration-success="state == 'arrived'"
+                       decoration-danger="state in ('cancelled', 'no_show')"/>
+                <field name="company_id" groups="base.group_multi_company" optional="hide"/>
+            </list>
+        </field>
+    </record>
+
+    <record id="automobile_service_appointment_view_calendar" model="ir.ui.view">
+        <field name="name">automobile.service.appointment.view.calendar</field>
+        <field name="model">automobile.service.appointment</field>
+        <field name="arch" type="xml">
+            <calendar string="Service Appointments" date_start="scheduled_start" date_stop="scheduled_end" color="advisor_id" mode="week">
+                <field name="partner_id"/>
+                <field name="fleet_vehicle_id"/>
+                <field name="request_mode"/>
+                <field name="service_plan_id"/>
+                <field name="state"/>
+            </calendar>
+        </field>
+    </record>
+
+    <record id="automobile_service_appointment_view_search" model="ir.ui.view">
+        <field name="name">automobile.service.appointment.view.search</field>
+        <field name="model">automobile.service.appointment</field>
+        <field name="arch" type="xml">
+            <search string="Search Service Appointments">
+                <field name="name"/>
+                <field name="partner_id"/>
+                <field name="fleet_vehicle_id"/>
+                <field name="vin_sn"/>
+                <field name="license_plate"/>
+                <field name="service_plan_id"/>
+                <field name="advisor_id"/>
+                <filter name="submitted_to_manager" string="Submitted to Manager" domain="[('state', '=', 'submitted')]"/>
+                <filter name="my_appointments" string="My Appointments" domain="[('advisor_id', '=', uid)]"/>
+                <filter name="confirmed" string="Confirmed" domain="[('state', '=', 'confirmed')]"/>
+                <separator/>
+                <group>
+                    <filter name="group_by_state" string="Status" context="{'group_by': 'state'}"/>
+                    <filter name="group_by_mode" string="Request Category" context="{'group_by': 'request_mode'}"/>
+                    <filter name="group_by_advisor" string="Advisor" context="{'group_by': 'advisor_id'}"/>
+                    <filter name="group_by_type" string="Service Type" context="{'group_by': 'service_type'}"/>
+                </group>
+            </search>
+        </field>
+    </record>
+
+    <record id="automobile_service_appointment_view_form" model="ir.ui.view">
+        <field name="name">automobile.service.appointment.view.form</field>
+        <field name="model">automobile.service.appointment</field>
+        <field name="arch" type="xml">
+            <form string="Service Appointment">
+                <header>
+                    <button name="action_submit_to_manager" string="Submit to Service Manager" type="object" class="btn-primary" invisible="state != 'draft'"/>
+                    <button name="action_manager_create_job_card" string="Create Job Card &amp; Check-In" type="object" class="btn-primary" groups="automobile_service.automobile_service_group_manager" invisible="state not in ('submitted', 'confirmed') or job_card_id"/>
+                    <button name="action_confirm" string="Confirm Appointment" type="object" class="btn-secondary" groups="automobile_service.automobile_service_group_manager" invisible="state != 'submitted'"/>
+                    <button name="action_mark_no_show" string="Mark No Show" type="object" class="btn-secondary" groups="automobile_service.automobile_service_group_advisor,automobile_service.automobile_service_group_manager" invisible="state not in ('submitted', 'confirmed')"/>
+                    <button name="action_cancel" string="Cancel" type="object" class="btn-secondary" invisible="state in ('arrived', 'cancelled', 'no_show')"/>
+                    <field name="state" widget="statusbar" statusbar_visible="draft,submitted,confirmed,arrived"/>
+                </header>
+                <sheet>
+                    <field name="is_service_manager" invisible="1"/>
+                    <div class="oe_button_box" name="button_box">
+                        <button name="action_view_job_card" type="object" class="oe_stat_button" icon="assignment" invisible="not job_card_id">
+                            <div class="o_stat_info">
+                                <span class="o_stat_text">Job Card</span>
+                                <span class="o_stat_value"><field name="job_card_id" readonly="1" options="{'no_open': True}"/></span>
+                            </div>
+                        </button>
+                    </div>
+                    <div class="oe_title">
+                        <h1><field name="name" readonly="1"/></h1>
+                    </div>
+                    <group>
+                        <group string="Customer &amp; Vehicle">
+                            <field name="fleet_vehicle_id" readonly="(state != 'draft' and not is_service_manager) or state in ('arrived', 'cancelled', 'no_show')"/>
+                            <field name="vin_sn"/>
+                            <field name="license_plate"/>
+                            <field name="partner_id" readonly="(state != 'draft' and not is_service_manager) or state in ('arrived', 'cancelled', 'no_show')"/>
+                            <field name="customer_phone"/>
+                            <field name="customer_email"/>
+                            <field name="free_service_line_id" readonly="1" invisible="not free_service_line_id"/>
+                        </group>
+                        <group string="Service Request &amp; Schedule">
+                            <field name="request_mode" widget="radio" readonly="(state != 'draft' and not is_service_manager) or state in ('arrived', 'cancelled', 'no_show')"/>
+                            <field name="service_type" readonly="(state != 'draft' and not is_service_manager) or state in ('arrived', 'cancelled', 'no_show')"/>
+                            <field name="service_plan_id" invisible="request_mode != 'service'" required="request_mode == 'service'" readonly="(state != 'draft' and not is_service_manager) or state in ('arrived', 'cancelled', 'no_show')"/>
+                            <field name="scheduled_start" readonly="(state != 'draft' and not is_service_manager) or state in ('arrived', 'cancelled', 'no_show')"/>
+                            <field name="scheduled_end" readonly="(state != 'draft' and not is_service_manager) or state in ('arrived', 'cancelled', 'no_show')"/>
+                            <field name="advisor_id" readonly="(state != 'draft' and not is_service_manager) or state in ('arrived', 'cancelled', 'no_show')"/>
+                            <field name="technician_id" readonly="not is_service_manager or state in ('arrived', 'cancelled', 'no_show')"/>
+                            <field name="calendar_event_id" readonly="1" invisible="not calendar_event_id"/>
+                            <field name="company_id" groups="base.group_multi_company" readonly="state != 'draft'"/>
+                        </group>
+                    </group>
+                    <notebook>
+                        <page string="Customer Complaints" name="page_complaints" invisible="request_mode != 'repair'">
+                            <field name="complaint_line_ids" readonly="(state != 'draft' and not is_service_manager) or state in ('arrived', 'cancelled', 'no_show')">
+                                <list editable="bottom">
+                                    <field name="sequence" widget="handle"/>
+                                    <field name="name"/>
+                                    <field name="severity"/>
+                                    <field name="notes"/>
+                                </list>
+                            </field>
+                            <group string="Additional Summary">
+                                <field name="complaint_summary" nolabel="1" placeholder="Optional overall complaint summary..." readonly="(state != 'draft' and not is_service_manager) or state in ('arrived', 'cancelled', 'no_show')"/>
+                            </group>
+                        </page>
+                        <page string="Request Notes" name="page_notes" invisible="request_mode == 'repair'">
+                            <field name="complaint_summary" placeholder="Record any special instructions or customer requests..." readonly="(state != 'draft' and not is_service_manager) or state in ('arrived', 'cancelled', 'no_show')"/>
+                        </page>
+                    </notebook>
+                </sheet>
+                <chatter/>
+            </form>
+        </field>
+    </record>
+
+    <record id="automobile_service_appointment_action" model="ir.actions.act_window">
+        <field name="name">Service Appointments</field>
+        <field name="res_model">automobile.service.appointment</field>
+        <field name="view_mode">list,calendar,form</field>
+        <field name="help" type="html">
+            <p class="o_view_nocontent_smiling_face">Create a Service Request / Appointment</p>
+            <p>Capture customer &amp; vehicle details, select a Service Plan or log Repair Complaints, and submit to the Service Manager.</p>
+        </field>
+    </record>
+</odoo>

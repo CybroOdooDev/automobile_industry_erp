@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="automobile_service_settings_view_form" model="ir.ui.view">
+        <field name="name">automobile.service.settings.view.form</field>
+        <field name="model">automobile.service.settings</field>
+        <field name="arch" type="xml">
+            <form string="Service Workshop &amp; Schedule Settings">
+                <group>
+                    <group string="Internal Approval Thresholds">
+                        <field name="company_id" readonly="1"/>
+                        <field name="currency_id" invisible="1"/>
+                        <field name="service_discount_approval_limit"/>
+                        <field name="service_high_value_approval_limit"/>
+                    </group>
+                    <group string="Workshop Policies &amp; Free Service Schedule">
+                        <field name="service_allow_external_vehicles"/>
+                        <field name="service_allow_credit_release"/>
+                        <field name="service_free_interval_days"/>
+                        <field name="service_reminder_days_before"/>
+                        <field name="service_default_reminder_days"/>
+                        <field name="service_default_reminder_km"/>
+                    </group>
+                </group>
+                <footer>
+                    <button name="action_save" string="Save" type="object" class="btn-primary"/>
+                    <button string="Cancel" class="btn-secondary" special="cancel"/>
+                </footer>
+            </form>
+        </field>
+    </record>
+
+    <record id="automobile_service_settings_action" model="ir.actions.act_window">
+        <field name="name">Service Settings</field>
+        <field name="res_model">automobile.service.settings</field>
+        <field name="view_mode">form</field>
+        <field name="target">new</field>
+    </record>
+</odoo>
+

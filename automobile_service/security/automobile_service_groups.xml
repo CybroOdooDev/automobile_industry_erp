@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="automobile_service_group_advisor" model="res.groups">
+        <field name="name">Service Advisor</field>
+        <field name="sequence">52</field>
+        <field name="privilege_id" ref="automobile_sales.res_groups_privilege_automobile_sales"/>
+        <field name="implied_ids" eval="[(6, 0, [ref('base.group_user'), ref('account.group_account_invoice')])]"/>
+        <field name="comment">Manages service appointments, vehicle check-ins, service job cards, estimates, and vehicle handover.</field>
+    </record>
+
+    <record id="automobile_service_group_technician" model="res.groups">
+        <field name="name">Service Technician</field>
+        <field name="sequence">54</field>
+        <field name="privilege_id" ref="automobile_sales.res_groups_privilege_automobile_sales"/>
+        <field name="implied_ids" eval="[(6, 0, [ref('base.group_user'), ref('stock.group_stock_user')])]"/>
+        <field name="comment">Executes assigned repair tasks, logs workshop hours, and manages repair parts on repair orders.</field>
+    </record>
+
+    <record id="automobile_service_group_manager" model="res.groups">
+        <field name="name">Service Manager</field>
+        <field name="sequence">65</field>
+        <field name="privilege_id" ref="automobile_sales.res_groups_privilege_automobile_sales"/>
+        <field name="implied_ids" eval="[(6, 0, [
+            ref('automobile_service_group_advisor'),
+            ref('automobile_service_group_technician'),
+        ])]"/>
+        <field name="comment">Manages service master data (Service Plans, Service Checklists), approves estimates &amp; credit releases, and oversees service quality checks.</field>
+    </record>
+
+    <record id="automobile_sales.group_automobile_admin" model="res.groups">
+        <field name="implied_ids" eval="[(4, ref('automobile_service_group_manager'))]"/>
+    </record>
+</odoo>

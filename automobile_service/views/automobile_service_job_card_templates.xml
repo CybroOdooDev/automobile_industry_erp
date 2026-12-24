@@ -1,0 +1,190 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <template id="automobile_service_job_card_portal_estimate" name="Automobile Service Estimate Approval">
+        <t t-call="portal.portal_layout">
+            <div class="container py-5">
+                <div class="row justify-content-center">
+                    <div class="col-lg-10">
+                        <div class="card shadow-sm">
+                            <div class="card-body p-4">
+                                <h2 class="mb-2">Service Estimate — <span t-out="job_card.name"/></h2>
+                                <p class="text-muted mb-4">
+                                    Vehicle: <strong t-out="job_card.fleet_vehicle_id.display_name"/>
+                                    | Customer: <strong t-out="job_card.partner_id.name"/>
+                                    | Revision #<span t-out="job_card.revision_number"/>
+                                </p>
+                                <form t-attf-action="/automobile/service/estimate/{{ job_card.id }}/{{ token }}/submit" method="post">
+                                    <input type="hidden" name="csrf_token" t-att-value="request.csrf_token()"/>
+                                    <table class="table table-bordered align-middle mb-4">
+                                        <thead class="table-light">
+                                            <tr>
+                                                <th>Type</th>
+                                                <th>Description</th>
+                                                <th class="text-end">Qty</th>
+                                                <th class="text-end">Unit Price</th>
+                                                <th class="text-end">Subtotal</th>
+                                                <th class="text-center">Decision</th>
+                                            </tr>
+                                        </thead>
+                                        <tbody>
+                                            <tr t-foreach="work_lines" t-as="line">
+                                                <td t-out="dict(line._fields['line_type'].selection).get(line.line_type)"/>
+                                                <td t-out="line.name"/>
+                                                <td class="text-end" t-out="line.product_uom_qty"/>
+                                                <td class="text-end" t-out="'{:,.2f}'.format(line.price_unit)"/>
+                                                <td class="text-end" t-out="'{:,.2f}'.format(line.price_subtotal)"/>
+                                                <td class="text-center">
+                                                    <div t-if="can_decide" class="btn-group btn-group-sm" role="group">
+                                                        <input type="radio" class="btn-check" t-attf-name="line_{{ line.id }}" t-attf-id="approve_{{ line.id }}" value="approved" t-att-checked="line.customer_approval_state != 'rejected' and 'checked' or None"/>
+                                                        <label class="btn btn-outline-success" t-attf-for="approve_{{ line.id }}">Approve</label>
+                                                        <input type="radio" class="btn-check" t-attf-name="line_{{ line.id }}" t-attf-id="reject_{{ line.id }}" value="rejected" t-att-checked="line.customer_approval_state == 'rejected' and 'checked' or None"/>
+                                                        <label class="btn btn-outline-danger" t-attf-for="reject_{{ line.id }}">Reject</label>
+                                                    </div>
+                                                    <span t-else="" class="badge text-bg-secondary" t-out="line.customer_approval_state"/>
+                                                </td>
+                                            </tr>
+                                        </tbody>
+                                        <tfoot>
+                                            <tr>
+                                                <th colspan="4" class="text-end">Total Estimated Amount:</th>
+                                                <th class="text-end">
+                                                    <span t-out="'{:,.2f}'.format(job_card.estimated_total)"/>
+                                                    <span t-out="job_card.currency_id.name"/>
+                                                </th>
+                                                <th/>
+                                            </tr>
+                                        </tfoot>
+                                    </table>
+                                    <div t-if="can_decide" class="mb-3">
+                                        <label for="customer_note" class="form-label fw-bold">Customer Notes (Optional)</label>
+                                        <textarea id="customer_note" name="customer_note" rows="3" class="form-control" placeholder="Add any instructions for your Service Advisor..."/>
+                                    </div>
+                                    <div t-if="can_decide" class="text-end">
+                                        <button type="submit" class="btn btn-primary px-4">Submit Estimate Decision</button>
+                                    </div>
+                                </form>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </t>
+    </template>
+
+    <template id="automobile_service_job_card_portal_response" name="Automobile Service Estimate Response">
+        <t t-call="portal.portal_layout">
+            <div class="container py-5">
+                <div class="row justify-content-center">
+                    <div class="col-md-8">
+                        <div class="card shadow-sm">
+                            <div class="card-body p-4 text-center">
+                                <h2 class="mb-3" t-out="title"/>
+                                <p class="lead mb-3" t-out="message"/>
+                                <div t-if="valid and job_card" class="border rounded p-3 bg-light text-start d-inline-block">
+                                    <div><strong>Service Job Card:</strong> <span t-out="job_card.name"/></div>
+                                    <div><strong>Vehicle:</strong> <span t-out="job_card.fleet_vehicle_id.display_name"/></div>
+                                    <div>
+                                        <strong>Approved Amount:</strong>
+                                        <span t-out="'{:,.2f}'.format(job_card.approved_total)"/> <span t-out="job_card.currency_id.name"/>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </t>
+    </template>
+
+    <template id="automobile_service_job_card_portal_list" name="My Vehicle Service History">
+        <t t-call="portal.portal_layout">
+            <t t-set="breadcrumbs_searchbar" t-value="True"/>
+            <div class="container py-4">
+                <h3 class="mb-3">Vehicle Service Job Cards</h3>
+                <div t-if="not job_cards" class="alert alert-info">No vehicle service records found.</div>
+                <table t-else="" class="table table-hover">
+                    <thead>
+                        <tr>
+                            <th>Job Card</th>
+                            <th>Vehicle</th>
+                            <th>Service Type</th>
+                            <th>Status</th>
+                            <th class="text-end">Estimate</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr t-foreach="job_cards" t-as="jc">
+                            <td><span t-out="jc.name"/></td>
+                            <td><span t-out="jc.fleet_vehicle_id.display_name"/></td>
+                            <td><span t-out="dict(jc._fields['service_type'].selection).get(jc.service_type)"/></td>
+                            <td><span class="badge text-bg-secondary" t-out="jc.state"/></td>
+                            <td class="text-end">
+                                <span t-out="'{:,.2f}'.format(jc.estimated_total)"/> <span t-out="jc.currency_id.name"/>
+                            </td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+        </t>
+    </template>
+
+    <template id="portal_breadcrumbs" inherit_id="portal.portal_breadcrumbs" priority="40">
+        <xpath expr="//ol[hasclass('o_portal_submenu')]" position="inside">
+            <li t-if="page_name == 'service_job_cards'" class="breadcrumb-item active">
+                Vehicle Service
+            </li>
+        </xpath>
+    </template>
+
+    <template id="automobile_service_free_schedule_form" name="Schedule Free Service Appointment">
+        <t t-call="portal.portal_layout">
+            <div class="container py-5">
+                <div class="row justify-content-center">
+                    <div class="col-md-7">
+                        <div class="card shadow-sm">
+                            <div class="card-body p-4">
+                                <h2 class="mb-3">Schedule Your Free Service</h2>
+                                <p class="text-muted mb-3">
+                                    Vehicle: <strong t-out="line.vehicle_id.display_name"/>
+                                    | Service Plan: <strong t-out="line.service_plan_id.name"/>
+                                    | Planned Date: <strong t-out="line.planned_date"/>
+                                </p>
+                                <div t-if="error" class="alert alert-danger" t-out="error"/>
+                                <form t-attf-action="/automobile/service/free-schedule/{{ line.id }}/{{ token }}" method="post">
+                                    <input type="hidden" name="csrf_token" t-att-value="request.csrf_token()"/>
+                                    <div class="mb-3">
+                                        <label for="scheduled_date" class="form-label fw-bold">Preferred Date (on or after <span t-out="line.planned_date"/>)</label>
+                                        <input id="scheduled_date" type="date" name="scheduled_date" class="form-control" required="required" t-att-min="line.planned_date" t-att-value="line.planned_date"/>
+                                    </div>
+                                    <button type="submit" class="btn btn-primary">Confirm Free Service Appointment</button>
+                                </form>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </t>
+    </template>
+
+    <template id="automobile_service_free_schedule_response" name="Free Service Appointment Confirmation">
+        <t t-call="portal.portal_layout">
+            <div class="container py-5">
+                <div class="row justify-content-center">
+                    <div class="col-md-7">
+                        <div class="card shadow-sm">
+                            <div class="card-body p-4 text-center">
+                                <h2 class="mb-3" t-out="title"/>
+                                <p class="lead mb-3" t-out="message"/>
+                                <div t-if="valid and appointment" class="border rounded p-3 bg-light text-start d-inline-block">
+                                    <div><strong>Appointment:</strong> <span t-out="appointment.name"/></div>
+                                    <div><strong>Service Plan:</strong> <span t-out="line.service_plan_id.name"/></div>
+                                    <div><strong>Vehicle:</strong> <span t-out="line.vehicle_id.display_name"/></div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </t>
+    </template>
+</odoo>

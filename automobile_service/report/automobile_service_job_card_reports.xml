@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="automobile_service_job_card_action_report" model="ir.actions.report">
+        <field name="name">Service Job Card</field>
+        <field name="model">automobile.service.job.card</field>
+        <field name="report_type">qweb-pdf</field>
+        <field name="report_name">automobile_service.automobile_service_job_card_report_document</field>
+        <field name="binding_model_id" ref="model_automobile_service_job_card"/>
+        <field name="binding_type">report</field>
+    </record>
+</odoo>

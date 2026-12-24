@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo noupdate="1">
+    <!-- Sequences -->
+    <record id="automobile_service_appointment_sequence" model="ir.sequence">
+        <field name="name">Automobile Service Appointment</field>
+        <field name="code">automobile.service.appointment</field>
+        <field name="prefix">SA/%(year)s/</field>
+        <field name="padding">5</field>
+        <field name="company_id" eval="False"/>
+    </record>
+
+    <record id="automobile_service_job_card_sequence" model="ir.sequence">
+        <field name="name">Automobile Service Job Card</field>
+        <field name="code">automobile.service.job.card</field>
+        <field name="prefix">SJC/%(year)s/</field>
+        <field name="padding">5</field>
+        <field name="company_id" eval="False"/>
+    </record>
+
+    <record id="automobile_service_inspection_sequence" model="ir.sequence">
+        <field name="name">Automobile Service Inspection</field>
+        <field name="code">automobile.service.inspection</field>
+        <field name="prefix">SI/%(year)s/</field>
+        <field name="padding">5</field>
+        <field name="company_id" eval="False"/>
+    </record>
+
+    <!-- Fleet Stage: Under Maintenance -->
+    <record id="fleet_vehicle_state_under_maintenance" model="fleet.vehicle.state">
+        <field name="name">Under Maintenance</field>
+        <field name="sequence">5</field>
+    </record>
+
+    <!-- Daily Cron for Free Service Pre-Due Customer Reminders -->
+    <record id="ir_cron_free_service_reminder" model="ir.cron">
+        <field name="name">Automobile Service: Send Free Service Reminders</field>
+        <field name="model_id" ref="model_automobile_vehicle_free_service"/>
+        <field name="state">code</field>
+        <field name="code">model._cron_send_free_service_reminders()</field>
+        <field name="interval_number">1</field>
+        <field name="interval_type">days</field>
+        <field name="active" eval="True"/>
+    </record>
+</odoo>

@@ -1,0 +1,122 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="fleet_vehicle_view_form_automobile" model="ir.ui.view">
+        <field name="name">fleet.vehicle.form.inherit.automobile_service</field>
+        <field name="model">fleet.vehicle</field>
+        <field name="inherit_id" ref="automobile_sales.fleet_vehicle_view_form_automobile"/>
+        <field name="arch" type="xml">
+            <xpath expr="//div[@name='button_box']" position="inside">
+                <button name="action_view_service_job_cards"
+                        type="object"
+                        class="oe_stat_button"
+                        icon="build"
+                        invisible="service_job_card_count == 0">
+                    <field name="service_job_card_count" widget="statinfo" string="Service Visits"/>
+                </button>
+            </xpath>
+            <xpath expr="//notebook" position="inside">
+                <page string="Free Services" name="page_free_services">
+                    <field name="free_service_line_ids">
+                        <list editable="bottom">
+                            <field name="sequence" widget="handle"/>
+                            <field name="service_plan_id"/>
+                            <field name="planned_date"/>
+                            <field name="scheduled_date"/>
+                            <field name="done_date"/>
+                            <field name="is_done" widget="boolean_toggle"/>
+                            <field name="reminder_sent" readonly="1" optional="show"/>
+                            <field name="appointment_id" readonly="1"/>
+                            <field name="job_card_id" readonly="1" optional="show"/>
+                            <button name="action_schedule_appointment"
+                                    string="Schedule"
+                                    type="object"
+                                    class="btn-link"
+                                    invisible="is_done or appointment_id"/>
+                        </list>
+                    </field>
+                </page>
+                <page string="Service History" name="page_service_history">
+                    <group>
+                        <group string="Service Schedule">
+                            <field name="last_service_date" readonly="1"/>
+                            <field name="last_service_odometer" readonly="1"/>
+                            <field name="next_service_date"/>
+                            <field name="next_service_odometer"/>
+                        </group>
+                    </group>
+                    <field name="service_job_card_ids" readonly="1">
+                        <list>
+                            <field name="name"/>
+                            <field name="request_mode"/>
+                            <field name="service_type"/>
+                            <field name="received_date"/>
+                            <field name="odometer_in"/>
+                            <field name="approved_total" widget="monetary"/>
+                            <field name="currency_id" column_invisible="1"/>
+                            <field name="state" widget="badge"/>
+                        </list>
+                    </field>
+                </page>
+            </xpath>
+        </field>
+    </record>
+
+    <record id="automobile_service_free_service_view_list" model="ir.ui.view">
+        <field name="name">automobile.vehicle.free.service.view.list</field>
+        <field name="model">automobile.vehicle.free.service</field>
+        <field name="arch" type="xml">
+            <list string="Free Service Schedules" editable="bottom" create="0" delete="0">
+                <field name="vehicle_id" readonly="1"/>
+                <field name="partner_id" readonly="1"/>
+                <field name="sequence" optional="hide" readonly="1"/>
+                <field name="service_plan_id" readonly="1"/>
+                <field name="planned_date" readonly="1"/>
+                <field name="scheduled_date"/>
+                <field name="done_date" readonly="1"/>
+                <field name="is_done" widget="boolean_toggle" readonly="1"/>
+                <field name="reminder_sent" readonly="1" optional="show"/>
+                <field name="appointment_id" readonly="1"/>
+                <field name="job_card_id" readonly="1" optional="show"/>
+                <button name="action_schedule_appointment"
+                        string="Schedule"
+                        type="object"
+                        class="btn-link"
+                        invisible="is_done or appointment_id"/>
+            </list>
+        </field>
+    </record>
+
+    <record id="automobile_service_free_service_view_search" model="ir.ui.view">
+        <field name="name">automobile.vehicle.free.service.view.search</field>
+        <field name="model">automobile.vehicle.free.service</field>
+        <field name="arch" type="xml">
+            <search string="Search Free Service Schedules">
+                <field name="vehicle_id"/>
+                <field name="partner_id"/>
+                <field name="service_plan_id"/>
+                <filter name="pending" string="Pending" domain="[('is_done', '=', False)]"/>
+                <filter name="due_with_plan" string="Planned Date Assigned" domain="[('is_done', '=', False), ('planned_date', '!=', False)]"/>
+                <filter name="done" string="Completed" domain="[('is_done', '=', True)]"/>
+            </search>
+        </field>
+    </record>
+
+    <record id="automobile_service_free_schedule_action" model="ir.actions.act_window">
+        <field name="name">Free Service Schedules</field>
+        <field name="res_model">automobile.vehicle.free.service</field>
+        <field name="view_mode">list</field>
+        <field name="context">{'search_default_pending': 1}</field>
+    </record>
+
+    <record id="automobile_service_customer_vehicle_action" model="ir.actions.act_window">
+        <field name="name">Customer Vehicles</field>
+        <field name="res_model">fleet.vehicle</field>
+        <field name="view_mode">kanban,list,form</field>
+        <field name="domain">[('vehicle_role', 'in', ('customer_sold', 'customer_external', 'demo_test_drive', 'internal_fleet'))]</field>
+        <field name="context">{'default_vehicle_role': 'customer_external'}</field>
+        <field name="help" type="html">
+            <p class="o_view_nocontent_smiling_face">No serviceable customer vehicle found</p>
+            <p>View vehicle workshop stages (e.g. Under Maintenance), Free Service Schedules, and Service History without accessing Showroom Stock.</p>
+        </field>
+    </record>
+</odoo>

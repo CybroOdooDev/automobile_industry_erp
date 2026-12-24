@@ -1,0 +1,65 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <template id="automobile_service_job_card_report_document">
+        <t t-call="web.html_container">
+            <t t-foreach="docs" t-as="doc">
+                <t t-call="web.external_layout">
+                    <div class="page">
+                        <h2>Service Job Card: <span t-field="doc.name"/></h2>
+                        <div class="row mb-3">
+                            <div class="col-6">
+                                <strong>Customer:</strong> <span t-field="doc.partner_id"/><br/>
+                                <strong>Phone:</strong> <span t-field="doc.customer_phone"/><br/>
+                                <strong>Service Type:</strong> <span t-field="doc.service_type"/>
+                            </div>
+                            <div class="col-6">
+                                <strong>Vehicle:</strong> <span t-field="doc.fleet_vehicle_id"/><br/>
+                                <strong>VIN:</strong> <span t-field="doc.vin_sn"/><br/>
+                                <strong>Odometer In / Out:</strong>
+                                <span t-field="doc.odometer_in"/> / <span t-field="doc.odometer_out"/> km
+                            </div>
+                        </div>
+                        <table class="table table-sm table-bordered">
+                            <thead>
+                                <tr>
+                                    <th>Type</th>
+                                    <th>Description</th>
+                                    <th class="text-end">Qty</th>
+                                    <th class="text-end">Unit Price</th>
+                                    <th class="text-end">Discount %</th>
+                                    <th class="text-end">Subtotal</th>
+                                    <th>Approval</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                <tr t-foreach="doc.line_ids" t-as="line">
+                                    <td><span t-field="line.line_type"/></td>
+                                    <td><span t-field="line.name"/></td>
+                                    <td class="text-end"><span t-field="line.product_uom_qty"/></td>
+                                    <td class="text-end"><span t-field="line.price_unit"/></td>
+                                    <td class="text-end"><span t-field="line.discount"/></td>
+                                    <td class="text-end"><span t-field="line.price_subtotal"/></td>
+                                    <td><span t-field="line.customer_approval_state"/></td>
+                                </tr>
+                            </tbody>
+                        </table>
+                        <div class="row justify-content-end mt-3">
+                            <div class="col-4">
+                                <table class="table table-sm">
+                                    <tr>
+                                        <td><strong>Estimated Total</strong></td>
+                                        <td class="text-end"><span t-field="doc.estimated_total"/></td>
+                                    </tr>
+                                    <tr>
+                                        <td><strong>Approved Total</strong></td>
+                                        <td class="text-end"><span t-field="doc.approved_total"/></td>
+                                    </tr>
+                                </table>
+                            </div>
+                        </div>
+                    </div>
+                </t>
+            </t>
+        </t>
+    </template>
+</odoo>

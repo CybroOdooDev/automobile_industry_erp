@@ -1,0 +1,88 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <data noupdate="1">
+    <!-- Default Service Fee Product -->
+    <record id="product_service_fee_default" model="product.product">
+        <field name="name">Automobile Service Fee</field>
+        <field name="default_code">SVC-FEE</field>
+        <field name="type">service</field>
+        <field name="list_price">1500.0</field>
+    </record>
+
+    <!-- Normal Service Plan -->
+    <record id="automobile_service_plan_normal" model="automobile.service.plan">
+        <field name="name">Normal Service</field>
+        <field name="code">SVC-NORM</field>
+        <field name="service_product_id" ref="product_service_fee_default"/>
+        <field name="base_fee">1500.0</field>
+        <field name="description">Standard periodic maintenance covering exterior wash, body checkup, and fluid/tyre top-ups.</field>
+    </record>
+
+    <record id="automobile_service_plan_normal_line_water" model="automobile.service.plan.line">
+        <field name="plan_id" ref="automobile_service_plan_normal"/>
+        <field name="sequence">10</field>
+        <field name="name">Water Service</field>
+        <field name="instructions">Perform thorough exterior foam wash and rinse.</field>
+        <field name="planned_hours">0.5</field>
+    </record>
+
+    <record id="automobile_service_plan_normal_line_body" model="automobile.service.plan.line">
+        <field name="plan_id" ref="automobile_service_plan_normal"/>
+        <field name="sequence">20</field>
+        <field name="name">Body Checkup</field>
+        <field name="instructions">Inspect doors, hinges, latches, wiper blades, and exterior fittings.</field>
+        <field name="planned_hours">0.5</field>
+    </record>
+
+    <record id="automobile_service_plan_normal_line_fluids" model="automobile.service.plan.line">
+        <field name="plan_id" ref="automobile_service_plan_normal"/>
+        <field name="sequence">30</field>
+        <field name="name">Tyre Pressure &amp; Fluid Top-Up</field>
+        <field name="instructions">Check all tyres including spare, top up washer and coolant reservoirs.</field>
+        <field name="planned_hours">0.5</field>
+    </record>
+
+    <!-- Premium Service Plan -->
+    <record id="automobile_service_plan_premium" model="automobile.service.plan">
+        <field name="name">Premium Service</field>
+        <field name="code">SVC-PREM</field>
+        <field name="service_product_id" ref="product_service_fee_default"/>
+        <field name="base_fee">3500.0</field>
+        <field name="description">Comprehensive periodic service with water wash, engine oil change, underbody wash, and brake oil check.</field>
+    </record>
+
+    <record id="automobile_service_plan_premium_line_water" model="automobile.service.plan.line">
+        <field name="plan_id" ref="automobile_service_plan_premium"/>
+        <field name="sequence">10</field>
+        <field name="name">Water Service</field>
+        <field name="instructions">Full exterior foam wash, interior vacuuming, and cabin wipe-down.</field>
+        <field name="planned_hours">0.5</field>
+    </record>
+
+    <record id="automobile_service_plan_premium_line_oil" model="automobile.service.plan.line">
+        <field name="plan_id" ref="automobile_service_plan_premium"/>
+        <field name="sequence">20</field>
+        <field name="name">Oil Change</field>
+        <field name="instructions">Drain old engine oil, replace oil filter, and refill recommended grade oil.</field>
+        <field name="planned_hours">1.0</field>
+    </record>
+
+    <record id="automobile_service_plan_premium_line_underbody" model="automobile.service.plan.line">
+        <field name="plan_id" ref="automobile_service_plan_premium"/>
+        <field name="sequence">30</field>
+        <field name="name">Underbody Wash</field>
+        <field name="instructions">High-pressure underbody wash and inspect chassis/exhaust mounting points.</field>
+        <field name="planned_hours">0.5</field>
+    </record>
+
+    <record id="automobile_service_plan_premium_line_brake_oil" model="automobile.service.plan.line">
+        <field name="plan_id" ref="automobile_service_plan_premium"/>
+        <field name="sequence">40</field>
+        <field name="name">Check Brake Oil</field>
+        <field name="instructions">Check brake fluid level, moisture/condition, and inspect brake pads &amp; lines.</field>
+        <field name="planned_hours">0.5</field>
+    </record>
+    </data>
+
+    <function model="automobile.service.plan" name="_ensure_default_plan_fees"/>
+</odoo>

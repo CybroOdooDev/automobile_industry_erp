@@ -1,0 +1,58 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="res_config_settings_view_form_automobile" model="ir.ui.view">
+        <field name="name">res.config.settings.view.form.inherit.automobile_service</field>
+        <field name="model">res.config.settings</field>
+        <field name="inherit_id" ref="automobile_sales.res_config_settings_view_form_automobile"/>
+        <field name="arch" type="xml">
+            <xpath expr="//app[@name='automobile_sales']" position="inside">
+                <block title="Service Workshop &amp; Approvals" name="automobile_service_settings">
+                    <setting id="automobile_service_approval_limits"
+                             string="Internal Approval Thresholds"
+                             help="Estimates exceeding either threshold require Service Manager approval before sending to the customer.">
+                        <div class="content-group mt-2">
+                            <div class="row align-items-baseline">
+                                <label for="service_discount_approval_limit" string="Max Advisor Discount (%)" class="col-lg-5 o_light_label"/>
+                                <field name="service_discount_approval_limit" class="col-lg-4"/>
+                            </div>
+                            <div class="row align-items-baseline mt-2">
+                                <label for="service_high_value_approval_limit" string="High-Value Limit" class="col-lg-5 o_light_label"/>
+                                <field name="service_high_value_approval_limit" class="col-lg-4"/>
+                            </div>
+                        </div>
+                    </setting>
+                    <setting id="automobile_service_policies"
+                             string="Workshop Policies &amp; Free Service Schedule"
+                             help="Configure external vehicle acceptance, credit handover release, free service interval days, and pre-due reminder lead days.">
+                        <div class="content-group mt-2">
+                            <div class="row align-items-baseline">
+                                <label for="service_allow_external_vehicles" string="Allow External Vehicles" class="col-lg-6 o_light_label"/>
+                                <field name="service_allow_external_vehicles" class="col-lg-4"/>
+                            </div>
+                            <div class="row align-items-baseline mt-2">
+                                <label for="service_allow_credit_release" string="Allow Credit Handover" class="col-lg-6 o_light_label"/>
+                                <field name="service_allow_credit_release" class="col-lg-4"/>
+                            </div>
+                            <div class="row align-items-baseline mt-2">
+                                <label for="service_free_interval_days" string="Free Service Interval (Days)" class="col-lg-6 o_light_label"/>
+                                <field name="service_free_interval_days" class="col-lg-4"/>
+                            </div>
+                            <div class="row align-items-baseline mt-2">
+                                <label for="service_reminder_days_before" string="Reminder Email Days Before Plan" class="col-lg-6 o_light_label"/>
+                                <field name="service_reminder_days_before" class="col-lg-4"/>
+                            </div>
+                            <div class="row align-items-baseline mt-2">
+                                <label for="service_default_reminder_days" string="Next Service (Days)" class="col-lg-6 o_light_label"/>
+                                <field name="service_default_reminder_days" class="col-lg-4"/>
+                            </div>
+                            <div class="row align-items-baseline mt-2">
+                                <label for="service_default_reminder_km" string="Next Service (km)" class="col-lg-6 o_light_label"/>
+                                <field name="service_default_reminder_km" class="col-lg-4"/>
+                            </div>
+                        </div>
+                    </setting>
+                </block>
+            </xpath>
+        </field>
+    </record>
+</odoo>

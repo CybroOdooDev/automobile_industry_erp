@@ -1,0 +1,119 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <!-- EXPOSE DEALERSHIP APP & CONFIGURATION ROOT TO SERVICE ROLES WITHOUT OPENING SALES/PDI/FLEET -->
+    <record id="automobile_sales.menu_automobile_sales_root" model="ir.ui.menu">
+        <field name="group_ids" eval="[
+            (4, ref('automobile_service.automobile_service_group_advisor')),
+            (4, ref('automobile_service.automobile_service_group_technician')),
+            (4, ref('automobile_service.automobile_service_group_manager')),
+        ]"/>
+    </record>
+
+    <record id="automobile_sales.menu_auto_config" model="ir.ui.menu">
+        <field name="group_ids" eval="[
+            (4, ref('automobile_service.automobile_service_group_manager')),
+        ]"/>
+    </record>
+
+    <!-- SERVICE-SCOPED WORKSHOP REPAIR ORDERS (EXCLUDES PDI / HSRP / NON-SERVICE REPAIRS) -->
+    <record id="automobile_service_repair_order_action" model="ir.actions.act_window">
+        <field name="name">Workshop Repairs</field>
+        <field name="res_model">repair.order</field>
+        <field name="view_mode">list,kanban,graph,pivot,form,activity</field>
+        <field name="search_view_id" ref="repair.view_repair_order_form_filter"/>
+        <field name="domain">[('automobile_service_job_card_id', '!=', False)]</field>
+        <field name="context">{'search_default_partner_id': context.get('partner_id')}</field>
+        <field name="help" type="html">
+            <p class="o_view_nocontent_smiling_face">
+                No service workshop repair order found.
+            </p>
+            <p>
+                Workshop repair orders linked to Service Job Cards appear here.
+            </p>
+        </field>
+    </record>
+
+    <!-- SERVICE SECTION INSIDE AUTOMOBILE DEALERSHIP APP -->
+    <menuitem id="automobile_service_menu"
+              name="Service"
+              parent="automobile_sales.menu_automobile_sales_root"
+              groups="automobile_service.automobile_service_group_advisor,automobile_service.automobile_service_group_technician,automobile_sales.group_quality_team,automobile_sales.group_quality_inspector,automobile_sales.group_automobile_fleet_mrp,automobile_service.automobile_service_group_manager"
+              sequence="35">
+
+        <menuitem id="automobile_service_appointment_menu"
+                  name="Service Appointments"
+                  action="automobile_service_appointment_action"
+                  groups="automobile_service.automobile_service_group_advisor,automobile_service.automobile_service_group_manager"
+                  sequence="10"/>
+
+        <menuitem id="automobile_service_customer_vehicle_menu"
+                  name="Customer Vehicles"
+                  action="automobile_service_customer_vehicle_action"
+                  groups="automobile_service.automobile_service_group_advisor,automobile_service.automobile_service_group_technician,automobile_sales.group_quality_team,automobile_sales.group_quality_inspector,automobile_service.automobile_service_group_manager"
+                  sequence="15"/>
+
+        <menuitem id="automobile_service_job_card_menu"
+                  name="Service Job Cards"
+                  action="automobile_service_job_card_action"
+                  groups="automobile_service.automobile_service_group_advisor,automobile_service.automobile_service_group_technician,automobile_sales.group_quality_team,automobile_sales.group_quality_inspector,automobile_service.automobile_service_group_manager"
+                  sequence="20"/>
+
+        <menuitem id="automobile_service_free_schedule_menu"
+                  name="Free Service Schedules"
+                  action="automobile_service_free_schedule_action"
+                  groups="automobile_service.automobile_service_group_advisor,automobile_service.automobile_service_group_manager,automobile_sales.group_automobile_fleet_mrp"
+                  sequence="25"/>
+
+        <menuitem id="automobile_service_inspection_menu_checkin"
+                  name="Check-In Inspections"
+                  action="automobile_service_inspection_action_checkin"
+                  groups="automobile_service.automobile_service_group_advisor,automobile_service.automobile_service_group_technician,automobile_service.automobile_service_group_manager,automobile_sales.group_quality_inspector,automobile_sales.group_quality_team"
+                  sequence="30"/>
+
+        <menuitem id="automobile_service_inspection_menu_final_qc"
+                  name="Final Quality Checks"
+                  action="automobile_service_inspection_action_final_qc"
+                  groups="automobile_sales.group_quality_team,automobile_sales.group_quality_inspector,automobile_service.automobile_service_group_manager"
+                  sequence="40"/>
+
+        <menuitem id="automobile_service_job_card_menu_approvals"
+                  name="Pending Approvals"
+                  action="automobile_service_job_card_action_pending_approval"
+                  groups="automobile_service.automobile_service_group_advisor,automobile_service.automobile_service_group_manager"
+                  sequence="50"/>
+
+        <menuitem id="automobile_service_approval_menu_history"
+                  name="Approval History"
+                  action="automobile_service_approval_action"
+                  groups="automobile_service.automobile_service_group_manager"
+                  sequence="60"/>
+
+        <menuitem id="automobile_service_repair_menu"
+                  name="Workshop Repairs"
+                  action="automobile_service_repair_order_action"
+                  groups="automobile_service.automobile_service_group_technician,automobile_service.automobile_service_group_manager"
+                  sequence="70"/>
+    </menuitem>
+
+    <!-- SERVICE CONFIGURATION UNDER DEALERSHIP CONFIGURATION -->
+    <menuitem id="automobile_service_config_menu"
+              name="Service"
+              parent="automobile_sales.menu_auto_config"
+              groups="automobile_sales.group_quality_inspector,automobile_service.automobile_service_group_manager,base.group_system"
+              sequence="50">
+        <menuitem id="automobile_service_plan_menu"
+                  name="Service Plans"
+                  action="automobile_service_plan_action"
+                  groups="automobile_service.automobile_service_group_manager,base.group_system"
+                  sequence="5"/>
+        <menuitem id="automobile_service_inspection_template_menu"
+                  name="Service Checklists"
+                  action="automobile_service_inspection_template_action"
+                  sequence="10"/>
+        <menuitem id="automobile_service_settings_menu"
+                  name="Service Settings"
+                  action="automobile_service_settings_action"
+                  groups="automobile_service.automobile_service_group_manager,base.group_system"
+                  sequence="20"/>
+    </menuitem>
+</odoo>

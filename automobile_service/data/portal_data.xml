@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo noupdate="1">
+    <record id="portal_entry_vehicle_service" model="portal.entry">
+        <field name="name">Vehicle Service</field>
+        <field name="description">Track your vehicle service job cards and history</field>
+        <field name="url">/my/service</field>
+        <field name="placeholder_count">service_job_card_count</field>
+        <field name="category">client_category</field>
+        <field name="sequence" eval="65"/>
+    </record>
+</odoo>

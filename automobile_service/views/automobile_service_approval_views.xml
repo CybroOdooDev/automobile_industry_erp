@@ -1,0 +1,84 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="automobile_service_approval_view_list" model="ir.ui.view">
+        <field name="name">automobile.service.approval.view.list</field>
+        <field name="model">automobile.service.approval</field>
+        <field name="arch" type="xml">
+            <list string="Service Approval History" create="0">
+                <field name="job_card_id"/>
+                <field name="approval_scope"/>
+                <field name="revision_number"/>
+                <field name="amount_snapshot" widget="monetary"/>
+                <field name="currency_id" column_invisible="1"/>
+                <field name="decision_source"/>
+                <field name="requested_date"/>
+                <field name="decision_date"/>
+                <field name="state" widget="badge"
+                       decoration-warning="state == 'pending'"
+                       decoration-success="state == 'approved'"
+                       decoration-info="state == 'partially_approved'"
+                       decoration-danger="state == 'rejected'"/>
+            </list>
+        </field>
+    </record>
+
+    <record id="automobile_service_approval_view_form" model="ir.ui.view">
+        <field name="name">automobile.service.approval.view.form</field>
+        <field name="model">automobile.service.approval</field>
+        <field name="arch" type="xml">
+            <form string="Service Approval Record" create="0" edit="0">
+                <sheet>
+                    <group>
+                        <group>
+                            <field name="job_card_id"/>
+                            <field name="approval_scope"/>
+                            <field name="state"/>
+                            <field name="revision_number"/>
+                            <field name="amount_snapshot" widget="monetary"/>
+                            <field name="currency_id" invisible="1"/>
+                        </group>
+                        <group>
+                            <field name="requested_by_id"/>
+                            <field name="requested_date"/>
+                            <field name="approver_user_id"/>
+                            <field name="approver_partner_id"/>
+                            <field name="decision_source"/>
+                            <field name="decision_date"/>
+                        </group>
+                    </group>
+                    <group string="Reason / Customer Notes">
+                        <field name="reason" nolabel="1"/>
+                    </group>
+                    <notebook>
+                        <page string="Covered Estimate Lines">
+                            <field name="line_ids" readonly="1">
+                                <list>
+                                    <field name="currency_id" column_invisible="1"/>
+                                    <field name="line_type"/>
+                                    <field name="name"/>
+                                    <field name="product_uom_qty"/>
+                                    <field name="price_subtotal"/>
+                                    <field name="customer_approval_state"/>
+                                </list>
+                            </field>
+                        </page>
+                    </notebook>
+                </sheet>
+            </form>
+        </field>
+    </record>
+
+    <record id="automobile_service_approval_action" model="ir.actions.act_window">
+        <field name="name">Service Approvals</field>
+        <field name="res_model">automobile.service.approval</field>
+        <field name="view_mode">list,form</field>
+        <field name="help" type="html">
+            <p class="o_view_nocontent_empty_folder">
+                No Service Approval Records yet
+            </p>
+            <p>
+                Every internal discount/high-value review, customer estimate decision, and credit handover authorization is logged here.
+            </p>
+        </field>
+    </record>
+</odoo>

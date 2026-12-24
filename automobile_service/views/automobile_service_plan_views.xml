@@ -1,0 +1,95 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="automobile_service_plan_view_list" model="ir.ui.view">
+        <field name="name">automobile.service.plan.view.list</field>
+        <field name="model">automobile.service.plan</field>
+        <field name="arch" type="xml">
+            <list string="Service Plans" sample="1">
+                <field name="code"/>
+                <field name="name"/>
+                <field name="estimated_duration"/>
+                <field name="base_fee" widget="monetary" optional="show"/>
+                <field name="plan_price" widget="monetary"/>
+                <field name="currency_id" column_invisible="1"/>
+                <field name="active" widget="boolean_toggle"/>
+            </list>
+        </field>
+    </record>
+
+    <record id="automobile_service_plan_view_search" model="ir.ui.view">
+        <field name="name">automobile.service.plan.view.search</field>
+        <field name="model">automobile.service.plan</field>
+        <field name="arch" type="xml">
+            <search string="Search Service Plans">
+                <field name="name"/>
+                <field name="code"/>
+                <filter name="archived" string="Archived" domain="[('active', '=', False)]"/>
+            </search>
+        </field>
+    </record>
+
+    <record id="automobile_service_plan_view_form" model="ir.ui.view">
+        <field name="name">automobile.service.plan.view.form</field>
+        <field name="model">automobile.service.plan</field>
+        <field name="arch" type="xml">
+            <form string="Service Plan">
+                <sheet>
+                    <widget name="web_ribbon" text="Archived" bg_color="text-bg-danger" invisible="active"/>
+                    <field name="active" invisible="1"/>
+                    <field name="currency_id" invisible="1"/>
+                    <div class="oe_title">
+                        <h1>
+                            <field name="name" placeholder="e.g. Normal Service or Premium Service"/>
+                        </h1>
+                    </div>
+                    <group>
+                        <group>
+                            <field name="code"/>
+                            <field name="service_product_id"/>
+                            <field name="base_fee"/>
+                            <field name="company_id" groups="base.group_multi_company"/>
+                        </group>
+                        <group>
+                            <field name="estimated_duration"/>
+                            <field name="plan_price" widget="monetary"/>
+                        </group>
+                    </group>
+                    <notebook>
+                        <page string="Service Instructions &amp; Jobs" name="page_plan_lines">
+                            <field name="line_ids">
+                                <list editable="bottom">
+                                    <field name="sequence" widget="handle"/>
+                                    <field name="name"/>
+                                    <field name="instructions"/>
+                                    <field name="line_type"/>
+                                    <field name="product_id"
+                                           domain="line_type == 'labour' and [('type', '=', 'service')] or [('type', '=', 'consu')]"/>
+                                    <field name="quantity"/>
+                                    <field name="unit_price"/>
+                                    <field name="planned_hours"/>
+                                </list>
+                            </field>
+                        </page>
+                        <page string="Other Info" name="other_info">
+                            <group string="Plan Description">
+                                <field name="description" placeholder="Summary of the service package..."/>
+                            </group>
+                        </page>
+                    </notebook>
+                </sheet>
+            </form>
+        </field>
+    </record>
+
+    <record id="automobile_service_plan_action" model="ir.actions.act_window">
+        <field name="name">Service Plans</field>
+        <field name="res_model">automobile.service.plan</field>
+        <field name="view_mode">list,form</field>
+        <field name="help" type="html">
+            <p class="o_view_nocontent_smiling_face">Create a Vehicle Service Plan</p>
+            <p>Configure reusable service packages (such as Normal Service or Premium Service) with step-by-step job
+                instructions.
+            </p>
+        </field>
+    </record>
+</odoo>

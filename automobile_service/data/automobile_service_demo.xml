@@ -1,0 +1,223 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo noupdate="1">
+    <!-- 1. Demo Service Users & Technician / Repair Employee -->
+    <record id="demo_user_service_advisor" model="res.users">
+        <field name="name">Devika Nair (Service Advisor)</field>
+        <field name="login">auto_service_advisor</field>
+        <field name="password">auto_service_advisor</field>
+        <field name="email">devika.service@dealership.example.com</field>
+        <field name="group_ids" eval="[(6, 0, [ref('automobile_service.automobile_service_group_advisor')])]"/>
+    </record>
+
+    <record id="demo_user_service_technician" model="res.users">
+        <field name="name">Sandeep Kumar (Service Technician)</field>
+        <field name="login">auto_service_tech</field>
+        <field name="password">auto_service_tech</field>
+        <field name="email">sandeep.tech@dealership.example.com</field>
+        <field name="group_ids" eval="[(6, 0, [ref('automobile_service.automobile_service_group_technician')])]"/>
+    </record>
+
+    <record id="demo_user_service_manager" model="res.users">
+        <field name="name">Rajeev Menon (Service Manager)</field>
+        <field name="login">auto_service_manager</field>
+        <field name="password">auto_service_manager</field>
+        <field name="email">rajeev.svcmgr@dealership.example.com</field>
+        <field name="group_ids" eval="[(6, 0, [ref('automobile_service.automobile_service_group_manager')])]"/>
+    </record>
+
+    <record id="demo_emp_service_technician" model="hr.employee">
+        <field name="name">Sandeep Kumar</field>
+        <field name="user_id" ref="demo_user_service_technician"/>
+        <field name="work_email">sandeep.tech@dealership.example.com</field>
+        <field name="work_phone">+91-9800002001</field>
+    </record>
+
+    <!-- 2. Demo Workshop Services & Spare Parts -->
+    <record id="demo_product_service_periodic" model="product.product">
+        <field name="name">Periodic Maintenance Service</field>
+        <field name="default_code">SVC-PERIODIC</field>
+        <field name="type">service</field>
+        <field name="list_price">2500.0</field>
+    </record>
+
+    <record id="demo_product_service_ac_check" model="product.product">
+        <field name="name">AC &amp; Cabin Filter Service</field>
+        <field name="default_code">SVC-AC-CHK</field>
+        <field name="type">service</field>
+        <field name="list_price">1200.0</field>
+    </record>
+
+    <record id="demo_product_part_oil_filter" model="product.product">
+        <field name="name">OEM Engine Oil Filter</field>
+        <field name="default_code">PRT-OIL-FLT</field>
+        <field name="type">consu</field>
+        <field name="is_storable" eval="True"/>
+        <field name="list_price">650.0</field>
+    </record>
+
+    <record id="demo_product_part_engine_oil" model="product.product">
+        <field name="name">Synthetic Engine Oil 5W-30 (4L)</field>
+        <field name="default_code">PRT-ENG-OIL</field>
+        <field name="type">consu</field>
+        <field name="is_storable" eval="True"/>
+        <field name="list_price">2400.0</field>
+    </record>
+
+    <record id="demo_quant_oil_filter" model="stock.quant">
+        <field name="product_id" ref="demo_product_part_oil_filter"/>
+        <field name="location_id" ref="stock.stock_location_stock"/>
+        <field name="inventory_quantity">25.0</field>
+    </record>
+
+    <record id="demo_quant_engine_oil" model="stock.quant">
+        <field name="product_id" ref="demo_product_part_engine_oil"/>
+        <field name="location_id" ref="stock.stock_location_stock"/>
+        <field name="inventory_quantity">25.0</field>
+    </record>
+
+    <function model="stock.quant" name="action_apply_inventory" eval="[[ref('demo_quant_oil_filter'), ref('demo_quant_engine_oil')]]"/>
+
+    <!-- 3. Case 2: Configure Free Services on Parent Child Vehicle Models -->
+    <record id="demo_model_city_vx_free_1" model="automobile.vehicle.model.free.service">
+        <field name="model_id" ref="automobile_sales.demo_model_city_vx"/>
+        <field name="sequence">10</field>
+        <field name="service_plan_id" ref="automobile_service.automobile_service_plan_normal"/>
+        <field name="notes">1st Free Service (Normal checkup &amp; water service)</field>
+    </record>
+
+    <record id="demo_model_city_vx_free_2" model="automobile.vehicle.model.free.service">
+        <field name="model_id" ref="automobile_sales.demo_model_city_vx"/>
+        <field name="sequence">20</field>
+        <field name="service_plan_id" ref="automobile_service.automobile_service_plan_premium"/>
+        <field name="notes">2nd Free Service (Premium oil &amp; underbody wash)</field>
+    </record>
+
+    <record id="demo_model_creta_sx_free_1" model="automobile.vehicle.model.free.service">
+        <field name="model_id" ref="automobile_sales.demo_model_creta_sx"/>
+        <field name="sequence">10</field>
+        <field name="service_plan_id" ref="automobile_service.automobile_service_plan_normal"/>
+        <field name="notes">1st Free Service (Normal Service)</field>
+    </record>
+
+    <!-- Initialize Free Service Schedule on Sneha's Sold City VX (Top Line Planned Date Only) -->
+    <function model="fleet.vehicle" name="_initialize_free_service_schedule" eval="[[ref('automobile_sales.demo_fleet_sold_sneha')]]"/>
+
+    <!-- 4. Demo Customer Vehicles (linked to automobile_sales customers & models) -->
+    <record id="demo_fleet_ext_priya_creta" model="fleet.vehicle">
+        <field name="parent_model_id" ref="automobile_sales.demo_model_creta_parent"/>
+        <field name="model_id" ref="automobile_sales.demo_model_creta_sx"/>
+        <field name="vehicle_role">customer_external</field>
+        <field name="state_id" ref="fleet.fleet_vehicle_state_registered"/>
+        <field name="customer_id" ref="automobile_sales.demo_customer_priya"/>
+        <field name="vin_sn">MALBM51BLEXT07788</field>
+        <field name="license_plate">KL-07-EXT-7788</field>
+        <field name="odometer">18400.0</field>
+        <field name="color">Abyss Black</field>
+    </record>
+
+    <record id="demo_fleet_sold_rahul_city" model="fleet.vehicle">
+        <field name="parent_model_id" ref="automobile_sales.demo_model_city_parent"/>
+        <field name="model_id" ref="automobile_sales.demo_model_city_zx"/>
+        <field name="vehicle_role">customer_sold</field>
+        <field name="state_id" ref="automobile_sales.fleet_vehicle_state_delivered"/>
+        <field name="customer_id" ref="automobile_sales.demo_customer_rahul"/>
+        <field name="vin_sn">MHRGM6850SOLD9090</field>
+        <field name="license_plate">KL-07-EF-9090</field>
+        <field name="odometer">9850.0</field>
+        <field name="color">Platinum White</field>
+    </record>
+
+    <!-- 5. Case 1A: Service Plan Request Submitted to Service Manager (Sneha's Sold City VX) -->
+    <record id="demo_service_appointment_sneha_plan" model="automobile.service.appointment">
+        <field name="partner_id" ref="automobile_sales.demo_customer_sneha"/>
+        <field name="fleet_vehicle_id" ref="automobile_sales.demo_fleet_sold_sneha"/>
+        <field name="request_mode">service</field>
+        <field name="service_type">periodic</field>
+        <field name="service_plan_id" ref="automobile_service.automobile_service_plan_premium"/>
+        <field name="advisor_id" ref="demo_user_service_advisor"/>
+        <field name="technician_id" ref="demo_user_service_technician"/>
+        <field name="scheduled_start" eval="(DateTime.now() + relativedelta(days=1, hour=10, minute=0)).strftime('%Y-%m-%d %H:%M:%S')"/>
+        <field name="scheduled_end" eval="(DateTime.now() + relativedelta(days=1, hour=11, minute=0)).strftime('%Y-%m-%d %H:%M:%S')"/>
+        <field name="complaint_summary">Customer requested Premium Service package.</field>
+        <field name="state">submitted</field>
+    </record>
+
+    <!-- 6. Case 1B: Repair Request with Customer Complaint Lines Submitted to Service Manager (Priya's Creta) -->
+    <record id="demo_service_appointment_priya_repair" model="automobile.service.appointment">
+        <field name="partner_id" ref="automobile_sales.demo_customer_priya"/>
+        <field name="fleet_vehicle_id" ref="demo_fleet_ext_priya_creta"/>
+        <field name="request_mode">repair</field>
+        <field name="service_type">running_repair</field>
+        <field name="advisor_id" ref="demo_user_service_advisor"/>
+        <field name="technician_id" ref="demo_user_service_technician"/>
+        <field name="scheduled_start" eval="(DateTime.now() + relativedelta(days=1, hour=12, minute=0)).strftime('%Y-%m-%d %H:%M:%S')"/>
+        <field name="scheduled_end" eval="(DateTime.now() + relativedelta(days=1, hour=13, minute=0)).strftime('%Y-%m-%d %H:%M:%S')"/>
+        <field name="state">submitted</field>
+    </record>
+
+    <record id="demo_service_complaint_priya_1" model="automobile.service.appointment.complaint">
+        <field name="appointment_id" ref="demo_service_appointment_priya_repair"/>
+        <field name="sequence">10</field>
+        <field name="name">Front brake squealing at low speed</field>
+        <field name="severity">urgent</field>
+        <field name="notes">Reported after heavy rain</field>
+    </record>
+
+    <record id="demo_service_complaint_priya_2" model="automobile.service.appointment.complaint">
+        <field name="appointment_id" ref="demo_service_appointment_priya_repair"/>
+        <field name="sequence">20</field>
+        <field name="name">AC cabin airflow weak</field>
+        <field name="severity">normal</field>
+    </record>
+
+    <!-- 7. Job Card in Quality Check Stage for Final QC Demo (Rahul's City ZX) -->
+    <record id="demo_service_job_card_rahul" model="automobile.service.job.card">
+        <field name="partner_id" ref="automobile_sales.demo_customer_rahul"/>
+        <field name="fleet_vehicle_id" ref="demo_fleet_sold_rahul_city"/>
+        <field name="request_mode">repair</field>
+        <field name="service_type">periodic</field>
+        <field name="advisor_id" ref="demo_user_service_advisor"/>
+        <field name="technician_id" ref="demo_user_service_technician"/>
+        <field name="repair_employee_id" ref="demo_emp_service_technician"/>
+        <field name="odometer_in">9850.0</field>
+        <field name="fuel_level">full</field>
+        <field name="internal_approval_state">not_required</field>
+        <field name="customer_approval_state">approved</field>
+        <field name="state">quality_check</field>
+    </record>
+
+    <record id="demo_service_line_rahul_labour" model="automobile.service.line">
+        <field name="job_card_id" ref="demo_service_job_card_rahul"/>
+        <field name="line_type">labour</field>
+        <field name="product_id" ref="demo_product_service_ac_check"/>
+        <field name="name">AC &amp; Cabin Filter Service</field>
+        <field name="product_uom_qty">1.0</field>
+        <field name="price_unit">1200.0</field>
+        <field name="technician_id" ref="demo_emp_service_technician"/>
+        <field name="task_status">done</field>
+        <field name="customer_approval_state">approved</field>
+    </record>
+
+    <record id="demo_service_line_rahul_part" model="automobile.service.line">
+        <field name="job_card_id" ref="demo_service_job_card_rahul"/>
+        <field name="line_type">part</field>
+        <field name="product_id" ref="demo_product_part_engine_oil"/>
+        <field name="name">Synthetic Engine Oil 5W-30 (4L)</field>
+        <field name="product_uom_qty">1.0</field>
+        <field name="price_unit">2400.0</field>
+        <field name="technician_id" ref="demo_emp_service_technician"/>
+        <field name="task_status">done</field>
+        <field name="customer_approval_state">approved</field>
+    </record>
+
+    <record id="demo_service_qc_rahul" model="automobile.service.inspection">
+        <field name="job_card_id" ref="demo_service_job_card_rahul"/>
+        <field name="inspection_type">final_qc</field>
+        <field name="quality_user_id" ref="automobile_sales.demo_user_quality_team"/>
+        <field name="technician_id" ref="automobile_sales.demo_user_quality_team"/>
+        <field name="inspector_id" ref="automobile_sales.demo_user_quality_inspector"/>
+        <field name="odometer_reading">9850.0</field>
+        <field name="fuel_level">full</field>
+        <field name="state">in_progress</field>
+    </record>
+</odoo>

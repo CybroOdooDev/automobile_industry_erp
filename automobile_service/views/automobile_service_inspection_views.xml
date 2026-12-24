@@ -1,0 +1,228 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="automobile_service_inspection_template_view_list" model="ir.ui.view">
+        <field name="name">automobile.service.inspection.template.view.list</field>
+        <field name="model">automobile.service.inspection.template</field>
+        <field name="arch" type="xml">
+            <list string="Service Inspection Checklist Templates" editable="bottom">
+                <field name="sequence" widget="handle"/>
+                <field name="name"/>
+                <field name="inspection_type"/>
+                <field name="active" widget="boolean_toggle"/>
+            </list>
+        </field>
+    </record>
+
+    <record id="automobile_service_inspection_template_action" model="ir.actions.act_window">
+        <field name="name">Service Inspection Templates</field>
+        <field name="res_model">automobile.service.inspection.template</field>
+        <field name="view_mode">list</field>
+        <field name="help" type="html">
+            <p class="o_view_nocontent_smiling_face">
+                Add a Standard Service Checklist Item
+            </p>
+            <p>
+                Configure the default check items copied into every Check-In Reception and Final Service Quality Check.
+            </p>
+        </field>
+    </record>
+
+    <record id="automobile_service_inspection_view_list" model="ir.ui.view">
+        <field name="name">automobile.service.inspection.view.list</field>
+        <field name="model">automobile.service.inspection</field>
+        <field name="arch" type="xml">
+            <list string="Service Inspections" sample="1">
+                <field name="name"/>
+                <field name="inspection_type"/>
+                <field name="job_card_id"/>
+                <field name="fleet_vehicle_id"/>
+                <field name="partner_id"/>
+                <field name="quality_user_id" optional="show"/>
+                <field name="attempt_number"/>
+                <field name="inspection_date"/>
+                <field name="state" widget="badge"
+                       decoration-info="state == 'draft'"
+                       decoration-primary="state == 'assigned'"
+                       decoration-warning="state in ('in_progress', 'submitted')"
+                       decoration-success="state in ('complete', 'passed')"
+                       decoration-danger="state == 'failed'"/>
+            </list>
+        </field>
+    </record>
+
+    <record id="automobile_service_inspection_view_search" model="ir.ui.view">
+        <field name="name">automobile.service.inspection.view.search</field>
+        <field name="model">automobile.service.inspection</field>
+        <field name="arch" type="xml">
+            <search string="Search Service Inspections">
+                <field name="name"/>
+                <field name="job_card_id"/>
+                <field name="fleet_vehicle_id"/>
+                <field name="partner_id"/>
+                <field name="quality_user_id"/>
+                <filter name="check_in" string="Check-In Reception" domain="[('inspection_type', '=', 'check_in')]"/>
+                <filter name="final_qc" string="Final Quality Check" domain="[('inspection_type', '=', 'final_qc')]"/>
+                <group>
+                    <filter name="group_by_type" string="Inspection Type" context="{'group_by': 'inspection_type'}"/>
+                    <filter name="group_by_state" string="Status" context="{'group_by': 'state'}"/>
+                </group>
+            </search>
+        </field>
+    </record>
+
+    <record id="automobile_service_inspection_view_form" model="ir.ui.view">
+        <field name="name">automobile.service.inspection.view.form</field>
+        <field name="model">automobile.service.inspection</field>
+        <field name="arch" type="xml">
+            <form string="Vehicle Service Inspection">
+                <header>
+                    <button name="action_assign_quality_employee"
+                            string="Assign Quality Employee"
+                            type="object"
+                            class="btn-primary"
+                            groups="automobile_sales.group_quality_inspector,automobile_service.automobile_service_group_manager"
+                            invisible="state != 'draft'"/>
+                    <button name="action_start_inspection"
+                            string="Start Inspection"
+                            type="object"
+                            class="btn-secondary"
+                            invisible="state not in ('draft', 'assigned')"/>
+                    <button name="action_complete_checkin"
+                            string="Complete Check-In"
+                            type="object"
+                            class="btn-primary"
+                            invisible="inspection_type != 'check_in' or state not in ('draft', 'assigned', 'in_progress')"/>
+                    <button name="action_submit_qc"
+                            string="Submit to Quality Inspector"
+                            type="object"
+                            class="btn-primary"
+                            groups="automobile_sales.group_quality_team,automobile_service.automobile_service_group_manager"
+                            invisible="inspection_type != 'final_qc' or state != 'in_progress'"/>
+                    <button name="action_pass_qc"
+                            string="Pass Final QC"
+                            type="object"
+                            class="btn-success"
+                            groups="automobile_sales.group_quality_inspector,automobile_service.automobile_service_group_manager"
+                            invisible="inspection_type != 'final_qc' or state != 'submitted'"/>
+                    <button name="action_fail_qc"
+                            string="Fail / Rework"
+                            type="object"
+                            class="btn-danger"
+                            groups="automobile_sales.group_quality_inspector,automobile_service.automobile_service_group_manager"
+                            invisible="inspection_type != 'final_qc' or state != 'submitted'"/>
+                    <field name="state" widget="statusbar" statusbar_visible="draft,assigned,in_progress,complete,submitted,passed"/>
+                </header>
+                <sheet>
+                    <field name="all_lines_checked" invisible="1"/>
+                    <field name="has_failed_lines" invisible="1"/>
+                    <div class="oe_title">
+                        <h1><field name="name" readonly="1"/></h1>
+                    </div>
+                    <group>
+                        <group string="Vehicle &amp; Job Card">
+                            <field name="job_card_id" readonly="state != 'draft'"/>
+                            <field name="inspection_type" readonly="state != 'draft'"/>
+                            <field name="fleet_vehicle_id"/>
+                            <field name="vin_sn"/>
+                            <field name="partner_id"/>
+                            <field name="attempt_number" invisible="inspection_type != 'final_qc'"/>
+                        </group>
+                        <group string="Inspection Assignment &amp; Readings">
+                            <field name="quality_user_id" readonly="state != 'draft'"/>
+                            <field name="inspector_id" readonly="1"/>
+                            <field name="technician_id" readonly="state in ('complete', 'passed', 'failed')"/>
+                            <field name="inspection_date" readonly="state in ('complete', 'passed', 'failed')"/>
+                            <field name="odometer_reading" readonly="state in ('complete', 'passed', 'failed')"/>
+                            <field name="fuel_level" readonly="state in ('complete', 'passed', 'failed')"/>
+                            <field name="road_test_done" invisible="inspection_type != 'final_qc'" readonly="state in ('complete', 'passed', 'failed')"/>
+                            <field name="road_test_odometer" invisible="inspection_type != 'final_qc' or not road_test_done" readonly="state in ('complete', 'passed', 'failed')"/>
+                        </group>
+                    </group>
+                    <notebook>
+                        <page string="Checklist" name="page_checklist">
+                            <field name="line_ids" readonly="state in ('complete', 'passed', 'failed')">
+                                <list editable="bottom">
+                                    <field name="sequence" widget="handle"/>
+                                    <field name="name"/>
+                                    <field name="status"
+                                           readonly="parent.inspection_type == 'final_qc' and parent.state != 'in_progress'"
+                                           decoration-info="status == 'pending'"
+                                           decoration-success="status == 'passed'"
+                                           decoration-danger="status == 'failed'"
+                                           decoration-muted="status == 'na'"/>
+                                    <field name="remarks"/>
+                                    <field name="photo_filename" column_invisible="1"/>
+                                    <field name="photo" filename="photo_filename" string="Photo" optional="show"/>
+                                    <field name="verified_by_id" readonly="1" optional="show"/>
+                                    <field name="checked_date" readonly="1" optional="hide"/>
+                                </list>
+                            </field>
+                        </page>
+                        <page string="Condition &amp; Acknowledgement" name="page_checkin_notes" invisible="inspection_type != 'check_in'">
+                            <group>
+                                <field name="valuables_notes" readonly="state in ('complete', 'passed', 'failed')"/>
+                                <field name="damage_diagram_notes" readonly="state in ('complete', 'passed', 'failed')"/>
+                                <field name="customer_acknowledged" widget="boolean_toggle" readonly="state in ('complete', 'passed', 'failed')"/>
+                                <field name="customer_signature" widget="signature" readonly="state in ('complete', 'passed', 'failed')"/>
+                            </group>
+                        </page>
+                        <page string="Failure / Override Audit" name="page_failure_audit" invisible="not failure_disposition">
+                            <group>
+                                <field name="failure_disposition" readonly="1"/>
+                                <field name="failure_reason" readonly="1"/>
+                                <field name="previous_inspection_id" readonly="1"/>
+                            </group>
+                        </page>
+                    </notebook>
+                </sheet>
+                <chatter/>
+            </form>
+        </field>
+    </record>
+
+    <record id="automobile_service_inspection_action" model="ir.actions.act_window">
+        <field name="name">All Service Inspections</field>
+        <field name="res_model">automobile.service.inspection</field>
+        <field name="view_mode">list,form</field>
+        <field name="help" type="html">
+            <p class="o_view_nocontent_empty_folder">
+                No Service Inspections yet
+            </p>
+            <p>
+                Check-In Reception and Final Service Quality Check inspections are created from Service Job Cards.
+            </p>
+        </field>
+    </record>
+
+    <record id="automobile_service_inspection_action_checkin" model="ir.actions.act_window">
+        <field name="name">Check-In Inspections</field>
+        <field name="res_model">automobile.service.inspection</field>
+        <field name="view_mode">list,form</field>
+        <field name="domain">[('inspection_type', '=', 'check_in')]</field>
+        <field name="context">{'default_inspection_type': 'check_in'}</field>
+        <field name="help" type="html">
+            <p class="o_view_nocontent_smiling_face">
+                Record a Vehicle Check-In Inspection
+            </p>
+            <p>
+                Quality Inspectors assign a Quality Employee to inspect vehicle condition and move it to Under Maintenance.
+            </p>
+        </field>
+    </record>
+
+    <record id="automobile_service_inspection_action_final_qc" model="ir.actions.act_window">
+        <field name="name">Final Quality Checks</field>
+        <field name="res_model">automobile.service.inspection</field>
+        <field name="view_mode">list,form</field>
+        <field name="domain">[('inspection_type', '=', 'final_qc')]</field>
+        <field name="context">{'default_inspection_type': 'final_qc'}</field>
+        <field name="help" type="html">
+            <p class="o_view_nocontent_empty_folder">
+                No Final Quality Checks yet
+            </p>
+            <p>
+                Final Service Quality Checks are generated automatically once workshop Repair Orders are completed.
+            </p>
+        </field>
+    </record>
+</odoo>

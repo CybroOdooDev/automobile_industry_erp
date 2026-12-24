@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="fleet_vehicle_model_view_form_automobile" model="ir.ui.view">
+        <field name="name">fleet.vehicle.model.form.inherit.automobile_service</field>
+        <field name="model">fleet.vehicle.model</field>
+        <field name="inherit_id" ref="automobile_sales.fleet_vehicle_model_view_form_automobile"/>
+        <field name="arch" type="xml">
+            <xpath expr="//notebook" position="inside">
+                <page string="Free Services" name="page_free_services" invisible="not parent_model">
+                    <field name="free_service_line_ids"
+                           groups="automobile_sales.group_automobile_fleet_mrp,fleet.fleet_group_manager,automobile_service.automobile_service_group_manager">
+                        <list editable="bottom">
+                            <field name="sequence" widget="handle"/>
+                            <field name="service_plan_id"/>
+                            <field name="notes"/>
+                        </list>
+                    </field>
+                </page>
+            </xpath>
+        </field>
+    </record>
+</odoo>
