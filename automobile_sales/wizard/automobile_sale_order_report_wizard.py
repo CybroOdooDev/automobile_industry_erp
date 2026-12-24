@@ -15,12 +15,11 @@ class AutomobileSaleOrderReportWizard(models.TransientModel):
     _report_xmlid = 'automobile_sales.action_report_automobile_sale_order'
     _report_file_prefix = 'sale_order_report'
 
-    partner_id = fields.Many2one('res.partner', string='Customer', help='Customer linked to this record.')
+    partner_id = fields.Many2one('res.partner', string='Customer')
     user_id = fields.Many2one(
         'res.users',
         string='Salesperson',
         domain="[('share', '=', False)]",
-        help='Salesperson linked to this record.',
     )
     state = fields.Selection(
         selection=[
@@ -30,7 +29,6 @@ class AutomobileSaleOrderReportWizard(models.TransientModel):
             ('cancel', 'Cancelled'),
         ],
         string='Status',
-        help='Current selection for status.',
     )
 
     def _get_specific_filename_parts(self):

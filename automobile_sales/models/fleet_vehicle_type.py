@@ -14,14 +14,13 @@ class FleetVehicleType(models.Model):
     name = fields.Char(
         string='Vehicle Type',
         required=True,
-        help='Vehicle Type for this record.',
     )
     vehicle_type = fields.Selection(
         selection=[('car', 'Car'), ('bike', 'Bike'), ('other', 'Other')],
         string='Base Layout',
         default='car',
         required=True,
-        help='Current selection for base layout.',
+        help='Determines the technical specification fields (such as Bike Frame Type or Trailer Hitch) displayed on vehicle models and fleet units of this type.',
     )
     road_tax_rate = fields.Float(
         string='Road Tax Rate (%)',
@@ -33,7 +32,7 @@ class FleetVehicleType(models.Model):
         default=False,
         help='Enable if vehicles of this type support airbags.',
     )
-    active = fields.Boolean(default=True, help='Indicates whether active is enabled or active.')
+    active = fields.Boolean(default=True)
 
     @api.constrains('road_tax_rate')
     def _check_road_tax_rate(self):

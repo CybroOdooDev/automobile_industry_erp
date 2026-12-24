@@ -15,14 +15,13 @@ class AutomobileEnquiryReportWizard(models.TransientModel):
     _report_xmlid = 'automobile_sales.action_report_automobile_enquiry'
     _report_file_prefix = 'customer_enquiry_report'
 
-    partner_id = fields.Many2one('res.partner', string='Customer', help='Customer linked to this record.')
+    partner_id = fields.Many2one('res.partner', string='Customer')
     user_id = fields.Many2one(
         'res.users',
         string='Salesperson',
         domain="[('share', '=', False)]",
-        help='Salesperson linked to this record.',
     )
-    stage_id = fields.Many2one('crm.stage', string='Stage', help='Stage linked to this record.')
+    stage_id = fields.Many2one('crm.stage', string='Stage')
 
     def _get_specific_filename_parts(self):
         """Return specific filename parts."""

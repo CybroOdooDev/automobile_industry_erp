@@ -18,44 +18,37 @@ class AutomobileInsuranceReapplyWizard(models.TransientModel):
         required=True,
         readonly=True,
         ondelete='cascade',
-        help='Rejected Policy Request linked to this record.',
     )
     sale_order_id = fields.Many2one(
         'sale.order',
         related='policy_id.sale_order_id',
         readonly=True,
-        help='Sale order referenced from policy_id.sale_order_id.',
     )
     company_id = fields.Many2one(
         'res.company',
         related='policy_id.company_id',
         readonly=True,
-        help='Company referenced from policy_id.company_id.',
     )
     currency_id = fields.Many2one(
         'res.currency',
         related='policy_id.currency_id',
         readonly=True,
-        help='Currency referenced from policy_id.currency_id.',
     )
     vehicle_type_model_id = fields.Many2one(
         'fleet.vehicle.type',
         related='policy_id.vehicle_type_model_id',
         readonly=True,
-        help='Vehicle type model referenced from policy_id.vehicle_type_model_id.',
     )
     previous_insurance_company_id = fields.Many2one(
         'res.partner',
         related='policy_id.insurance_company_id',
         string='Previous Insurance Company',
         readonly=True,
-        help='Previous Insurance Company referenced from policy_id.insurance_company_id.',
     )
     previous_rejection_reason = fields.Text(
         related='policy_id.rejection_reason',
         string='Rejection Reason',
         readonly=True,
-        help='Rejection Reason referenced from policy_id.rejection_reason.',
     )
     reapply_mode = fields.Selection(
         selection=[
@@ -65,7 +58,7 @@ class AutomobileInsuranceReapplyWizard(models.TransientModel):
         string='Re-Request Option',
         required=True,
         default='same_company',
-        help='Current selection for re-request option.',
+        help='Choose whether to re-submit to the same insurer with revised terms/plan or switch to a different Insurance Company.',
     )
     insurance_company_id = fields.Many2one(
         'res.partner',
@@ -84,41 +77,37 @@ class AutomobileInsuranceReapplyWizard(models.TransientModel):
         string='Insurance Duration (Years)',
         required=True,
         default='1',
-        help='Current selection for insurance duration (years).',
+        help='Select the policy tenure in years for the re-requested quote.',
     )
     available_insurance_line_ids = fields.Many2many(
         'automobile.vehicle.insurance.line',
         compute='_compute_available_insurance_line_ids',
-        help='Related available insurance line associated with this record.',
     )
     insurance_line_id = fields.Many2one(
         'automobile.vehicle.insurance.line',
         string='New Insurance Plan',
         required=True,
         domain="[('id', 'in', available_insurance_line_ids)]",
-        help='New Insurance Plan linked to this record.',
+        help='Select an eligible plan matching the chosen insurer, Vehicle Type, and duration.',
     )
     ex_showroom_price = fields.Monetary(
         related='policy_id.ex_showroom_price',
         currency_field='currency_id',
         readonly=True,
-        help='Ex showroom price referenced from policy_id.ex_showroom_price.',
     )
     rate_pct = fields.Float(
         related='insurance_line_id.rate_pct',
         string='Insurance Rate (%)',
         readonly=True,
-        help='Insurance Rate (%) referenced from insurance_line_id.rate_pct.',
     )
     calculated_amount = fields.Monetary(
         string='Calculated Insurance Amount',
         currency_field='currency_id',
         compute='_compute_calculated_amount',
-        help='Calculated Insurance Amount value recorded for this record.',
+        help="Recalculated customer premium based on the new plan's rate and selected duration.",
     )
     can_update_so_line = fields.Boolean(
         compute='_compute_can_update_so_line',
-        help='Indicates whether can update so line is enabled or active.',
     )
     update_so_line = fields.Boolean(
         string='Update Sales Order Insurance Line',

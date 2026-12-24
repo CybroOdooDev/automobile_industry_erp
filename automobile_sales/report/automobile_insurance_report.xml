@@ -1,0 +1,177 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="action_report_insurance_policy" model="ir.actions.report">
+        <field name="name">Vehicle Insurance Policy</field>
+        <field name="model">automobile.insurance.policy</field>
+        <field name="report_type">qweb-pdf</field>
+        <field name="report_name">automobile_sales.report_insurance_policy</field>
+        <field name="print_report_name">'Insurance_Policy_%s' % ((object.name or 'INS').replace('/', '_'))</field>
+        <field name="binding_model_id" ref="model_automobile_insurance_policy"/>
+        <field name="binding_type">report</field>
+    </record>
+
+    <template id="report_insurance_policy_view">
+        <t t-set="doc_lang" t-value="doc.partner_id.lang or doc.company_id.partner_id.lang or env.user.lang"/>
+        <t t-set="doc" t-value="doc.with_context(lang=doc_lang)"/>
+        <t t-set="address">
+            <div t-if="doc.partner_id" t-field="doc.partner_id" class="mb-0"
+                 t-options='{"widget": "contact", "fields": ["address", "name", "phone", "email"], "no_marker": True, "phone_icons": True}'/>
+        </t>
+        <t t-set="layout_document_title">
+            <span>Vehicle Insurance Policy # </span>
+            <span t-field="doc.name"/>
+        </t>
+        <t t-call="web.external_layout" company="(doc.company_id or env.company).sudo()" address="address" layout_document_title="layout_document_title">
+            <div class="page">
+                <div class="oe_structure"/>
+
+                <div class="row mb-3">
+                    <div class="col-6">
+                        <h5 class="border-bottom pb-1 mb-2">Policy &amp; Customer Details</h5>
+                        <table class="table table-sm table-borderless mb-0">
+                            <tr>
+                                <td class="text-muted" style="width: 44%;">Policy Reference</td>
+                                <td><strong t-field="doc.name"/></td>
+                            </tr>
+                            <tr>
+                                <td class="text-muted">Attempt #</td>
+                                <td><span t-out="doc.attempt_number or 1"/></td>
+                            </tr>
+                            <tr>
+                                <td class="text-muted">Status</td>
+                                <td><strong t-field="doc.state"/></td>
+                            </tr>
+                            <tr>
+                                <td class="text-muted">Policy Number</td>
+                                <td><strong t-out="doc.policy_number or '-'"/></td>
+                            </tr>
+                            <tr>
+                                <td class="text-muted">Policy Period</td>
+                                <td>
+                                    <span t-if="doc.start_date" t-field="doc.start_date" t-options='{"widget": "date"}'/>
+                                    <span t-else="">-</span>
+                                    <span> to </span>
+                                    <span t-if="doc.expiry_date" t-field="doc.expiry_date" t-options='{"widget": "date"}'/>
+                                    <span t-else="">-</span>
+                                </td>
+                            </tr>
+                            <tr>
+                                <td class="text-muted">Customer</td>
+                                <td><strong t-out="doc.partner_id.display_name or '-'"/></td>
+                            </tr>
+                            <tr>
+                                <td class="text-muted">Sales Order</td>
+                                <td><span t-out="doc.sale_order_id.name or '-'"/></td>
+                            </tr>
+                            <tr>
+                                <td class="text-muted">Salesperson</td>
+                                <td><span t-out="doc.user_id.name or '-'"/></td>
+                            </tr>
+                        </table>
+                    </div>
+
+                    <div class="col-6">
+                        <h5 class="border-bottom pb-1 mb-2">Vehicle &amp; Insurer Details</h5>
+                        <table class="table table-sm table-borderless mb-0">
+                            <tr>
+                                <td class="text-muted" style="width: 46%;">Vehicle Model</td>
+                                <td><span t-out="doc.parent_fleet_model_id.display_name or '-'"/></td>
+                            </tr>
+                            <tr>
+                                <td class="text-muted">Vehicle Variant</td>
+                                <td><strong t-out="doc.fleet_model_id.display_name or doc.vehicle_product_id.display_name or '-'"/></td>
+                            </tr>
+                            <tr>
+                                <td class="text-muted">VIN / Chassis No.</td>
+                                <td><span t-out="doc.vin_sn or '-'"/></td>
+                            </tr>
+                            <tr>
+                                <td class="text-muted">License Plate</td>
+                                <td><span t-out="doc.license_plate or '-'"/></td>
+                            </tr>
+                            <tr>
+                                <td class="text-muted">Insurance Company</td>
+                                <td><strong t-out="doc.insurance_company_id.name or '-'"/></td>
+                            </tr>
+                            <tr>
+                                <td class="text-muted">Insurance Agent</td>
+                                <td><span t-out="doc.agent_id.name or '-'"/></td>
+                            </tr>
+                            <tr>
+                                <td class="text-muted">Selected Plan</td>
+                                <td><span t-out="doc.insurance_line_id.display_name or '-'"/></td>
+                            </tr>
+                            <tr>
+                                <td class="text-muted">Coverage Type</td>
+                                <td><span t-out="doc.coverage_type_id.name or '-'"/></td>
+                            </tr>
+                        </table>
+                    </div>
+                </div>
+
+                <div class="mt-3">
+                    <h5 class="border-bottom pb-1 mb-2">Premium &amp; Financial Breakdown</h5>
+                    <table class="table table-sm table-bordered">
+                        <tr>
+                            <th style="width: 28%; background-color: #f8f9fa;">Ex-Showroom Price</th>
+                            <td><span t-field="doc.ex_showroom_price" t-options='{"widget": "monetary", "display_currency": doc.currency_id}'/></td>
+                            <th style="width: 24%; background-color: #f8f9fa;">Duration (Years)</th>
+                            <td><span t-out="doc.duration_years or '-'"/></td>
+                        </tr>
+                        <tr>
+                            <th style="background-color: #f8f9fa;">Insurance Rate (%)</th>
+                            <td><span t-out="'%.2f' % (doc.rate_pct or 0.0)"/>%</td>
+                            <th style="background-color: #f8f9fa;">Customer Premium</th>
+                            <td><strong><span t-field="doc.customer_amount" t-options='{"widget": "monetary", "display_currency": doc.currency_id}'/></strong></td>
+                        </tr>
+                        <tr>
+                            <th style="background-color: #f8f9fa;">Net Payable to Insurer</th>
+                            <td><span t-field="doc.payable_amount" t-options='{"widget": "monetary", "display_currency": doc.currency_id}'/></td>
+                            <th style="background-color: #f8f9fa;">Insurer Bill Payment</th>
+                            <td>
+                                <span t-if="doc.payment_state" t-field="doc.payment_state"/>
+                                <span t-else="">-</span>
+                            </td>
+                        </tr>
+                    </table>
+                </div>
+
+                <div class="mt-3" t-if="doc.changes_taken or doc.rejection_reason or doc.notes or doc.policy_attachment_ids">
+                    <h5 class="border-bottom pb-1 mb-2">Notes &amp; Policy Documents</h5>
+                    <table class="table table-sm table-bordered mb-0">
+                        <tr t-if="doc.changes_taken">
+                            <th style="width: 28%; background-color: #f8f9fa;">Customer Call Notes</th>
+                            <td><span t-out="doc.changes_taken"/></td>
+                        </tr>
+                        <tr t-if="doc.rejection_reason">
+                            <th style="width: 28%; background-color: #f8f9fa;">Agent Rejection Reason</th>
+                            <td><span t-out="doc.rejection_reason"/></td>
+                        </tr>
+                        <tr t-if="doc.notes">
+                            <th style="width: 28%; background-color: #f8f9fa;">Internal Notes</th>
+                            <td><span t-out="doc.notes"/></td>
+                        </tr>
+                        <tr t-if="doc.policy_attachment_ids">
+                            <th style="width: 28%; background-color: #f8f9fa;">Attached Documents</th>
+                            <td>
+                                <ul class="mb-0 ps-3">
+                                    <li t-foreach="doc.policy_attachment_ids" t-as="att">
+                                        <span t-out="att.name"/>
+                                    </li>
+                                </ul>
+                            </td>
+                        </tr>
+                    </table>
+                </div>
+            </div>
+        </t>
+    </template>
+
+    <template id="report_insurance_policy">
+        <t t-call="web.html_container">
+            <t t-foreach="docs" t-as="doc">
+                <t t-call="automobile_sales.report_insurance_policy_view" t-lang="doc.partner_id.lang or doc.company_id.partner_id.lang or env.user.lang"/>
+            </t>
+        </t>
+    </template>
+</odoo>

@@ -53,15 +53,13 @@ class FleetVehicleModelAttributeLine(models.Model):
         required=True,
         ondelete='cascade',
         index=True,
-        help='Vehicle Model linked to this record.',
     )
-    sequence = fields.Integer(default=10, help='Sequence value recorded for this record.')
+    sequence = fields.Integer(default=10)
     attribute_id = fields.Many2one(
         'product.attribute',
         string='Attribute',
         required=True,
         ondelete='restrict',
-        help='Attribute linked to this record.',
     )
     value_ids = fields.Many2many(
         'product.attribute.value',
@@ -71,7 +69,6 @@ class FleetVehicleModelAttributeLine(models.Model):
         string='Attribute Values',
         domain="[('attribute_id', '=', attribute_id)]",
         required=True,
-        help='Related attribute values associated with this record.',
     )
 
     @api.constrains('model_id', 'attribute_id')
@@ -106,7 +103,7 @@ class FleetVehicleModel(models.Model):
         'fleet.vehicle.type',
         string='Vehicle Type',
         tracking=True,
-        help='Select the Vehicle Type managed under Vehicle Types.',
+        help="Determines the vehicle's base layout, applicable safety features, airbag support, and default Road Tax (%) used on quotations.",
     )
     has_airbags = fields.Boolean(
         string='Supports Airbags',
@@ -117,7 +114,6 @@ class FleetVehicleModel(models.Model):
     supports_airbags = fields.Boolean(
         string='Supports Airbags',
         compute='_compute_supports_airbags',
-        help='Indicates whether supports airbags is enabled or active.',
     )
     parent_model = fields.Many2one(
         'fleet.vehicle.model',
@@ -132,18 +128,15 @@ class FleetVehicleModel(models.Model):
         'fleet.vehicle.model',
         'parent_model',
         string='Child Models',
-        help='Related child models associated with this record.',
     )
     child_model_count = fields.Integer(
         string='Child Models',
         compute='_compute_child_model_count',
-        help='Child Models value recorded for this record.',
     )
     currency_id = fields.Many2one(
         'res.currency',
         string='Currency',
         compute='_compute_currency_id',
-        help='Currency linked to this record.',
     )
     base_list_price = fields.Monetary(
         string='Base Ex-Showroom Price',
@@ -158,26 +151,24 @@ class FleetVehicleModel(models.Model):
         ondelete='set null',
         domain="[('is_vehicle', '=', True)]",
         tracking=True,
-        help='Sales Product linked to this record.',
+        help='Storable vehicle product template/variant automatically synced with this Child Model for quotations, purchase orders, and serial-tracked stock.',
     )
     attribute_line_ids = fields.One2many(
         'fleet.vehicle.model.attribute.line',
         'model_id',
         string='Variant Attributes',
         copy=True,
-        help='Related variant attributes associated with this record.',
+        help='Define variant attributes (such as Color or Trim) to generate distinct sellable Vehicle Product Variants under this Child Model.',
     )
     product_variant_ids = fields.One2many(
         'product.product',
         'fleet_model_id',
         string='Vehicle Product Variants',
         readonly=False,
-        help='Related vehicle product variants associated with this record.',
     )
     product_variant_count = fields.Integer(
         string='Products',
         compute='_compute_product_variant_count',
-        help='Products value recorded for this record.',
     )
     qty_available = fields.Float(
         string='Quantity On Hand',
@@ -201,12 +192,12 @@ class FleetVehicleModel(models.Model):
         selection=[('diamant', 'Diamant'), ('trapez', 'Trapez'), ('wave', 'Wave')],
         string='Bike Frame Type',
         tracking=True,
-        help='Current selection for bike frame type.',
+        help='Select the frame geometry for two-wheeler models (shown when Base Layout is Bike).',
     )
     frame_size = fields.Float(
         string='Frame Size',
         tracking=True,
-        help='Frame Size value recorded for this record.',
+        help='Enter the bike frame size measurement (e.g., in cm or inches) for two-wheeler specifications.',
     )
     fuel_capacity = fields.Float(
         string='Fuel Capacity (L)',
@@ -950,6 +941,7 @@ class FleetVehicleModelVendor(models.Model):
         string='Vendor',
         required=True,
         domain="[('is_company', '=', True)]",
+        help='Vehicle manufacturer or supplier from whom this model is procured.',
     )
     company_id = fields.Many2one(
         'res.company',
@@ -967,20 +959,24 @@ class FleetVehicleModelVendor(models.Model):
         currency_field='currency_id',
         required=True,
         default=0.0,
+        help="Negotiated vendor purchase price per unit; automatically synced to the linked Vehicle Product's vendor pricelist.",
     )
     delay = fields.Integer(
         string='Delivery Lead Time (Days)',
         default=1,
+        help='Expected number of days between confirming a Purchase Order and receiving the vehicle from this vendor.',
     )
     min_qty = fields.Float(
         string='Min Quantity',
         default=1.0,
+        help='Minimum order quantity required by the vendor to apply this purchase price.',
     )
     supplierinfo_id = fields.Many2one(
         'product.supplierinfo',
         string='Product Vendor Line',
         copy=False,
         ondelete='set null',
+        help='Synchronized Odoo vendor pricelist line (product.supplierinfo) on the linked Vehicle Product.',
     )
 
     @api.constrains('cost_price')

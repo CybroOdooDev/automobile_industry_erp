@@ -33,7 +33,6 @@ class AutomobileRtoRegistration(models.Model):
         copy=False,
         default=lambda self: _('New'),
         tracking=True,
-        help='RTO Reference for this record.',
     )
     company_id = fields.Many2one(
         'res.company',
@@ -43,9 +42,8 @@ class AutomobileRtoRegistration(models.Model):
         default=lambda self: self.env.company,
         index=True,
         tracking=True,
-        help='Company linked to this record.',
     )
-    currency_id = fields.Many2one(related='company_id.currency_id', store=True, help='Currency referenced from company_id.currency_id.')
+    currency_id = fields.Many2one(related='company_id.currency_id', store=True)
     sale_order_id = fields.Many2one(
         'sale.order',
         string='Sales Order',
@@ -53,7 +51,6 @@ class AutomobileRtoRegistration(models.Model):
         ondelete='cascade',
         domain="[('is_automobile_order', '=', True), ('state', '=', 'sale'), '|', ('rto_id', '=', False), ('rto_state', '=', 'cancelled')]",
         tracking=True,
-        help='Sales Order linked to this record.',
     )
     partner_id = fields.Many2one(
         'res.partner',
@@ -62,13 +59,11 @@ class AutomobileRtoRegistration(models.Model):
         store=True,
         readonly=False,
         tracking=True,
-        help='Customer referenced from sale_order_id.partner_id.',
     )
     available_fleet_vehicle_ids = fields.Many2many(
         'fleet.vehicle',
         string='Available Customer Vehicles',
         compute='_compute_available_fleet_vehicle_ids',
-        help='Fleet vehicles filtered by the selected Customer or Sales Order.',
     )
     fleet_vehicle_id = fields.Many2one(
         'fleet.vehicle',
@@ -79,7 +74,6 @@ class AutomobileRtoRegistration(models.Model):
         readonly=False,
         copy=False,
         tracking=True,
-        help='Fleet Vehicle (VIN) linked to this record.',
     )
     parent_fleet_model_id = fields.Many2one(
         'fleet.vehicle.model',
@@ -88,7 +82,6 @@ class AutomobileRtoRegistration(models.Model):
         store=True,
         readonly=True,
         tracking=True,
-        help='Parent Model derived from the selected Fleet Vehicle or Sales Order.',
     )
     fleet_model_id = fields.Many2one(
         'fleet.vehicle.model',
@@ -97,19 +90,16 @@ class AutomobileRtoRegistration(models.Model):
         store=True,
         readonly=True,
         tracking=True,
-        help='Vehicle Variant derived from the selected Fleet Vehicle or Sales Order.',
     )
     vin_sn = fields.Char(
         related='fleet_vehicle_id.vin_sn',
         string='VIN / Chassis No.',
         readonly=True,
-        help='VIN / Chassis Number referenced from fleet_vehicle_id.vin_sn.',
     )
     license_plate = fields.Char(
         related='fleet_vehicle_id.license_plate',
         string='Current License Plate',
         readonly=True,
-        help='Current License Plate referenced from fleet_vehicle_id.license_plate.',
     )
     vehicle_product_id = fields.Many2one(
         'product.product',
@@ -119,7 +109,6 @@ class AutomobileRtoRegistration(models.Model):
         store=True,
         readonly=False,
         tracking=True,
-        help='Vehicle Product referenced from sale_order_id.vehicle_product_id or fleet_vehicle_id.product_id.',
     )
     rto_user_id = fields.Many2one(
         'res.users',
@@ -127,30 +116,54 @@ class AutomobileRtoRegistration(models.Model):
         domain=lambda self: self._get_rto_user_domain(),
         copy=False,
         tracking=True,
-        help='Assigned RTO Member linked to this record.',
+        help='RTO team member responsible for submitting registration documents and tracking approval.',
     )
     rto_assigned_notified = fields.Boolean(
         string='Assigned RTO Member Notified',
         copy=False,
         tracking=True,
-        help='Indicates whether assigned rto member notified is enabled or active.',
     )
-    rto_office = fields.Char(string='RTO Office', copy=False, tracking=True, help='RTO Office for this record.')
-    application_no = fields.Char(string='RTO Application Number', copy=False, tracking=True, help='RTO Application Number for this record.')
+    rto_office = fields.Char(
+        string='RTO Office',
+        copy=False,
+        tracking=True,
+        help="Name or code of the Regional Transport Office handling this vehicle's registration.",
+    )
+    application_no = fields.Char(
+        string='RTO Application Number',
+        copy=False,
+        tracking=True,
+        help='Official application/file reference number returned by the RTO portal upon submission.',
+    )
     rto_application_pdf = fields.Binary(
         string='RTO Application (PDF)',
         attachment=True,
         copy=False,
-        help='RTO Application (PDF) for this record.',
+        help='Upload the submitted RTO application acknowledgment in PDF format.',
     )
     rto_application_filename = fields.Char(
         string='RTO Application PDF Filename',
         copy=False,
-        help='RTO Application PDF Filename for this record.',
     )
-    perm_reg_no = fields.Char(string='Permanent Registration No.', copy=False, tracking=True, help='Permanent Registration No. for this record.')
-    rto_fee_paid = fields.Monetary(string='RTO Fee Paid', currency_field='currency_id', copy=False, tracking=True, help='RTO Fee Paid value recorded for this record.')
-    registration_date = fields.Date(string='Registration Date', copy=False, tracking=True, help='Registration Date for this record.')
+    perm_reg_no = fields.Char(
+        string='Permanent Registration No.',
+        copy=False,
+        tracking=True,
+        help='Official permanent registration number allotted by the RTO; automatically updates the Fleet Vehicle and HSRP License Plate.',
+    )
+    rto_fee_paid = fields.Monetary(
+        string='RTO Fee Paid',
+        currency_field='currency_id',
+        copy=False,
+        tracking=True,
+        help='Official registration charges paid to the RTO.',
+    )
+    registration_date = fields.Date(
+        string='Registration Date',
+        copy=False,
+        tracking=True,
+        help='Official date on which the vehicle was registered at the RTO.',
+    )
     attachment_ids = fields.Many2many(
         'ir.attachment',
         'automobile_rto_attachment_rel',
@@ -161,20 +174,18 @@ class AutomobileRtoRegistration(models.Model):
         tracking=True,
         help='Customer ID proof documents required for RTO registration.',
     )
-    notes = fields.Text(string='RTO Notes', copy=False, tracking=True, help='RTO Notes for this record.')
+    notes = fields.Text(string='RTO Notes', copy=False, tracking=True)
 
     # --- Insurance Details (Auto-Fetched from SO/Policy or Entered Manually for Standalone RTO) ---
     available_insurance_policy_ids = fields.Many2many(
         'automobile.insurance.policy',
         string='Available Insurance Policies',
         compute='_compute_available_insurance_policy_ids',
-        help='Non-cancelled insurance policies eligible for this RTO registration.',
     )
     insurance_history_ids = fields.Many2many(
         'automobile.insurance.policy',
         string='Insurance History',
         compute='_compute_insurance_history_ids',
-        help='Insurance policy history for the selected Customer / Fleet Vehicle.',
     )
     insurance_policy_id = fields.Many2one(
         'automobile.insurance.policy',
@@ -184,23 +195,21 @@ class AutomobileRtoRegistration(models.Model):
         store=True,
         readonly=False,
         tracking=True,
-        help='Insurance Policy referenced from sale_order_id.insurance_policy_id or fleet_vehicle_id.',
     )
     insurance_policy_state = fields.Selection(
         related='insurance_policy_id.state',
         string='Insurance Status',
         readonly=True,
-        help='Insurance Status referenced from insurance_policy_id.state.',
     )
     is_insurance_ready = fields.Boolean(
         string='Insurance Ready for RTO',
         compute='_compute_is_insurance_ready',
+        help='True when an Issued Insurance Policy (with Policy Number and PDF) is attached; required before submitting to RTO.',
     )
     is_customer_invoice_paid = fields.Boolean(
         related='sale_order_id.is_customer_invoice_paid',
         string='Customer Payment Completed',
         readonly=True,
-        help='Customer Payment Completed referenced from sale_order_id.is_customer_invoice_paid.',
     )
     insurance_company_id = fields.Many2one(
         'res.partner',
@@ -209,12 +218,10 @@ class AutomobileRtoRegistration(models.Model):
         store=True,
         readonly=False,
         tracking=True,
-        help='Insurance Company referenced from insurance_policy_id.insurance_company_id.',
     )
     insurance_policy_number = fields.Char(
         string='Insurance Number',
         readonly=False,
-        help='Insurance Number referenced from insurance_policy_id.policy_number.',
         compute='_compute_insurance_details',
         store=True,
         tracking=True,
@@ -225,12 +232,10 @@ class AutomobileRtoRegistration(models.Model):
         compute='_compute_insurance_policy_pdf',
         store=True,
         readonly=False,
-        help='Insurance Policy (PDF) for this record.',
     )
     insurance_policy_filename = fields.Char(
         string='Insurance Policy Filename',
         compute='_compute_insurance_policy_pdf',
-        help='Insurance Policy Filename for this record.',
         store=True,
         readonly=False,
     )
@@ -241,18 +246,17 @@ class AutomobileRtoRegistration(models.Model):
         currency_field='currency_id',
         copy=False,
         tracking=True,
-        help='Road Tax Amount value recorded for this record.',
+        help='Actual Road Tax amount payable to the government transport portal for this registration.',
     )
     road_tax_request_receipt_pdf = fields.Binary(
         string='Road Tax Request Receipt (PDF)',
         attachment=True,
         copy=False,
-        help='Road Tax Request Receipt (PDF) for this record.',
+        help='Upload the RTO Road Tax challan/demand slip (PDF) for Sales Manager payment approval.',
     )
     road_tax_request_receipt_filename = fields.Char(
         string='Road Tax Request Receipt Filename',
         copy=False,
-        help='Road Tax Request Receipt Filename for this record.',
     )
     road_tax_payment_state = fields.Selection(
         selection=[
@@ -265,20 +269,18 @@ class AutomobileRtoRegistration(models.Model):
         default='draft',
         copy=False,
         tracking=True,
-        help='Current selection for road tax payment status.',
+        help='Tracks manager approval and disbursement of Road Tax payment before final RTO registration can be completed.',
     )
     road_tax_requested_by_id = fields.Many2one(
         'res.users',
         string='Road Tax Requested By',
         readonly=True,
         copy=False,
-        help='Road Tax Requested By linked to this record.',
     )
     road_tax_requested_date = fields.Datetime(
         string='Road Tax Requested On',
         readonly=True,
         copy=False,
-        help='Road Tax Requested On for this record.',
     )
     road_tax_approved_by_id = fields.Many2one(
         'res.users',
@@ -286,14 +288,12 @@ class AutomobileRtoRegistration(models.Model):
         readonly=True,
         copy=False,
         tracking=True,
-        help='Payment Approved & Initiated By linked to this record.',
     )
     road_tax_approved_date = fields.Datetime(
         string='Payment Initiated On',
         readonly=True,
         copy=False,
         tracking=True,
-        help='Payment Initiated On for this record.',
     )
     road_tax_payment_id = fields.Many2one(
         'account.payment',
@@ -301,24 +301,22 @@ class AutomobileRtoRegistration(models.Model):
         readonly=True,
         copy=False,
         tracking=True,
-        help='Road Tax Payment linked to this record.',
     )
     road_tax_payment_ref = fields.Char(
         string='Road Tax Payment Reference',
         copy=False,
         tracking=True,
-        help='Road Tax Payment Reference for this record.',
+        help='Enter the bank, portal, or transaction reference number for the completed Road Tax payment.',
     )
     road_tax_paid_receipt_pdf = fields.Binary(
         string='Paid Road Tax Receipt (PDF)',
         attachment=True,
         copy=False,
-        help='Paid Road Tax Receipt (PDF) for this record.',
+        help='Upload the government-acknowledged paid Road Tax receipt (PDF).',
     )
     road_tax_paid_receipt_filename = fields.Char(
         string='Paid Road Tax Receipt Filename',
         copy=False,
-        help='Paid Road Tax Receipt Filename for this record.',
     )
 
     state = fields.Selection(
@@ -337,17 +335,20 @@ class AutomobileRtoRegistration(models.Model):
         required=True,
         copy=False,
         tracking=True,
-        help='Current selection for registration status.',
     )
 
     # --- Fancy / Choice Number (Standalone Form & Smart Button) ---
-    is_fancy_number = fields.Boolean(string='Fancy / Choice Number Requested', copy=False, tracking=True, help='Indicates whether fancy / choice number requested is enabled or active.')
+    is_fancy_number = fields.Boolean(
+        string='Fancy / Choice Number Requested',
+        copy=False,
+        tracking=True,
+        help='Enable if the customer requested a fancy/choice number; links a Fancy Number Request that must be allotted or fallen back before registration.',
+    )
     fancy_number_id = fields.Many2one(
         'automobile.fancy.number',
         string='Fancy Number Request',
         copy=False,
         tracking=True,
-        help='Fancy Number Request linked to this record.',
     )
     fancy_status = fields.Selection(
         selection=[
@@ -361,50 +362,43 @@ class AutomobileRtoRegistration(models.Model):
         compute='_compute_fancy_status',
         store=True,
         tracking=True,
-        help='Current selection for fancy number status.',
+        help='Tracks the linked Fancy Number Request; must be "Allotted" or "Fallback to Regular Number" before final registration.',
     )
     fancy_requested_no = fields.Char(
         related='fancy_number_id.fancy_requested_no',
         string='Requested Fancy / Choice No.',
         readonly=True,
-        help='Requested Fancy / Choice No. referenced from fancy_number_id.fancy_requested_no.',
     )
     fancy_booking_ref = fields.Char(
         related='fancy_number_id.fancy_booking_ref',
         string='Fancy Booking / Allotment Ref.',
         readonly=True,
-        help='Fancy Booking / Allotment Ref. referenced from fancy_number_id.fancy_booking_ref.',
     )
     fancy_allotment_expiry = fields.Date(
         related='fancy_number_id.fancy_allotment_expiry',
         string='Allotment Valid Upto',
         readonly=True,
-        help='Allotment Valid Upto referenced from fancy_number_id.fancy_allotment_expiry.',
     )
     fancy_fee_paid_by = fields.Selection(
         related='fancy_number_id.fancy_fee_paid_by',
         string='Fancy Fee Paid By',
         readonly=True,
-        help='Fancy Fee Paid By referenced from fancy_number_id.fancy_fee_paid_by.',
     )
     fancy_number_fee = fields.Monetary(
         related='fancy_number_id.fancy_number_fee',
         string='Fancy Number Fee',
         currency_field='currency_id',
         readonly=True,
-        help='Fancy Number Fee referenced from fancy_number_id.fancy_number_fee.',
     )
     fancy_allotment_doc = fields.Binary(
         related='fancy_number_id.fancy_allotment_doc',
         string='Allotment Letter (PDF)',
         readonly=True,
-        help='Allotment Letter (PDF) referenced from fancy_number_id.fancy_allotment_doc.',
     )
     fancy_allotment_filename = fields.Char(
         related='fancy_number_id.fancy_allotment_filename',
         string='Allotment Letter Filename',
         readonly=True,
-        help='Allotment Letter Filename referenced from fancy_number_id.fancy_allotment_filename.',
     )
 
     # --- Linked License Plate (HSRP) & RC Book Records (Smart Buttons) ---
@@ -413,13 +407,11 @@ class AutomobileRtoRegistration(models.Model):
         string='License Plate (HSRP)',
         copy=False,
         tracking=True,
-        help='License Plate (HSRP) linked to this record.',
     )
     plate_state = fields.Selection(
         related='license_plate_id.state',
         string='License Plate Status',
         store=True,
-        help='License Plate Status referenced from license_plate_id.state.',
     )
     rc_state = fields.Selection(
         selection=[
@@ -459,18 +451,15 @@ class AutomobileRtoRegistration(models.Model):
     rc_digital_filename = fields.Char(
         string='RC PDF Filename',
         copy=False,
-        help='Filename of the uploaded RC Document PDF.',
     )
     rc_notes = fields.Text(
         string='RC Notes',
         copy=False,
         tracking=True,
-        help='Notes related to RC Book issuance.',
     )
     plate_allotted_email_sent = fields.Boolean(
         related='license_plate_id.plate_allotted_email_sent',
         string='Plate Allotted Email Sent',
-        help='Plate Allotted Email Sent referenced from license_plate_id.plate_allotted_email_sent.',
     )
 
     # --- Notification Tracking & Helpers ---
@@ -478,15 +467,13 @@ class AutomobileRtoRegistration(models.Model):
         string='RTO Ready Email Sent',
         copy=False,
         tracking=True,
-        help='Indicates whether rto ready email sent is enabled or active.',
     )
-    is_editable = fields.Boolean(compute='_compute_is_editable', help='Indicates whether is editable is enabled or active.')
-    is_rc_editable = fields.Boolean(compute='_compute_is_editable', help='Indicates whether RC Book fields can be edited on this RTO Registration.')
-    is_reg_no_editable = fields.Boolean(compute='_compute_is_editable', help='Indicates whether is reg no editable is enabled or active.')
-    has_active_rto = fields.Boolean(compute='_compute_has_active_rto', help='Indicates whether has active rto is enabled or active.')
+    is_editable = fields.Boolean(compute='_compute_is_editable')
+    is_rc_editable = fields.Boolean(compute='_compute_is_editable')
+    is_reg_no_editable = fields.Boolean(compute='_compute_is_editable')
+    has_active_rto = fields.Boolean(compute='_compute_has_active_rto')
     is_delivery_vehicle_in_stock = fields.Boolean(
         string='Delivery Vehicles On Hand',
-        help='Delivery Vehicles On Hand referenced from sale_order_id.is_delivery_vehicle_in_stock.',
         compute='_compute_is_delivery_vehicle_in_stock',
     )
 

@@ -11,15 +11,15 @@ class AutomobileSafetyFeature(models.Model):
     _description = 'Vehicle Feature'
     _order = 'name'
 
-    name = fields.Char(string='Feature', required=True, translate=True, help='Feature for this record.')
-    color = fields.Integer(string='Color', help='Color value recorded for this record.')
+    name = fields.Char(string='Feature', required=True, translate=True)
+    color = fields.Integer(string='Color')
     vehicle_type_ids = fields.Many2many(
         'fleet.vehicle.type',
         'automobile_feature_vehicle_type_rel',
         'feature_id',
         'vehicle_type_id',
         string='Supported Vehicle Types',
-        help='Related supported vehicle types associated with this record.',
+        help='Restricts this feature so it can only be selected on models and vehicles of these Vehicle Types.',
     )
 
     _name_unique = models.Constraint(
@@ -35,11 +35,11 @@ class AutomobileAirbagType(models.Model):
     _description = 'Vehicle Airbag Type'
     _order = 'sequence, name'
 
-    name = fields.Char(string='Airbag Type', required=True, translate=True, help='Airbag Type for this record.')
-    code = fields.Char(string='Code', help='Code for this record.')
-    sequence = fields.Integer(default=10, help='Sequence value recorded for this record.')
-    color = fields.Integer(string='Color', help='Color value recorded for this record.')
-    active = fields.Boolean(default=True, help='Indicates whether active is enabled or active.')
+    name = fields.Char(string='Airbag Type', required=True, translate=True)
+    code = fields.Char(string='Code')
+    sequence = fields.Integer(default=10)
+    color = fields.Integer(string='Color')
+    active = fields.Boolean(default=True)
 
     # _name_unique = models.Constraint(
     #     'unique(name)',
@@ -76,11 +76,10 @@ class FleetVehicle(models.Model):
         string='Parent Model',
         domain="[('parent_model', '=', False)]",
         tracking=True,
-        help='Parent Model linked to this record.',
+        help='Select the Parent Vehicle Model first to filter available Child Models (trims/variants) for this vehicle.',
     )
     model_id = fields.Many2one(
         domain="[('parent_model', '!=', False), ('parent_model', '=', parent_model_id)]",
-        help='Model for this record.',
     )
     customer_id = fields.Many2one(
         'res.partner',
@@ -102,7 +101,7 @@ class FleetVehicle(models.Model):
         required=True,
         tracking=True,
         group_expand='_expand_vehicle_roles',
-        help='Current selection for dealership role.',
+        help='Controls where this vehicle can be used: Showroom Stock for customer allocation/delivery, Demo for test drives, Customer/Delivered for sold units, or Trade-In for evaluated used vehicles.',
     )
     test_drive_extra_charge_per_km = fields.Monetary(
         string='Extra Charge per KM',
@@ -119,51 +118,43 @@ class FleetVehicle(models.Model):
         compute='_compute_model_extra_specs',
         store=True,
         readonly=False,
-        help='Color for this record.',
     )
     trailer_hook = fields.Boolean(
         compute='_compute_model_extra_specs',
         store=True,
         readonly=False,
-        help='Indicates whether trailer hook is enabled or active.',
     )
     frame_type = fields.Selection(
         compute='_compute_model_extra_specs',
         store=True,
         readonly=False,
-        help='Current selection for frame type.',
     )
     frame_size = fields.Float(
         compute='_compute_model_extra_specs',
         store=True,
         readonly=False,
-        help='Frame size value recorded for this record.',
     )
     power_unit = fields.Selection(
         compute='_compute_model_extra_specs',
         store=True,
         readonly=False,
-        help='Current selection for power unit.',
     )
     drive_type = fields.Selection(
         related='model_id.drive_type',
         string='Drive Type',
         readonly=True,
-        help='Drive Type referenced from model_id.drive_type.',
     )
     fuel_capacity = fields.Float(
         string='Fuel Capacity (L)',
         related='model_id.fuel_capacity',
         store=True,
         readonly=True,
-        help='Fuel Capacity (L) referenced from model_id.fuel_capacity.',
     )
     airbag_count = fields.Integer(
         string='Airbag Count',
         compute='_compute_airbag_count',
         store=True,
         readonly=True,
-        help='Airbag Count value recorded for this record.',
     )
     vehicle_type_model_id = fields.Many2one(
         'fleet.vehicle.type',
@@ -171,18 +162,16 @@ class FleetVehicle(models.Model):
         string='Vehicle Type',
         store=True,
         readonly=True,
-        help='Vehicle Type referenced from model_id.vehicle_type_model_id.',
     )
     supports_airbags = fields.Boolean(
         string='Supports Airbags',
         compute='_compute_supports_airbags',
-        help='Indicates whether supports airbags is enabled or active.',
     )
     has_airbags = fields.Boolean(
         string='Enable Airbags',
         default=False,
         tracking=True,
-        help='Indicates whether enable airbags is enabled or active.',
+        help='Enable to specify the airbag types equipped on this physical vehicle (available only when the Vehicle Type supports airbags).',
     )
     airbag_type_ids = fields.Many2many(
         'automobile.airbag.type',
@@ -191,7 +180,6 @@ class FleetVehicle(models.Model):
         'airbag_type_id',
         string='Airbag Types',
         tracking=True,
-        help='Related airbag types associated with this record.',
     )
     safety_feature_ids = fields.Many2many(
         'automobile.safety.feature',
@@ -200,7 +188,6 @@ class FleetVehicle(models.Model):
         'feature_id',
         string='Features',
         domain="[('vehicle_type_ids', 'in', [vehicle_type_model_id])]",
-        help='Related features associated with this record.',
     )
     product_id = fields.Many2one(
         'product.product',
@@ -209,7 +196,7 @@ class FleetVehicle(models.Model):
         copy=False,
         tracking=True,
         index=True,
-        help='Vehicle Product linked to this record.',
+        help='Sellable inventory product variant represented by this physical vehicle unit.',
     )
     engine_number = fields.Char(
         string='Engine Number',
@@ -233,14 +220,14 @@ class FleetVehicle(models.Model):
         copy=False,
         tracking=True,
         check_company=True,
-        help='Assigned Sales Order linked to this record.',
+        help='Sales Order to which this physical VIN is currently allocated or delivered.',
     )
     trade_in_id = fields.Many2one(
         'automobile.trade.in',
         string='Trade-In Evaluation',
         copy=False,
         tracking=True,
-        help='Trade-In Evaluation linked to this record.',
+        help='Trade-In inspection record from which this used vehicle was acquired into dealership fleet.',
     )
     insurance_policy_id = fields.Many2one(
         'automobile.insurance.policy',
@@ -254,7 +241,6 @@ class FleetVehicle(models.Model):
         string='Insurance Status',
         store=True,
         readonly=True,
-        help='Insurance Status referenced from insurance_policy_id.state.',
     )
     insurance_company_id = fields.Many2one(
         'res.partner',
@@ -262,7 +248,6 @@ class FleetVehicle(models.Model):
         string='Insurance Company',
         store=True,
         readonly=True,
-        help='Insurance Company referenced from insurance_policy_id.insurance_company_id.',
     )
     insurance_agent_id = fields.Many2one(
         'res.partner',
@@ -270,7 +255,6 @@ class FleetVehicle(models.Model):
         string='Insurance Agent',
         store=True,
         readonly=True,
-        help='Insurance Agent referenced from insurance_policy_id.agent_id.',
     )
     insurance_line_id = fields.Many2one(
         'automobile.vehicle.insurance.line',
@@ -278,7 +262,6 @@ class FleetVehicle(models.Model):
         string='Insurance Plan',
         store=True,
         readonly=True,
-        help='Insurance Plan referenced from insurance_policy_id.insurance_line_id.',
     )
     insurance_coverage_type_id = fields.Many2one(
         'automobile.insurance.coverage.type',
@@ -286,42 +269,36 @@ class FleetVehicle(models.Model):
         string='Coverage Type',
         store=True,
         readonly=True,
-        help='Coverage Type referenced from insurance_policy_id.coverage_type_id.',
     )
     insurance_type = fields.Selection(
         related='insurance_policy_id.insurance_type',
         string='Coverage Type (Legacy)',
         store=True,
         readonly=True,
-        help='Coverage Type referenced from insurance_policy_id.insurance_type.',
     )
     insurance_duration_years = fields.Selection(
         related='insurance_policy_id.duration_years',
         string='Insurance Duration (Years)',
         store=True,
         readonly=True,
-        help='Insurance Duration referenced from insurance_policy_id.duration_years.',
     )
     insurance_policy_number = fields.Char(
         related='insurance_policy_id.policy_number',
         string='Policy Number',
         store=True,
         readonly=True,
-        help='Policy Number referenced from insurance_policy_id.policy_number.',
     )
     insurance_start_date = fields.Date(
         related='insurance_policy_id.start_date',
         string='Insurance Start Date',
         store=True,
         readonly=True,
-        help='Insurance Start Date referenced from insurance_policy_id.start_date.',
     )
     insurance_expiry_date = fields.Date(
         related='insurance_policy_id.expiry_date',
         string='Insurance Expiry Date',
         store=True,
         readonly=True,
-        help='Insurance Expiry Date referenced from insurance_policy_id.expiry_date.',
     )
     insurance_customer_amount = fields.Monetary(
         related='insurance_policy_id.customer_amount',
@@ -329,14 +306,12 @@ class FleetVehicle(models.Model):
         currency_field='currency_id',
         store=True,
         readonly=True,
-        help='Insurance Premium referenced from insurance_policy_id.customer_amount.',
     )
     insurance_attachment_ids = fields.Many2many(
         'ir.attachment',
         related='insurance_policy_id.policy_attachment_ids',
         string='Policy Documents',
         readonly=True,
-        help='Policy Documents referenced from insurance_policy_id.policy_attachment_ids.',
     )
     issued_insurance_policy_ids = fields.One2many(
         'automobile.insurance.policy',
@@ -349,7 +324,6 @@ class FleetVehicle(models.Model):
     issued_insurance_count = fields.Integer(
         string='Insurance Policies',
         compute='_compute_issued_insurance_count',
-        help='Number of issued insurance policies linked to this vehicle.',
     )
     rto_id = fields.Many2one(
         'automobile.rto.registration',
@@ -363,35 +337,30 @@ class FleetVehicle(models.Model):
         string='RTO Status',
         store=True,
         readonly=True,
-        help='RTO Status referenced from rto_id.state.',
     )
     rto_office = fields.Char(
         related='rto_id.rto_office',
         string='RTO Office',
         store=True,
         readonly=True,
-        help='RTO Office referenced from rto_id.rto_office.',
     )
     rto_application_no = fields.Char(
         related='rto_id.application_no',
         string='RTO Application Number',
         store=True,
         readonly=True,
-        help='RTO Application Number referenced from rto_id.application_no.',
     )
     rto_perm_reg_no = fields.Char(
         related='rto_id.perm_reg_no',
         string='Permanent Registration No.',
         store=True,
         readonly=True,
-        help='Permanent Registration Number referenced from rto_id.perm_reg_no.',
     )
     rto_registration_date = fields.Date(
         related='rto_id.registration_date',
         string='Registration Date',
         store=True,
         readonly=True,
-        help='Registration Date referenced from rto_id.registration_date.',
     )
     rto_user_id = fields.Many2one(
         'res.users',
@@ -399,21 +368,18 @@ class FleetVehicle(models.Model):
         string='RTO Officer',
         store=True,
         readonly=True,
-        help='RTO Officer referenced from rto_id.rto_user_id.',
     )
     rto_rc_state = fields.Selection(
         related='rto_id.rc_state',
         string='RC Book Status',
         store=True,
         readonly=True,
-        help='RC Book Status referenced from rto_id.rc_state.',
     )
     rto_rc_number = fields.Char(
         related='rto_id.rc_number',
         string='RC Number',
         store=True,
         readonly=True,
-        help='RC Number referenced from rto_id.rc_number.',
     )
     rto_license_plate_id = fields.Many2one(
         'automobile.license.plate',
@@ -421,12 +387,11 @@ class FleetVehicle(models.Model):
         string='License Plate (HSRP)',
         store=True,
         readonly=True,
-        help='HSRP License Plate record referenced from rto_id.license_plate_id.',
     )
     stock_qty_available = fields.Float(
         string='Variant On Hand (Showroom)',
         compute='_compute_stock_qty_available',
-        help='Variant On Hand (Showroom) value recorded for this record.',
+        help="Current on-hand stock quantity of this vehicle's product variant across internal showroom locations.",
     )
 
     @api.model

@@ -12,6 +12,7 @@ class SaleAdvancePaymentInv(models.TransientModel):
     automobile_clearance_pending = fields.Boolean(
         string='Automobile Operational Clearance Pending',
         compute='_compute_automobile_clearance_pending',
+        help='True when PDI, Insurance, RTO, or HSRP clearance is still pending; restricts invoicing to advance/down-payment methods until operational clearance is complete.',
     )
 
     @api.model

@@ -25,7 +25,6 @@ class AutomobileTradeIn(models.Model):
         copy=False,
         default=lambda self: _('New'),
         tracking=True,
-        help='Reference for this record.',
     )
     company_id = fields.Many2one(
         'res.company',
@@ -34,13 +33,11 @@ class AutomobileTradeIn(models.Model):
         default=lambda self: self.env.company,
         index=True,
         tracking=True,
-        help='Company linked to this record.',
     )
     currency_id = fields.Many2one(
         'res.currency',
         related='company_id.currency_id',
         store=True,
-        help='Currency referenced from company_id.currency_id.',
     )
     job_card_id = fields.Many2one(
         'automobile.job.card',
@@ -49,7 +46,6 @@ class AutomobileTradeIn(models.Model):
         ondelete='set null',
         tracking=True,
         copy=False,
-        help='Job Card linked to this record.',
     )
     sale_order_id = fields.Many2one(
         'sale.order',
@@ -57,21 +53,19 @@ class AutomobileTradeIn(models.Model):
         ondelete='set null',
         tracking=True,
         copy=False,
-        help='Sales Order linked to this record.',
     )
     partner_id = fields.Many2one(
         'res.partner',
         string='Customer',
         required=True,
         tracking=True,
-        help='Customer linked to this record.',
     )
     fleet_vehicle_id = fields.Many2one(
         'fleet.vehicle',
         string='Trade-In Fleet Unit',
         copy=False,
         tracking=True,
-        help='Trade-In Fleet Unit linked to this record.',
+        help='Fleet vehicle record automatically created when this trade-in evaluation is accepted and acquired.',
     )
     @api.model
     def _get_year_selection(self):
@@ -95,12 +89,11 @@ class AutomobileTradeIn(models.Model):
     trade_in_model = fields.Char(
         string='Trade-In Model',
         tracking=True,
-        help='Trade-In Model for this record.',
+        help="Enter the model and variant name of the customer's existing vehicle.",
     )
     vehicle_display = fields.Char(
         string='Trade-In Vehicle',
         compute='_compute_vehicle_display',
-        help='Trade-In Vehicle for this record.',
     )
     vehicle_year = fields.Selection(
         selection='_get_year_selection',
@@ -108,27 +101,38 @@ class AutomobileTradeIn(models.Model):
         tracking=True,
         help='Manufacturing / Model Year matching Fleet Model Year.',
     )
-    registration_number = fields.Char(string='Registration Number', tracking=True,copy=False, help='Registration Number for this record.')
-    vin_number = fields.Char(string='VIN / Chassis Number', tracking=True,copy=False, help='VIN / Chassis Number for this record.')
-    odometer_km = fields.Float(string='Odometer (km)', tracking=True, help='Odometer (km) value recorded for this record.')
+    registration_number = fields.Char(
+        string='Registration Number',
+        tracking=True,
+        copy=False,
+        help="Enter the existing license plate / registration number of the customer's trade-in vehicle.",
+    )
+    vin_number = fields.Char(
+        string='VIN / Chassis Number',
+        tracking=True,
+        copy=False,
+        help='Enter the 17-character VIN or chassis number verified during physical inspection (required before submitting for approval).',
+    )
+    odometer_km = fields.Float(
+        string='Odometer (km)',
+        tracking=True,
+        help='Enter the current odometer reading in kilometres verified on the trade-in vehicle during inspection.',
+    )
 
     inspection_location = fields.Char(
         string='Inspection Location',
         tracking=True,
-        help='Inspection Location for this record.',
     )
     inspection_datetime = fields.Datetime(
         string='Inspection Date & Time',
         default=fields.Datetime.now,
         tracking=True,
-        help='Inspection Date & Time for this record.',
     )
     trade_employee_id = fields.Many2one(
         'res.users',
         string='Assigned Trade Employee',
         domain="[('share', '=', False)]",
         tracking=True,
-        help='Assigned Trade Employee linked to this record.',
     )
     inspector_id = fields.Many2one(
         'res.users',
@@ -136,20 +140,19 @@ class AutomobileTradeIn(models.Model):
         domain="[('share', '=', False)]",
         default=lambda self: self._default_inspector_id(),
         tracking=True,
-        help='Trade-In Inspector linked to this record.',
     )
     expected_value = fields.Monetary(
         string='Customer Expected Value',
         currency_field='currency_id',
         tracking=True,
         copy=False,
-        help='Customer Expected Value value recorded for this record.',
+        help='Enter the trade-in price requested by the customer before technical valuation.',
     )
     assessed_value = fields.Monetary(
         string='Approved Trade-In Value',
         currency_field='currency_id',
         tracking=True,
-        help='Approved Trade-In Value value recorded for this record.',
+        help='Valuation approved by the Trade-In Inspector; once accepted by the customer, this amount is deducted on the linked Job Card and Quotation.',
     )
     attachment_ids = fields.Many2many(
         'ir.attachment',
@@ -159,18 +162,26 @@ class AutomobileTradeIn(models.Model):
         string='Inspection Photos & Documents',
         tracking=True,
         copy=False,
-        help='Related inspection photos & documents associated with this record.',
     )
-    employee_notes = fields.Text(string='Trade Employee Inspection Notes', tracking=True,copy=False, help='Trade Employee Inspection Notes for this record.')
-    inspector_remarks = fields.Text(string='Inspector Approval / Rejection Remarks', tracking=True,copy=False, help='Inspector Approval / Rejection Remarks for this record.')
-    access_token = fields.Char(string='Customer Response Token', copy=False, help='Customer Response Token for this record.')
-    customer_response_date = fields.Datetime(string='Customer Response Date', readonly=True, tracking=True, help='Customer Response Date for this record.')
+    employee_notes = fields.Text(
+        string='Trade Employee Inspection Notes',
+        tracking=True,
+        copy=False,
+        help='Record physical condition findings (body, engine, tyres, service history, and defects) observed during appraisal.',
+    )
+    inspector_remarks = fields.Text(
+        string='Inspector Approval / Rejection Remarks',
+        tracking=True,
+        copy=False,
+        help="Inspector's justification for the approved valuation or reason for rejecting the submission.",
+    )
+    access_token = fields.Char(string='Customer Response Token', copy=False)
+    customer_response_date = fields.Datetime(string='Customer Response Date', readonly=True, tracking=True)
     customer_rejection_reason = fields.Text(
         string='Customer Rejection Reason',
         readonly=True,
         tracking=True,
         copy=False,
-        help='Customer Rejection Reason for this record.',
     )
     customer_followup_action = fields.Selection(
         selection=[
@@ -183,7 +194,7 @@ class AutomobileTradeIn(models.Model):
         readonly=True,
         tracking=True,
         copy=False,
-        help='Current selection for customer follow-up request.',
+        help='Next step chosen after customer rejection: Re-Examine Same Vehicle creates a new inspection attempt, or Extra Trade-In Call schedules a consultation call.',
     )
     attempt_number = fields.Integer(
         string='Inspection Attempt #',
@@ -191,7 +202,7 @@ class AutomobileTradeIn(models.Model):
         readonly=True,
         copy=False,
         tracking=True,
-        help='Inspection Attempt # value recorded for this record.',
+        help='Sequential counter incremented automatically each time a rejected trade-in is re-examined.',
     )
     previous_trade_in_id = fields.Many2one(
         'automobile.trade.in',
@@ -199,7 +210,6 @@ class AutomobileTradeIn(models.Model):
         readonly=True,
         copy=False,
         tracking=True,
-        help='Previous Trade-In Attempt linked to this record.',
     )
     previous_trade_in_ids = fields.Many2many(
         'automobile.trade.in',
@@ -209,18 +219,15 @@ class AutomobileTradeIn(models.Model):
         string='Previous Trade-In Records',
         readonly=True,
         copy=False,
-        help='Related previous trade-in records associated with this record.',
     )
     reexamination_ids = fields.One2many(
         'automobile.trade.in',
         'previous_trade_in_id',
         string='Re-Examination Attempts',
-        help='Related re-examination attempts associated with this record.',
     )
     reexamination_count = fields.Integer(
         string='Re-Examinations',
         compute='_compute_reexamination_count',
-        help='Re-Examinations value recorded for this record.',
     )
     extra_trade_in_call_event_id = fields.Many2one(
         'calendar.event',
@@ -228,7 +235,6 @@ class AutomobileTradeIn(models.Model):
         readonly=True,
         copy=False,
         tracking=True,
-        help='Extra Trade-In Call Event linked to this record.',
     )
 
     state = fields.Selection(
@@ -248,9 +254,8 @@ class AutomobileTradeIn(models.Model):
         required=True,
         tracking=True,
         copy=False,
-        help='Current selection for status.',
     )
-    is_editable = fields.Boolean(compute='_compute_is_editable', help='Indicates whether is editable is enabled or active.')
+    is_editable = fields.Boolean(compute='_compute_is_editable')
 
     def _compute_is_editable(self):
         """Compute is editable based on workflow stage and user role."""

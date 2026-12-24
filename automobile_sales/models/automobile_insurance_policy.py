@@ -25,7 +25,6 @@ class AutomobileInsurancePolicy(models.Model):
         readonly=True,
         default=lambda self: _('New'),
         tracking=True,
-        help='Policy Reference for this record.',
     )
     company_id = fields.Many2one(
         'res.company',
@@ -35,20 +34,17 @@ class AutomobileInsurancePolicy(models.Model):
         default=lambda self: self.env.company,
         index=True,
         tracking=True,
-        help='Company linked to this record.',
     )
     currency_id = fields.Many2one(
         'res.currency',
         related='company_id.currency_id',
         store=True,
         readonly=True,
-        help='Currency referenced from company_id.currency_id.',
     )
     available_sale_order_ids = fields.Many2many(
         'sale.order',
         string='Available Customer Sales Orders',
         compute='_compute_available_sale_order_ids',
-        help='Confirmed automobile sales orders for the selected customer with no active insurance policy.',
     )
     sale_order_id = fields.Many2one(
         'sale.order',
@@ -67,7 +63,6 @@ class AutomobileInsurancePolicy(models.Model):
         string='Job Card',
         store=True,
         readonly=True,
-        help='Job Card referenced from sale_order_id.job_card_id.',
     )
     partner_id = fields.Many2one(
         'res.partner',
@@ -76,29 +71,25 @@ class AutomobileInsurancePolicy(models.Model):
         copy=True,
         index=True,
         tracking=True,
-        help='Customer insured under this policy.',
     )
-    customer_phone = fields.Char(related='partner_id.phone', string='Customer Phone', help='Customer Phone referenced from partner_id.phone.')
-    customer_email = fields.Char(related='partner_id.email', string='Customer Email', help='Customer Email referenced from partner_id.email.')
+    customer_phone = fields.Char(related='partner_id.phone', string='Customer Phone')
+    customer_email = fields.Char(related='partner_id.email', string='Customer Email')
     user_id = fields.Many2one(
         'res.users',
         string='Salesperson',
         copy=True,
         default=lambda self: self.env.user,
         tracking=True,
-        help='Salesperson linked to this record.',
     )
     available_parent_model_ids = fields.Many2many(
         'fleet.vehicle.model',
         string='Available Customer Vehicle Models',
         compute='_compute_available_customer_vehicles',
-        help='Vehicle models available from the customer\'s delivered vehicles.',
     )
     available_fleet_model_ids = fields.Many2many(
         'fleet.vehicle.model',
         string='Available Customer Vehicle Variants',
         compute='_compute_available_customer_vehicles',
-        help='Vehicle variants available from the customer\'s delivered vehicles.',
     )
     parent_fleet_model_id = fields.Many2one(
         'fleet.vehicle.model',
@@ -126,7 +117,6 @@ class AutomobileInsurancePolicy(models.Model):
         'fleet.vehicle',
         string='Available Customer Vehicles',
         compute='_compute_available_customer_vehicles',
-        help='Delivered fleet vehicles filtered by the selected customer, model, and variant.',
     )
     fleet_vehicle_id = fields.Many2one(
         'fleet.vehicle',
@@ -137,29 +127,27 @@ class AutomobileInsurancePolicy(models.Model):
         tracking=True,
         help='Customer purchased or order-allocated fleet vehicle covered by this policy.',
     )
-    vin_sn = fields.Char(related='fleet_vehicle_id.vin_sn', string='VIN / Chassis No.', help='VIN / Chassis No. referenced from fleet_vehicle_id.vin_sn.')
-    license_plate = fields.Char(related='fleet_vehicle_id.license_plate', string='License Plate', help='License Plate referenced from fleet_vehicle_id.license_plate.')
+    vin_sn = fields.Char(related='fleet_vehicle_id.vin_sn', string='VIN / Chassis No.')
+    license_plate = fields.Char(related='fleet_vehicle_id.license_plate', string='License Plate')
     vehicle_product_id = fields.Many2one(
         'product.product',
         string='Vehicle Variant',
         compute='_compute_vehicle_product_id',
         store=True,
         readonly=True,
-        help='Vehicle Variant linked to this record.',
     )
     vehicle_type_model_id = fields.Many2one(
         'fleet.vehicle.type',
         string='Vehicle Type',
         compute='_compute_vehicle_type_model_id',
         store=True,
-        help='Vehicle Type linked to this record.',
     )
     ex_showroom_price = fields.Monetary(
         string='Ex-Showroom Price',
         currency_field='currency_id',
         copy=False,
         tracking=True,
-        help='Ex-Showroom Price value recorded for this record.',
+        help='Vehicle Ex-Showroom Price used to compute Customer Premium (Ex-Showroom × Rate % × Years).',
     )
 
     insurance_line_id = fields.Many2one(
@@ -169,7 +157,7 @@ class AutomobileInsurancePolicy(models.Model):
         copy=True,
         domain="[('insurance_company_id', '=?', insurance_company_id)]",
         tracking=True,
-        help='Selected Insurance Plan linked to this record.',
+        help="Plan selected from the insurer's catalog; determines Coverage Type, Insurance Rate (%), and Partnership Rate (%).",
     )
     insurance_id = fields.Many2one(
         'automobile.vehicle.insurance',
@@ -177,7 +165,6 @@ class AutomobileInsurancePolicy(models.Model):
         string='Insurance Partner',
         store=True,
         readonly=True,
-        help='Insurance Partner referenced from insurance_line_id.insurance_id.',
     )
     insurance_company_id = fields.Many2one(
         'res.partner',
@@ -209,28 +196,25 @@ class AutomobileInsurancePolicy(models.Model):
         string='Coverage Type',
         store=True,
         readonly=True,
-        help='Coverage Type referenced from insurance_line_id.coverage_type_id.',
     )
     insurance_type = fields.Selection(
         related='insurance_line_id.insurance_type',
         string='Coverage Type (Legacy)',
         store=True,
         readonly=True,
-        help='Coverage Type referenced from insurance_line_id.insurance_type.',
+        help='Legacy selection key synchronized with Coverage Type.',
     )
     rate_pct = fields.Float(
         related='insurance_line_id.rate_pct',
         string='Insurance Rate (%)',
         store=True,
         readonly=True,
-        help='Insurance Rate (%) referenced from insurance_line_id.rate_pct.',
     )
     partnership_rate = fields.Float(
         related='insurance_line_id.partnership_rate',
         string='Partnership Rate (%)',
         store=True,
         readonly=True,
-        help='Partnership Rate (%) referenced from insurance_line_id.partnership_rate.',
     )
     duration_years = fields.Selection(
         selection=INSURANCE_DURATION_SELECTION,
@@ -239,28 +223,28 @@ class AutomobileInsurancePolicy(models.Model):
         copy=True,
         default='1',
         tracking=True,
-        help='Current selection for insurance duration (years).',
+        help="Policy coverage period in years; must meet or exceed the selected plan's minimum tenure.",
     )
     customer_amount = fields.Monetary(
         string='Customer Premium',
         currency_field='currency_id',
         copy=False,
         tracking=True,
-        help='Customer Premium value recorded for this record.',
+        help='Total insurance amount charged to the customer for the selected duration.',
     )
     commission_amount = fields.Monetary(
         string='Dealership Commission',
         currency_field='currency_id',
         compute='_compute_financial_amounts',
         store=True,
-        help='Dealership Commission value recorded for this record.',
+        help='Commission retained by the dealership (Customer Premium × Partnership Rate %).',
     )
     payable_amount = fields.Monetary(
         string='Net Payable to Insurer',
         currency_field='currency_id',
         compute='_compute_financial_amounts',
         store=True,
-        help='Net Payable to Insurer value recorded for this record.',
+        help='Net amount payable to the Insurance Company (Customer Premium − Dealership Commission), used to generate the Insurer Vendor Bill.',
     )
 
     state = fields.Selection(
@@ -277,7 +261,6 @@ class AutomobileInsurancePolicy(models.Model):
         required=True,
         copy=False,
         tracking=True,
-        help='Current selection for status.',
     )
     attempt_number = fields.Integer(
         string='Attempt #',
@@ -285,47 +268,58 @@ class AutomobileInsurancePolicy(models.Model):
         readonly=True,
         copy=False,
         tracking=True,
-        help='Attempt # value recorded for this record.',
+        help='Sequential request counter incremented each time a rejected policy is re-requested.',
     )
     previous_policy_id = fields.Many2one(
         'automobile.insurance.policy',
         string='Previous Attempt',
         readonly=True,
         copy=False,
-        help='Previous Attempt linked to this record.',
     )
     reapplied_policy_ids = fields.One2many(
         'automobile.insurance.policy',
         'previous_policy_id',
         string='Follow-Up Requests',
         copy=False,
-        help='Related follow-up requests associated with this record.',
     )
     has_reapplied_policy = fields.Boolean(
         string='Has Follow-Up Request',
         compute='_compute_has_reapplied_policy',
-        help='True once a follow-up insurance plan request has been created from this policy.',
     )
     previous_attempt_count = fields.Integer(
         string='Previous Attempts',
         compute='_compute_previous_attempt_count',
-        help='Number of other insurance policy attempts related to this policy chain.',
     )
     changes_taken = fields.Text(
         string='Customer Call Notes & Changes Taken',
         copy=False,
         tracking=True,
-        help='Customer Call Notes & Changes Taken for this record.',
+        help='Record customer discussion, updated KYC/vehicle details, or plan changes agreed after a prior rejection.',
     )
 
-    access_token = fields.Char(string='Agent Portal Token', copy=False, readonly=True, help='Agent Portal Token for this record.')
-    request_sent_date = fields.Datetime(string='Request Sent On', readonly=True, copy=False, tracking=True, help='Request Sent On for this record.')
-    agent_response_date = fields.Datetime(string='Agent Response On', readonly=True, copy=False, tracking=True, help='Agent Response On for this record.')
-    rejection_reason = fields.Text(string='Agent Rejection Reason', readonly=True, copy=False, tracking=True, help='Agent Rejection Reason for this record.')
+    access_token = fields.Char(string='Agent Portal Token', copy=False, readonly=True)
+    request_sent_date = fields.Datetime(string='Request Sent On', readonly=True, copy=False, tracking=True)
+    agent_response_date = fields.Datetime(string='Agent Response On', readonly=True, copy=False, tracking=True)
+    rejection_reason = fields.Text(string='Agent Rejection Reason', readonly=True, copy=False, tracking=True)
 
-    policy_number = fields.Char(string='Policy Number', copy=False, tracking=True, help='Policy Number for this record.')
-    start_date = fields.Date(string='Policy Start Date', copy=False, tracking=True, help='Policy Start Date for this record.')
-    expiry_date = fields.Date(string='Policy Expiry Date', copy=False, tracking=True, help='Policy Expiry Date for this record.')
+    policy_number = fields.Char(
+        string='Policy Number',
+        copy=False,
+        tracking=True,
+        help='Official policy number issued by the insurance provider; required before marking the policy Issued and proceeding with RTO.',
+    )
+    start_date = fields.Date(
+        string='Policy Start Date',
+        copy=False,
+        tracking=True,
+        help='Effective start date of insurance coverage.',
+    )
+    expiry_date = fields.Date(
+        string='Policy Expiry Date',
+        copy=False,
+        tracking=True,
+        help='Coverage end date; automatically used to track policy validity and renewals on the Fleet Vehicle.',
+    )
     policy_attachment_ids = fields.Many2many(
         'ir.attachment',
         'automobile_insurance_policy_attachment_rel',
@@ -334,7 +328,7 @@ class AutomobileInsurancePolicy(models.Model):
         string='Policy Documents',
         copy=False,
         tracking=True,
-        help='Related policy documents associated with this record.',
+        help='Upload the issued policy certificate PDF; required before RTO submission.',
     )
 
     vendor_bill_id = fields.Many2one(
@@ -343,19 +337,17 @@ class AutomobileInsurancePolicy(models.Model):
         domain="[('move_type', '=', 'in_invoice')]",
         copy=False,
         tracking=True,
-        help='Insurer Vendor Bill linked to this record.',
+        help='Vendor bill created for the Net Payable to Insurer amount once the policy is issued.',
     )
     payment_state = fields.Selection(
         related='vendor_bill_id.payment_state',
         string='Payment Status',
         readonly=True,
-        help='Payment Status referenced from vendor_bill_id.payment_state.',
     )
     so_needs_revision_approval = fields.Boolean(
         related='sale_order_id.needs_order_change_approval',
         string='Sales Order Needs Revision Approval',
         readonly=True,
-        help='Sales Order Needs Revision Approval referenced from sale_order_id.needs_order_change_approval.',
     )
     so_has_fleet_vehicle = fields.Boolean(compute='_compute_so_locked_fields')
     so_has_user = fields.Boolean(compute='_compute_so_locked_fields')
@@ -365,7 +357,7 @@ class AutomobileInsurancePolicy(models.Model):
     so_has_duration_years = fields.Boolean(compute='_compute_so_locked_fields')
     so_has_ex_showroom_price = fields.Boolean(compute='_compute_so_locked_fields')
     so_has_customer_amount = fields.Boolean(compute='_compute_so_locked_fields')
-    notes = fields.Text(string='Internal Notes', copy=False, tracking=True, help='Internal Notes for this record.')
+    notes = fields.Text(string='Internal Notes', copy=False, tracking=True)
 
     @api.depends('reapplied_policy_ids')
     def _compute_has_reapplied_policy(self):

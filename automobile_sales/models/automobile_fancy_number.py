@@ -43,7 +43,6 @@ class AutomobileFancyNumber(models.Model):
         copy=False,
         default=lambda self: _('New'),
         tracking=True,
-        help='Fancy Request Ref. for this record.',
     )
     rto_id = fields.Many2one(
         'automobile.rto.registration',
@@ -53,7 +52,6 @@ class AutomobileFancyNumber(models.Model):
         ondelete='cascade',
         index=True,
         tracking=True,
-        help='RTO Registration linked to this record.',
     )
     company_id = fields.Many2one(
         'res.company',
@@ -61,47 +59,40 @@ class AutomobileFancyNumber(models.Model):
         string='Company',
         store=True,
         index=True,
-        help='Company referenced from rto_id.company_id.',
     )
     currency_id = fields.Many2one(
         'res.currency',
         related='company_id.currency_id',
         store=True,
-        help='Currency referenced from company_id.currency_id.',
     )
     sale_order_id = fields.Many2one(
         'sale.order',
         related='rto_id.sale_order_id',
         string='Sales Order',
         store=True,
-        help='Sales Order referenced from rto_id.sale_order_id.',
     )
     partner_id = fields.Many2one(
         'res.partner',
         related='rto_id.partner_id',
         string='Customer',
         store=True,
-        help='Customer referenced from rto_id.partner_id.',
     )
     vehicle_product_id = fields.Many2one(
         'product.product',
         related='rto_id.vehicle_product_id',
         string='Vehicle Variant',
         store=True,
-        help='Vehicle Variant referenced from rto_id.vehicle_product_id.',
     )
     fleet_vehicle_id = fields.Many2one(
         'fleet.vehicle',
         related='rto_id.fleet_vehicle_id',
         string='Fleet Vehicle (VIN)',
         store=True,
-        help='Fleet Vehicle (VIN) referenced from rto_id.fleet_vehicle_id.',
     )
     rto_state = fields.Selection(
         related='rto_id.state',
         string='RTO Status',
         store=True,
-        help='RTO Status referenced from rto_id.state.',
     )
     state = fields.Selection(
         selection=[
@@ -115,31 +106,30 @@ class AutomobileFancyNumber(models.Model):
         required=True,
         copy=False,
         tracking=True,
-        help='Current selection for status.',
     )
     fancy_requested_no = fields.Char(
         string='Requested Fancy / Choice No.',
         copy=False,
         tracking=True,
-        help='Requested Fancy / Choice No. for this record.',
+        help='Enter the specific registration number or trailing digits requested by the customer.',
     )
     allotted_number = fields.Char(
         string='Allotted Fancy Number',
         copy=False,
         tracking=True,
-        help='Allotted Fancy Number for this record.',
+        help="Enter the final allotted registration number once confirmed by RTO; automatically updates the RTO Registration's Permanent Registration No.",
     )
     fancy_booking_ref = fields.Char(
         string='Booking / Allotment Ref.',
         copy=False,
         tracking=True,
-        help='Booking / Allotment Ref. for this record.',
+        help='Enter the Parivahan/RTO auction or choice-number booking reference.',
     )
     fancy_allotment_expiry = fields.Date(
         string='Allotment Valid Upto',
         copy=False,
         tracking=True,
-        help='Allotment Valid Upto for this record.',
+        help='Last date by which the allotted fancy number must be utilized for vehicle registration before expiry.',
     )
     fancy_fee_paid_by = fields.Selection(
         selection=[
@@ -151,24 +141,24 @@ class AutomobileFancyNumber(models.Model):
         required=True,
         copy=False,
         tracking=True,
-        help='Current selection for fancy fee paid by.',
+        help='Select "Paid Directly by Customer" if settled outside the dealership, or "Paid by Dealership (Bill Customer)" to add/update the Fancy Number Fee on the Sales Order.',
     )
     fancy_number_fee = fields.Monetary(
         string='Fancy Number Fee',
         currency_field='currency_id',
         copy=False,
         tracking=True,
-        help='Fancy Number Fee value recorded for this record.',
+        help='Official fee paid for the fancy number; billed to the customer\'s Sales Order when "Paid by Dealership" is selected.',
     )
     fancy_allotment_doc = fields.Binary(
         string='Allotment Letter (PDF)',
         attachment=True,
         copy=False,
-        help='Allotment Letter (PDF) for this record.',
+        help='Upload the official RTO Fancy Number Allotment Letter (PDF); required before marking the status Allotted.',
     )
-    fancy_allotment_filename = fields.Char(string='Allotment Letter Filename', copy=False, help='Allotment Letter Filename for this record.')
-    notes = fields.Text(string='Notes', copy=False, tracking=True, help='Notes for this record.')
-    is_editable = fields.Boolean(compute='_compute_is_editable', help='Indicates whether is editable is enabled or active.')
+    fancy_allotment_filename = fields.Char(string='Allotment Letter Filename', copy=False)
+    notes = fields.Text(string='Notes', copy=False, tracking=True)
+    is_editable = fields.Boolean(compute='_compute_is_editable')
 
     @api.onchange('rto_id')
     def _onchange_rto_id(self):

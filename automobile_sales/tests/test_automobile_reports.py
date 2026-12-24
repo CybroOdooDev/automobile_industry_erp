@@ -553,3 +553,165 @@ class TestAutomobileReports(TransactionCase):
             wiz_empty.action_print_pdf()
         with self.assertRaises(UserError):
             wiz_empty.action_print_xlsx()
+
+    def test_09_inline_print_bindings_and_qweb_pdf_renders(self):
+        """All Tier A models expose inline Print bindings and render valid QWeb reports."""
+        emp = self.env['hr.employee'].create({'name': 'Test Drive Rep', 'company_id': self.company.id})
+        demo_v = self.env['fleet.vehicle'].create({
+            'model_id': self.fleet_model.id,
+            'vehicle_role': 'demo_test_drive',
+            'license_plate': 'KL-07-TD-9901',
+            'company_id': self.company.id,
+        })
+        test_drive = self.env['automobile.test.drive'].create({
+            'lead_id': self.lead.id,
+            'partner_id': self.customer.id,
+            'fleet_vehicle_id': demo_v.id,
+            'employee_id': emp.id,
+            'location': 'Showroom Yard',
+            'scheduled_start': fields.Datetime.now(),
+            'scheduled_end': fields.Datetime.now() + timedelta(hours=1),
+            'company_id': self.company.id,
+        })
+        insurance = self.env['automobile.insurance.policy'].create({
+            'partner_id': self.customer.id,
+            'sale_order_id': self.sale_order.id,
+            'company_id': self.company.id,
+            'user_id': self.user_sales.id,
+            'ex_showroom_price': 1850000.0,
+            'customer_amount': 45000.0,
+        })
+        rto = self.env['automobile.rto.registration'].create({
+            'sale_order_id': self.sale_order.id,
+            'partner_id': self.customer.id,
+            'company_id': self.company.id,
+            'rto_office': 'Ernakulam RTO',
+            'road_tax_amount': 120000.0,
+        })
+        fancy = self.env['automobile.fancy.number'].create({
+            'rto_id': rto.id,
+            'fancy_requested_no': 'KL07AA0007',
+            'fancy_number_fee': 25000.0,
+        })
+        hsrp = self.env['automobile.license.plate'].create({
+            'rto_id': rto.id,
+            'plate_number': 'KL07AA0007',
+            'hsrp_front_laser_code': 'HSRP0001F',
+            'hsrp_rear_laser_code': 'HSRP0001R',
+        })
+        # Also test minimal PDI without partner_id and with Quality Team (non-inspector) user
+        stock_v = self.env['fleet.vehicle'].create({
+            'model_id': self.fleet_model.id,
+            'vehicle_role': 'showroom_stock',
+            'vin_sn': 'VIN-PDI-NOPARTNER-01',
+            'company_id': self.company.id,
+        })
+        pdi_no_partner = self.env['automobile.pdi'].with_context(skip_inspector_new_notify=True).create({
+            'company_id': self.company.id,
+            'fleet_vehicle_id': stock_v.id,
+            'inspector_id': self.user_quality_insp.id,
+            'quality_user_id': self.user_quality.id,
+        })
+
+        # Seed a child vehicle model (variant) with vendor pricing and serial/chassis/engine stock
+        child_model = self.env['fleet.vehicle.model'].create({
+            'name': 'Hyryder V Hybrid',
+            'brand_id': self.brand.id,
+            'parent_model': self.fleet_model.id,
+            'vehicle_type': 'car',
+            'default_fuel_type': 'gasoline',
+            'transmission': 'automatic',
+            'base_list_price': 1850000.0,
+        })
+        child_product = child_model._ensure_vehicle_product()
+        vendor = self.env['res.partner'].create({'name': 'Apex Motors OEM', 'is_company': True})
+        self.env['fleet.vehicle.model.vendor'].create({
+            'model_id': child_model.id,
+            'partner_id': vendor.id,
+            'cost_price': 1625000.0,
+            'delay': 7,
+            'company_id': self.company.id,
+        })
+        warehouse = self.env['stock.warehouse'].search([('company_id', '=', self.company.id)], limit=1)
+        lot = self.env['stock.lot'].create({
+            'product_id': child_product.id,
+            'chassis_number': 'CHS-PRINT-001',
+            'engine_number': 'ENG-PRINT-001',
+            'company_id': self.company.id,
+        })
+        self.env['stock.quant'].with_context(inventory_mode=True).create({
+            'product_id': child_product.id,
+            'location_id': warehouse.lot_stock_id.id,
+            'lot_id': lot.id,
+            'inventory_quantity': 1.0,
+        }).action_apply_inventory()
+        child_v = self.env['fleet.vehicle'].create({
+            'parent_model_id': self.fleet_model.id,
+            'model_id': child_model.id,
+            'vehicle_role': 'showroom_stock',
+            'vin_sn': 'CHS-PRINT-001',
+            'engine_number': 'ENG-PRINT-001',
+            'lot_id': lot.id,
+            'company_id': self.company.id,
+        })
+
+        expected_reports = [
+            ('automobile_sales.action_report_trade_in_evaluation', 'automobile.trade.in', self.trade_in, self.env.user),
+            ('automobile_sales.action_report_job_card_document', 'automobile.job.card', self.job_card, self.user_sales),
+            ('automobile_sales.action_report_test_drive_appointment', 'automobile.test.drive', test_drive, self.user_sales),
+            ('automobile_sales.action_report_pdi_certificate', 'automobile.pdi', self.pdi, self.user_quality_insp),
+            ('automobile_sales.action_report_pdi_certificate', 'automobile.pdi', pdi_no_partner, self.user_quality),
+            ('automobile_sales.action_report_insurance_policy', 'automobile.insurance.policy', insurance, self.user_sales),
+            ('automobile_sales.action_report_rto_registration', 'automobile.rto.registration', rto, self.user_sales_mgr),
+            ('automobile_sales.action_report_fancy_number', 'automobile.fancy.number', fancy, self.user_sales_mgr),
+            ('automobile_sales.action_report_license_plate', 'automobile.license.plate', hsrp, self.user_sales_mgr),
+            ('automobile_sales.action_report_crm_lead_enquiry', 'crm.lead', self.lead, self.user_sales),
+            ('automobile_sales.action_report_fleet_vehicle_dossier', 'fleet.vehicle', demo_v, self.user_sales),
+            ('automobile_sales.action_report_fleet_vehicle_dossier', 'fleet.vehicle', stock_v, self.user_admin),
+            ('automobile_sales.action_report_fleet_model_spec', 'fleet.vehicle.model', self.fleet_model, self.user_sales),
+        ]
+
+        Report = self.env['ir.actions.report']
+        for xmlid, model_name, record, run_user in expected_reports:
+            report = self.env.ref(xmlid)
+            self.assertEqual(report.model, model_name)
+            self.assertEqual(report.binding_model_id.model, model_name, f'{xmlid} must bind to {model_name}')
+            self.assertEqual(report.binding_type, 'report')
+            if report.print_report_name:
+                evaluated_name = safe_eval(report.print_report_name, {'object': record, 'time': safe_time})
+                self.assertTrue(evaluated_name)
+            html_bytes, ext = Report.with_user(run_user)._render_qweb_html(report.report_name, record.ids)
+            self.assertEqual(ext, 'html')
+            expected_text = (
+                (record.license_plate or record.vin_sn or record.name)
+                if model_name == 'fleet.vehicle'
+                else (record.name or '')
+            )
+            self.assertIn(expected_text.encode(), html_bytes, f'{xmlid} HTML missing record identifier')
+            rendered_bytes, fmt = Report.with_user(run_user)._render_qweb_pdf(report.report_name, record.ids)
+            self.assertIn(fmt, ('pdf', 'html'))
+            self.assertTrue(rendered_bytes)
+            if fmt == 'pdf':
+                self.assertTrue(rendered_bytes.startswith(b'%PDF'), f'{xmlid} did not render valid PDF bytes')
+
+        # Batch multi-record print check (as triggered from List view checkbox selection)
+        pdi_report = self.env.ref('automobile_sales.action_report_pdi_certificate')
+        batch_html, batch_ext = Report.with_user(self.user_quality_insp)._render_qweb_html(
+            pdi_report.report_name,
+            (self.pdi | pdi_no_partner).ids,
+        )
+        self.assertEqual(batch_ext, 'html')
+        self.assertIn(self.pdi.name.encode(), batch_html)
+        self.assertIn(pdi_no_partner.name.encode(), batch_html)
+
+        # Verify Vendor, Purchase Price, Serial No., Chassis No., and Engine No. appear in Vehicle & Model inline prints
+        for print_xmlid, target_rec in (
+            ('automobile_sales.action_report_fleet_model_spec', child_model),
+            ('automobile_sales.action_report_fleet_vehicle_dossier', child_v),
+        ):
+            rpt = self.env.ref(print_xmlid)
+            rendered, _ext = Report.with_user(self.user_sales)._render_qweb_html(rpt.report_name, target_rec.ids)
+            self.assertIn(b'Apex Motors OEM', rendered)
+            self.assertIn(b'CHS-PRINT-001', rendered)
+            self.assertIn(b'ENG-PRINT-001', rendered)
+            self.assertIn(lot.name.encode(), rendered)

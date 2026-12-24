@@ -34,21 +34,21 @@ class CrmLead(models.Model):
         string='Interested Parent Model',
         domain="[('parent_model', '=', False)]",
         tracking=True,
-        help='Interested Parent Model linked to this record.',
+        help='Select the broad vehicle model family the customer is enquiring about to filter Child Models.',
     )
     fleet_model_id = fields.Many2one(
         'fleet.vehicle.model',
         string='Interested Child Model',
         domain="[('parent_model', '!=', False), ('parent_model', '=', parent_fleet_model_id)]",
         tracking=True,
-        help='Interested Child Model linked to this record.',
+        help='Select the specific model trim/generation under the Parent Model.',
     )
     vehicle_product_id = fields.Many2one(
         'product.product',
         string='Selected Variant',
         domain="[('is_vehicle', '=', True), ('fleet_model_id', '=', fleet_model_id)]",
         tracking=True,
-        help='Selected Variant linked to this record.',
+        help='Exact sellable variant (color/trim) selected by the customer; used to populate the Job Card and expected revenue.',
     )
     vehicle_price = fields.Monetary(
         string='Variant Price',
@@ -56,25 +56,23 @@ class CrmLead(models.Model):
         compute='_compute_vehicle_price',
         store=True,
         tracking=True,
-        help='Variant Price value recorded for this record.',
+        help='Ex-Showroom list price of the Selected Variant.',
     )
     customer_budget = fields.Monetary(
         string='Customer Budget',
         currency_field='company_currency',
         tracking=True,
-        help='Customer Budget value recorded for this record.',
+        help="Customer's target budget for purchasing the vehicle, carried into the Job Card for discount/variant guidance.",
     )
 
     test_drive_ids = fields.One2many(
         'automobile.test.drive',
         'lead_id',
         string='Test Drive Appointments',
-        help='Related test drive appointments associated with this record.',
     )
     test_drive_count = fields.Integer(
         string='Test Drives',
         compute='_compute_test_drive_count',
-        help='Test Drives value recorded for this record.',
     )
 
     job_card_id = fields.Many2one(
@@ -82,17 +80,16 @@ class CrmLead(models.Model):
         string='Job Card',
         copy=False,
         tracking=True,
-        help='Job Card linked to this record.',
+        help='Dealership Job Card created from this inquiry to configure customisations, trade-in, insurance, and quotation pricing.',
     )
     job_card_state = fields.Selection(
         related='job_card_id.state',
         string='Job Card Status',
-        help='Job Card Status referenced from job_card_id.state.',
     )
     is_won_locked = fields.Boolean(
         string='Won Inquiry Locked',
         compute='_compute_is_won_locked',
-        help='Indicates whether won inquiry locked is enabled or active.',
+        help='True once the inquiry is Won with an active Job Card or Sales Order, preventing further vehicle/customer edits on the lead.',
     )
 
     @api.model
