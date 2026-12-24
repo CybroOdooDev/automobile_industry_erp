@@ -59,7 +59,7 @@
                                 <span class="o_stat_value"><field name="fleet_vehicle_id" readonly="1" options="{'no_open': True}"/></span>
                             </div>
                         </button>
-                        <button name="action_view_repair_order" type="object" class="oe_stat_button" icon="wrench" invisible="not repair_order_id">
+                        <button name="action_view_repair_order" type="object" class="oe_stat_button" icon="build" invisible="not repair_order_id">
                             <div class="o_stat_info">
                                 <span class="o_stat_text">Repair Order</span>
                                 <span class="o_stat_value"><field name="repair_order_state" readonly="1"/></span>

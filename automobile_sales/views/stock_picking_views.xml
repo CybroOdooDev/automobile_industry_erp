@@ -17,7 +17,7 @@
                 <button name="action_open_pdi"
                         type="object"
                         class="oe_stat_button"
-                        icon="fact_check"
+                        icon="checklist"
                         invisible="not automobile_pdi_id">
                     <div class="o_stat_info">
                         <span class="o_stat_text">PDI Checklist</span>
@@ -37,7 +37,7 @@
                 <button name="action_open_insurance_policy"
                         type="object"
                         class="oe_stat_button"
-                        icon="shield"
+                        icon="security"
                         invisible="not automobile_insurance_policy_id">
                     <div class="o_stat_info">
                         <span class="o_stat_text">Insurance</span>

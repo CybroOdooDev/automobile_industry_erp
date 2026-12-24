@@ -1251,6 +1251,155 @@ class TestAutomobileDealershipWorkflow(TransactionCase):
         picking.with_user(self.user_sales).button_validate()
         self.assertEqual(picking.state, 'done')
 
+    def test_02j_license_plate_affix_and_repair_order_two_way_sync(self):
+        """Clicking Affixed on Vehicle completes the linked Repair Order, and completing the Repair Order marks the License Plate Affixed."""
+        hsrp_vendor = self.env['res.partner'].sudo().create({'name': 'HSRP Sync Vendor'})
+        Plate = self.env['automobile.license.plate'].with_user(self.user_rto)
+
+        # Direction 1: Clicking Affixed on Vehicle automatically finishes the linked Repair Order
+        veh_1 = self.env['fleet.vehicle'].sudo().create({
+            'model_id': self.model_city.id,
+            'vehicle_role': 'showroom_stock',
+            'customer_id': self.customer.id,
+            'vin_sn': 'VIN-SYNC-AFFIX-01',
+            'engine_number': 'ENG-SYNC-AFFIX-01',
+        })
+        plate_1 = Plate.create({
+            'partner_id': self.customer.id,
+            'fleet_vehicle_id': veh_1.id,
+            'vehicle_product_id': veh_1.product_id.id or self.model_city.product_id.id,
+            'plate_number': 'KL-07-SY-1001',
+            'hsrp_vendor_id': hsrp_vendor.id,
+            'hsrp_unit_cost': 900.0,
+        })
+        plate_1.action_order_plate()
+        plate_1.action_receive_plate()
+        self.assertEqual(plate_1.state, 'received')
+        self.assertTrue(plate_1.repair_order_id)
+        self.assertEqual(plate_1.repair_order_id.state, 'confirmed')
+
+        plate_1.action_affix_plate()
+        self.assertEqual(plate_1.state, 'affixed')
+        self.assertEqual(plate_1.repair_order_id.state, 'done')
+        self.assertEqual(plate_1.repair_order_state, 'done')
+
+        # Direction 2: Completing the Repair Order automatically marks the License Plate Affixed
+        veh_2 = self.env['fleet.vehicle'].sudo().create({
+            'model_id': self.model_city.id,
+            'vehicle_role': 'showroom_stock',
+            'customer_id': self.customer.id,
+            'vin_sn': 'VIN-SYNC-AFFIX-02',
+            'engine_number': 'ENG-SYNC-AFFIX-02',
+        })
+        plate_2 = Plate.create({
+            'partner_id': self.customer.id,
+            'fleet_vehicle_id': veh_2.id,
+            'vehicle_product_id': veh_2.product_id.id or self.model_city.product_id.id,
+            'plate_number': 'KL-07-SY-1002',
+            'hsrp_vendor_id': hsrp_vendor.id,
+            'hsrp_unit_cost': 900.0,
+        })
+        plate_2.action_order_plate()
+        plate_2.action_receive_plate()
+        self.assertEqual(plate_2.state, 'received')
+        self.assertTrue(plate_2.repair_order_id)
+        self.assertEqual(plate_2.repair_order_id.state, 'confirmed')
+
+        plate_2.repair_order_id.sudo().action_repair_end()
+        self.assertEqual(plate_2.repair_order_id.state, 'done')
+        self.assertEqual(plate_2.state, 'affixed')
+        self.assertTrue(plate_2.plate_affixed_date)
+        self.assertEqual(veh_2.license_plate, 'KL-07-SY-1002')
+
+    def test_02k_vehicle_insurance_policy_delete_guard_and_smart_button(self):
+        """Vehicle Insurance and its Plan lines cannot be deleted when used in Insurance Policies, and smart button lists all linked policies."""
+        vtype_car = self.env.ref('automobile_sales.vehicle_type_car')
+        ins_co = self.env['res.partner'].sudo().create({
+            'name': 'Guard Test Insurer',
+            'is_company': True,
+            'is_insurance_company': True,
+        })
+        ins_arch = self.env['automobile.vehicle.insurance'].get_view(view_type='form')['arch']
+        self.assertIn('name="action_view_insurance_policies"', ins_arch)
+        self.assertIn('name="policy_count"', ins_arch)
+
+        # Unused insurance and plan line can be deleted freely
+        unused_ins = self.env['automobile.vehicle.insurance'].sudo().create({
+            'insurance_company_id': ins_co.id,
+            'branch_location': 'Unused Branch',
+            'line_ids': [Command.create({
+                'vehicle_type_id': vtype_car.id,
+                'insurance_type': 'comprehensive',
+                'min_years': '1',
+                'rate_pct': 2.5,
+            })],
+        })
+        self.assertEqual(unused_ins.policy_count, 0)
+        unused_ins.unlink()
+
+        # Insurance used by policies cannot be deleted (neither parent nor used plan line)
+        used_ins = self.env['automobile.vehicle.insurance'].sudo().create({
+            'insurance_company_id': ins_co.id,
+            'branch_location': 'Kochi Branch',
+            'line_ids': [
+                Command.create({
+                    'vehicle_type_id': vtype_car.id,
+                    'insurance_type': 'comprehensive',
+                    'min_years': '1',
+                    'rate_pct': 2.0,
+                }),
+                Command.create({
+                    'vehicle_type_id': vtype_car.id,
+                    'insurance_type': 'third_party',
+                    'min_years': '1',
+                    'rate_pct': 1.0,
+                }),
+            ],
+        })
+        used_line = used_ins.line_ids[0]
+        unused_line = used_ins.line_ids[1]
+
+        veh = self.env['fleet.vehicle'].sudo().create({
+            'model_id': self.model_city.id,
+            'vehicle_role': 'showroom_stock',
+            'customer_id': self.customer.id,
+            'vin_sn': 'VIN-INS-GUARD-01',
+        })
+        pol_1 = self.env['automobile.insurance.policy'].sudo().create({
+            'partner_id': self.customer.id,
+            'fleet_vehicle_id': veh.id,
+            'vehicle_product_id': self.model_city.product_id.id,
+            'insurance_line_id': used_line.id,
+            'duration_years': '1',
+        })
+        self.assertEqual(used_ins.policy_count, 1)
+        act_one = used_ins.action_view_insurance_policies()
+        self.assertEqual(act_one['res_model'], 'automobile.insurance.policy')
+        self.assertEqual(act_one['res_id'], pol_1.id)
+
+        # Used plan line & parent insurance are both blocked from deletion
+        with self.assertRaises(UserError):
+            used_line.unlink()
+        with self.assertRaises(UserError):
+            used_ins.unlink()
+        # Unused sibling plan line can still be deleted
+        unused_line.unlink()
+
+        # With 2 policies, smart button opens list view filtered to both policies
+        pol_2 = self.env['automobile.insurance.policy'].sudo().create({
+            'partner_id': self.customer.id,
+            'fleet_vehicle_id': veh.id,
+            'vehicle_product_id': self.model_city.product_id.id,
+            'insurance_line_id': used_line.id,
+            'duration_years': '2',
+        })
+        used_ins.invalidate_recordset(['policy_count'])
+        self.assertEqual(used_ins.policy_count, 2)
+        act_many = used_ins.action_view_insurance_policies()
+        self.assertEqual(act_many['view_mode'], 'list,form')
+        found = self.env['automobile.insurance.policy'].sudo().search(act_many['domain'])
+        self.assertEqual(found, pol_1 | pol_2)
+
     def test_03_trade_in_job_card_locks_and_workflow_gates(self):
         """Won Lead becomes read-only & auto-creates Job Card; Job Card handles Trade-In, Customisation & Discount -> Quotation -> MO & PDI/RTO."""
         zx_spec = self.env['fleet.vehicle'].create({

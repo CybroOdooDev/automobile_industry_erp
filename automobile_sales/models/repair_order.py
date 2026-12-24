@@ -43,10 +43,14 @@ class RepairOrder(models.Model):
             )[:1].lot_id
             if lot:
                 return lot
+        if fleet_vehicle and fleet_vehicle.lot_id and fleet_vehicle.lot_id.product_id == product:
+            return fleet_vehicle.lot_id
         if fleet_vehicle and fleet_vehicle.vin_sn:
             lot = Lot.search([
                 ('product_id', '=', product.id),
+                '|',
                 ('name', '=', fleet_vehicle.vin_sn),
+                ('chassis_number', '=', fleet_vehicle.vin_sn),
                 ('company_id', 'in', [company.id, False]),
             ], limit=1)
             if lot:
@@ -62,11 +66,19 @@ class RepairOrder(models.Model):
             or self.env['ir.sequence'].sudo().next_by_code('stock.lot.serial')
             or f'VIN-{product.id}'
         )
-        return Lot.with_company(company).create({
+        lot_vals = {
             'name': serial_name,
             'product_id': product.id,
             'company_id': company.id,
-        })
+        }
+        if product.is_serial_engine_tracked:
+            engine_no = (
+                (fleet_vehicle.engine_number if fleet_vehicle and fleet_vehicle.engine_number else False)
+                or f'ENG-{serial_name}'
+            )
+            lot_vals['chassis_number'] = serial_name
+            lot_vals['engine_number'] = engine_no
+        return Lot.with_company(company).create(lot_vals)
 
     def action_repair_done(self):
         """Complete linked repairs and trigger follow-up PDI or HSRP affixation."""
@@ -100,8 +112,11 @@ class RepairOrder(models.Model):
                 reason='repair_completed',
                 source_label=repair.name,
             )
-        for repair in plate_repairs.filtered(lambda r: r.state == 'done'):
-            plate = repair.automobile_license_plate_id
-            if plate.state in ('ordered', 'received') and plate.rto_state in ('registered', 'completed'):
-                plate.sudo().action_affix_plate()
+        if not self.env.context.get('skip_plate_sync'):
+            for repair in plate_repairs.filtered(lambda r: r.state == 'done'):
+                plate = repair.automobile_license_plate_id
+                if plate.state in ('ordered', 'received') and (
+                    not plate.rto_id or plate.rto_state in ('registered', 'completed')
+                ):
+                    plate.sudo().with_context(skip_repair_sync=True).action_affix_plate()
         return res

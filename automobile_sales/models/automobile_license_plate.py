@@ -758,6 +758,16 @@ class AutomobileLicensePlate(models.Model):
                 rec.fleet_vehicle_id.sudo().with_context(skip_fleet_product_sync=True).write({
                     'license_plate': rec.plate_number,
                 })
+            if (
+                not self.env.context.get('skip_repair_sync')
+                and rec.repair_order_id
+                and rec.repair_order_id.state not in ('done', 'cancel')
+            ):
+                repair = rec.repair_order_id.sudo()
+                if repair.state == 'draft':
+                    repair.action_validate()
+                if repair.state not in ('done', 'cancel'):
+                    repair.with_context(skip_plate_sync=True).action_repair_done()
             msg = _(
                 'HSRP affixed on vehicle %s (Front: %s, Rear: %s).',
                 rec.plate_number,

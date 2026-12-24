@@ -78,6 +78,7 @@ class AutomobileJobCard(models.Model):
         'res.partner',
         string='Customer',
         tracking=True,
+        required=True,
         help='Customer linked to this record.',
     )
     email_from = fields.Char(
@@ -1080,8 +1081,7 @@ class AutomobileJobCard(models.Model):
     def _check_quotation_creation_gates(self):
         """Validate constraints on quotation creation gates."""
         self.ensure_one()
-        if not self.partner_id:
-            raise UserError(_('Please select a Customer on Job Card %s before creating a Quotation.', self.name))
+
         if not self.insurance_line_id:
             raise UserError(_(
                 'Please select an Insurance Policy on the Insurance tab of Job Card %s before creating a Quotation.',

@@ -89,7 +89,7 @@
                 <button name="action_view_insurance_policy"
                         type="object"
                         class="oe_stat_button"
-                        icon="verified_user"
+                        icon="security"
                         invisible="issued_insurance_count == 0 and insurance_policy_state != 'issued'">
                     <field name="issued_insurance_count" widget="statinfo" string="Insurance"/>
                 </button>
@@ -385,7 +385,7 @@
                 </button>
                 <button name="action_view_product_quants"
                         type="object"
-                        icon="warehouse"
+                        icon="storefront"
                         class="oe_stat_button"
                         invisible="not parent_model">
                     <div class="o_stat_info">

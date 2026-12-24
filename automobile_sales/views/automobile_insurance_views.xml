@@ -21,6 +21,15 @@
         <field name="arch" type="xml">
             <form string="Vehicle Insurance">
                 <sheet>
+                    <div class="oe_button_box" name="button_box">
+                        <button name="action_view_insurance_policies"
+                                type="object"
+                                class="oe_stat_button"
+                                icon="security"
+                                invisible="not id">
+                            <field name="policy_count" widget="statinfo" string="Policies"/>
+                        </button>
+                    </div>
                     <widget name="web_ribbon" text="Archived" bg_color="text-bg-danger" invisible="active"/>
                     <div class="oe_title">
                         <h1><field name="name" placeholder="Insurance Partner Name..." readonly="1"/></h1>

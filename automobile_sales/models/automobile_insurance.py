@@ -132,6 +132,66 @@ class AutomobileVehicleInsurance(models.Model):
         string='Insurance Plans',
         help='Related insurance plans associated with this record.',
     )
+    policy_count = fields.Integer(
+        string='Insurance Policies',
+        compute='_compute_policy_count',
+        help='Number of Insurance Policies using this Vehicle Insurance partner or its plans.',
+    )
+
+    def _compute_policy_count(self):
+        """Count all Insurance Policies referencing this Vehicle Insurance partner or its plan lines."""
+        Policy = self.env['automobile.insurance.policy'].sudo()
+        for rec in self:
+            if not rec.id:
+                rec.policy_count = 0
+                continue
+            rec.policy_count = Policy.search_count([
+                '|',
+                ('insurance_id', '=', rec.id),
+                ('insurance_line_id.insurance_id', '=', rec.id),
+            ])
+
+    def action_view_insurance_policies(self):
+        """Open all Insurance Policies using this Vehicle Insurance partner or its plans."""
+        self.ensure_one()
+        domain = [
+            '|',
+            ('insurance_id', '=', self.id),
+            ('insurance_line_id.insurance_id', '=', self.id),
+        ]
+        action = {
+            'name': _('Insurance Policies'),
+            'type': 'ir.actions.act_window',
+            'res_model': 'automobile.insurance.policy',
+            'view_mode': 'list,form',
+            'domain': domain,
+            'context': {'create': False},
+        }
+        policies = self.env['automobile.insurance.policy'].search(domain)
+        if len(policies) == 1:
+            action.update({
+                'view_mode': 'form',
+                'res_id': policies.id,
+            })
+        return action
+
+    @api.ondelete(at_uninstall=False)
+    def _unlink_except_used_in_policy(self):
+        """Prevent deleting a Vehicle Insurance partner/plan record if it is used in any Insurance Policy."""
+        Policy = self.env['automobile.insurance.policy'].sudo()
+        for rec in self:
+            policies = Policy.search([
+                '|',
+                ('insurance_id', '=', rec.id),
+                ('insurance_line_id.insurance_id', '=', rec.id),
+            ], limit=5)
+            if policies:
+                raise UserError(_(
+                    'Cannot delete Vehicle Insurance "%s" because it is used in Insurance Policy. '
+                    'Please archive it instead.',
+                    rec.display_name,
+
+                ))
 
     @api.onchange('insurance_company_id')
     def _onchange_insurance_company_id(self):
@@ -352,6 +412,21 @@ class AutomobileVehicleInsuranceLine(models.Model):
         for line in self:
             if line.rate_pct < 0.0 or line.rate_pct > 100.0:
                 raise ValidationError(_('Insurance Rate (%) must be between 0 and 100.'))
+
+    @api.ondelete(at_uninstall=False)
+    def _unlink_except_used_in_policy(self):
+        """Prevent deleting an Insurance Plan line if it is used in any Insurance Policy."""
+        Policy = self.env['automobile.insurance.policy'].sudo()
+        for line in self:
+            policies = Policy.search([('insurance_line_id', '=', line.id)], limit=5)
+            if policies:
+                names = ', '.join(policies.mapped('name'))
+                raise UserError(_(
+                    'Cannot delete Insurance Plan "%s" because it is used in Insurance Policy record(s): %s. '
+                    'Please archive it instead.',
+                    line.display_name,
+                    names,
+                ))
 
     def action_select_for_job_card(self):
         """Execute workflow action: select for job card."""

@@ -146,7 +146,7 @@
                         <button name="action_open_license_plate"
                                 type="object"
                                 class="oe_stat_button"
-                                icon="pin"
+                                icon="tag"
                                 invisible="not license_plate_id and state not in ('registered', 'completed')">
                             <div class="o_stat_info">
                                 <span class="o_stat_text">License Plate (HSRP)</span>

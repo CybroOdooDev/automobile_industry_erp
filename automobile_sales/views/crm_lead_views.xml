@@ -40,7 +40,7 @@
                 <button name="action_view_job_card"
                         type="object"
                         class="oe_stat_button"
-                        icon="fact_check"
+                        icon="assignment"
                         invisible="not job_card_id">
                     <div class="o_stat_info">
                         <span class="o_stat_text">Job Card</span>
