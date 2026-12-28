@@ -51,11 +51,11 @@
                             </tr>
                             <tr>
                                 <td class="text-muted">CRM Inquiry</td>
-                                <td><span t-out="doc.lead_id.name or '-'"/></td>
+                                <td><span t-out="doc.lead_id.sudo().name or '-'"/></td>
                             </tr>
                             <tr>
                                 <td class="text-muted">Job Card</td>
-                                <td><span t-out="doc.job_card_id.name or '-'"/></td>
+                                <td><span t-out="doc.job_card_id.sudo().name or '-'"/></td>
                             </tr>
                             <tr>
                                 <td class="text-muted">Assigned Employee</td>

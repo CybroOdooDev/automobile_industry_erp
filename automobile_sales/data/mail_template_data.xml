@@ -805,7 +805,7 @@
                     <li>
                         <strong>Assigned Staff:</strong>
                         <t t-out="object.employee_id.name or '-'"/>
-                        <t t-if="object.employee_id.work_phone">(Phone:<t t-out="object.employee_id.work_phone"/>)
+                        <t t-if="object.employee_id.phone">(Phone: <t t-out="object.employee_id.phone"/>)
                         </t>
                     </li>
                     <li t-if="object.km_limit">
@@ -1020,6 +1020,953 @@
                         No, Not Interested
                     </a>
                 </p>
+                <p>Best regards,
+                    <br/>
+                    <t t-out="object.company_id.name or 'Dealership'"/>
+                </p>
+            </div>
+        </field>
+    </record>
+
+    <!-- 15. Out-of-Stock Customer Notification on Vehicle Allotment -->
+    <record id="mail_template_vehicle_out_of_stock" model="mail.template">
+        <field name="name">Automobile: Vehicle Out of Stock Notification (Customer)</field>
+        <field name="model_id" ref="automobile_sales.model_automobile_vehicle_allotment"/>
+        <field name="subject">{{ object.company_id.name }}: Stock Update for {{ object.sale_order_id.name or object.name }}</field>
+        <field name="email_from">{{ object.company_id.email_formatted or user.email_formatted or object.company_id.alias_domain_id.default_from_email or 'noreply@localhost.localdomain' }}</field>
+        <field name="partner_to">{{ object.partner_id.id }}</field>
+        <field name="body_html" type="html">
+            <div style="margin: 0px; padding: 0px; font-size: 13px; color: #212529;">
+                <p>Dear <strong t-out="object.partner_id.name or 'Valued Customer'">Customer</strong>,</p>
+                <p>
+                    Thank you for your vehicle request
+                    <strong t-out="object.sale_order_id.name or object.name">S00001</strong> with
+                    <strong t-out="object.company_id.name or 'our dealership'">Dealership</strong>.
+                </p>
+                <p>
+                    We would like to inform you that your requested vehicle
+                    <strong t-out="object._get_vehicle_display_label()">Vehicle</strong>
+                    is currently <strong>out of showroom stock</strong>.
+                </p>
+                <p>
+                    Our inventory team is arranging stock immediately, and we will inform you as soon as the vehicle arrives in our showroom stock so we can proceed with allotment, PDI, insurance, RTO registration, and delivery.
+                </p>
+                <p>Our team will also reach out to you by phone shortly to discuss the expected timeline.</p>
+                <p>Best regards,
+                    <br/>
+                    <t t-out="object.company_id.name or 'Dealership'"/>
+                </p>
+            </div>
+        </field>
+    </record>
+
+    <!-- 16. Salesperson Notification When PDI Is Marked Passed -->
+    <record id="mail_template_pdi_passed_salesperson" model="mail.template">
+        <field name="name">Automobile: PDI Passed Notification (Salesperson)</field>
+        <field name="model_id" ref="automobile_sales.model_automobile_pdi"/>
+        <field name="subject">{{ object.company_id.name }}: PDI Passed — {{ object.sale_order_id.name or object.name }}</field>
+        <field name="email_from">{{ object.company_id.email_formatted or user.email_formatted or object.company_id.alias_domain_id.default_from_email or 'noreply@localhost.localdomain' }}</field>
+        <field name="partner_to">{{ object._get_responsible_salesperson().partner_id.id }}</field>
+        <field name="body_html" type="html">
+            <div style="margin: 0px; padding: 0px; font-size: 13px; color: #212529;">
+                <p>Hello <strong t-out="ctx.get('pdi_recipient_name') or object._get_responsible_salesperson().name or 'Sales Team'">Sales Team</strong>,</p>
+                <p>
+                    The Pre-Delivery Inspection <strong t-out="object.name">PDI/00001</strong> has been marked
+                    <strong style="color: #198754;">PASSED</strong>.
+                </p>
+                <ul>
+                    <li t-if="object.sale_order_id">
+                        <strong>Sales Order:</strong>
+                        <t t-out="object.sale_order_id.name"/>
+                    </li>
+                    <li>
+                        <strong>Customer:</strong>
+                        <t t-out="object.partner_id.display_name or '-'"/>
+                    </li>
+                    <li>
+                        <strong>Vehicle:</strong>
+                        <t t-out="object.fleet_vehicle_id.display_name or object.vehicle_product_id.display_name or '-'"/>
+                    </li>
+                    <li t-if="object.vin_sn">
+                        <strong>VIN / Chassis No.:</strong>
+                        <t t-out="object.vin_sn"/>
+                    </li>
+                    <li t-if="object.inspector_id">
+                        <strong>Quality Inspector:</strong>
+                        <t t-out="object.inspector_id.name"/>
+                    </li>
+                </ul>
+                <p>You can proceed with the remaining steps toward customer delivery.</p>
+                <p>Best regards,
+                    <br/>
+                    <t t-out="object.company_id.name or 'Dealership'"/>
+                </p>
+            </div>
+        </field>
+    </record>
+
+    <!-- 17. Salesperson Notification When Trade-In Is Marked Passed -->
+    <record id="mail_template_trade_in_passed_salesperson" model="mail.template">
+        <field name="name">Automobile: Trade-In Passed Notification (Salesperson)</field>
+        <field name="model_id" ref="automobile_sales.model_automobile_trade_in"/>
+        <field name="subject">{{ object.company_id.name }}: Trade-In Passed — {{ object.sale_order_id.name or object.job_card_id.name or object.name }}</field>
+        <field name="email_from">{{ object.company_id.email_formatted or user.email_formatted or object.company_id.alias_domain_id.default_from_email or 'noreply@localhost.localdomain' }}</field>
+        <field name="partner_to">{{ object._get_responsible_salesperson().partner_id.id }}</field>
+        <field name="body_html" type="html">
+            <div style="margin: 0px; padding: 0px; font-size: 13px; color: #212529;">
+                <p>Hello <strong t-out="object._get_responsible_salesperson().name or 'Salesperson'">Salesperson</strong>,</p>
+                <p>
+                    The Trade-In evaluation <strong t-out="object.name">TI/00001</strong> has been
+                    <strong style="color: #198754;">PASSED</strong> by the Trade-In Inspector and the valuation offer has been sent to the customer.
+                </p>
+                <ul>
+                    <li t-if="object.sale_order_id">
+                        <strong>Sales Order:</strong>
+                        <t t-out="object.sale_order_id.name"/>
+                    </li>
+                    <li t-if="object.job_card_id">
+                        <strong>Job Card:</strong>
+                        <t t-out="object.job_card_id.name"/>
+                    </li>
+                    <li>
+                        <strong>Customer:</strong>
+                        <t t-out="object.partner_id.display_name or '-'"/>
+                    </li>
+                    <li>
+                        <strong>Trade-In Vehicle:</strong>
+                        <t t-out="object.vehicle_display or '-'"/>
+                        (<t t-out="object.vehicle_year or '-'"/>)
+                    </li>
+                    <li t-if="object.registration_number">
+                        <strong>Registration No.:</strong>
+                        <t t-out="object.registration_number"/>
+                    </li>
+                    <li>
+                        <strong>Approved Trade-In Value:</strong>
+                        <t t-out="object.assessed_value"/>
+                        <t t-out="object.currency_id.name"/>
+                    </li>
+                    <li t-if="object.inspector_id">
+                        <strong>Trade-In Inspector:</strong>
+                        <t t-out="object.inspector_id.name"/>
+                    </li>
+                </ul>
+                <p>Please follow up with the customer for valuation acceptance so the trade-in credit can be applied to the quotation.</p>
+                <p>Best regards,
+                    <br/>
+                    <t t-out="object.company_id.name or 'Dealership'"/>
+                </p>
+            </div>
+        </field>
+    </record>
+
+    <!-- 18. Salesperson & Sales Manager Notification When RTO Registration Is Marked Completed -->
+    <record id="mail_template_rto_completed_salesperson" model="mail.template">
+        <field name="name">Automobile: RTO Completed Notification (Salesperson &amp; Sales Manager)</field>
+        <field name="model_id" ref="automobile_sales.model_automobile_rto_registration"/>
+        <field name="subject">{{ object.company_id.name }}: RTO Registration Completed — {{ object.sale_order_id.name or object.name }}</field>
+        <field name="email_from">{{ object.company_id.email_formatted or user.email_formatted or object.company_id.alias_domain_id.default_from_email or 'noreply@localhost.localdomain' }}</field>
+        <field name="partner_to">{{ object._get_responsible_salesperson().partner_id.id }}</field>
+        <field name="body_html" type="html">
+            <div style="margin: 0px; padding: 0px; font-size: 13px; color: #212529;">
+                <p>Hello <strong t-out="ctx.get('rto_recipient_name') or object._get_responsible_salesperson().name or 'Sales Team'">Sales Team</strong>,</p>
+                <p>
+                    The RTO Registration <strong t-out="object.name">RTO/00001</strong> has been marked
+                    <strong style="color: #198754;">COMPLETED</strong>.
+                </p>
+                <ul>
+                    <li t-if="object.sale_order_id">
+                        <strong>Sales Order:</strong>
+                        <t t-out="object.sale_order_id.name"/>
+                    </li>
+                    <li>
+                        <strong>Customer:</strong>
+                        <t t-out="object.partner_id.display_name or '-'"/>
+                    </li>
+                    <li>
+                        <strong>Vehicle:</strong>
+                        <t t-out="object.fleet_vehicle_id.display_name or object.vehicle_product_id.display_name or '-'"/>
+                    </li>
+                    <li t-if="object.vin_sn">
+                        <strong>VIN / Chassis No.:</strong>
+                        <t t-out="object.vin_sn"/>
+                    </li>
+                    <li t-if="object.perm_reg_no">
+                        <strong>Permanent Registration No.:</strong>
+                        <t t-out="object.perm_reg_no"/>
+                    </li>
+                    <li t-if="object.rc_number">
+                        <strong>RC Number:</strong>
+                        <t t-out="object.rc_number"/>
+                    </li>
+                    <li t-if="object.sudo().license_plate_id">
+                        <strong>License Plate (HSRP) Record:</strong>
+                        <t t-out="object.sudo().license_plate_id.name"/>
+                    </li>
+                </ul>
+                <p>
+                    <strong>Next Steps (License Plate HSRP):</strong>
+                    Please open the <strong>License Plate (HSRP)</strong> record, first click
+                    <strong>Mark Plates Received</strong> once the plates arrive, and then click
+                    <strong>Affixed on Vehicle</strong> after fixing the plates onto the vehicle before delivery.
+                </p>
+                <p>Best regards,
+                    <br/>
+                    <t t-out="object.company_id.name or 'Dealership'"/>
+                </p>
+            </div>
+        </field>
+    </record>
+
+    <!-- 19. Sales Manager Notification When RTO Road Tax Payment Is Requested -->
+    <record id="mail_template_rto_road_tax_payment_request_manager" model="mail.template">
+        <field name="name">Automobile: RTO Road Tax Payment Request (Sales Manager)</field>
+        <field name="model_id" ref="automobile_sales.model_automobile_rto_registration"/>
+        <field name="subject">{{ object.company_id.name }}: Road Tax Payment Approval Requested — {{ object.name }}</field>
+        <field name="email_from">{{ object.company_id.email_formatted or user.email_formatted or object.company_id.alias_domain_id.default_from_email or 'noreply@localhost.localdomain' }}</field>
+        <field name="partner_to">{{ object._get_road_tax_manager().partner_id.id }}</field>
+        <field name="body_html" type="html">
+            <div style="margin: 0px; padding: 0px; font-size: 13px; color: #212529;">
+                <p>Hello <strong t-out="object._get_road_tax_manager().name or 'Sales Manager'">Sales Manager</strong>,</p>
+                <p>
+                    RTO Officer <strong t-out="object.road_tax_requested_by_id.name or object.rto_user_id.name or 'RTO Team'">RTO Officer</strong>
+                    has requested <strong>Road Tax Payment</strong> approval for RTO Registration
+                    <strong t-out="object.name">RTO/00001</strong>.
+                </p>
+                <ul>
+                    <li t-if="object.sale_order_id">
+                        <strong>Sales Order:</strong>
+                        <t t-out="object.sale_order_id.name"/>
+                    </li>
+                    <li>
+                        <strong>Customer:</strong>
+                        <t t-out="object.partner_id.display_name or '-'"/>
+                    </li>
+                    <li>
+                        <strong>Vehicle:</strong>
+                        <t t-out="object.fleet_vehicle_id.display_name or object.vehicle_product_id.display_name or '-'"/>
+                    </li>
+                    <li t-if="object.vin_sn">
+                        <strong>VIN / Chassis No.:</strong>
+                        <t t-out="object.vin_sn"/>
+                    </li>
+                    <li>
+                        <strong>Requested Road Tax Amount:</strong>
+                        <strong t-out="object.road_tax_amount"/>
+                        <t t-out="object.currency_id.name"/>
+                    </li>
+                </ul>
+                <p>Please review the request in Odoo and click <strong>Approve &amp; Initiate Road Tax Payment</strong> to proceed.</p>
+                <p>Best regards,
+                    <br/>
+                    <t t-out="object.company_id.name or 'Dealership'"/>
+                </p>
+            </div>
+        </field>
+    </record>
+
+    <!-- 20. RTO Officer Notification When RTO Moves to Registration -->
+    <record id="mail_template_rto_moved_to_registration_officer" model="mail.template">
+        <field name="name">Automobile: RTO Moved to Registration Notification (RTO Officer)</field>
+        <field name="model_id" ref="automobile_sales.model_automobile_rto_registration"/>
+        <field name="subject">{{ object.company_id.name }}: RTO Moved to Registration — {{ object.name }}</field>
+        <field name="email_from">{{ object.company_id.email_formatted or user.email_formatted or object.company_id.alias_domain_id.default_from_email or 'noreply@localhost.localdomain' }}</field>
+        <field name="partner_to">{{ object._get_assigned_rto_officer().partner_id.id }}</field>
+        <field name="body_html" type="html">
+            <div style="margin: 0px; padding: 0px; font-size: 13px; color: #212529;">
+                <p>Hello <strong t-out="object._get_assigned_rto_officer().name or 'RTO Officer'">RTO Officer</strong>,</p>
+                <p>
+                    RTO Registration <strong t-out="object.name">RTO/00001</strong> has been moved to the
+                    <strong style="color: #0d6efd;">Registration</strong> stage (Paid Road Tax Receipt verified).
+                </p>
+                <ul>
+                    <li t-if="object.sale_order_id">
+                        <strong>Sales Order:</strong>
+                        <t t-out="object.sale_order_id.name"/>
+                    </li>
+                    <li>
+                        <strong>Customer:</strong>
+                        <t t-out="object.partner_id.display_name or '-'"/>
+                    </li>
+                    <li>
+                        <strong>Vehicle:</strong>
+                        <t t-out="object.fleet_vehicle_id.display_name or object.vehicle_product_id.display_name or '-'"/>
+                    </li>
+                    <li t-if="object.vin_sn">
+                        <strong>VIN / Chassis No.:</strong>
+                        <t t-out="object.vin_sn"/>
+                    </li>
+                    <li t-if="object.rto_office">
+                        <strong>RTO Office:</strong>
+                        <t t-out="object.rto_office"/>
+                    </li>
+                    <li t-if="object.application_no">
+                        <strong>Application No.:</strong>
+                        <t t-out="object.application_no"/>
+                    </li>
+                </ul>
+                <p>Please proceed with final RTO registration, enter the <strong>Permanent Registration No.</strong>, and mark the record as <strong>Registered</strong> in Odoo.</p>
+                <p>Best regards,
+                    <br/>
+                    <t t-out="object.company_id.name or 'Dealership'"/>
+                </p>
+            </div>
+        </field>
+    </record>
+
+    <!-- 21. Salesperson Notification When a Vehicle Is Allotted to a Sales Order -->
+    <record id="mail_template_vehicle_allotted_salesperson" model="mail.template">
+        <field name="name">Automobile: Vehicle Allotted Notification (Salesperson)</field>
+        <field name="model_id" ref="automobile_sales.model_automobile_vehicle_allotment"/>
+        <field name="subject">{{ object.company_id.name }}: Vehicle Allotted — {{ object.sale_order_id.name or object.name }}</field>
+        <field name="email_from">{{ object.company_id.email_formatted or user.email_formatted or object.company_id.alias_domain_id.default_from_email or 'noreply@localhost.localdomain' }}</field>
+        <field name="partner_to">{{ object._get_responsible_salesperson().partner_id.id }}</field>
+        <field name="body_html" type="html">
+            <div style="margin: 0px; padding: 0px; font-size: 13px; color: #212529;">
+                <p>Hello <strong t-out="object._get_responsible_salesperson().name or 'Salesperson'">Salesperson</strong>,</p>
+                <p>
+                    A showroom vehicle has been <strong style="color: #198754;">ALLOTTED</strong>
+                    <t t-if="object.allotment_type == 'replacement'">(PDI Return Replacement) </t>
+                    for Sales Order <strong t-out="object.sale_order_id.name or object.name">S00001</strong>
+                    (Allotment Reference: <strong t-out="object.name">VA/00001</strong>).
+                </p>
+                <ul>
+                    <li>
+                        <strong>Sales Order:</strong>
+                        <t t-out="object.sale_order_id.name or '-'"/>
+                    </li>
+                    <li>
+                        <strong>Customer:</strong>
+                        <t t-out="object.partner_id.display_name or '-'"/>
+                    </li>
+                    <li>
+                        <strong>Vehicle:</strong>
+                        <t t-out="object.fleet_vehicle_id.display_name or object._get_vehicle_display_label()"/>
+                    </li>
+                    <li t-if="object.vin_sn">
+                        <strong>Chassis / VIN No.:</strong>
+                        <t t-out="object.vin_sn"/>
+                    </li>
+                    <li t-if="object.engine_number">
+                        <strong>Engine No.:</strong>
+                        <t t-out="object.engine_number"/>
+                    </li>
+                    <li t-if="object.allotted_by_id">
+                        <strong>Allotted By:</strong>
+                        <t t-out="object.allotted_by_id.name"/>
+                    </li>
+                    <li t-if="object.sudo().picking_id">
+                        <strong>Delivery Order:</strong>
+                        <t t-out="object.sudo().picking_id.name"/>
+                    </li>
+                    <li t-if="object.sudo().pdi_id">
+                        <strong>PDI Checklist:</strong>
+                        <t t-out="object.sudo().pdi_id.name"/>
+                    </li>
+                    <li t-if="object.sudo().insurance_policy_id">
+                        <strong>Insurance Policy:</strong>
+                        <t t-out="object.sudo().insurance_policy_id.name"/>
+                    </li>
+                    <li t-if="object.sudo().rto_id">
+                        <strong>RTO Registration:</strong>
+                        <t t-out="object.sudo().rto_id.name"/>
+                    </li>
+                    <li t-if="object.sudo().customisation_repair_id">
+                        <strong>Customisation Repair Order:</strong>
+                        <t t-out="object.sudo().customisation_repair_id.name"/>
+                    </li>
+                </ul>
+                <p>The allotted vehicle has been linked across Delivery, PDI, Insurance, and RTO Registration. You can now coordinate the remaining customer steps toward delivery.</p>
+                <p>Best regards,
+                    <br/>
+                    <t t-out="object.company_id.name or 'Dealership'"/>
+                </p>
+            </div>
+        </field>
+    </record>
+
+    <!-- 22. Service Manager Notification When a Vehicle Customisation Repair Order Is Created -->
+    <record id="mail_template_customisation_repair_inventory_manager" model="mail.template">
+        <field name="name">Automobile: Vehicle Customisation Repair Order Created (Service Manager)</field>
+        <field name="model_id" ref="repair.model_repair_order"/>
+        <field name="subject">{{ object.company_id.name }}: Vehicle Customisation Required — {{ object.name }} ({{ object.automobile_sale_order_id.name or object.fleet_vehicle_id.display_name or object.product_id.display_name }})</field>
+        <field name="email_from">{{ object.company_id.email_formatted or user.email_formatted or object.company_id.alias_domain_id.default_from_email or 'noreply@localhost.localdomain' }}</field>
+        <field name="partner_to">{{ object._get_service_managers()[:1].partner_id.id }}</field>
+        <field name="body_html" type="html">
+            <div style="margin: 0px; padding: 0px; font-size: 13px; color: #212529;">
+                <p>Hello <strong t-out="ctx.get('repair_recipient_name') or object._get_service_managers()[:1].name or 'Service Manager'">Service Manager</strong>,</p>
+                <p>
+                    A new <strong>Vehicle Customisation Repair Order</strong> (<strong t-out="object.name">R/00001</strong>)
+                    has been created and requires you to <strong>assign a Service Employee</strong> to complete the customisation before customer delivery.
+                </p>
+                <ul>
+                    <li t-if="object.sudo().automobile_sale_order_id">
+                        <strong>Sales Order:</strong>
+                        <t t-out="object.sudo().automobile_sale_order_id.name"/>
+                    </li>
+                    <li t-if="object.sudo().automobile_allotment_id">
+                        <strong>Vehicle Allotment:</strong>
+                        <t t-out="object.sudo().automobile_allotment_id.name"/>
+                    </li>
+                    <li>
+                        <strong>Customer:</strong>
+                        <t t-out="object.partner_id.display_name or '-'"/>
+                    </li>
+                    <li>
+                        <strong>Vehicle:</strong>
+                        <t t-out="object.fleet_vehicle_id.display_name or object.product_id.display_name or '-'"/>
+                    </li>
+                    <li t-if="object.fleet_vin_sn">
+                        <strong>Chassis / VIN No.:</strong>
+                        <t t-out="object.fleet_vin_sn"/>
+                    </li>
+                    <li t-if="object.fleet_engine_number">
+                        <strong>Engine No.:</strong>
+                        <t t-out="object.fleet_engine_number"/>
+                    </li>
+                </ul>
+                <t t-if="object.move_ids">
+                    <p><strong>Customisation Accessories / Parts to Install:</strong></p>
+                    <table style="border-collapse: collapse; width: 100%; margin: 8px 0;" border="1" cellpadding="6">
+                        <thead>
+                            <tr style="background-color: #f8f9fa;">
+                                <th align="left">Customisation Product</th>
+                                <th align="right">Quantity</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            <tr t-foreach="object.move_ids" t-as="mv">
+                                <td t-out="mv.product_id.display_name or '-'"/>
+                                <td align="right"><t t-out="mv.product_uom_qty"/> <t t-out="mv.uom_id.name or ''"/></td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </t>
+                <p>Please open <strong>Operations &gt; Repairs &gt; Repair Orders</strong> in Odoo and assign a <strong>Service Employee</strong> to carry out and complete this customisation repair before vehicle delivery.</p>
+                <p>Best regards,
+                    <br/>
+                    <t t-out="object.company_id.name or 'Dealership'"/>
+                </p>
+            </div>
+        </field>
+    </record>
+
+    <!-- 22b. Service Manager Notification When Any Repair Order Is Created -->
+    <record id="mail_template_repair_created_inventory_manager" model="mail.template">
+        <field name="name">Automobile: Repair Order Created (Service Manager)</field>
+        <field name="model_id" ref="repair.model_repair_order"/>
+        <field name="subject">{{ object.company_id.name }}: New {{ object._get_repair_type_label() }} — {{ object.name }} ({{ object.automobile_sale_order_id.name or object.fleet_vehicle_id.display_name or object.product_id.display_name }})</field>
+        <field name="email_from">{{ object.company_id.email_formatted or user.email_formatted or object.company_id.alias_domain_id.default_from_email or 'noreply@localhost.localdomain' }}</field>
+        <field name="partner_to">{{ object._get_service_managers()[:1].partner_id.id }}</field>
+        <field name="body_html" type="html">
+            <div style="margin: 0px; padding: 0px; font-size: 13px; color: #212529;">
+                <p>Hello <strong t-out="ctx.get('repair_recipient_name') or object._get_service_managers()[:1].name or 'Service Manager'">Service Manager</strong>,</p>
+                <p>
+                    A new <strong t-out="object._get_repair_type_label()">Repair Order</strong> (<strong t-out="object.name">R/00001</strong>)
+                    has been created and requires you to <strong>assign a Service Employee</strong>.
+                </p>
+                <ul>
+                    <li t-if="object.sudo().automobile_sale_order_id">
+                        <strong>Sales Order:</strong>
+                        <t t-out="object.sudo().automobile_sale_order_id.name"/>
+                    </li>
+                    <li t-if="object.sudo().automobile_pdi_id">
+                        <strong>Failed PDI Inspection:</strong>
+                        <t t-out="object.sudo().automobile_pdi_id.name"/>
+                    </li>
+                    <li t-if="object.sudo().automobile_license_plate_id">
+                        <strong>License Plate (HSRP):</strong>
+                        <t t-out="object.sudo().automobile_license_plate_id.plate_number or object.sudo().automobile_license_plate_id.name"/>
+                    </li>
+                    <li t-if="object.sudo().automobile_allotment_id">
+                        <strong>Vehicle Allotment:</strong>
+                        <t t-out="object.sudo().automobile_allotment_id.name"/>
+                    </li>
+                    <li t-if="object.partner_id">
+                        <strong>Customer:</strong>
+                        <t t-out="object.partner_id.display_name"/>
+                    </li>
+                    <li>
+                        <strong>Vehicle / Product:</strong>
+                        <t t-out="object.fleet_vehicle_id.display_name or object.product_id.display_name or '-'"/>
+                    </li>
+                    <li t-if="object.fleet_vin_sn">
+                        <strong>Chassis / VIN No.:</strong>
+                        <t t-out="object.fleet_vin_sn"/>
+                    </li>
+                    <li t-if="object.fleet_engine_number">
+                        <strong>Engine No.:</strong>
+                        <t t-out="object.fleet_engine_number"/>
+                    </li>
+                    <li t-if="object.internal_notes">
+                        <strong>Repair Notes:</strong>
+                        <t t-out="object.internal_notes"/>
+                    </li>
+                </ul>
+                <t t-if="object.move_ids">
+                    <p><strong>Parts / Components:</strong></p>
+                    <table style="border-collapse: collapse; width: 100%; margin: 8px 0;" border="1" cellpadding="6">
+                        <thead>
+                            <tr style="background-color: #f8f9fa;">
+                                <th align="left">Product</th>
+                                <th align="right">Quantity</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            <tr t-foreach="object.move_ids" t-as="mv">
+                                <td t-out="mv.product_id.display_name or '-'"/>
+                                <td align="right"><t t-out="mv.product_uom_qty"/> <t t-out="mv.uom_id.name or ''"/></td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </t>
+                <p>Please open <strong>Operations &gt; Repairs &gt; Repair Orders</strong> in Odoo to assign a <strong>Service Employee</strong> and track this repair to completion.</p>
+                <p>Best regards,
+                    <br/>
+                    <t t-out="object.company_id.name or 'Dealership'"/>
+                </p>
+            </div>
+        </field>
+    </record>
+
+    <!-- 23. Salesperson Notification When Insurance Policy Is Issued -->
+    <record id="mail_template_insurance_issued_salesperson" model="mail.template">
+        <field name="name">Automobile: Insurance Policy Issued Notification (Salesperson)</field>
+        <field name="model_id" ref="automobile_sales.model_automobile_insurance_policy"/>
+        <field name="subject">{{ object.company_id.name }}: Insurance Policy Issued — {{ object.sale_order_id.name or object.name }}</field>
+        <field name="email_from">{{ object.company_id.email_formatted or user.email_formatted or object.company_id.alias_domain_id.default_from_email or 'noreply@localhost.localdomain' }}</field>
+        <field name="partner_to">{{ object._get_responsible_salesperson().partner_id.id }}</field>
+        <field name="body_html" type="html">
+            <div style="margin: 0px; padding: 0px; font-size: 13px; color: #212529;">
+                <p>Hello <strong t-out="object._get_responsible_salesperson().name or 'Salesperson'">Salesperson</strong>,</p>
+                <p>
+                    The Vehicle Insurance Policy <strong t-out="object.name">INS/00001</strong> has been marked
+                    <strong style="color: #198754;">ISSUED</strong>.
+                </p>
+                <ul>
+                    <li t-if="object.sale_order_id">
+                        <strong>Sales Order:</strong>
+                        <t t-out="object.sale_order_id.name"/>
+                    </li>
+                    <li>
+                        <strong>Customer:</strong>
+                        <t t-out="object.partner_id.display_name or '-'"/>
+                    </li>
+                    <li>
+                        <strong>Policy Number:</strong>
+                        <t t-out="object.policy_number or '-'"/>
+                    </li>
+                    <li t-if="object.insurance_company_id">
+                        <strong>Insurance Company:</strong>
+                        <t t-out="object.insurance_company_id.display_name"/>
+                    </li>
+                    <li>
+                        <strong>Vehicle:</strong>
+                        <t t-out="object.fleet_vehicle_id.display_name or object.vehicle_product_id.display_name or '-'"/>
+                    </li>
+                    <li t-if="object.vin_sn">
+                        <strong>VIN / Chassis No.:</strong>
+                        <t t-out="object.vin_sn"/>
+                    </li>
+                    <li>
+                        <strong>Validity:</strong>
+                        <t t-out="object.start_date or '-'"/> to <t t-out="object.expiry_date or '-'"/>
+                    </li>
+                </ul>
+                <p>Insurance clearance is complete. You can now proceed with the remaining steps toward customer delivery.</p>
+                <p>Best regards,
+                    <br/>
+                    <t t-out="object.company_id.name or 'Dealership'"/>
+                </p>
+            </div>
+        </field>
+    </record>
+
+    <!-- 24. Salesperson Notification When Customisation Repair Order Is Completed -->
+    <record id="mail_template_customisation_done_salesperson" model="mail.template">
+        <field name="name">Automobile: Customisation Repair Completed Notification (Salesperson)</field>
+        <field name="model_id" ref="repair.model_repair_order"/>
+        <field name="subject">{{ object.company_id.name }}: Vehicle Customisation Completed — {{ object.sudo().automobile_sale_order_id.name or object.name }}</field>
+        <field name="email_from">{{ object.company_id.email_formatted or user.email_formatted or object.company_id.alias_domain_id.default_from_email or 'noreply@localhost.localdomain' }}</field>
+        <field name="partner_to">{{ object._get_responsible_salesperson().partner_id.id }}</field>
+        <field name="body_html" type="html">
+            <div style="margin: 0px; padding: 0px; font-size: 13px; color: #212529;">
+                <p>Hello <strong t-out="object._get_responsible_salesperson().name or 'Salesperson'">Salesperson</strong>,</p>
+                <p>
+                    The Vehicle Customisation Repair Order <strong t-out="object.name">R/00001</strong> has been marked
+                    <strong style="color: #198754;">DONE</strong>.
+                </p>
+                <ul>
+                    <li t-if="object.sudo().automobile_sale_order_id">
+                        <strong>Sales Order:</strong>
+                        <t t-out="object.sudo().automobile_sale_order_id.name"/>
+                    </li>
+                    <li>
+                        <strong>Customer:</strong>
+                        <t t-out="object.partner_id.display_name or '-'"/>
+                    </li>
+                    <li>
+                        <strong>Vehicle:</strong>
+                        <t t-out="object.fleet_vehicle_id.display_name or object.product_id.display_name or '-'"/>
+                    </li>
+                    <li t-if="object.fleet_vin_sn">
+                        <strong>Chassis / VIN No.:</strong>
+                        <t t-out="object.fleet_vin_sn"/>
+                    </li>
+                </ul>
+                <t t-if="object.move_ids">
+                    <p><strong>Completed Customisation Accessories:</strong></p>
+                    <ul>
+                        <li t-foreach="object.move_ids" t-as="mv">
+                            <t t-out="mv.product_id.display_name or '-'"/> × <t t-out="mv.product_uom_qty"/> <t t-out="mv.uom_id.name or ''"/>
+                        </li>
+                    </ul>
+                </t>
+                <p>Customisation work is complete. You can now proceed with the remaining steps toward customer delivery.</p>
+                <p>Best regards,
+                    <br/>
+                    <t t-out="object.company_id.name or 'Dealership'"/>
+                </p>
+            </div>
+        </field>
+    </record>
+
+    <!-- 26. Auto Email to RTO Officer When a Fancy / Choice Number Request Is Created -->
+    <record id="mail_template_fancy_number_created_rto" model="mail.template">
+        <field name="name">Automobile: New Fancy Number Request Notification (RTO)</field>
+        <field name="model_id" ref="automobile_sales.model_automobile_fancy_number"/>
+        <field name="subject">{{ object.company_id.name }}: New Fancy / Choice Number Request ({{ object.name }} — {{ object.rto_id.name }})</field>
+        <field name="email_from">{{ object.company_id.email_formatted or user.email_formatted or object.company_id.alias_domain_id.default_from_email or 'noreply@localhost.localdomain' }}</field>
+        <field name="partner_to">{{ object.rto_id.rto_user_id.partner_id.id if object.rto_id and object.rto_id.rto_user_id else '' }}</field>
+        <field name="body_html" type="html">
+            <div style="margin: 0px; padding: 0px; font-size: 13px; color: #212529;">
+                <p>Hello <strong t-out="(object.rto_id.rto_user_id.name if object.rto_id and object.rto_id.rto_user_id else 'RTO Registration Team')">RTO Officer</strong>,</p>
+                <p>
+                    A new <strong>Fancy / Choice Number Request</strong>
+                    (<strong t-out="object.name">FNC/00001</strong>) has been created for RTO Registration
+                    <strong t-out="object.rto_id.name">RTO/00001</strong>.
+                </p>
+                <ul>
+                    <li>
+                        <strong>Fancy Request Ref.:</strong>
+                        <t t-out="object.name or '-'"/>
+                    </li>
+                    <li>
+                        <strong>RTO Registration:</strong>
+                        <t t-out="object.rto_id.name or '-'"/>
+                    </li>
+                    <li t-if="object.sale_order_id">
+                        <strong>Sales Order:</strong>
+                        <t t-out="object.sale_order_id.name"/>
+                    </li>
+                    <li>
+                        <strong>Customer:</strong>
+                        <t t-out="object.partner_id.display_name or '-'"/>
+                    </li>
+                    <li t-if="object.vehicle_product_id or object.fleet_vehicle_id">
+                        <strong>Vehicle:</strong>
+                        <t t-out="object.vehicle_product_id.display_name or object.fleet_vehicle_id.display_name or '-'"/>
+                    </li>
+                    <li t-if="object.fleet_vehicle_id and object.fleet_vehicle_id.vin_sn">
+                        <strong>VIN / Chassis No.:</strong>
+                        <t t-out="object.fleet_vehicle_id.vin_sn"/>
+                    </li>
+                    <li>
+                        <strong>Requested Fancy / Choice No.:</strong>
+                        <strong t-out="object.fancy_requested_no or 'Not specified yet'"/>
+                    </li>
+                    <li t-if="object.fancy_number_fee">
+                        <strong>Fancy Number Fee:</strong>
+                        <span t-field="object.fancy_number_fee" t-options='{"widget": "monetary", "display_currency": object.currency_id}'/>
+                    </li>
+                </ul>
+                <p>Please review the Fancy Number Request in Odoo to start booking/auction and confirm the allotted number.</p>
+                <p>Best regards,
+                    <br/>
+                    <t t-out="object.company_id.name or 'Dealership'"/>
+                </p>
+            </div>
+        </field>
+    </record>
+
+    <!-- 27. Salesperson & Sales Manager Notification When Failed PDI Vehicle Is Returned to Vendor -->
+    <record id="mail_template_pdi_failed_returned_sales" model="mail.template">
+        <field name="name">Automobile: Failed PDI Vehicle Returned to Vendor (Salesperson &amp; Manager)</field>
+        <field name="model_id" ref="automobile_sales.model_automobile_pdi"/>
+        <field name="subject">{{ object.company_id.name }}: Failed PDI Vehicle Returned to Vendor — {{ object.sale_order_id.name or object.name }}</field>
+        <field name="email_from">{{ object.company_id.email_formatted or user.email_formatted or object.company_id.alias_domain_id.default_from_email or 'noreply@localhost.localdomain' }}</field>
+        <field name="body_html" type="html">
+            <div style="margin: 0px; padding: 0px; font-size: 13px; color: #212529;">
+                <p>Hello <strong t-out="ctx.get('pdi_recipient_name') or 'Sales Team'">Sales Team</strong>,</p>
+                <p>
+                    The vehicle that <strong style="color: #dc3545;">FAILED PDI</strong>
+                    (<strong t-out="object.name">PDI/00001</strong>) has been
+                    <strong>returned to the vendor</strong>
+                    <t t-if="object.return_picking_id">
+                        via transfer <strong t-out="object.return_picking_id.name">WH/OUT/00001</strong>
+                    </t>.
+                </p>
+                <ul>
+                    <li t-if="object.sale_order_id">
+                        <strong>Sales Order:</strong>
+                        <t t-out="object.sale_order_id.name"/>
+                    </li>
+                    <li>
+                        <strong>Customer:</strong>
+                        <t t-out="object.partner_id.display_name or '-'"/>
+                    </li>
+                    <li>
+                        <strong>Returned Vehicle:</strong>
+                        <t t-out="object.fleet_vehicle_id.display_name or object.vehicle_product_id.display_name or '-'"/>
+                    </li>
+                    <li t-if="object.vin_sn">
+                        <strong>Chassis / VIN No.:</strong>
+                        <t t-out="object.vin_sn"/>
+                    </li>
+                    <li t-if="object.failure_reason">
+                        <strong>Failure / Return Reason:</strong>
+                        <t t-out="object.failure_reason"/>
+                    </li>
+                    <li t-if="object._get_replacement_allotment()">
+                        <strong>Replacement Allotment:</strong>
+                        <t t-out="object._get_replacement_allotment().name"/>
+                    </li>
+                    <li t-if="object.replacement_po_id">
+                        <strong>Replacement Purchase Order:</strong>
+                        <t t-out="object.replacement_po_id.name"/>
+                    </li>
+                </ul>
+                <p>
+                    The <strong>Inventory Manager</strong> has been notified to assign a new replacement vehicle to the customer.
+                </p>
+                <p>Best regards,
+                    <br/>
+                    <t t-out="object.company_id.name or 'Dealership'"/>
+                </p>
+            </div>
+        </field>
+    </record>
+
+    <!-- 28. Inventory Manager Notification When Failed PDI Vehicle Is Returned to Vendor (Assign New Car) -->
+    <record id="mail_template_pdi_failed_returned_inventory" model="mail.template">
+        <field name="name">Automobile: Failed PDI Returned — Assign New Car (Inventory Manager)</field>
+        <field name="model_id" ref="automobile_sales.model_automobile_pdi"/>
+        <field name="subject">{{ object.company_id.name }}: Action Required — Assign New Car After Failed PDI Return ({{ object.sale_order_id.name or object.name }})</field>
+        <field name="email_from">{{ object.company_id.email_formatted or user.email_formatted or object.company_id.alias_domain_id.default_from_email or 'noreply@localhost.localdomain' }}</field>
+        <field name="body_html" type="html">
+            <div style="margin: 0px; padding: 0px; font-size: 13px; color: #212529;">
+                <p>Hello <strong t-out="ctx.get('pdi_recipient_name') or 'Inventory Manager'">Inventory Manager</strong>,</p>
+                <p>
+                    The defective vehicle from failed PDI <strong t-out="object.name">PDI/00001</strong> has been
+                    <strong>returned to the vendor</strong>
+                    <t t-if="object.return_picking_id">
+                        (<strong t-out="object.return_picking_id.name">WH/OUT/00001</strong>)
+                    </t>
+                    and moved to the <strong>Returned to Vendor</strong> stage.
+                </p>
+                <p style="color: #0d6efd;">
+                    <strong>Action Required: Please assign / allot a new replacement car to the customer.</strong>
+                </p>
+                <ul>
+                    <li t-if="object.sale_order_id">
+                        <strong>Sales Order:</strong>
+                        <t t-out="object.sale_order_id.name"/>
+                    </li>
+                    <li>
+                        <strong>Customer:</strong>
+                        <t t-out="object.partner_id.display_name or '-'"/>
+                    </li>
+                    <li>
+                        <strong>Requested Model / Variant:</strong>
+                        <t t-out="object.vehicle_product_id.display_name or object.fleet_model_id.display_name or '-'"/>
+                    </li>
+                    <li>
+                        <strong>Returned Vehicle:</strong>
+                        <t t-out="object.fleet_vehicle_id.display_name or '-'"/>
+                        <t t-if="object.vin_sn"> (Chassis/VIN: <t t-out="object.vin_sn"/>)</t>
+                    </li>
+                    <li t-if="object.failure_reason">
+                        <strong>Failure / Return Reason:</strong>
+                        <t t-out="object.failure_reason"/>
+                    </li>
+                    <li t-if="object._get_replacement_allotment()">
+                        <strong>Replacement Allotment:</strong>
+                        <strong t-out="object._get_replacement_allotment().name"/>
+                    </li>
+                    <li t-if="object.replacement_po_id">
+                        <strong>Replacement Purchase Order:</strong>
+                        <t t-out="object.replacement_po_id.name"/>
+                    </li>
+                </ul>
+                <p>
+                    Please open the Replacement <strong>Vehicle Allotment</strong> in Odoo and allot a new Showroom Stock vehicle
+                    (or receive the Replacement Purchase Order first if stock is unavailable) so a fresh PDI and delivery can proceed.
+                </p>
+                <p>Best regards,
+                    <br/>
+                    <t t-out="object.company_id.name or 'Dealership'"/>
+                </p>
+            </div>
+        </field>
+    </record>
+
+    <!-- 29. Salesperson & Sales Manager Notification When Failed PDI Vehicle Is Moved to Repair -->
+    <record id="mail_template_pdi_failed_repair_sales" model="mail.template">
+        <field name="name">Automobile: Failed PDI Moved to Repair (Salesperson &amp; Manager)</field>
+        <field name="model_id" ref="automobile_sales.model_automobile_pdi"/>
+        <field name="subject">{{ object.company_id.name }}: PDI Failed — Vehicle Moved to Repair ({{ object.sale_order_id.name or object.name }})</field>
+        <field name="email_from">{{ object.company_id.email_formatted or user.email_formatted or object.company_id.alias_domain_id.default_from_email or 'noreply@localhost.localdomain' }}</field>
+        <field name="body_html" type="html">
+            <div style="margin: 0px; padding: 0px; font-size: 13px; color: #212529;">
+                <p>Hello <strong t-out="ctx.get('pdi_recipient_name') or 'Sales Team'">Sales Team</strong>,</p>
+                <p>
+                    The Pre-Delivery Inspection <strong t-out="object.name">PDI/00001</strong> has been marked
+                    <strong style="color: #dc3545;">FAILED</strong> and the vehicle has been moved to
+                    <strong>Repair</strong>
+                    <t t-if="object.repair_order_id">
+                        (Repair Order: <strong t-out="object.repair_order_id.name">R/00001</strong>)
+                    </t>.
+                </p>
+                <ul>
+                    <li t-if="object.sale_order_id">
+                        <strong>Sales Order:</strong>
+                        <t t-out="object.sale_order_id.name"/>
+                    </li>
+                    <li>
+                        <strong>Customer:</strong>
+                        <t t-out="object.partner_id.display_name or '-'"/>
+                    </li>
+                    <li>
+                        <strong>Vehicle:</strong>
+                        <t t-out="object.fleet_vehicle_id.display_name or object.vehicle_product_id.display_name or '-'"/>
+                    </li>
+                    <li t-if="object.vin_sn">
+                        <strong>Chassis / VIN No.:</strong>
+                        <t t-out="object.vin_sn"/>
+                    </li>
+                    <li t-if="object.repair_order_id">
+                        <strong>Repair Order:</strong>
+                        <t t-out="object.repair_order_id.name"/>
+                    </li>
+                    <li t-if="object.failure_reason">
+                        <strong>Failure Reason:</strong>
+                        <t t-out="object.failure_reason"/>
+                    </li>
+                    <li t-if="object.inspector_id">
+                        <strong>Quality Inspector:</strong>
+                        <t t-out="object.inspector_id.name"/>
+                    </li>
+                </ul>
+                <p>You will be notified again once the repair is completed and the follow-up PDI is scheduled.</p>
+                <p>Best regards,
+                    <br/>
+                    <t t-out="object.company_id.name or 'Dealership'"/>
+                </p>
+            </div>
+        </field>
+    </record>
+
+    <!-- 30. Salesperson & Sales Manager Notification When Failed PDI Repair Is Completed -->
+    <record id="mail_template_pdi_repair_done_sales" model="mail.template">
+        <field name="name">Automobile: PDI Repair Completed (Salesperson &amp; Manager)</field>
+        <field name="model_id" ref="automobile_sales.model_automobile_pdi"/>
+        <field name="subject">{{ object.company_id.name }}: PDI Repair Completed — {{ object.sale_order_id.name or object.name }}</field>
+        <field name="email_from">{{ object.company_id.email_formatted or user.email_formatted or object.company_id.alias_domain_id.default_from_email or 'noreply@localhost.localdomain' }}</field>
+        <field name="body_html" type="html">
+            <div style="margin: 0px; padding: 0px; font-size: 13px; color: #212529;">
+                <p>Hello <strong t-out="ctx.get('pdi_recipient_name') or 'Sales Team'">Sales Team</strong>,</p>
+                <p>
+                    The vehicle repair
+                    <t t-if="object.repair_order_id">
+                        (<strong t-out="object.repair_order_id.name">R/00001</strong>)
+                    </t>
+                    for failed PDI <strong t-out="object.name">PDI/00001</strong> is now
+                    <strong style="color: #198754;">COMPLETED</strong>.
+                </p>
+                <ul>
+                    <li t-if="object.sale_order_id">
+                        <strong>Sales Order:</strong>
+                        <t t-out="object.sale_order_id.name"/>
+                    </li>
+                    <li>
+                        <strong>Customer:</strong>
+                        <t t-out="object.partner_id.display_name or '-'"/>
+                    </li>
+                    <li>
+                        <strong>Vehicle:</strong>
+                        <t t-out="object.fleet_vehicle_id.display_name or object.vehicle_product_id.display_name or '-'"/>
+                    </li>
+                    <li t-if="object.vin_sn">
+                        <strong>Chassis / VIN No.:</strong>
+                        <t t-out="object.vin_sn"/>
+                    </li>
+                    <li t-if="object.repair_order_id">
+                        <strong>Completed Repair Order:</strong>
+                        <t t-out="object.repair_order_id.name"/>
+                    </li>
+                    <li t-if="ctx.get('followup_pdi_name')">
+                        <strong>Follow-Up PDI:</strong>
+                        <strong t-out="ctx.get('followup_pdi_name')"/>
+                    </li>
+                </ul>
+                <p>A follow-up Pre-Delivery Inspection has been created for final quality sign-off.</p>
+                <p>Best regards,
+                    <br/>
+                    <t t-out="object.company_id.name or 'Dealership'"/>
+                </p>
+            </div>
+        </field>
+    </record>
+
+    <!-- 31. Service Employee Notification When Assigned a Repair Order by Service Manager -->
+    <record id="mail_template_repair_assigned_service_employee" model="mail.template">
+        <field name="name">Automobile: Repair Order Assigned (Service Employee)</field>
+        <field name="model_id" ref="repair.model_repair_order"/>
+        <field name="subject">{{ object.company_id.name }}: Repair Order Assigned to You — {{ object.name }} ({{ object._get_repair_type_label() }})</field>
+        <field name="email_from">{{ object.company_id.email_formatted or user.email_formatted or object.company_id.alias_domain_id.default_from_email or 'noreply@localhost.localdomain' }}</field>
+        <field name="partner_to">{{ object.user_id.partner_id.id if object.user_id else '' }}</field>
+        <field name="body_html" type="html">
+            <div style="margin: 0px; padding: 0px; font-size: 13px; color: #212529;">
+                <p>Hello <strong t-out="ctx.get('repair_recipient_name') or (object.user_id.name if object.user_id else 'Service Employee')">Service Employee</strong>,</p>
+                <p>
+                    You have been assigned a <strong t-out="object._get_repair_type_label()">Repair Order</strong>
+                    (<strong t-out="object.name">R/00001</strong>) by the Service Manager.
+                </p>
+                <ul>
+                    <li t-if="object.sudo().automobile_sale_order_id">
+                        <strong>Sales Order:</strong>
+                        <t t-out="object.sudo().automobile_sale_order_id.name"/>
+                    </li>
+                    <li t-if="object.sudo().automobile_pdi_id">
+                        <strong>Failed PDI Inspection:</strong>
+                        <t t-out="object.sudo().automobile_pdi_id.name"/>
+                    </li>
+                    <li t-if="object.sudo().automobile_license_plate_id">
+                        <strong>License Plate (HSRP):</strong>
+                        <t t-out="object.sudo().automobile_license_plate_id.plate_number or object.sudo().automobile_license_plate_id.name"/>
+                    </li>
+                    <li t-if="object.partner_id">
+                        <strong>Customer:</strong>
+                        <t t-out="object.partner_id.display_name"/>
+                    </li>
+                    <li>
+                        <strong>Vehicle / Product:</strong>
+                        <t t-out="object.fleet_vehicle_id.display_name or object.product_id.display_name or '-'"/>
+                    </li>
+                    <li t-if="object.fleet_vin_sn">
+                        <strong>Chassis / VIN No.:</strong>
+                        <t t-out="object.fleet_vin_sn"/>
+                    </li>
+                    <li t-if="object.fleet_engine_number">
+                        <strong>Engine No.:</strong>
+                        <t t-out="object.fleet_engine_number"/>
+                    </li>
+                    <li t-if="object.internal_notes">
+                        <strong>Repair Instructions / Notes:</strong>
+                        <t t-out="object.internal_notes"/>
+                    </li>
+                </ul>
+                <p>Please open <strong>Operations &gt; Repairs &gt; Repair Orders</strong> in Odoo to execute and mark this repair completed.</p>
                 <p>Best regards,
                     <br/>
                     <t t-out="object.company_id.name or 'Dealership'"/>

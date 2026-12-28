@@ -1,5 +1,7 @@
 # -*- coding: utf-8 -*-
 
+import base64
+import binascii
 from datetime import datetime, timedelta
 import re
 import uuid
@@ -113,6 +115,12 @@ class AutomobileTradeIn(models.Model):
         copy=False,
         help='Enter the 17-character VIN or chassis number verified during physical inspection (required before submitting for approval).',
     )
+    engine_number = fields.Char(
+        string='Engine Number',
+        tracking=True,
+        copy=False,
+        help='Enter the engine number verified on the trade-in vehicle during physical inspection.',
+    )
     odometer_km = fields.Float(
         string='Odometer (km)',
         tracking=True,
@@ -131,7 +139,7 @@ class AutomobileTradeIn(models.Model):
     trade_employee_id = fields.Many2one(
         'res.users',
         string='Assigned Trade Employee',
-        domain="[('share', '=', False)]",
+        domain=lambda self: self._get_trade_employee_domain(),
         tracking=True,
     )
     inspector_id = fields.Many2one(
@@ -163,7 +171,65 @@ class AutomobileTradeIn(models.Model):
         tracking=True,
         copy=False,
     )
-    employee_notes = fields.Text(
+    rc_pdf = fields.Binary(
+        string='RC Document (PDF)',
+        attachment=True,
+        copy=False,
+        help='Upload the trade-in vehicle Registration Certificate (RC) in PDF format.',
+    )
+    rc_filename = fields.Char(
+        string='RC PDF Filename',
+        copy=False,
+    )
+    insurance_pdf = fields.Binary(
+        string='Insurance Document (PDF)',
+        attachment=True,
+        copy=False,
+        help='Upload the trade-in vehicle Insurance Policy in PDF format.',
+    )
+    insurance_filename = fields.Char(
+        string='Insurance PDF Filename',
+        copy=False,
+    )
+    insurance_expiry_date = fields.Date(
+        string='Insurance Expiry Date',
+        tracking=True,
+        copy=False,
+        help='Expiry date of the trade-in vehicle insurance policy.',
+    )
+    fitness_pdf = fields.Binary(
+        string='Fitness Certificate (PDF)',
+        attachment=True,
+        copy=False,
+        help='Upload the trade-in vehicle Fitness Certificate in PDF format.',
+    )
+    fitness_filename = fields.Char(
+        string='Fitness Certificate Filename',
+        copy=False,
+    )
+    fitness_end_date = fields.Date(
+        string='Fitness End Date',
+        tracking=True,
+        copy=False,
+        help='Validity end date of the trade-in vehicle Fitness Certificate.',
+    )
+    pollution_certificate_pdf = fields.Binary(
+        string='Pollution Certificate (PDF)',
+        attachment=True,
+        copy=False,
+        help='Upload the trade-in vehicle Pollution Under Control (PUC) Certificate in PDF format.',
+    )
+    pollution_certificate_filename = fields.Char(
+        string='Pollution Certificate Filename',
+        copy=False,
+    )
+    pollution_certificate_end_date = fields.Date(
+        string='Pollution Certificate End Date',
+        tracking=True,
+        copy=False,
+        help='Validity end date of the trade-in vehicle Pollution Certificate.',
+    )
+    employee_notes = fields.Html(
         string='Trade Employee Inspection Notes',
         tracking=True,
         copy=False,
@@ -187,14 +253,14 @@ class AutomobileTradeIn(models.Model):
         selection=[
             ('none', 'No Follow-Up'),
             ('re_examine', 'Re-Examine Same Vehicle'),
-            ('extra_trade_in', 'Extra Trade-In Call Requested'),
+            ('extra_trade_in', 'Trade In Another Vehicle'),
         ],
         string='Customer Follow-Up Request',
         default='none',
         readonly=True,
         tracking=True,
         copy=False,
-        help='Next step chosen after customer rejection: Re-Examine Same Vehicle creates a new inspection attempt, or Extra Trade-In Call schedules a consultation call.',
+        help='Next step chosen after customer rejection: Re-Examine Same Vehicle creates a new inspection attempt for the same vehicle, or Trade In Another Vehicle creates a new Trade-In record linked to the Job Card & Customer and schedules a call.',
     )
     attempt_number = fields.Integer(
         string='Inspection Attempt #',
@@ -271,9 +337,31 @@ class AutomobileTradeIn(models.Model):
                 rec.is_editable = rec.state == 'draft'
 
     def _compute_reexamination_count(self):
-        """Compute reexamination count."""
+        """Compute follow-up / re-examination trade-in count accessible to the current user."""
         for rec in self:
-            rec.reexamination_count = len(rec.reexamination_ids)
+            rec.reexamination_count = self.search_count([('previous_trade_in_id', '=', rec.id)])
+
+    @api.model
+    def _get_trade_employee_domain(self):
+        """Return domain filtering users by the Trade Employee group."""
+        group = self.env.ref('automobile_sales.group_trade_employee', raise_if_not_found=False)
+        if group:
+            return [('share', '=', False), ('all_group_ids', 'in', [group.id])]
+        return [('share', '=', False)]
+
+    @api.constrains('trade_employee_id')
+    def _check_trade_employee_group(self):
+        """Ensure Assigned Trade Employee belongs to the Trade Employee group."""
+        group = self.env.ref('automobile_sales.group_trade_employee', raise_if_not_found=False)
+        if not group:
+            return
+        for rec in self.filtered('trade_employee_id'):
+            if not rec.trade_employee_id.sudo().has_group('automobile_sales.group_trade_employee'):
+                raise ValidationError(_(
+                    'User %s must belong to the Trade Employee group to be assigned on Trade-In %s.',
+                    rec.trade_employee_id.display_name,
+                    rec.name,
+                ))
 
     @api.model
     def _default_inspector_id(self):
@@ -308,6 +396,7 @@ class AutomobileTradeIn(models.Model):
                     rec.trade_in_brand = False
                     rec.trade_in_model = False
                     rec.vehicle_year = False
+                    rec.registration_number = False
                     rec.expected_value = 0.0
                     rec.inspection_location = False
                     rec.inspection_datetime = False
@@ -335,6 +424,8 @@ class AutomobileTradeIn(models.Model):
                 rec.trade_in_model = jc.trade_in_model
             if jc.trade_in_year and jc.trade_in_year in valid_years:
                 rec.vehicle_year = jc.trade_in_year
+            if jc.trade_in_registration_number:
+                rec.registration_number = jc.trade_in_registration_number
             if jc.trade_in_expected_value:
                 rec.expected_value = jc.trade_in_expected_value
             if jc.trade_in_inspection_location:
@@ -387,6 +478,48 @@ class AutomobileTradeIn(models.Model):
             year_str = (rec.vehicle_year or '').strip()
             if not re.fullmatch(r'\d{4}', year_str) or not (1900 <= int(year_str) <= max_year):
                 raise ValidationError(_('Model Year must be a valid 4-digit year (between 1900 and %s).', max_year))
+
+    @staticmethod
+    def _validate_pdf_binary(binary_val, filename, label):
+        """Validate that an uploaded binary file is a valid PDF (.pdf + %PDF header)."""
+        if not binary_val:
+            return
+        fname = (filename or '').strip()
+        if fname and not fname.lower().endswith('.pdf'):
+            raise ValidationError(_('%s "%s" must be a PDF file (.pdf).', label, fname))
+        if hasattr(binary_val, 'content'):
+            raw_bytes = binary_val.content or b''
+        elif isinstance(binary_val, (bytes, bytearray)) and bytes(binary_val).startswith(b'%PDF'):
+            raw_bytes = bytes(binary_val)
+        else:
+            try:
+                raw_bytes = base64.b64decode(binary_val)
+            except (binascii.Error, TypeError, ValueError) as err:
+                raise ValidationError(_('%s must be a valid PDF file.', label)) from err
+        if not raw_bytes.startswith(b'%PDF'):
+            raise ValidationError(_('Invalid %s. Only valid PDF files are allowed.', label))
+
+    @api.constrains(
+        'rc_pdf',
+        'rc_filename',
+        'insurance_pdf',
+        'insurance_filename',
+        'fitness_pdf',
+        'fitness_filename',
+        'pollution_certificate_pdf',
+        'pollution_certificate_filename',
+    )
+    def _check_vehicle_document_pdfs(self):
+        """Validate uploaded RC, Insurance, Fitness, and Pollution Certificate PDFs."""
+        for rec in self:
+            rec._validate_pdf_binary(rec.rc_pdf, rec.rc_filename, _('RC Document'))
+            rec._validate_pdf_binary(rec.insurance_pdf, rec.insurance_filename, _('Insurance Document'))
+            rec._validate_pdf_binary(rec.fitness_pdf, rec.fitness_filename, _('Fitness Certificate'))
+            rec._validate_pdf_binary(
+                rec.pollution_certificate_pdf,
+                rec.pollution_certificate_filename,
+                _('Pollution Certificate'),
+            )
 
     @api.constrains('odometer_km')
     def _check_odometer_km(self):
@@ -484,27 +617,30 @@ class AutomobileTradeIn(models.Model):
             if vals.get('job_card_id'):
                 jc = self.env['automobile.job.card'].sudo().browse(vals['job_card_id'])
                 if jc.exists():
-                    valid_years = {key for key, _label in self._get_year_selection()}
                     if not vals.get('partner_id') and jc.partner_id:
                         vals['partner_id'] = jc.partner_id.id
                     if not vals.get('company_id') and jc.company_id:
                         vals['company_id'] = jc.company_id.id
                     if not vals.get('sale_order_id') and jc.active_sale_order_id:
                         vals['sale_order_id'] = jc.active_sale_order_id.id
-                    if not vals.get('brand_id') and jc.trade_in_brand_id:
-                        vals['brand_id'] = jc.trade_in_brand_id.id
-                    if not vals.get('trade_in_brand') and (jc.trade_in_brand_id or jc.trade_in_brand):
-                        vals['trade_in_brand'] = jc.trade_in_brand_id.name if jc.trade_in_brand_id else jc.trade_in_brand
-                    if not vals.get('trade_in_model') and jc.trade_in_model:
-                        vals['trade_in_model'] = jc.trade_in_model
-                    if not vals.get('vehicle_year') and jc.trade_in_year and jc.trade_in_year in valid_years:
-                        vals['vehicle_year'] = jc.trade_in_year
-                    if not vals.get('expected_value') and jc.trade_in_expected_value:
-                        vals['expected_value'] = jc.trade_in_expected_value
-                    if not vals.get('inspection_location') and jc.trade_in_inspection_location:
-                        vals['inspection_location'] = jc.trade_in_inspection_location
-                    if not vals.get('inspection_datetime') and jc.trade_in_inspection_datetime:
-                        vals['inspection_datetime'] = jc.trade_in_inspection_datetime
+                    if not self.env.context.get('skip_job_card_vehicle_autofill'):
+                        valid_years = {key for key, _label in self._get_year_selection()}
+                        if not vals.get('brand_id') and jc.trade_in_brand_id:
+                            vals['brand_id'] = jc.trade_in_brand_id.id
+                        if not vals.get('trade_in_brand') and (jc.trade_in_brand_id or jc.trade_in_brand):
+                            vals['trade_in_brand'] = jc.trade_in_brand_id.name if jc.trade_in_brand_id else jc.trade_in_brand
+                        if not vals.get('trade_in_model') and jc.trade_in_model:
+                            vals['trade_in_model'] = jc.trade_in_model
+                        if not vals.get('vehicle_year') and jc.trade_in_year and jc.trade_in_year in valid_years:
+                            vals['vehicle_year'] = jc.trade_in_year
+                        if not vals.get('registration_number') and jc.trade_in_registration_number:
+                            vals['registration_number'] = jc.trade_in_registration_number
+                        if not vals.get('expected_value') and jc.trade_in_expected_value:
+                            vals['expected_value'] = jc.trade_in_expected_value
+                        if not vals.get('inspection_location') and jc.trade_in_inspection_location:
+                            vals['inspection_location'] = jc.trade_in_inspection_location
+                        if not vals.get('inspection_datetime') and jc.trade_in_inspection_datetime:
+                            vals['inspection_datetime'] = jc.trade_in_inspection_datetime
             if vals.get('brand_id') and not vals.get('trade_in_brand'):
                 brand = self.env['fleet.vehicle.model.brand'].sudo().browse(vals['brand_id'])
                 if brand.exists():
@@ -612,6 +748,21 @@ class AutomobileTradeIn(models.Model):
         for rec in self:
             if rec.state != 'draft':
                 raise UserError(_('Only Draft trade-ins can be assigned for inspection.'))
+            missing_vehicle_fields = []
+            if not rec.brand_id:
+                missing_vehicle_fields.append(_('Trade-In Brand'))
+            if not (rec.trade_in_model or '').strip():
+                missing_vehicle_fields.append(_('Trade-In Model'))
+            if not rec.vehicle_year:
+                missing_vehicle_fields.append(_('Model Year'))
+            if not (rec.registration_number or '').strip():
+                missing_vehicle_fields.append(_('Registration Number'))
+            if missing_vehicle_fields:
+                raise UserError(_(
+                    'Please fill in %s for Trade-In %s before assigning a Trade Employee.',
+                    ', '.join(missing_vehicle_fields),
+                    rec.name,
+                ))
             if not rec.trade_employee_id:
                 raise UserError(_('Please assign a Trade Employee before sending %s for inspection.', rec.name))
 
@@ -646,7 +797,15 @@ class AutomobileTradeIn(models.Model):
                     ', '.join(missing_inspection_fields),
                     rec.name,
                 ))
-            if not rec.attachment_ids and not rec.message_attachment_count:
+            has_any_doc = bool(
+                rec.attachment_ids
+                or rec.message_attachment_count
+                or rec.rc_pdf
+                or rec.insurance_pdf
+                or rec.fitness_pdf
+                or rec.pollution_certificate_pdf
+            )
+            if not has_any_doc:
                 raise UserError(_('Please upload at least one inspection document or photo before submitting %s.', rec.name))
             rec.with_context(skip_state_lock=True).write({'state': 'submitted'})
             rec.message_post(body=_('Trade-in documents submitted by %s for Inspector review. Record is now locked for employees.', self.env.user.name))
@@ -691,6 +850,7 @@ class AutomobileTradeIn(models.Model):
             'customer_id': self.partner_id.id,
             'driver_id': self.partner_id.id,
             'vin_sn': self.vin_number or False,
+            'engine_number': self.engine_number or False,
             'license_plate': self.registration_number.strip() if self.registration_number else False,
             'odometer': self.odometer_km or 0.0,
             'car_value': self.assessed_value or 0.0,
@@ -701,7 +861,12 @@ class AutomobileTradeIn(models.Model):
             veh_vals['parent_model_id'] = fleet_model.parent_model.id
         if self.vehicle_year:
             veh_vals['model_year'] = self.vehicle_year
-        vehicle = self.env['fleet.vehicle'].sudo().with_context(skip_fleet_product_sync=True).create(veh_vals)
+        vehicle = self.env['fleet.vehicle'].sudo().with_context(
+            skip_fleet_product_sync=True,
+            skip_auto_stock_receive=True,
+            allow_system_fleet_create=True,
+            allow_fleet_stage_transition=True,
+        ).create(veh_vals)
         self.with_context(skip_state_lock=True).write({'fleet_vehicle_id': vehicle.id})
         return vehicle
 
@@ -711,6 +876,41 @@ class AutomobileTradeIn(models.Model):
         report = self.env.ref('automobile_sales.action_report_trade_in_evaluation', raise_if_not_found=False)
         if template and report and report not in template.report_template_ids:
             template.sudo().write({'report_template_ids': [Command.link(report.id)]})
+
+    def _get_responsible_salesperson(self):
+        """Return the Salesperson responsible for the linked Sales Order (or Job Card)."""
+        self.ensure_one()
+        rec_sudo = self.sudo()
+        order = rec_sudo.sale_order_id or (rec_sudo.job_card_id.active_sale_order_id if rec_sudo.job_card_id else False)
+        if order and order.user_id:
+            return order.user_id
+        if rec_sudo.job_card_id and rec_sudo.job_card_id.user_id:
+            return rec_sudo.job_card_id.user_id
+        return self.env['res.users']
+
+    def _send_salesperson_trade_in_passed_email(self):
+        """Email the responsible Salesperson of the linked Sales Order / Job Card when Trade-In passes."""
+        template = self.env.ref('automobile_sales.mail_template_trade_in_passed_salesperson', raise_if_not_found=False)
+        for rec in self:
+            salesperson = rec._get_responsible_salesperson()
+            if not template or not salesperson:
+                continue
+            recipient_partner = salesperson.partner_id
+            target_email = salesperson.email or recipient_partner.email
+            if not target_email:
+                continue
+            rec.company_id._send_automobile_mail(
+                template,
+                rec.id,
+                recipient_partner=recipient_partner if recipient_partner.email else None,
+                email_to=None if recipient_partner.email else target_email,
+                sender_user=self.env.user,
+                force_send=False,
+            )
+            rec.sudo().message_post(body=_(
+                'Trade-In Passed notification email sent to responsible Salesperson %s.',
+                salesperson.name,
+            ))
 
     def action_pass_trade_in(self):
         """Execute workflow action: pass trade in."""
@@ -738,6 +938,7 @@ class AutomobileTradeIn(models.Model):
                     sender_user=self.env.user,
                     force_send=False,
                 )
+            rec._send_salesperson_trade_in_passed_email()
             rec.message_post(body=_(
                 'Trade-In %s PASSED by Inspector %s at value %s. Offer email with Accept/Reject options sent to customer.',
                 rec.name,
@@ -807,7 +1008,7 @@ class AutomobileTradeIn(models.Model):
                 })
                 vehicle = rec._ensure_trade_in_fleet_unit()
                 if vehicle:
-                    rec.message_post(body=_(
+                    rec.sudo().message_post(body=_(
                         'Customer %s ACCEPTED the Trade-In valuation of %s%s. Fleet Vehicle record %s created in Trade-In Yard.',
                         rec.partner_id.display_name,
                         rec.assessed_value,
@@ -815,7 +1016,7 @@ class AutomobileTradeIn(models.Model):
                         vehicle.display_name,
                     ))
                 else:
-                    rec.message_post(body=_(
+                    rec.sudo().message_post(body=_(
                         'Customer %s ACCEPTED the Trade-In valuation of %s%s.',
                         rec.partner_id.display_name,
                         rec.assessed_value,
@@ -827,7 +1028,7 @@ class AutomobileTradeIn(models.Model):
                     'customer_response_date': fields.Datetime.now(),
                     'customer_followup_action': 'none',
                 })
-                rec.message_post(body=_(
+                rec.sudo().message_post(body=_(
                     'Customer %s ACCEPTED the Trade-In rejection notice%s.',
                     rec.partner_id.display_name,
                     recorder_note,
@@ -889,6 +1090,7 @@ class AutomobileTradeIn(models.Model):
             'vehicle_year': self.vehicle_year,
             'registration_number': self.registration_number,
             'vin_number': self.vin_number,
+            'engine_number': self.engine_number,
             'odometer_km': self.odometer_km,
             'inspection_location': self.inspection_location,
             'inspection_datetime': self.inspection_datetime,
@@ -912,16 +1114,65 @@ class AutomobileTradeIn(models.Model):
             ).write(jc_vals)
         if new_trade_in.state == 'pending_inspection':
             new_trade_in._send_employee_inspection_email()
-        new_trade_in.message_post(body=_(
+        new_trade_in.sudo().message_post(body=_(
             'Re-examination Attempt #%s created from rejected Trade-In %s. Customer reason: %s',
             new_trade_in.attempt_number,
             self.name,
             reason,
         ))
-        self.message_post(body=_(
+        self.sudo().message_post(body=_(
             'Customer requested re-examination of the same vehicle. Created new Trade-In %s (Attempt #%s).',
             new_trade_in.name,
             new_trade_in.attempt_number,
+        ))
+        return new_trade_in
+
+    def _create_extra_trade_in_record(self, reason):
+        """Create a fresh Draft Trade-In record for another vehicle with Customer & Job Card pre-filled."""
+        self.ensure_one()
+        new_vals = {
+            'company_id': self.company_id.id,
+            'job_card_id': self.job_card_id.id if self.job_card_id else False,
+            'sale_order_id': self.sale_order_id.id if self.sale_order_id else False,
+            'partner_id': self.partner_id.id,
+            'inspector_id': self.inspector_id.id if self.inspector_id else self._default_inspector_id(),
+            'previous_trade_in_id': self.id,
+            'previous_trade_in_ids': [Command.set((self.previous_trade_in_ids | self).ids)],
+            'attempt_number': 1,
+            'state': 'draft',
+        }
+        new_trade_in = self.env['automobile.trade.in'].sudo().with_context(
+            skip_state_lock=True,
+            skip_job_card_vehicle_autofill=True,
+        ).create(new_vals)
+        if self.job_card_id:
+            jc_vals = {'trade_in_ids': [Command.link(new_trade_in.id)]}
+            if self.job_card_id.trade_in_id == self:
+                jc_vals['trade_in_id'] = new_trade_in.id
+            self.job_card_id.sudo().with_context(
+                skip_trade_in_intake_lock=True,
+                skip_state_lock=True,
+                skip_so_sync=True,
+            ).write(jc_vals)
+            self.job_card_id.sudo().message_post(body=_(
+                'Customer requested to trade in another vehicle after rejecting %s. Created new Draft Trade-In %s with Customer & Job Card pre-filled.',
+                self.name,
+                new_trade_in.name,
+            ))
+        new_trade_in.sudo().message_post(body=_(
+            'New Trade-In record created for another vehicle after customer rejected %s.\n'
+            'Customer: %s | Job Card: %s\nRejection Reason: %s\n'
+            'Please fill in the new vehicle details and assign a Trade Employee.',
+            self.name,
+            self.partner_id.display_name or '-',
+            self.job_card_id.name if self.job_card_id else '-',
+            reason,
+        ))
+        self.sudo().message_post(body=_(
+            'Customer requested to trade in another vehicle. Created new Draft Trade-In %s linked to Customer %s and Job Card %s.',
+            new_trade_in.name,
+            self.partner_id.display_name or '-',
+            self.job_card_id.name if self.job_card_id else '-',
         ))
         return new_trade_in
 
@@ -951,8 +1202,8 @@ class AutomobileTradeIn(models.Model):
                 reason,
             ),
         })
-        self.with_context(skip_state_lock=True).write({'extra_trade_in_call_event_id': event.id})
-        self.message_post(body=_(
+        self.sudo().with_context(skip_state_lock=True).write({'extra_trade_in_call_event_id': event.id})
+        self.sudo().message_post(body=_(
             'Scheduled Extra Trade-In Call Activity for Inspector %s with customer %s on %s (Event: %s).',
             inspector.name if inspector else '-',
             self.partner_id.display_name or '-',
@@ -980,7 +1231,7 @@ class AutomobileTradeIn(models.Model):
                 'customer_rejection_reason': clean_reason,
                 'customer_followup_action': followup_action,
             })
-            rec.message_post(body=_(
+            rec.sudo().message_post(body=_(
                 'Customer %s REJECTED the Trade-In valuation offer%s.\nReason: %s\nFollow-Up: %s',
                 rec.partner_id.display_name,
                 recorder_note,
@@ -998,6 +1249,7 @@ class AutomobileTradeIn(models.Model):
             if followup_action == 're_examine':
                 rec._create_reexamination_trade_in(clean_reason)
             elif followup_action == 'extra_trade_in':
+                rec._create_extra_trade_in_record(clean_reason)
                 rec._schedule_extra_trade_in_call_activity(
                     clean_reason,
                     preferred_call_datetime=preferred_call_datetime,
@@ -1005,15 +1257,20 @@ class AutomobileTradeIn(models.Model):
         return True
 
     def action_view_reexaminations(self):
-        """Open window action for reexaminations."""
+        """Open window action for follow-up / re-examination trade-ins."""
         self.ensure_one()
-        return {
-            'name': _('Re-Examination Attempts'),
+        followups = self.search([('previous_trade_in_id', '=', self.id)])
+        action = {
+            'name': _('Follow-Up Trade-Ins'),
             'type': 'ir.actions.act_window',
             'res_model': 'automobile.trade.in',
             'view_mode': 'list,form',
             'domain': [('previous_trade_in_id', '=', self.id)],
         }
+        if len(followups) == 1:
+            action['view_mode'] = 'form'
+            action['res_id'] = followups.id
+        return action
 
     def action_cancel(self):
         """Execute workflow action: cancel."""

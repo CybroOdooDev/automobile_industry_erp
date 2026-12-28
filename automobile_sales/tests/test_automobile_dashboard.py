@@ -34,7 +34,7 @@ class TestAutomobileDashboard(TransactionCase):
         cls.user_quality = _make_user('dash_quality', 'group_quality_team')
         cls.user_quality_insp = _make_user('dash_quality_insp', 'group_quality_inspector')
         cls.user_rto = _make_user('dash_rto', 'group_rto_registration')
-        cls.user_fleet = _make_user('dash_fleet', 'group_automobile_fleet_mrp')
+        cls.user_fleet = _make_user('dash_fleet', 'group_automobile_inventory_manager')
         cls.user_admin = _make_user('dash_admin', 'group_automobile_admin')
 
         cls.customer = cls.env['res.partner'].create({'name': 'Dashboard Buyer', 'email': 'dbuyer@example.com'})
@@ -103,11 +103,7 @@ class TestAutomobileDashboard(TransactionCase):
             'vehicle_product_id': cls.var_sedan.product_id.id,
             'company_id': cls.company.id,
         })
-        cls.emp_1 = cls.env['hr.employee'].create({
-            'name': 'Dash Rep 1',
-            'user_id': cls.user_sales_1.id,
-            'company_id': cls.company.id,
-        })
+        cls.emp_1 = cls.user_sales_1
         cls.test_drive_exc = cls.env['automobile.test.drive'].create({
             'partner_id': cls.customer.id,
             'lead_id': cls.lead_1.id,

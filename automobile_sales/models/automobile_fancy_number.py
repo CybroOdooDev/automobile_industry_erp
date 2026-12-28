@@ -3,6 +3,8 @@
 import base64
 import binascii
 
+from lxml import etree
+
 from odoo import api, fields, models, _
 from odoo.exceptions import AccessError, UserError, ValidationError
 
@@ -157,8 +159,9 @@ class AutomobileFancyNumber(models.Model):
         help='Upload the official RTO Fancy Number Allotment Letter (PDF); required before marking the status Allotted.',
     )
     fancy_allotment_filename = fields.Char(string='Allotment Letter Filename', copy=False)
-    notes = fields.Text(string='Notes', copy=False, tracking=True)
+    notes = fields.Html(string='Notes', copy=False, tracking=True)
     is_editable = fields.Boolean(compute='_compute_is_editable')
+    can_manage_fancy = fields.Boolean(compute='_compute_is_editable')
 
     @api.onchange('rto_id')
     def _onchange_rto_id(self):
@@ -178,15 +181,59 @@ class AutomobileFancyNumber(models.Model):
             if rec.rto_id.fancy_number_fee and not rec.fancy_number_fee:
                 rec.fancy_number_fee = rec.rto_id.fancy_number_fee
 
+    def _is_rto_officer_user(self):
+        """Return True if current user is an RTO Registration Officer (not Sales Manager, unless Admin/System)."""
+        if self.env.su:
+            return True
+        user = self.env.user
+        is_rto = user.has_group('automobile_sales.group_rto_registration')
+        is_sales_mgr = user.has_group('automobile_sales.group_automobile_sales_manager')
+        is_admin = user.has_group('automobile_sales.group_automobile_admin') or user.has_group('base.group_system')
+        return bool((is_rto and not is_sales_mgr) or is_admin)
+
+    @api.depends('state', 'rto_state', 'rto_id')
+    @api.depends_context('uid')
     def _compute_is_editable(self):
-        """Compute is editable."""
-        is_rto = self.env.user.has_group('automobile_sales.group_rto_registration')
+        """Compute editable flags; Sales Manager has view-only access."""
+        is_rto_officer = self._is_rto_officer_user()
         for rec in self:
+            rec.can_manage_fancy = is_rto_officer
             rec.is_editable = (
-                is_rto
-                and rec.rto_state in _FANCY_EDITABLE_RTO_STATES
+                is_rto_officer
+                and (not rec.rto_id or rec.rto_state in _FANCY_EDITABLE_RTO_STATES)
                 and rec.state in ('requested', 'auction_pending')
             )
+
+    @api.model
+    def _restrict_fancy_view_for_readonly_user(self, arch):
+        """Force read-only (no create/edit/delete) on Fancy Number views for non-RTO-officer users (including Sales Manager)."""
+        if not arch or self._is_rto_officer_user():
+            return arch
+        doc = etree.fromstring(arch)
+        if doc.tag in ('form', 'list', 'tree', 'kanban'):
+            doc.set('create', '0')
+            doc.set('edit', '0')
+            doc.set('delete', '0')
+        return etree.tostring(doc, encoding='unicode')
+
+    @api.model
+    def get_view(self, view_id=None, view_type='form', **options):
+        """Enforce read-only view attributes for view-only users (such as Sales Manager)."""
+        res = super().get_view(view_id=view_id, view_type=view_type, **options)
+        if res and res.get('arch') and view_type in ('form', 'list', 'kanban'):
+            res['arch'] = self._restrict_fancy_view_for_readonly_user(res['arch'])
+        return res
+
+    @api.model
+    def get_views(self, views, options=None):
+        """Enforce read-only view attributes across list/kanban/form for view-only users."""
+        res = super().get_views(views, options=options)
+        if not self._is_rto_officer_user():
+            for view_type in ('list', 'kanban', 'form'):
+                view_info = res.get('views', {}).get(view_type)
+                if view_info and view_info.get('arch'):
+                    view_info['arch'] = self._restrict_fancy_view_for_readonly_user(view_info['arch'])
+        return res
 
     @staticmethod
     def _normalize_vals(vals):
@@ -257,13 +304,15 @@ class AutomobileFancyNumber(models.Model):
         self._validate_allotment_pdf()
 
     def _check_rto_group(self):
-        """Validate constraints on rto group."""
-        if not self.env.user.has_group('automobile_sales.group_rto_registration'):
-            raise AccessError(_('Only RTO Registration Team members can manage Fancy Number Requests.'))
+        """Validate constraints on rto group; Sales Managers have view-only access."""
+        if not self._is_rto_officer_user():
+            raise AccessError(_('Only RTO Registration Team members can manage Fancy Number Requests. Sales Managers have view-only access.'))
 
     @api.model_create_multi
     def create(self, vals_list):
         """Create records with automobile dealership defaults and validations."""
+        if not self.env.su and not self.env.context.get('skip_state_lock'):
+            self._check_rto_group()
         Rto = self.env['automobile.rto.registration'].sudo()
         cleaned = []
         seen_orders = set()
@@ -273,10 +322,11 @@ class AutomobileFancyNumber(models.Model):
                 vals['fancy_allotment_filename'] = False
             if vals.get('rto_id'):
                 rto = Rto.browse(vals['rto_id'])
-                if rto.state == 'cancelled':
+                if rto.state not in _FANCY_EDITABLE_RTO_STATES:
                     raise ValidationError(_(
-                        'Cannot create a Fancy Number Request for cancelled RTO Registration %s.',
+                        'Cannot create a Fancy Number Request for RTO Registration %s in state %s.',
                         rto.name,
+                        rto.state,
                     ))
                 if rto.sale_order_id:
                     if rto.sale_order_id.id in seen_orders:
@@ -298,7 +348,76 @@ class AutomobileFancyNumber(models.Model):
             if not vals.get('name') or vals.get('name') == _('New'):
                 vals['name'] = self.env['ir.sequence'].next_by_code('automobile.fancy.number') or _('New')
             cleaned.append(vals)
-        return super().create(cleaned)
+        records = super().create(cleaned)
+        for rec in records.filtered('rto_id'):
+            rto = rec.sudo().rto_id
+            rto_updates = {}
+            if not rto.is_fancy_number:
+                rto_updates['is_fancy_number'] = True
+            if rto.fancy_number_id != rec:
+                rto_updates['fancy_number_id'] = rec.id
+            if rto_updates:
+                rto.with_context(skip_state_lock=True).write(rto_updates)
+        if not self.env.context.get('install_mode') and not self.env.context.get('skip_fancy_rto_notify'):
+            records._notify_rto_new_fancy_number()
+        return records
+
+    def _get_rto_notification_users(self):
+        """Return RTO Officer user(s) to notify when a Fancy Number Request is created."""
+        self.ensure_one()
+        rto = self.sudo().rto_id
+        if rto and rto.rto_user_id and rto.rto_user_id.active:
+            return rto.rto_user_id
+        if rto:
+            officer = rto._get_assigned_rto_officer()
+            if officer:
+                return officer
+        rto_group = self.env.ref('automobile_sales.group_rto_registration', raise_if_not_found=False)
+        if rto_group:
+            candidates = self.env['res.users'].sudo().search([
+                ('active', '=', True),
+                ('share', '=', False),
+                ('all_group_ids', 'in', [rto_group.id]),
+            ], order='id asc')
+            dedicated = candidates.filtered(
+                lambda u: not u._is_system() and not u.has_group('automobile_sales.group_automobile_sales_manager')
+            )
+            return dedicated or candidates
+        return self.env['res.users']
+
+    def _notify_rto_new_fancy_number(self):
+        """Email the RTO Registration Officer(s) when a new Fancy Number Request is created."""
+        template = self.env.ref('automobile_sales.mail_template_fancy_number_created_rto', raise_if_not_found=False)
+        if not template:
+            return False
+        for rec in self:
+            rto_users = rec._get_rto_notification_users()
+            emailed_names = []
+            company = rec.sudo().company_id or self.env.company
+            for rto_user in rto_users:
+                partner = rto_user.partner_id
+                target_email = (rto_user.email or (partner.email if partner else '') or '').strip()
+                if not target_email:
+                    continue
+                company._send_automobile_mail(
+                    template,
+                    rec.id,
+                    recipient_partner=partner if (partner and partner.email) else None,
+                    email_to=None if (partner and partner.email) else target_email,
+                    sender_user=self.env.user,
+                    force_send=False,
+                )
+                emailed_names.append(rto_user.name)
+            if emailed_names:
+                msg = _(
+                    'Fancy Number Request %s created. Notification email sent to RTO Officer(s): %s.',
+                    rec.name,
+                    ', '.join(emailed_names),
+                )
+                rec.sudo().message_post(body=msg)
+                if rec.sudo().rto_id:
+                    rec.sudo().rto_id.message_post(body=msg)
+        return True
 
     def copy(self, default=None):
         """Handle copy."""
@@ -331,7 +450,9 @@ class AutomobileFancyNumber(models.Model):
 
     @api.ondelete(at_uninstall=False)
     def _unlink_draft_only(self):
-        """Enforce deletion rule: draft only."""
+        """Enforce deletion rule: RTO/Admin only and draft only."""
+        if not self.env.su:
+            self._check_rto_group()
         for rec in self:
             if rec.rto_state not in _FANCY_EDITABLE_RTO_STATES or rec.state == 'allotted':
                 raise UserError(_(

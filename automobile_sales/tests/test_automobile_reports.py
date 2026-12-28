@@ -455,8 +455,20 @@ class TestAutomobileReports(TransactionCase):
             'license_plate': 'KL-07-DM-102',
             'odometer': 2000.0,
         })
-        emp1 = self.env['hr.employee'].create({'name': 'Test Drive Rep One', 'company_id': self.company.id})
-        emp2 = self.env['hr.employee'].create({'name': 'Test Drive Rep Two', 'company_id': self.company.id})
+        emp1 = self.env['res.users'].with_context(no_reset_password=True).create({
+            'name': 'Test Drive Rep One',
+            'login': 'td_rep_one',
+            'email': 'td_rep_one@example.com',
+            'company_id': self.company.id,
+            'company_ids': [Command.set([self.company.id])],
+        })
+        emp2 = self.env['res.users'].with_context(no_reset_password=True).create({
+            'name': 'Test Drive Rep Two',
+            'login': 'td_rep_two',
+            'email': 'td_rep_two@example.com',
+            'company_id': self.company.id,
+            'company_ids': [Command.set([self.company.id])],
+        })
 
         td_model = self.env['automobile.test.drive'].sudo()
         td_1 = td_model.create({
@@ -494,10 +506,8 @@ class TestAutomobileReports(TransactionCase):
         parser_name = 'report.automobile_sales.report_automobile_test_drive'
 
         # Demo-vehicle-only domain enforced on fleet_vehicle_id field
-        self.assertEqual(
-            Wizard._fields['fleet_vehicle_id'].domain,
-            "[('vehicle_role', '=', 'demo_test_drive')]",
-        )
+        fleet_domain = Wizard._fields['fleet_vehicle_id']._description_domain(Wizard.env)
+        self.assertIn(('vehicle_role', '=', 'demo_test_drive'), fleet_domain)
         wiz_arch = Wizard.get_view(view_type='form')['arch']
         for fname in (
             'partner_id',
@@ -556,7 +566,13 @@ class TestAutomobileReports(TransactionCase):
 
     def test_09_inline_print_bindings_and_qweb_pdf_renders(self):
         """All Tier A models expose inline Print bindings and render valid QWeb reports."""
-        emp = self.env['hr.employee'].create({'name': 'Test Drive Rep', 'company_id': self.company.id})
+        emp = self.env['res.users'].with_context(no_reset_password=True).create({
+            'name': 'Test Drive Rep',
+            'login': 'td_rep_inline',
+            'email': 'td_rep_inline@example.com',
+            'company_id': self.company.id,
+            'company_ids': [Command.set([self.company.id])],
+        })
         demo_v = self.env['fleet.vehicle'].create({
             'model_id': self.fleet_model.id,
             'vehicle_role': 'demo_test_drive',

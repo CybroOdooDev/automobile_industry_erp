@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 
-from odoo import fields, models, _
+from odoo import api, fields, models, _
 
 
 class AutomobileJobCardReportWizard(models.TransientModel):
@@ -15,11 +15,19 @@ class AutomobileJobCardReportWizard(models.TransientModel):
     _report_xmlid = 'automobile_sales.action_report_automobile_job_card'
     _report_file_prefix = 'job_card_report'
 
-    partner_id = fields.Many2one('res.partner', string='Customer')
+    partner_id = fields.Many2one(
+        'res.partner',
+        string='Customer',
+        domain=lambda self: self._get_existing_record_domain('automobile_job_card', 'partner_id'),
+    )
     user_id = fields.Many2one(
         'res.users',
-        string='Salesperson / Assigned Employee',
-        domain="[('share', '=', False)]",
+        string='Salesperson',
+        domain=lambda self: self._get_group_user_domain(
+            'automobile_sales.group_automobile_salesperson',
+            table_sql='automobile_job_card',
+            col_sql='user_id',
+        ),
     )
     state = fields.Selection(
         selection=[
@@ -31,6 +39,20 @@ class AutomobileJobCardReportWizard(models.TransientModel):
         ],
         string='Status',
     )
+
+    @api.model
+    def _get_vehicle_filter_source(self):
+        return (
+            "automobile_job_card jc "
+            "LEFT JOIN fleet_vehicle_model fvm ON fvm.id = jc.fleet_model_id "
+            "LEFT JOIN product_product pp ON pp.id = jc.vehicle_product_id "
+            "LEFT JOIN fleet_vehicle_model fvm_p ON fvm_p.id = pp.fleet_model_id",
+            ('jc.parent_fleet_model_id', 'fvm.parent_model', 'jc.fleet_model_id', 'fvm_p.parent_model'),
+            ('jc.fleet_model_id', 'pp.fleet_model_id'),
+            None,
+            'jc.company_id',
+            False,
+        )
 
     def _get_specific_filename_parts(self):
         """Return specific filename parts."""
