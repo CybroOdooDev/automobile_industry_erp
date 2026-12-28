@@ -98,7 +98,7 @@
         'demo/hr_employee_demo.xml',
         'demo/res_partner_demo.xml',
         'demo/res_company_demo.xml',
-        'demo/automobile_vehicle_insurance_demo.xml',
+        'demo/automobile_vehicle_insurance_demo.xml', 
         'demo/automobile_vehicle_insurance_line_demo.xml',
         'demo/fleet_vehicle_model_brand_demo.xml',
         'demo/fleet_vehicle_model_demo.xml',

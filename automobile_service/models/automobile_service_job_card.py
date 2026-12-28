@@ -349,7 +349,7 @@ class AutomobileServiceJobCard(models.Model):
     )
     inspection_count = fields.Integer(compute='_compute_counts')
     repair_order_count = fields.Integer(compute='_compute_counts')
-    invoice_count = fields.Integer(compute='_compute_counts', compute_sudo=True)
+    invoice_count = fields.Integer(compute='_compute_invoice_count', compute_sudo=True)
     notes = fields.Text(string='Workshop & Estimate Notes')
 
     # 5. Compute methods
@@ -429,11 +429,15 @@ class AutomobileServiceJobCard(models.Model):
             else:
                 job.payment_status = 'invoiced_unpaid'
 
-    @api.depends('inspection_ids', 'repair_order_ids', 'repair_order_ids.invoice_ids')
+    @api.depends('inspection_ids', 'repair_order_ids')
     def _compute_counts(self):
         for job in self:
             job.inspection_count = len(job.inspection_ids)
             job.repair_order_count = len(job.repair_order_ids)
+
+    @api.depends('repair_order_ids.invoice_ids')
+    def _compute_invoice_count(self):
+        for job in self:
             job.invoice_count = len(job.invoice_ids)
 
     # 6. Selection methods

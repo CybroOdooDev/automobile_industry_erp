@@ -53,10 +53,18 @@ after-sales vehicle servicing inside the Automobile Dealership app:
         'views/fleet_vehicle_views.xml',
         'views/repair_order_views.xml',
         'views/res_config_settings_views.xml',
+        'views/automobile_vehicle_hierarchy_views.xml',
         'views/automobile_service_menus.xml',
         'report/automobile_service_job_card_reports.xml',
         'report/automobile_service_job_card_templates.xml',
     ],
+    'assets': {
+        'web.assets_backend': [
+            'automobile_service/static/src/hierarchy/vehicle_hierarchy.scss',
+            'automobile_service/static/src/hierarchy/vehicle_hierarchy.js',
+            'automobile_service/static/src/hierarchy/vehicle_hierarchy.xml',
+        ],
+    },
     'demo': [
         'data/automobile_service_demo.xml',
     ],
