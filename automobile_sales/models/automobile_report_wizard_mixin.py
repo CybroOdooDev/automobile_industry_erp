@@ -37,6 +37,81 @@ class AutomobileReportWizardMixin(models.AbstractModel):
     _report_xmlid = ''
     _report_file_prefix = 'dealership_report'
 
+    @api.model
+    def _get_existing_field_ids(
+        self,
+        table_sql,
+        col_sql,
+        extra_where=None,
+        company_col='company_id',
+        allow_false_company=False,
+    ):
+        """Return distinct non-null IDs from table_sql.col_sql scoped to allowed companies."""
+        allowed_ids = tuple(self.env.companies.ids) or (0,)
+        where_parts = [f'{col_sql} IS NOT NULL']
+        params = []
+        if company_col:
+            if allow_false_company:
+                where_parts.append(f'({company_col} IN %s OR {company_col} IS NULL)')
+            else:
+                where_parts.append(f'{company_col} IN %s')
+            params.append(allowed_ids)
+        if extra_where:
+            where_parts.append(extra_where)
+        query = f"SELECT DISTINCT {col_sql} FROM {table_sql} WHERE {' AND '.join(where_parts)}"
+        self.env.cr.execute(query, params)
+        return [row[0] for row in self.env.cr.fetchall() if row[0]]
+
+    @api.model
+    def _get_existing_record_domain(
+        self,
+        table_sql,
+        col_sql,
+        extra_where=None,
+        company_col='company_id',
+        allow_false_company=False,
+        extra_domain=None,
+    ):
+        """Return a domain restricted to IDs that exist on at least one record in table_sql."""
+        ids = self._get_existing_field_ids(
+            table_sql,
+            col_sql,
+            extra_where=extra_where,
+            company_col=company_col,
+            allow_false_company=allow_false_company,
+        )
+        domain = [('id', 'in', ids)]
+        if extra_domain:
+            domain = list(extra_domain) + domain
+        return domain
+
+    @api.model
+    def _get_group_user_domain(
+        self,
+        group_xmlid,
+        table_sql=None,
+        col_sql=None,
+        extra_where=None,
+        company_col='company_id',
+        allow_false_company=False,
+    ):
+        """Return a res.users domain restricted to internal users in group_xmlid (and optionally existing in table_sql)."""
+        group = self.env.ref(group_xmlid, raise_if_not_found=False)
+        if group:
+            domain = [('share', '=', False), ('all_group_ids', 'in', [group.id])]
+        else:
+            domain = [('share', '=', False)]
+        if table_sql and col_sql:
+            ids = self._get_existing_field_ids(
+                table_sql,
+                col_sql,
+                extra_where=extra_where,
+                company_col=company_col,
+                allow_false_company=allow_false_company,
+            )
+            domain.append(('id', 'in', ids))
+        return domain
+
     @api.constrains('date_from', 'date_to')
     def _check_date_range(self):
         """Ensure Date From is not after Date To."""
@@ -479,15 +554,71 @@ class AutomobileVehicleReportFilterMixin(models.AbstractModel):
     vehicle_model_id = fields.Many2one(
         'fleet.vehicle.model',
         string='Vehicle Model',
-        domain="[('parent_model', '=', False)]",
+        domain=lambda self: self._get_vehicle_model_domain(),
         help='Filter report records by Parent Vehicle Model.',
     )
     vehicle_variant_id = fields.Many2one(
         'fleet.vehicle.model',
         string='Vehicle Variant',
-        domain="[('parent_model', '!=', False), ('parent_model', '=', vehicle_model_id)]",
+        domain=lambda self: self._get_vehicle_variant_domain(),
         help='Filter report records by Vehicle Variant of the selected Vehicle Model.',
     )
+
+    @api.model
+    def _get_vehicle_filter_source(self):
+        """Override in report wizards to return (from_sql, model_exprs, variant_exprs, extra_where, company_col, allow_false_company)."""
+        return None
+
+    @api.model
+    def _query_existing_vehicle_ids(self, is_variant=False):
+        """Return distinct existing parent model IDs (or child variant IDs) referenced by the report's target table."""
+        source = self._get_vehicle_filter_source()
+        if not source:
+            return None
+        from_sql, model_exprs, variant_exprs, extra_where, company_col, allow_false_company = source
+        exprs = variant_exprs if is_variant else model_exprs
+        if not exprs:
+            return []
+        allowed_ids = tuple(self.env.companies.ids) or (0,)
+        base_where = []
+        base_params = []
+        if company_col:
+            if allow_false_company:
+                base_where.append(f'({company_col} IN %s OR {company_col} IS NULL)')
+            else:
+                base_where.append(f'{company_col} IN %s')
+            base_params.append(allowed_ids)
+        if extra_where:
+            base_where.append(extra_where)
+        unions = []
+        params = []
+        for expr in exprs:
+            conds = [f'{expr} IS NOT NULL'] + base_where
+            unions.append(f"SELECT {expr} AS mid FROM {from_sql} WHERE {' AND '.join(conds)}")
+            params.extend(base_params)
+        parent_check = 'm.parent_model IS NOT NULL' if is_variant else 'm.parent_model IS NULL'
+        query = (
+            f"SELECT DISTINCT m.id FROM ({' UNION '.join(unions)}) src "
+            f"JOIN fleet_vehicle_model m ON m.id = src.mid WHERE {parent_check}"
+        )
+        self.env.cr.execute(query, params)
+        return [row[0] for row in self.env.cr.fetchall() if row[0]]
+
+    @api.model
+    def _get_vehicle_model_domain(self):
+        """Return domain restricting Vehicle Model dropdown to parent models that have records in this report."""
+        ids = self._query_existing_vehicle_ids(is_variant=False)
+        if ids is None:
+            return [('parent_model', '=', False)]
+        return [('parent_model', '=', False), ('id', 'in', ids)]
+
+    @api.model
+    def _get_vehicle_variant_domain(self):
+        """Return string domain restricting Vehicle Variant dropdown to child variants of selected model with existing records."""
+        ids = self._query_existing_vehicle_ids(is_variant=True)
+        if ids is None:
+            return "[('parent_model', '!=', False), ('parent_model', '=', vehicle_model_id)]"
+        return f"[('parent_model', '!=', False), ('parent_model', '=', vehicle_model_id), ('id', 'in', {ids})]"
 
     @api.onchange('vehicle_model_id')
     def _onchange_vehicle_model_id(self):

@@ -150,6 +150,7 @@
                             <field name="vehicle_year" required="1"  readonly="state not in ('draft', 'pending_inspection') or not is_editable"/>
                             <field name="registration_number" required="1" readonly="state not in ('draft', 'pending_inspection') or not is_editable" placeholder="e.g. KL-07-AB-1234"/>
                             <field name="vin_number" required="state == 'pending_inspection'" readonly="state not in ('draft', 'pending_inspection') or not is_editable" placeholder="VIN / Chassis No."/>
+                            <field name="engine_number" readonly="state not in ('draft', 'pending_inspection') or not is_editable" placeholder="Engine No."/>
                             <field name="odometer_km" required="state == 'pending_inspection'" readonly="state not in ('draft', 'pending_inspection') or not is_editable"/>
                             <field name="expected_value" widget="monetary" options="{'currency_field': 'currency_id'}" readonly="state != 'draft' or not is_editable"/>
                             <field name="assessed_value" widget="monetary" options="{'currency_field': 'currency_id'}" groups="automobile_sales.group_trade_in_inspector,automobile_sales.group_trade_employee" required="state in ('pending_inspection', 'submitted')" readonly="state not in ('pending_inspection', 'submitted') or not is_editable"/>
@@ -157,6 +158,34 @@
                     </group>
                     <notebook>
                         <page string="Inspection Evidence &amp; Remarks" name="page_evidence">
+                            <group>
+                                <group string="RC &amp; Insurance">
+                                    <field name="rc_filename" invisible="1"/>
+                                    <field name="rc_pdf"
+                                           filename="rc_filename"
+                                           readonly="state not in ('draft', 'pending_inspection') or not is_editable"/>
+                                    <field name="insurance_filename" invisible="1"/>
+                                    <field name="insurance_pdf"
+                                           filename="insurance_filename"
+                                           readonly="state not in ('draft', 'pending_inspection') or not is_editable"/>
+                                    <field name="insurance_expiry_date"
+                                           readonly="state not in ('draft', 'pending_inspection') or not is_editable"/>
+                                </group>
+                                <group string="Fitness &amp; Pollution Certificates">
+                                    <field name="fitness_filename" invisible="1"/>
+                                    <field name="fitness_pdf"
+                                           filename="fitness_filename"
+                                           readonly="state not in ('draft', 'pending_inspection') or not is_editable"/>
+                                    <field name="fitness_end_date"
+                                           readonly="state not in ('draft', 'pending_inspection') or not is_editable"/>
+                                    <field name="pollution_certificate_filename" invisible="1"/>
+                                    <field name="pollution_certificate_pdf"
+                                           filename="pollution_certificate_filename"
+                                           readonly="state not in ('draft', 'pending_inspection') or not is_editable"/>
+                                    <field name="pollution_certificate_end_date"
+                                           readonly="state not in ('draft', 'pending_inspection') or not is_editable"/>
+                                </group>
+                            </group>
                             <group>
                                 <group string="Documents &amp; Photos">
                                     <field name="attachment_ids" widget="many2many_binary" readonly="state not in ('draft', 'pending_inspection') or not is_editable"/>
@@ -197,6 +226,9 @@
                 <field name="inspection_location" optional="show"/>
                 <field name="inspection_datetime" optional="show"/>
                 <field name="trade_employee_id" widget="many2one_avatar_user"/>
+                <field name="insurance_expiry_date" optional="hide"/>
+                <field name="fitness_end_date" optional="hide"/>
+                <field name="pollution_certificate_end_date" optional="hide"/>
                 <field name="attempt_number" optional="hide"/>
                 <field name="assessed_value" widget="monetary" options="{'currency_field': 'currency_id'}"/>
                 <field name="customer_followup_action" optional="hide"/>
@@ -222,6 +254,7 @@
                 <field name="trade_in_model"/>
                 <field name="registration_number"/>
                 <field name="vin_number"/>
+                <field name="engine_number"/>
                 <filter string="Draft" name="draft" domain="[('state', '=', 'draft')]"/>
                 <filter string="Pending Inspection" name="pending_inspection" domain="[('state', '=', 'pending_inspection')]"/>
                 <filter string="Submitted" name="submitted" domain="[('state', '=', 'submitted')]"/>

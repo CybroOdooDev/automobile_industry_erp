@@ -91,13 +91,13 @@
                             type="object"
                             class="btn-warning"
                             groups="automobile_sales.group_automobile_inventory_manager,automobile_sales.group_automobile_admin,base.group_system"
-                            invisible="state not in ('pending', 'waiting_stock') or is_in_stock"/>
+                            invisible="state not in ('pending', 'waiting_stock') or is_in_stock or (not fleet_model_id and not vehicle_product_id)"/>
                     <button name="action_create_purchase_order"
                             string="Create Purchase Order"
                             type="object"
                             class="btn-primary"
                             groups="automobile_sales.group_automobile_inventory_manager,automobile_sales.group_automobile_admin,base.group_system"
-                            invisible="state not in ('pending', 'waiting_stock') or is_in_stock"/>
+                            invisible="state not in ('pending', 'waiting_stock') or is_in_stock or (not fleet_model_id and not vehicle_product_id)"/>
                     <button name="action_refresh_stock"
                             string="Check Showroom Stock"
                             type="object"
@@ -179,7 +179,7 @@
                                 type="object"
                                 class="oe_stat_button"
                                 icon="build"
-                                groups="automobile_sales.group_automobile_salesperson,automobile_sales.group_quality_team,automobile_sales.group_quality_inspector,automobile_sales.group_automobile_sales_manager,automobile_sales.group_automobile_inventory_manager,automobile_sales.group_automobile_admin,stock.group_stock_user,base.group_system"
+                                groups="automobile_sales.group_service_employee,automobile_sales.group_service_manager,automobile_sales.group_automobile_salesperson,automobile_sales.group_quality_team,automobile_sales.group_quality_inspector,automobile_sales.group_automobile_sales_manager,automobile_sales.group_automobile_admin,base.group_system"
                                 invisible="not customisation_repair_id">
                             <div class="o_stat_info">
                                 <span class="o_stat_text">Customisation</span>
@@ -200,7 +200,7 @@
                     <field name="available_fleet_count" invisible="1"/>
 
                     <div class="alert alert-danger mb-3" role="alert"
-                         invisible="state in ('allotted', 'cancelled') or is_in_stock">
+                         invisible="state in ('allotted', 'cancelled') or is_in_stock or (not fleet_model_id and not vehicle_product_id)">
                         <strong>Out of Showroom Stock:</strong>
                         No vehicle matching this customer's model &amp; variant is currently in <strong>In Showroom Stock</strong>.
                         An out-of-stock email and customer Call activity have been triggered. Use <strong>Create Purchase Order</strong> to procure a unit from the vendor.
@@ -217,10 +217,7 @@
                                    required="1"
                                    readonly="state in ('allotted', 'cancelled')"
                                    force_save="1"/>
-                            <field name="sale_order_id"
-                                   readonly="state in ('allotted', 'cancelled')"
-                                   options="{'no_create': True, 'no_create_edit': True}"
-                                   placeholder="Optional — auto-fills vehicle details when selected"/>
+
                             <field name="customer_phone" readonly="1"/>
                             <field name="customer_email" readonly="1"/>
                             <field name="salesperson_id" widget="many2one_avatar_user" readonly="1" invisible="not sale_order_id"/>
@@ -236,7 +233,7 @@
                                    force_save="1"/>
                             <field name="vehicle_product_id"
                                    required="1"
-                                   readonly="state in ('allotted', 'cancelled') or bool(sale_order_id)"
+                                   readonly="1"
                                    options="{'no_create': True, 'no_create_edit': True}"
                                    force_save="1"/>
                             <field name="allotment_type" readonly="1"/>
@@ -244,10 +241,15 @@
                                    readonly="1"
                                    groups="automobile_sales.group_quality_team,automobile_sales.group_automobile_salesperson,automobile_sales.group_automobile_sales_manager,automobile_sales.group_automobile_admin,base.group_system"
                                    invisible="not source_pdi_id"/>
+                               <field name="sale_order_id"
+                                   readonly="state in ('allotted', 'cancelled')"
+                                   options="{'no_create': True, 'no_create_edit': True}"
+                                   placeholder="Optional — auto-fills vehicle details when selected"/>
                         </group>
                         <group string="Vehicle Allotment &amp; Procurement">
                             <field name="fleet_vehicle_id"
-                                   readonly="state in ('allotted', 'cancelled')"
+                                   readonly="1"
+                                   force_save="1"
                                    options="{'no_create': True, 'no_create_edit': True}"/>
                             <field name="vin_sn" readonly="1" invisible="not fleet_vehicle_id"/>
                             <field name="engine_number" readonly="1" invisible="not fleet_vehicle_id"/>
@@ -268,7 +270,8 @@
                         <page string="Available Showroom Stock Vehicles" name="page_available_fleet"
                               invisible="state in ('allotted', 'cancelled')">
                             <field name="available_fleet_vehicle_ids" readonly="1" nolabel="1">
-                                <list create="false" edit="false" delete="false">
+                                <list create="false" edit="false" delete="false" decoration-success="id == parent.fleet_vehicle_id">
+                                    <field name="id" column_invisible="True"/>
                                     <field name="name"/>
                                     <field name="model_id"/>
                                     <field name="product_id"/>
@@ -277,27 +280,16 @@
                                     <field name="color"/>
                                     <field name="state_id" string="Stage"/>
                                     <field name="acquisition_date"/>
+                                    <button name="action_select_for_allotment"
+                                            string="Allot"
+                                            type="object"
+                                            class="btn-link"
+                                            icon="fa-check"
+                                            groups="automobile_sales.group_automobile_inventory_manager,automobile_sales.group_automobile_admin,base.group_system"
+                                            context="{'allotment_id': parent.id}"
+                                            invisible="parent.state in ('allotted', 'cancelled') or id == parent.fleet_vehicle_id"/>
                                 </list>
                             </field>
-                        </page>
-                        <page string="Linked Operational Records" name="page_linked_records"
-                              invisible="state != 'allotted'">
-                            <group>
-                                <group>
-                                    <field name="picking_id" readonly="1"/>
-                                    <field name="pdi_id" readonly="1"
-                                           groups="automobile_sales.group_quality_team,automobile_sales.group_automobile_salesperson,automobile_sales.group_automobile_sales_manager,automobile_sales.group_automobile_admin,base.group_system"/>
-                                    <field name="customisation_repair_id" readonly="1"
-                                           invisible="not customisation_repair_id"
-                                           groups="automobile_sales.group_automobile_salesperson,automobile_sales.group_quality_team,automobile_sales.group_quality_inspector,automobile_sales.group_automobile_sales_manager,automobile_sales.group_automobile_inventory_manager,automobile_sales.group_automobile_admin,stock.group_stock_user,base.group_system"/>
-                                </group>
-                                <group>
-                                    <field name="insurance_policy_id" readonly="1"
-                                           groups="automobile_sales.group_automobile_salesperson,automobile_sales.group_automobile_sales_manager,automobile_sales.group_automobile_admin,base.group_system"/>
-                                    <field name="rto_id" readonly="1"
-                                           groups="automobile_sales.group_rto_registration,automobile_sales.group_automobile_salesperson,automobile_sales.group_automobile_sales_manager,automobile_sales.group_quality_inspector,automobile_sales.group_automobile_admin,base.group_system"/>
-                                </group>
-                            </group>
                         </page>
                         <page string="Purchase Orders" name="page_purchase_orders"
                               groups="automobile_sales.group_automobile_inventory_manager,automobile_sales.group_quality_inspector,automobile_sales.group_automobile_sales_manager,automobile_sales.group_automobile_admin,purchase.group_purchase_user,base.group_system"

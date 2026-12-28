@@ -112,7 +112,7 @@
                             <field name="partner_id" readonly="(context.get('from_trade_in_record', False) and context.get('default_partner_id', False)) or not is_editable" force_save="1"/>
                             <field name="email_from" widget="email" readonly="not is_editable"/>
                             <field name="phone" widget="phone" readonly="not is_editable"/>
-                            <field name="user_id" readonly="not is_editable"/>
+                            <field name="user_id" widget="many2one_avatar_user" readonly="not is_editable" options="{'no_create': True, 'no_create_edit': True}"/>
                             <field name="team_id" readonly="not is_editable"/>
                             <field name="tag_ids" widget="many2many_tags" readonly="not is_editable"/>
                             <field name="company_id" groups="base.group_multi_company" readonly="not is_editable"/>
@@ -120,8 +120,8 @@
                                    groups="automobile_sales.group_automobile_salesperson,automobile_sales.group_trade_employee,automobile_sales.group_trade_in_inspector,automobile_sales.group_automobile_sales_manager,automobile_sales.group_automobile_admin,sales_team.group_sale_salesman,base.group_system"/>
                         </group>
                         <group string="Vehicle Selection &amp; Budget">
-                            <field name="parent_fleet_model_id" readonly="not is_editable" string="Interested Vehicle"/>
-                            <field name="fleet_model_id" readonly="not is_editable" string="Interested Vehicle variant"/>
+                            <field name="parent_fleet_model_id" required="1" readonly="not is_editable" string="Interested Vehicle"/>
+                            <field name="fleet_model_id" required="1" readonly="not is_editable" string="Interested Vehicle variant"/>
 <!--                            <field name="vehicle_product_id" readonly="not is_editable"/>-->
                             <field name="vehicle_list_price" readonly="1"/>
                             <field name="discount_requested_pct" readonly="state != 'negotiation'"/>
@@ -141,30 +141,7 @@
                     </group>
 
                     <notebook>
-                        <page string="Customisation &amp; Accessories" name="customisation">
-                            <div class="alert alert-info mb-2"
-                                 role="alert"
-                                 invisible="not fleet_model_id or available_customization_ids">
-                                No customisation accessories are enabled for the selected vehicle model.
-                            </div>
-                            <field name="customisation_line_ids"
-                                   readonly="not is_editable"
-                                   invisible="fleet_model_id and not available_customization_ids">
-                                <list editable="bottom">
-                                    <field name="sequence" widget="handle"/>
-                                    <field name="product_id" domain="['|', ('id', 'in', parent.selectable_customization_ids), ('id', '=', product_id)]"/>
-                                    <field name="name"/>
-                                    <field name="quantity"/>
-                                    <field name="price_unit"/>
-                                    <field name="price_subtotal" sum="Total Customisations"/>
-                                    <field name="notes"/>
-                                    <field name="currency_id" column_invisible="1"/>
-                                </list>
-                            </field>
-
-                        </page>
-
-                        <page string="Insurance" name="insurance">
+                          <page string="Insurance" name="insurance">
                               <div class="alert alert-info mb-2" role="alert" invisible="vehicle_type_model_id">
                                 Select a Vehicle Model / Variant above to list applicable insurance plans.
                             </div>
@@ -217,6 +194,30 @@
                                 </list>
                             </field>
                         </page>
+                        <page string="Customisation &amp; Accessories" name="customisation">
+                            <div class="alert alert-info mb-2"
+                                 role="alert"
+                                 invisible="not fleet_model_id or available_customization_ids">
+                                No customisation accessories are enabled for the selected vehicle model.
+                            </div>
+                            <field name="customisation_line_ids"
+                                   readonly="not is_editable"
+                                   invisible="fleet_model_id and not available_customization_ids">
+                                <list editable="bottom">
+                                    <field name="sequence" widget="handle"/>
+                                    <field name="product_id" domain="['|', ('id', 'in', parent.selectable_customization_ids), ('id', '=', product_id)]"/>
+                                    <field name="name"/>
+                                    <field name="quantity"/>
+                                    <field name="price_unit"/>
+                                    <field name="price_subtotal" sum="Total Customisations"/>
+                                    <field name="notes"/>
+                                    <field name="currency_id" column_invisible="1"/>
+                                </list>
+                            </field>
+
+                        </page>
+
+
 
                         <page string="Trade-In Details" name="trade_in"
                               groups="automobile_sales.group_automobile_salesperson,automobile_sales.group_trade_employee,automobile_sales.group_trade_in_inspector,automobile_sales.group_automobile_sales_manager,automobile_sales.group_automobile_admin,base.group_system">

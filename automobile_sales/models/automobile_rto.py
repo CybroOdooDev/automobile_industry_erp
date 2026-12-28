@@ -4,6 +4,7 @@ import base64
 import binascii
 import re
 
+from lxml import etree
 from markupsafe import Markup
 
 from odoo import api, fields, models, _
@@ -175,7 +176,7 @@ class AutomobileRtoRegistration(models.Model):
         tracking=True,
         help='Customer ID proof documents required for RTO registration.',
     )
-    notes = fields.Text(string='RTO Notes', copy=False, tracking=True)
+    notes = fields.Html(string='RTO Notes', copy=False, tracking=True)
 
     # --- Insurance Details (Auto-Fetched from SO/Policy or Entered Manually for Standalone RTO) ---
     available_insurance_policy_ids = fields.Many2many(
@@ -1176,6 +1177,35 @@ class AutomobileRtoRegistration(models.Model):
         is_admin = user.has_group('automobile_sales.group_automobile_admin') or user.has_group('base.group_system')
         return bool((is_rto and not is_sales_mgr) or is_admin)
 
+    @api.model
+    def _restrict_rto_create_in_view(self, arch):
+        """Hide the New / Create action on RTO views for non-RTO-officer users (such as Sales Manager)."""
+        if not arch or self._is_rto_officer_user():
+            return arch
+        doc = etree.fromstring(arch)
+        if doc.tag in ('form', 'list', 'tree', 'kanban'):
+            doc.set('create', '0')
+        return etree.tostring(doc, encoding='unicode')
+
+    @api.model
+    def get_view(self, view_id=None, view_type='form', **options):
+        """Restrict RTO view creation to RTO Registration Officers (and Admin/System)."""
+        res = super().get_view(view_id=view_id, view_type=view_type, **options)
+        if res and res.get('arch') and view_type in ('form', 'list', 'kanban'):
+            res['arch'] = self._restrict_rto_create_in_view(res['arch'])
+        return res
+
+    @api.model
+    def get_views(self, views, options=None):
+        """Restrict RTO view creation across list/kanban/form to RTO Registration Officers (and Admin/System)."""
+        res = super().get_views(views, options=options)
+        if not self._is_rto_officer_user():
+            for view_type in ('list', 'kanban', 'form'):
+                view_info = res.get('views', {}).get(view_type)
+                if view_info and view_info.get('arch'):
+                    view_info['arch'] = self._restrict_rto_create_in_view(view_info['arch'])
+        return res
+
     @api.depends('state', 'rc_state')
     @api.depends_context('uid')
     def _compute_is_editable(self):
@@ -1589,6 +1619,12 @@ class AutomobileRtoRegistration(models.Model):
     @api.model_create_multi
     def create(self, vals_list):
         """Create records with automobile dealership defaults and validations."""
+        if (
+            not self.env.su
+            and not self._is_rto_officer_user()
+            and not self.env.user.has_group('automobile_sales.group_quality_inspector')
+        ):
+            raise AccessError(_('Only RTO Registration Officers can create RTO Registration records.'))
         SaleOrder = self.env['sale.order'].sudo()
         fancy_init_fields = (
             'fancy_requested_no',
@@ -2534,29 +2570,54 @@ class AutomobileRtoRegistration(models.Model):
             return self.env['res.users']
         return order.user_id or (order.job_card_id.user_id if order.job_card_id else self.env['res.users'])
 
+    @api.model
+    def _get_sales_managers(self):
+        """Return active internal users in the Sales Manager group."""
+        mgr_group = self.env.ref('automobile_sales.group_automobile_sales_manager', raise_if_not_found=False)
+        if not mgr_group:
+            return self.env['res.users']
+        return self.env['res.users'].sudo().search([
+            ('active', '=', True),
+            ('share', '=', False),
+            ('all_group_ids', 'in', [mgr_group.id]),
+        ])
+
     def _send_salesperson_rto_completed_email(self):
-        """Email the responsible Salesperson of the linked Sales Order when RTO Registration completes."""
+        """Email the responsible Salesperson and Sales Manager(s) when RTO Registration completes."""
         template = self.env.ref('automobile_sales.mail_template_rto_completed_salesperson', raise_if_not_found=False)
+        if not template:
+            return
         for rec in self:
             salesperson = rec._get_responsible_salesperson()
-            if not template or not salesperson:
-                continue
-            recipient_partner = salesperson.partner_id
-            target_email = salesperson.email or recipient_partner.email
-            if not target_email:
-                continue
-            rec.company_id._send_automobile_mail(
-                template,
-                rec.id,
-                recipient_partner=recipient_partner if recipient_partner.email else None,
-                email_to=None if recipient_partner.email else target_email,
-                sender_user=self.env.user,
-                force_send=False,
-            )
-            rec.sudo().message_post(body=_(
-                'RTO Completed notification email sent to responsible Salesperson %s.',
-                salesperson.name,
-            ))
+            sales_managers = rec._get_sales_managers()
+            if rec.sale_order_id and rec.sale_order_id.sudo().manager_approved_by_id:
+                sales_managers |= rec.sale_order_id.sudo().manager_approved_by_id
+            recipients = (salesperson | sales_managers).filtered(lambda u: u.active and not u.share)
+            sent_emails = set()
+            notified_names = []
+            for user_rec in recipients:
+                recipient_partner = user_rec.partner_id
+                target_email = (recipient_partner.email or user_rec.email or '').strip()
+                if not target_email or target_email.casefold() in sent_emails:
+                    continue
+                rec.company_id._send_automobile_mail(
+                    template.with_context(rto_recipient_name=user_rec.name),
+                    rec.id,
+                    recipient_partner=recipient_partner if recipient_partner.email else None,
+                    email_to=None if recipient_partner.email else target_email,
+                    sender_user=self.env.user,
+                    force_send=False,
+                )
+                sent_emails.add(target_email.casefold())
+                notified_names.append(user_rec.name)
+            if notified_names:
+                msg = _(
+                    'RTO Completed notification email sent to Salesperson / Sales Manager (%s).',
+                    ', '.join(notified_names),
+                )
+                rec.sudo().message_post(body=msg)
+                if rec.sale_order_id:
+                    rec.sale_order_id.sudo().message_post(body=msg)
 
     def copy(self, default=None):
         """Handle copy."""
@@ -2575,7 +2636,8 @@ class AutomobileRtoRegistration(models.Model):
     def action_create_new_rto(self):
         """Create a fresh Draft RTO Registration after the previous one was Cancelled."""
         self.ensure_one()
-        self._check_rto_group()
+        if not self._is_rto_officer_user():
+            raise AccessError(_('Only RTO Registration Officers can create a new RTO Registration.'))
         if self.state != 'cancelled':
             raise UserError(_('A new RTO Registration can only be created from a Cancelled RTO Registration.'))
         order = self.sale_order_id

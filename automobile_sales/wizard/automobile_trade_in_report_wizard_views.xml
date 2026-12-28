@@ -16,7 +16,7 @@
                         <field name="partner_id" options="{'no_create': True}"/>
                         <field name="inspector_id" options="{'no_create': True}"/>
                         <field name="state"/>
-                        <field name="trade_in_brand" placeholder="e.g. Hyundai"/>
+                        <field name="brand_id" options="{'no_create': True}"/>
                         <field name="trade_in_model" placeholder="e.g. Creta"/>
                     </group>
                 </group>

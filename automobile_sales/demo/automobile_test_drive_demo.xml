@@ -6,7 +6,7 @@
             <field name="lead_id" ref="demo_lead_arjun"/>
             <field name="partner_id" ref="demo_customer_arjun"/>
             <field name="fleet_vehicle_id" ref="demo_fleet_td_city_vx"/>
-            <field name="employee_id" ref="demo_emp_salesperson"/>
+            <field name="employee_id" ref="demo_user_salesperson"/>
             <field name="location">Showroom Flagship Hub</field>
             <field name="scheduled_start" eval="(DateTime.now() + relativedelta(days=1, hour=10, minute=30)).strftime('%Y-%m-%d %H:%M:%S')"/>
             <field name="scheduled_end" eval="(DateTime.now() + relativedelta(days=1, hour=11, minute=30)).strftime('%Y-%m-%d %H:%M:%S')"/>
@@ -20,7 +20,7 @@
             <field name="lead_id" ref="demo_lead_rahul"/>
             <field name="partner_id" ref="demo_customer_rahul"/>
             <field name="fleet_vehicle_id" ref="demo_fleet_td_creta_sx"/>
-            <field name="employee_id" ref="demo_emp_salesperson"/>
+            <field name="employee_id" ref="demo_user_salesperson"/>
             <field name="location">Customer Residence</field>
             <field name="scheduled_start" eval="(DateTime.now() - relativedelta(days=1, hour=15, minute=0)).strftime('%Y-%m-%d %H:%M:%S')"/>
             <field name="scheduled_end" eval="(DateTime.now() - relativedelta(days=1, hour=16, minute=0)).strftime('%Y-%m-%d %H:%M:%S')"/>

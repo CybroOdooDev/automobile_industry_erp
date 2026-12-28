@@ -141,6 +141,7 @@ class StockLot(models.Model):
                 ('engine_number', '=', engine),
                 ('company_id', 'in', company_ids),
                 ('active', '=', True),
+                ('vehicle_role', '!=', 'vendor_returned'),
             ], limit=1)
             if dup_eng_veh and dup_eng_veh.vin_sn != chassis:
                 raise ValidationError(_(
@@ -153,6 +154,7 @@ class StockLot(models.Model):
                 ('vin_sn', '=', engine),
                 ('company_id', 'in', company_ids),
                 ('active', '=', True),
+                ('vehicle_role', '!=', 'vendor_returned'),
             ], limit=1)
             if dup_vin_veh_eng:
                 raise ValidationError(_(
@@ -195,6 +197,7 @@ class StockLot(models.Model):
                 ('vin_sn', '=', chassis),
                 ('company_id', 'in', company_ids),
                 ('active', '=', True),
+                ('vehicle_role', '!=', 'vendor_returned'),
             ], limit=1)
             if dup_vin_veh and dup_vin_veh.engine_number and dup_vin_veh.engine_number != engine:
                 raise ValidationError(_(
@@ -724,12 +727,37 @@ class StockMove(models.Model):
 
     def _action_assign(self, force_qty=False):
         """Internal helper to action assign."""
-        res = super()._action_assign(force_qty=force_qty)
-        pickings = self.mapped('picking_id').filtered(
-            lambda p: p.picking_type_code == 'outgoing' and p.sale_id and p.sale_id.is_automobile_order
-        )
-        if pickings:
-            pickings.sudo()._check_and_create_automobile_pdi()
+        Pdi = self.env['automobile.pdi'].sudo()
+        pdi_return_moves = self.env['stock.move']
+        for move in self.filtered(
+            lambda m: m.product_id.is_vehicle
+            and m.picking_id
+            and m.picking_id.picking_type_code == 'outgoing'
+            and m.picking_id.location_dest_id.usage == 'supplier'
+            and m.state not in ('done', 'cancel')
+        ):
+            linked_pdi = Pdi.search([
+                '|',
+                ('return_picking_id', '=', move.picking_id.id),
+                ('return_picking_ids', 'in', [move.picking_id.id]),
+            ], limit=1)
+            if linked_pdi and linked_pdi.fleet_vehicle_id:
+                pdi_return_moves |= move
+                expected_veh = linked_pdi.fleet_vehicle_id
+                expected_lot = move.picking_id.sudo()._resolve_lot_for_fleet_vehicle(expected_veh)
+                if move.picking_id.fleet_vehicle_id != expected_veh:
+                    move.picking_id.sudo().write({'fleet_vehicle_id': expected_veh.id})
+                if expected_lot:
+                    move.picking_id.sudo()._reserve_exact_lot_on_move(move, expected_lot)
+        other_moves = self - pdi_return_moves
+        res = True
+        if other_moves:
+            res = super(StockMove, other_moves)._action_assign(force_qty=force_qty)
+            pickings = other_moves.mapped('picking_id').filtered(
+                lambda p: p.picking_type_code == 'outgoing' and p.sale_id and p.sale_id.is_automobile_order
+            )
+            if pickings:
+                pickings.sudo()._check_and_create_automobile_pdi()
         return res
 
 
@@ -934,31 +962,45 @@ class StockPicking(models.Model):
 
     @api.model
     def _resolve_lot_for_fleet_vehicle(self, vehicle):
-        """Find the exact stock.lot matching a Fleet Vehicle via lot_id or Chassis/VIN number."""
+        """Find the exact stock.lot matching a Fleet Vehicle via lot_id, Chassis/VIN, or Engine No."""
         StockLot = self.env['stock.lot'].sudo()
         if not vehicle:
             return StockLot
         if vehicle.lot_id:
             return vehicle.lot_id
         chassis = (vehicle.vin_sn or '').strip()
-        if not chassis:
+        engine = (vehicle.engine_number or '').strip()
+        if not chassis and not engine:
             return StockLot
         comp_id = vehicle.company_id.id if vehicle.company_id else self.env.company.id
-        domain = [
-            ('company_id', 'in', [comp_id, False]),
-            '|',
-            ('chassis_number', '=', chassis),
-            ('name', '=', chassis),
-        ]
-        if vehicle.product_id:
-            lot = StockLot.search([('product_id', '=', vehicle.product_id.id)] + domain, limit=1)
+        base_domain = [('company_id', 'in', [comp_id, False])]
+        product_domain = [('product_id', '=', vehicle.product_id.id)] if vehicle.product_id else []
+        if chassis:
+            combined = StockLot._format_serial_engine_name(chassis, engine) if engine else False
+            ch_domain = ['|', ('chassis_number', '=ilike', chassis), ('name', '=ilike', chassis)]
+            if combined:
+                ch_domain = ['|', ('name', '=ilike', combined)] + ch_domain
+            if product_domain:
+                lot = StockLot.search(product_domain + base_domain + ch_domain, limit=1)
+                if lot:
+                    return lot
+            lot = StockLot.search(base_domain + ch_domain, limit=1)
             if lot:
                 return lot
-        return StockLot.search(domain, limit=1)
+        if engine:
+            eng_domain = [('engine_number', '=ilike', engine)]
+            if product_domain:
+                lot = StockLot.search(product_domain + base_domain + eng_domain, limit=1)
+                if lot:
+                    return lot
+            lot = StockLot.search(base_domain + eng_domain, limit=1)
+            if lot:
+                return lot
+        return StockLot
 
     @api.model
     def _find_fleet_vehicle_by_chassis(self, lot=False, chassis_number=False, product=False, company=False):
-        """Find the Fleet Vehicle corresponding to a stock lot or chassis number."""
+        """Find the Fleet Vehicle corresponding to a stock lot, chassis number, or engine number."""
         FleetVehicle = self.env['fleet.vehicle'].sudo()
         comp_id = (company.id if company else False) or self.env.company.id
         if lot:
@@ -968,7 +1010,21 @@ class StockPicking(models.Model):
         chassis = (chassis_number or (lot.chassis_number if lot else '') or (lot.name if lot else '') or '').strip()
         if chassis:
             domain = [
-                ('vin_sn', '=', chassis),
+                ('vin_sn', '=ilike', chassis),
+                ('company_id', 'in', [comp_id, False]),
+            ]
+            if product:
+                veh = FleetVehicle.search([('product_id', '=', product.id)] + domain, limit=1)
+                if veh:
+                    return veh
+            veh = FleetVehicle.search(domain, limit=1)
+            if veh:
+                return veh
+        engine = (lot.engine_number if lot else '') or ''
+        engine = engine.strip()
+        if engine:
+            domain = [
+                ('engine_number', '=ilike', engine),
                 ('company_id', 'in', [comp_id, False]),
             ]
             if product:
@@ -980,6 +1036,58 @@ class StockPicking(models.Model):
                 return veh
         return FleetVehicle
 
+    def _get_failed_pdi_return_target(self):
+        """Return (linked_pdi, expected_vehicle, expected_lot) if this picking is a Failed PDI vendor return."""
+        self.ensure_one()
+        Pdi = self.env['automobile.pdi'].sudo()
+        FleetVehicle = self.env['fleet.vehicle'].sudo()
+        StockLot = self.env['stock.lot'].sudo()
+        if self.picking_type_code != 'outgoing' or self.location_dest_id.usage != 'supplier':
+            return Pdi, FleetVehicle, StockLot
+        linked_pdi = Pdi.search([
+            '|',
+            ('return_picking_id', '=', self.id),
+            ('return_picking_ids', 'in', [self.id]),
+        ], limit=1)
+        if not linked_pdi:
+            return Pdi, FleetVehicle, StockLot
+        expected_veh = linked_pdi.fleet_vehicle_id or self.fleet_vehicle_id
+        expected_lot = self._resolve_lot_for_fleet_vehicle(expected_veh) if expected_veh else StockLot
+        return linked_pdi, expected_veh, expected_lot
+
+    @api.model
+    def _reconcile_lot_quant_reservations(self, product, target_lot, company_id=False):
+        """Reconcile stale reserved_quantity on internal quants for a specific lot against active move lines."""
+        Quant = self.env['stock.quant'].sudo()
+        MoveLine = self.env['stock.move.line'].sudo()
+        if not product or not target_lot:
+            return
+        comp_ids = [company_id, False] if company_id else [self.env.company.id, False]
+        quants = Quant.search([
+            ('product_id', '=', product.id),
+            ('lot_id', '=', target_lot.id),
+            ('location_id.usage', '=', 'internal'),
+            ('company_id', 'in', comp_ids),
+        ])
+        for quant in quants:
+            active_mls = MoveLine.search([
+                ('product_id', '=', product.id),
+                ('lot_id', '=', target_lot.id),
+                ('location_id', '=', quant.location_id.id),
+                ('state', 'in', ['assigned', 'partially_available', 'waiting', 'confirmed']),
+            ])
+            actual_reserved = sum(active_mls.mapped('quantity_product_uom'))
+            diff = actual_reserved - quant.reserved_quantity
+            if product.uom_id.compare(diff, 0.0) != 0:
+                Quant._update_reserved_quantity(
+                    product,
+                    quant.location_id,
+                    diff,
+                    lot_id=target_lot,
+                    package_id=quant.package_id or None,
+                    owner_id=quant.owner_id or None,
+                )
+
     def _reserve_exact_lot_on_move(self, move, target_lot):
         """Reserve only target_lot (exact chassis/engine serial) on an outgoing stock.move."""
         self.ensure_one()
@@ -987,29 +1095,41 @@ class StockPicking(models.Model):
             return False
         if target_lot.product_id != move.product_id:
             return False
-        if move.move_line_ids.mapped('lot_id') == target_lot and len(move.move_line_ids) == 1:
+        if (
+            move.move_line_ids.mapped('lot_id') == target_lot
+            and len(move.move_line_ids) == 1
+            and move.product_id.uom_id.compare(move.move_line_ids.quantity, 1.0) == 0
+        ):
             return True
         Quant = self.env['stock.quant'].sudo()
+        # Unreserve this move first so any reservation it already holds is released cleanly
+        move.sudo()._do_unreserve()
+        # Self-heal any stale/double reservation on this specific lot before gathering available quants
+        self._reconcile_lot_quant_reservations(
+            move.product_id,
+            target_lot,
+            company_id=self.company_id.id if self.company_id else False,
+        )
         # Look for an available quant in move.location_id or its internal child locations
         avail_quants = Quant._gather(move.product_id, move.location_id, lot_id=target_lot).filtered(
             lambda q: (q.quantity - q.reserved_quantity) >= 1.0
         )
         if not avail_quants:
-            # Unreserve move first in case this move itself was holding the quant
-            move.sudo()._do_unreserve()
-            avail_quants = Quant._gather(move.product_id, move.location_id, lot_id=target_lot).filtered(
-                lambda q: (q.quantity - q.reserved_quantity) >= 1.0
-            )
+            # Fallback: locate the exact lot in any internal stock location of the company
+            avail_quants = Quant.search([
+                ('product_id', '=', move.product_id.id),
+                ('lot_id', '=', target_lot.id),
+                ('location_id.usage', '=', 'internal'),
+                ('company_id', 'in', [self.company_id.id, False]),
+            ]).filtered(lambda q: (q.quantity - q.reserved_quantity) >= 1.0)
         if not avail_quants:
             return False
-        source_loc = avail_quants[:1].location_id
-        move.sudo()._do_unreserve()
-        Quant._update_reserved_quantity(
-            move.product_id,
-            source_loc,
-            1.0,
-            lot_id=target_lot,
-        )
+        quant = avail_quants[:1]
+        source_loc = quant.location_id
+        if move.location_id != source_loc and not source_loc._child_of(move.location_id):
+            move.sudo().write({'location_id': source_loc.id})
+        # Note: Odoo's stock.move.line.create() automatically updates reserved_quantity on the quant,
+        # so we must NOT call Quant._update_reserved_quantity() manually beforehand (which would double-reserve).
         self.env['stock.move.line'].sudo().create({
             'move_id': move.id,
             'picking_id': self.id,
@@ -1018,6 +1138,8 @@ class StockPicking(models.Model):
             'location_id': source_loc.id,
             'location_dest_id': move.location_dest_id.id,
             'lot_id': target_lot.id,
+            'package_id': quant.package_id.id if quant.package_id else False,
+            'owner_id': quant.owner_id.id if quant.owner_id else False,
             'chassis_number': target_lot.chassis_number,
             'engine_number': target_lot.engine_number,
             'quantity': 1.0,
@@ -1033,6 +1155,12 @@ class StockPicking(models.Model):
             and pk.location_dest_id.usage == 'supplier'
             and pk.state not in ('done', 'cancel')
         ):
+            linked_pdi, expected_veh, _expected_lot = picking._get_failed_pdi_return_target()
+            if linked_pdi and expected_veh:
+                # Never overwrite a Failed PDI return picking's pinned failed vehicle
+                if picking.fleet_vehicle_id != expected_veh:
+                    picking.sudo().write({'fleet_vehicle_id': expected_veh.id})
+                continue
             veh_lines = picking.move_line_ids.filtered(lambda ml: ml.product_id.is_vehicle)
             matched = self.env['fleet.vehicle'].sudo()
             for line in veh_lines:
@@ -1051,38 +1179,60 @@ class StockPicking(models.Model):
     def _create_return(self):
         """Auto-match fleet vehicle by chassis number in stock when creating a supplier return picking."""
         new_picking = super()._create_return()
+        if self.env.context.get('pdi_return_vehicle_id') or self.env.context.get('pdi_return_lot_id'):
+            if self.env.context.get('pdi_return_vehicle_id'):
+                new_picking.sudo().write({'fleet_vehicle_id': self.env.context['pdi_return_vehicle_id']})
+            return new_picking
         if (
             self.picking_type_code == 'incoming'
             and new_picking.location_dest_id.usage == 'supplier'
             and any(m.product_id.is_vehicle for m in new_picking.move_ids)
         ):
             Quant = self.env['stock.quant'].sudo()
+            Pdi = self.env['automobile.pdi'].sudo()
             # Find vehicle lots from the original incoming receipt that are still available in internal stock
             orig_veh_lines = self.move_line_ids.filtered(
                 lambda ml: ml.product_id.is_vehicle and ml.lot_id and (ml.quantity or 0.0) > 0.0
             )
             in_stock_lots = []
+            failed_pdi_lots = []
             for ml in orig_veh_lines:
+                new_picking.sudo()._reconcile_lot_quant_reservations(
+                    ml.product_id,
+                    ml.lot_id,
+                    company_id=new_picking.company_id.id if new_picking.company_id else False,
+                )
                 avail = sum(
                     max(q.quantity - q.reserved_quantity, 0.0)
                     for q in Quant._gather(ml.product_id, new_picking.location_id, lot_id=ml.lot_id)
                 )
                 if avail >= 1.0:
-                    in_stock_lots.append((ml.product_id, ml.lot_id, ml.chassis_number or ml.lot_id.chassis_number))
-            if in_stock_lots:
-                prod, lot, chassis = in_stock_lots[0]
-                matched_veh = new_picking._find_fleet_vehicle_by_chassis(
-                    lot=lot,
-                    chassis_number=chassis,
-                    product=prod,
-                    company=new_picking.company_id,
-                )
+                    chassis = ml.chassis_number or ml.lot_id.chassis_number
+                    matched_veh = new_picking._find_fleet_vehicle_by_chassis(
+                        lot=ml.lot_id,
+                        chassis_number=chassis,
+                        product=ml.product_id,
+                        company=new_picking.company_id,
+                    )
+                    entry = (ml.product_id, ml.lot_id, chassis, matched_veh)
+                    in_stock_lots.append(entry)
+                    if matched_veh and Pdi.search_count([
+                        ('fleet_vehicle_id', '=', matched_veh.id),
+                        ('state', '=', 'failed'),
+                        ('failure_disposition', '=', 'vendor_return'),
+                    ]):
+                        failed_pdi_lots.append(entry)
+            chosen_list = failed_pdi_lots or in_stock_lots
+            if chosen_list:
+                prod, lot, _chassis, matched_veh = chosen_list[0]
                 if matched_veh:
                     new_picking.sudo().write({'fleet_vehicle_id': matched_veh.id})
-                # If a single matching unit is returned, reserve that exact chassis lot immediately
-                if len(in_stock_lots) == 1:
+                # Reserve exact chassis lot immediately if a Failed PDI vehicle was matched or only one unit is in stock
+                if len(chosen_list) == 1:
                     ret_move = new_picking.move_ids.filtered(lambda m: m.product_id == prod)[:1]
                     if ret_move:
+                        if ret_move.product_uom_qty <= 0:
+                            ret_move.sudo().write({'product_uom_qty': 1.0})
                         new_picking.sudo().action_confirm()
                         new_picking.sudo()._reserve_exact_lot_on_move(ret_move, lot)
         return new_picking
@@ -1139,11 +1289,32 @@ class StockPicking(models.Model):
         return res
 
     def action_assign(self):
-        """Execute workflow action: assign."""
-        res = super().action_assign()
-        self._prepare_serial_engine_move_lines()
-        self.sudo()._check_and_create_automobile_pdi()
-        self.sudo()._sync_return_fleet_vehicle_from_stock()
+        """Execute workflow action: assign (pin Failed PDI vendor returns strictly to the failed vehicle's lot)."""
+        pdi_return_pickings = self.env['stock.picking']
+        for picking in self.filtered(
+            lambda pk: pk.picking_type_code == 'outgoing'
+            and pk.location_dest_id.usage == 'supplier'
+            and pk.state not in ('done', 'cancel')
+        ):
+            linked_pdi, expected_veh, expected_lot = picking._get_failed_pdi_return_target()
+            if linked_pdi and expected_veh:
+                pdi_return_pickings |= picking
+                if picking.state == 'draft':
+                    picking.with_context(skip_zero_demand_check=True).action_confirm()
+                if picking.fleet_vehicle_id != expected_veh:
+                    picking.sudo().write({'fleet_vehicle_id': expected_veh.id})
+                veh_move = picking.move_ids.filtered(
+                    lambda m: m.product_id.is_vehicle and m.state not in ('done', 'cancel')
+                )[:1]
+                if veh_move and expected_lot:
+                    picking.sudo()._reserve_exact_lot_on_move(veh_move, expected_lot)
+        other_pickings = self - pdi_return_pickings
+        res = True
+        if other_pickings:
+            res = super(StockPicking, other_pickings).action_assign()
+            other_pickings._prepare_serial_engine_move_lines()
+            other_pickings.sudo()._check_and_create_automobile_pdi()
+            other_pickings.sudo()._sync_return_fleet_vehicle_from_stock()
         return res
 
     def _ensure_showroom_vehicle_for_lot(self, lot, product, company=None, engine_number=False, vendor=False):
@@ -1198,8 +1369,17 @@ class StockPicking(models.Model):
                 updates['engine_number'] = engine_no
             if vendor_partner and not vehicle.vendor_id:
                 updates['vendor_id'] = vendor_partner.id
+            if vehicle.vehicle_role == 'vendor_returned':
+                # Re-received from vendor: move back into Showroom Stock
+                updates['vehicle_role'] = 'showroom_stock'
+                updates['return_picking_id'] = False
+                if showroom_state:
+                    updates['state_id'] = showroom_state.id
             if updates:
-                vehicle.with_context(skip_fleet_product_sync=True).write(updates)
+                vehicle.with_context(
+                    skip_fleet_product_sync=True,
+                    allow_fleet_stage_transition=True,
+                ).write(updates)
             return vehicle
 
         model = product.fleet_model_id if product else False
@@ -1300,10 +1480,20 @@ class StockPicking(models.Model):
                         line.write(updates)
 
     def _remove_returned_fleet_vehicles(self):
-        """Remove fleet.vehicle records for vehicles returned to suppliers by matching stock Chassis No."""
+        """Move fleet.vehicle records returned to suppliers into the 'Returned to Vendor' stage (removed from stock)."""
         FleetVehicle = self.env['fleet.vehicle'].sudo()
+        FleetState = self.env['fleet.vehicle.state'].sudo()
         Pdi = self.env['automobile.pdi'].sudo()
         SaleOrder = self.env['sale.order'].sudo()
+        returned_state = self.env.ref('automobile_sales.fleet_vehicle_state_returned', raise_if_not_found=False)
+        if not returned_state:
+            returned_state = FleetState.search([('name', '=', 'Returned to Vendor')], limit=1)
+        if not returned_state:
+            returned_state = FleetState.create({
+                'name': 'Returned to Vendor',
+                'sequence': 10,
+                'fold': True,
+            })
         for picking in self.filtered(
             lambda pk: pk.picking_type_code == 'outgoing'
             and pk.location_dest_id.usage == 'supplier'
@@ -1327,7 +1517,11 @@ class StockPicking(models.Model):
             if not returned_vehicles:
                 continue
 
-            linked_pdis = Pdi.search([('return_picking_id', '=', picking.id)])
+            linked_pdis = Pdi.search([
+                '|',
+                ('return_picking_id', '=', picking.id),
+                ('return_picking_ids', 'in', [picking.id]),
+            ])
             summaries = []
             for veh in returned_vehicles:
                 summaries.append(
@@ -1338,19 +1532,38 @@ class StockPicking(models.Model):
                 if active_orders:
                     active_orders.write({'fleet_vehicle_id': False})
 
-            picking.sudo().write({'fleet_vehicle_id': False})
-            returned_vehicles.sudo().with_context(allow_returned_fleet_unlink=True).unlink()
+            if not picking.fleet_vehicle_id and returned_vehicles[:1]:
+                picking.sudo().write({'fleet_vehicle_id': returned_vehicles[:1].id})
+
+            # Transition returned vehicle(s) to Returned to Vendor stage (stock quant is already 0 in internal stock)
+            returned_vehicles.sudo().with_context(
+                skip_fleet_product_sync=True,
+                allow_fleet_stage_transition=True,
+            ).write({
+                'vehicle_role': 'vendor_returned',
+                'state_id': returned_state.id,
+                'sale_order_id': False,
+                'customer_id': False,
+                'return_picking_id': picking.id,
+            })
 
             audit_msg = _(
-                'Vehicle(s) returned to vendor via %s and automatically removed from Fleet Vehicles: %s.',
+                'Vehicle(s) returned to vendor via %s and moved to "Returned to Vendor" stage in Fleet Vehicles '
+                '(no longer in showroom stock): %s.',
                 picking.name,
                 ', '.join(summaries),
             )
+            for veh in returned_vehicles:
+                veh.sudo().message_post(body=audit_msg)
             picking.sudo().message_post(body=audit_msg)
             for pdi in linked_pdis:
                 pdi.sudo().message_post(body=audit_msg)
                 if pdi.sale_order_id:
                     pdi.sale_order_id.sudo().message_post(body=audit_msg)
+                pdi.sudo()._notify_vendor_return_completed(
+                    return_picking=picking,
+                    returned_vehicles=returned_vehicles,
+                )
 
     def _action_done(self):
         """Internal helper to action done."""
@@ -1442,6 +1655,88 @@ class StockPicking(models.Model):
         self.sudo()._check_and_create_automobile_pdi()
         return self.action_open_pdi()
 
+    def _validate_pdi_vendor_return_vehicle(self):
+        """Ensure a Failed PDI vendor return picking returns the exact same vehicle that failed PDI."""
+        for picking in self.filtered(
+            lambda pk: pk.picking_type_code == 'outgoing'
+            and pk.location_dest_id.usage == 'supplier'
+            and pk.state not in ('done', 'cancel')
+        ):
+            linked_pdi, expected_veh, expected_lot = picking._get_failed_pdi_return_target()
+            if not linked_pdi or not expected_veh:
+                continue
+            if picking.fleet_vehicle_id != expected_veh:
+                picking.sudo().write({'fleet_vehicle_id': expected_veh.id})
+            expected_chassis = (expected_veh.vin_sn or '').strip().upper()
+            veh_move = picking.move_ids.filtered(
+                lambda m: m.product_id.is_vehicle and m.state not in ('done', 'cancel')
+            )[:1]
+            veh_lines = picking.move_line_ids.filtered(lambda ml: ml.product_id.is_vehicle)
+            # If no move line (or an unassigned line) is present yet, try reserving the exact failed lot right now
+            # so super().button_validate() can NEVER auto-assign a different FIFO vehicle from stock.
+            if expected_lot and veh_move and (
+                not veh_lines or all(not ml.lot_id for ml in veh_lines)
+            ):
+                holding_lines = self.env['stock.move.line'].sudo().search([
+                    ('lot_id', '=', expected_lot.id),
+                    ('picking_id', '!=', picking.id),
+                    ('state', 'not in', ('done', 'cancel')),
+                ])
+                if holding_lines:
+                    holding_lines.mapped('move_id').sudo()._do_unreserve()
+                reserved = picking.sudo()._reserve_exact_lot_on_move(veh_move, expected_lot)
+                if not reserved:
+                    raise UserError(_(
+                        'Cannot validate Vendor Return %s for Failed PDI %s because the exact failed vehicle %s '
+                        '(Chassis/VIN: %s, Serial: %s) is not available in internal stock to return.',
+                        picking.name,
+                        linked_pdi.name,
+                        expected_veh.display_name,
+                        expected_veh.vin_sn or '-',
+                        expected_lot.name,
+                    ))
+                veh_lines = picking.move_line_ids.filtered(lambda ml: ml.product_id.is_vehicle)
+
+            if expected_lot and not veh_lines:
+                raise UserError(_(
+                    'Vendor Return %s is for Failed PDI %s and must return the exact failed vehicle %s '
+                    '(Chassis/VIN: %s, Serial: %s).',
+                    picking.name,
+                    linked_pdi.name,
+                    expected_veh.display_name,
+                    expected_veh.vin_sn or '-',
+                    expected_lot.name,
+                ))
+            for line in veh_lines:
+                line_lot = line.lot_id
+                line_chassis = (
+                    (line.chassis_number or '')
+                    or (line_lot.chassis_number if line_lot else '')
+                    or (line_lot.name if line_lot else '')
+                ).strip().upper()
+                matches_lot = bool(expected_lot and line_lot and line_lot == expected_lot)
+                matches_chassis = bool(expected_chassis and line_chassis and line_chassis == expected_chassis)
+                if expected_lot and not matches_lot and not matches_chassis:
+                    raise UserError(_(
+                        'Vendor Return %s is for Failed PDI %s and must return the exact failed vehicle %s '
+                        '(Chassis/VIN: %s), not "%s".',
+                        picking.name,
+                        linked_pdi.name,
+                        expected_veh.display_name,
+                        expected_veh.vin_sn or expected_lot.name,
+                        line_lot.name if line_lot else (line.chassis_number or _('unassigned')),
+                    ))
+                if not expected_lot and expected_chassis and line_chassis and not matches_chassis:
+                    raise UserError(_(
+                        'Vendor Return %s is for Failed PDI %s and must return the exact failed vehicle %s '
+                        '(Chassis/VIN: %s), not "%s".',
+                        picking.name,
+                        linked_pdi.name,
+                        expected_veh.display_name,
+                        expected_veh.vin_sn,
+                        line_chassis,
+                    ))
+
     def action_validate_automobile_delivery(self):
         """Execute workflow action: validate automobile delivery."""
         return self.button_validate()
@@ -1484,6 +1779,7 @@ class StockPicking(models.Model):
                 ))
 
         if other_pickings:
+            other_pickings._validate_pdi_vendor_return_vehicle()
             other_pickings._validate_incoming_vehicle_serials()
         res = True
         if auto_pickings:

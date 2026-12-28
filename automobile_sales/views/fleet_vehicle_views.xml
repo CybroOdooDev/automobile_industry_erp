@@ -36,6 +36,11 @@
                     <strong>Demo Vehicle Used in Test Drive:</strong>
                     This vehicle has Test Drive / odometer history and cannot be moved back to <strong>In Showroom Stock</strong>.
                 </div>
+                <div class="alert alert-warning mb-0" role="alert"
+                     invisible="vehicle_role != 'vendor_returned'">
+                    <strong>Returned to Vendor:</strong>
+                    This vehicle has been returned to the purchase vendor and is no longer counted in showroom inventory stock.
+                </div>
             </xpath>
 
             <!-- Select Parent Model first, then Child Model filtered by Parent -->
@@ -81,7 +86,9 @@
                     <field name="product_id" required="1" domain="[('fleet_model_id', '=?', model_id), ('is_vehicle', '=', True)]" options="{'no_create': True, 'no_create_edit': True}"/>
                     <field name="vendor_id" options="{'no_create': True, 'no_create_edit': True}" placeholder="Vendor from Purchase..."/>
                     <field name="sale_order_id" readonly="1" invisible="not sale_order_id"/>
-                    <field name="trade_in_id" readonly="1" invisible="not trade_in_id"/>
+                    <field name="return_picking_id" readonly="1" invisible="not return_picking_id"/>
+                    <field name="trade_in_id" readonly="1" invisible="not trade_in_id"
+                           groups="automobile_sales.group_automobile_salesperson,automobile_sales.group_trade_employee,automobile_sales.group_trade_in_inspector,automobile_sales.group_automobile_sales_manager,automobile_sales.group_automobile_admin,base.group_system"/>
                     <field name="rto_id" readonly="1" invisible="not rto_id"
                            groups="automobile_sales.group_rto_registration,automobile_sales.group_automobile_salesperson,automobile_sales.group_automobile_sales_manager,automobile_sales.group_quality_inspector,automobile_sales.group_automobile_admin,base.group_system"/>
                     <field name="rto_state" widget="badge"
@@ -103,17 +110,7 @@
             </xpath>
 
             <xpath expr="//div[@name='button_box']" position="inside">
-                <button name="action_view_product_variant"
-                        type="object"
-                        class="oe_stat_button"
-                        icon="inventory_2"
-                        groups="stock.group_stock_user,sales_team.group_sale_salesman,automobile_sales.group_automobile_salesperson,automobile_sales.group_automobile_sales_manager,automobile_sales.group_automobile_inventory_manager,automobile_sales.group_automobile_admin,base.group_system"
-                        invisible="not product_id">
-                    <div class="o_stat_info">
-                        <span class="o_stat_value"><field name="stock_qty_available"/></span>
-                        <span class="o_stat_text">On Hand</span>
-                    </div>
-                </button>
+
                 <button name="action_view_sale_order"
                         type="object"
                         class="oe_stat_button"
@@ -348,6 +345,7 @@
                 <filter string="Customer / Delivered" name="role_customer_sold" domain="[('vehicle_role', '=', 'customer_sold')]"/>
                 <filter string="Trade-In Vehicles" name="role_trade_in" domain="[('vehicle_role', '=', 'trade_in')]"/>
                 <filter string="Internal Fleet" name="role_internal_fleet" domain="[('vehicle_role', '=', 'internal_fleet')]"/>
+                <filter string="Returned to Vendor" name="role_vendor_returned" domain="[('vehicle_role', '=', 'vendor_returned')]"/>
             </xpath>
             <xpath expr="//group" position="inside">
                 <filter string="Parent Model" name="groupby_parent_model" context="{'group_by': 'parent_model_id'}"/>
@@ -377,7 +375,8 @@
                            decoration-warning="vehicle_role == 'demo_test_drive'"
                            decoration-success="vehicle_role == 'customer_sold'"
                            decoration-primary="vehicle_role == 'trade_in'"
-                           decoration-muted="vehicle_role == 'internal_fleet'"/>
+                           decoration-muted="vehicle_role == 'internal_fleet'"
+                           decoration-danger="vehicle_role == 'vendor_returned'"/>
                     <field name="state_id" widget="badge"/>
                 </div>
                 <div class="small mt-1" t-if="record.customer_id.raw_value">
@@ -573,27 +572,6 @@
                     </field>
 
                 </page>
-<!--                <page string="Attributes &amp; Variants" name="automobile_attributes_variants">-->
-<!--                    <separator string="Vehicle Variant Attributes"/>-->
-<!--                    <field name="attribute_line_ids">-->
-<!--                        <list editable="bottom">-->
-<!--                            <field name="sequence" widget="handle"/>-->
-<!--                            <field name="attribute_id"/>-->
-<!--                            <field name="value_ids" widget="many2many_tags" options="{'color_field': 'color', 'no_create_edit': False}"/>-->
-<!--                        </list>-->
-<!--                    </field>-->
-<!--                    <separator string="Generated Vehicle Product Variants"/>-->
-<!--                    <field name="product_variant_ids">-->
-<!--                        <list editable="bottom" create="false" delete="false">-->
-<!--                            <field name="display_name" string="Variant" readonly="1"/>-->
-<!--                            <field name="product_template_variant_value_ids" widget="many2many_tags" string="Attributes" readonly="1" optional="show"/>-->
-<!--                            <field name="default_code" string="Reference" optional="hide"/>-->
-<!--                            <field name="fleet_catalog_price" string="Ex-Showroom Price"/>-->
-<!--                            <field name="lst_price" string="Sales Price" readonly="1"/>-->
-<!--                            <field name="qty_available" string="On Hand" readonly="1" optional="show"/>-->
-<!--                        </list>-->
-<!--                    </field>-->
-<!--                </page>-->
             </xpath>
             <xpath expr="//page[@name='vendors']" position="replace">
                 <page string="Vendors" name="vendors">
@@ -725,6 +703,7 @@
         <field name="name">Vehicle Models</field>
         <field name="res_model">fleet.vehicle.model</field>
         <field name="view_mode">list,kanban,form</field>
+        <field name="context">{'search_default_filter_child_models': 1}</field>
         <field name="help" type="html">
             <p class="o_view_nocontent_smiling_face">
                 Create a Vehicle Model or Variant

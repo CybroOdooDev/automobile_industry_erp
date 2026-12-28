@@ -37,10 +37,7 @@ class TestAutomobileDealershipWorkflow(TransactionCase):
         cls.user_rto = _make_user('td_rto', 'group_rto_registration')
         cls.user_fleet = _make_user('td_fleet', 'group_automobile_inventory_manager')
 
-        cls.employee_driver = cls.env['hr.employee'].create({
-            'name': 'Test Drive Driver',
-            'user_id': cls.user_sales.id,
-        })
+        cls.employee_driver = cls.user_sales
         cls.customer = cls.env['res.partner'].create({
             'name': 'Dealership Customer',
             'email': 'buyer@customer.example.com',
@@ -6072,7 +6069,11 @@ class TestAutomobileTradeInPortal(HttpCase):
             'vehicle_role': 'demo_test_drive',
             'license_plate': 'TD-PORTAL-01',
         })
-        emp = self.env['hr.employee'].sudo().create({'name': 'Portal TD Emp'})
+        emp = self.env['res.users'].sudo().with_context(no_reset_password=True).create({
+            'name': 'Portal TD Emp',
+            'login': 'portal_td_emp',
+            'email': 'portal_td_emp@example.com',
+        })
 
         # Interested via portal POST
         td_int = self.env['automobile.test.drive'].sudo().create({

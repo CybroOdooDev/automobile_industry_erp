@@ -37,10 +37,10 @@ class AutomobilePdiFailWizard(models.TransientModel):
     )
     repair_user_id = fields.Many2one(
         'res.users',
-        string='Assigned Repair Responsible',
-        domain="[('share', '=', False)]",
-        default=lambda self: self.env.user,
-        help='User assigned as responsible on the Repair Order created for fixing PDI defects.',
+        string='Service Manager',
+        domain=lambda self: self.env['repair.order']._get_service_manager_domain(),
+        default=lambda self: self.env['repair.order'].sudo()._get_service_managers()[:1],
+        help='Service Manager who will receive the Repair Order and assign a Service Employee.',
     )
     repair_notes = fields.Text(
         string='Repair Instructions',
@@ -95,8 +95,10 @@ class AutomobilePdiFailWizard(models.TransientModel):
                     vals['source_picking_id'] = src_picking.id
                 if vendor and 'vendor_id' in fields_list:
                     vals['vendor_id'] = vendor.id
-                if 'repair_user_id' in fields_list and pdi.quality_user_id:
-                    vals['repair_user_id'] = pdi.quality_user_id.id
+                if 'repair_user_id' in fields_list and not vals.get('repair_user_id'):
+                    svc_mgr = self.env['repair.order'].sudo()._get_service_managers()[:1]
+                    if svc_mgr:
+                        vals['repair_user_id'] = svc_mgr.id
                 if 're_pdi_user_id' in fields_list and pdi.quality_user_id:
                     vals['re_pdi_user_id'] = pdi.quality_user_id.id
         return vals
@@ -142,7 +144,9 @@ class AutomobilePdiFailWizard(models.TransientModel):
         if not reason:
             raise UserError(_('Please provide the failure reason.'))
         if self.disposition == 'repair' and not self.repair_user_id:
-            raise UserError(_('Please assign a Repair Responsible user.'))
+            svc_mgr = self.env['repair.order'].sudo()._get_service_managers()[:1]
+            if not svc_mgr:
+                raise UserError(_('Please select a Service Manager for the Repair Order.'))
         re_pdi_user = False
         if self.disposition == 're_pdi':
             re_pdi_user = (

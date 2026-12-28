@@ -1218,7 +1218,8 @@ class SaleOrder(models.Model):
                 order.sudo().write({'fleet_vehicle_id': False})
             open_allotments = order.allotment_ids.filtered(lambda a: a.state in ('pending', 'waiting_stock'))
             if open_allotments:
-                open_allotments.sudo().write({'state': 'cancelled'})
+                open_allotments._release_reserved_fleet_vehicle()
+                open_allotments.sudo().write({'state': 'cancelled', 'fleet_vehicle_id': False})
                 open_allotments.sudo().activity_feedback(['mail.mail_activity_data_todo'])
             trade_ins = (order.trade_in_ids | order.trade_in_id).filtered(
                 lambda ti: ti.sale_order_id == order and ti.state == 'applied'
@@ -2079,12 +2080,7 @@ class SaleOrder(models.Model):
             }))
             custom_summary_parts.append(f'{line.product_id.display_name} × {line.product_uom_qty:g}')
 
-        responsible = (
-            RepairOrder._get_customisation_inventory_managers()[:1]
-            or (allotment.allotted_by_id if allotment and allotment.allotted_by_id else False)
-            or self.user_id
-            or self.env.user
-        )
+        service_mgr = RepairOrder._get_service_managers()[:1]
         repair = RepairOrder.with_company(self.company_id).with_context(skip_customisation_mail=True).create({
             'product_id': product.id,
             'lot_id': lot.id if lot else False,
@@ -2092,7 +2088,8 @@ class SaleOrder(models.Model):
             'company_id': self.company_id.id,
             'picking_id': out_picking.id if out_picking else False,
             'partner_id': self.partner_id.id if self.partner_id else False,
-            'user_id': responsible.id,
+            'service_manager_id': service_mgr.id if service_mgr else False,
+            'user_id': False,
             'is_automobile_customisation': True,
             'automobile_sale_order_id': self.id,
             'automobile_allotment_id': allotment.id if allotment else (self.allotment_id.id if self.allotment_id else False),
@@ -2107,7 +2104,7 @@ class SaleOrder(models.Model):
         })
         repair.action_validate()
         self.sudo().write({'customisation_repair_id': repair.id})
-        repair.sudo()._send_inventory_manager_customisation_email()
+        repair.sudo()._send_service_manager_customisation_email()
         return repair
 
     def _sync_replacement_vehicle_records(self, vehicle, picking, source_pdi):

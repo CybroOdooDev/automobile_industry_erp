@@ -77,9 +77,10 @@ class AutomobileTestDrive(models.Model):
         help='Select a fleet vehicle with Dealership Role set to "Demo / Test Drive Vehicle".',
     )
     employee_id = fields.Many2one(
-        'hr.employee',
+        'res.users',
         string='Assigned Employee',
         required=True,
+        domain="[('share', '=', False)]",
         tracking=True,
     )
     calendar_event_id = fields.Many2one(
@@ -310,6 +311,36 @@ class AutomobileTestDrive(models.Model):
         compute_sudo=True,
         sanitize=False,
     )
+
+    def init(self):
+        """Migrate legacy hr.employee references in employee_id to res.users on upgrade."""
+        super().init()
+        self.env.cr.execute("""
+            SELECT c.conname
+            FROM pg_constraint c
+            JOIN pg_class t ON t.oid = c.conrelid
+            JOIN pg_class rt ON rt.oid = c.confrelid
+            JOIN pg_attribute a ON a.attrelid = t.oid AND a.attnum = ANY(c.conkey)
+            WHERE t.relname = %s
+              AND a.attname = 'employee_id'
+              AND rt.relname = 'hr_employee'
+              AND c.contype = 'f'
+        """, (self._table,))
+        legacy_fks = [row[0] for row in self.env.cr.fetchall()]
+        if legacy_fks:
+            for fk_name in legacy_fks:
+                self.env.cr.execute(
+                    f'ALTER TABLE "{self._table}" DROP CONSTRAINT IF EXISTS "{fk_name}"'
+                )
+            self.env.cr.execute("""
+                UPDATE automobile_test_drive td
+                   SET employee_id = COALESCE(
+                       (SELECT e.user_id FROM hr_employee e
+                         WHERE e.id = td.employee_id AND e.user_id IS NOT NULL),
+                       (SELECT u.id FROM res_users u WHERE u.id = td.create_uid),
+                       (SELECT id FROM res_users ORDER BY id LIMIT 1)
+                   )
+            """)
 
     def _compute_is_editable(self):
         """Compute is editable."""
@@ -595,8 +626,9 @@ class AutomobileTestDrive(models.Model):
         """Update dependent fields when fleet vehicle changes."""
         for rec in self:
             if rec.fleet_vehicle_id and rec.state == 'draft':
-                rec.start_odometer = rec.fleet_vehicle_id.odometer or 0.0
-                rec.extra_charge_per_km = rec.fleet_vehicle_id.test_drive_extra_charge_per_km or 0.0
+                vehicle = rec.fleet_vehicle_id.sudo()
+                rec.start_odometer = vehicle.odometer or 0.0
+                rec.extra_charge_per_km = vehicle.test_drive_extra_charge_per_km or 0.0
 
     @api.model_create_multi
     def create(self, vals_list):
@@ -658,13 +690,12 @@ class AutomobileTestDrive(models.Model):
     def _get_assigned_staff_email(self):
         """Return assigned staff email."""
         self.ensure_one()
-        emp = self.employee_id.sudo()
-        if not emp:
+        user = self.employee_id.sudo()
+        if not user:
             return ''
         for candidate in (
-            emp.work_email,
-            emp.user_id.email if emp.user_id else '',
-            emp.work_contact_id.email if emp.work_contact_id else '',
+            user.email,
+            user.partner_id.email if user.partner_id else '',
         ):
             if candidate and candidate.strip():
                 return candidate.strip()
@@ -684,24 +715,26 @@ class AutomobileTestDrive(models.Model):
             conflicts = rec._get_vehicle_schedule_conflicts()
             if conflicts:
                 raise ValidationError(rec._format_schedule_conflict_message(conflicts))
-            start_odo = rec.start_odometer or rec.fleet_vehicle_id.odometer or 0.0
+            vehicle = rec.fleet_vehicle_id.sudo()
+            assigned_user = rec.employee_id.sudo()
+            lead = rec.lead_id.sudo()
+            start_odo = rec.start_odometer or vehicle.odometer or 0.0
             attendee_partner_ids = list(set(
                 rec.partner_id.ids
-                + (rec.employee_id.user_id.partner_id.ids if rec.employee_id.user_id else [])
-                + (rec.employee_id.work_contact_id.ids if rec.employee_id.work_contact_id else [])
+                + (assigned_user.partner_id.ids if assigned_user and assigned_user.partner_id else [])
             ))
             event = CalendarEvent.create({
-                'name': _('Test Drive %s: %s (%s)', rec.name, rec.fleet_vehicle_id.display_name, rec.partner_id.display_name),
+                'name': _('Test Drive %s: %s (%s)', rec.name, vehicle.display_name, rec.partner_id.display_name),
                 'start': rec.scheduled_start,
                 'stop': rec.scheduled_end,
                 'location': rec.location or False,
                 'partner_ids': [Command.set(attendee_partner_ids)] if attendee_partner_ids else [],
-                'user_id': (rec.employee_id.user_id.id if rec.employee_id.user_id else self.env.uid),
-                'res_model': 'crm.lead' if rec.lead_id else False,
-                'res_id': rec.lead_id.id if rec.lead_id else False,
+                'user_id': (assigned_user.id if assigned_user else self.env.uid),
+                'res_model': 'crm.lead' if lead else False,
+                'res_id': lead.id if lead else False,
                 'description': _('Vehicle: %s\nAssigned Employee: %s\nLocation: %s\nStart Odometer: %s km\nKM Limit: %s km') % (
-                    rec.fleet_vehicle_id.display_name,
-                    rec.employee_id.name,
+                    vehicle.display_name,
+                    assigned_user.name,
                     rec.location or '-',
                     start_odo,
                     rec.km_limit,
@@ -717,13 +750,13 @@ class AutomobileTestDrive(models.Model):
                 if rec.partner_id.email:
                     customer_template.sudo().send_mail(rec.id, force_send=False)
                     notified.append(_('Customer (%s)', rec.partner_id.email))
-                elif rec.lead_id and rec.lead_id.email_from:
+                elif lead and lead.email_from:
                     customer_template.sudo().send_mail(
                         rec.id,
-                        email_values={'email_to': rec.lead_id.email_from, 'recipient_ids': []},
+                        email_values={'email_to': lead.email_from, 'recipient_ids': []},
                         force_send=False,
                     )
-                    notified.append(_('Customer (%s)', rec.lead_id.email_from))
+                    notified.append(_('Customer (%s)', lead.email_from))
             staff_email = rec._get_assigned_staff_email()
             if staff_template and staff_email:
                 staff_template.sudo().send_mail(
@@ -789,7 +822,7 @@ class AutomobileTestDrive(models.Model):
                     'date': fields.Date.context_today(rec),
                     'driver_id': rec.partner_id.id,
                 })
-                rec.fleet_vehicle_id.invalidate_recordset(['odometer'])
+                rec.fleet_vehicle_id.sudo().invalidate_recordset(['odometer'])
             done_vals = {'state': 'done'}
             if rec.km_limit_exceeded and rec.extra_charge_amount > 0:
                 done_vals['extra_charge_payment_mode'] = 'pending'
@@ -827,21 +860,21 @@ class AutomobileTestDrive(models.Model):
                     rec.name,
                     rec.driven_km,
                     rec.km_limit,
-                    rec.fleet_vehicle_id.display_name,
-                    rec.employee_id.name,
+                    rec.fleet_vehicle_id.sudo().display_name,
+                    rec.employee_id.sudo().name,
                     extra_charge_note,
                     manager_emails or _('No Sales Manager email configured'),
                 )
                 rec.message_post(body=alert_msg)
                 if rec.lead_id:
-                    rec.lead_id.message_post(body=alert_msg)
+                    rec.lead_id.sudo().message_post(body=alert_msg)
             rec._send_followup_email()
         return True
 
     def _get_followup_vehicle_name(self):
         """Return followup vehicle name."""
         self.ensure_one()
-        vehicle = self.fleet_vehicle_id
+        vehicle = self.fleet_vehicle_id.sudo()
         if vehicle.model_id:
             return vehicle.model_id.display_name or vehicle.model_id.name or '-'
         return vehicle.display_name or '-'
@@ -866,12 +899,13 @@ class AutomobileTestDrive(models.Model):
                 rec.with_context(skip_state_lock=True).sudo().write({
                     'followup_access_token': uuid.uuid4().hex,
                 })
+            lead = rec.lead_id.sudo()
             target_email = (
                 (rec.partner_id.email or '').strip()
-                or (rec.lead_id.email_from.strip() if rec.lead_id and rec.lead_id.email_from else '')
+                or (lead.email_from.strip() if lead and lead.email_from else '')
             )
             if template and target_email:
-                sender = rec.employee_id.user_id if rec.employee_id and rec.employee_id.user_id else self.env.user
+                sender = rec.employee_id.sudo() if rec.employee_id else self.env.user
                 if rec.partner_id.email:
                     rec.company_id._send_automobile_mail(
                         template,
@@ -896,7 +930,7 @@ class AutomobileTestDrive(models.Model):
     def _prepare_crm_lead_vals(self, rating=False, feedback=''):
         """Prepare dictionary values for crm lead vals."""
         self.ensure_one()
-        vehicle = self.fleet_vehicle_id
+        vehicle = self.fleet_vehicle_id.sudo()
         parent_model = vehicle.parent_model_id or (vehicle.model_id.parent_model if vehicle.model_id else False)
         rating_labels = dict(self._fields['customer_experience_rating']._description_selection(self.env))
         rating_label = rating_labels.get(rating, rating) if rating else '-'
@@ -907,7 +941,7 @@ class AutomobileTestDrive(models.Model):
         ]
         if feedback:
             desc_parts.append(f'<p><strong>Customer Feedback:</strong> {html_escape(feedback)}</p>')
-        sales_user = (self.employee_id.user_id if self.employee_id and self.employee_id.user_id else self.env.user)
+        sales_user = self.employee_id.sudo() if self.employee_id else self.env.user
         return {
             'name': _('%s - %s', self.partner_id.display_name or _('Customer'), self._get_followup_vehicle_name()),
             'type': 'opportunity',
@@ -947,7 +981,7 @@ class AutomobileTestDrive(models.Model):
                 )
             else:
                 lead = rec.lead_id.sudo()
-                vehicle = rec.fleet_vehicle_id
+                vehicle = rec.fleet_vehicle_id.sudo()
                 parent_model = vehicle.parent_model_id or (vehicle.model_id.parent_model if vehicle.model_id else False)
                 lead_sync = {}
                 if parent_model and not lead.parent_fleet_model_id:
@@ -1127,7 +1161,7 @@ class AutomobileTestDrive(models.Model):
                 )
             rec.message_post(body=msg)
             if rec.lead_id:
-                rec.lead_id.message_post(body=msg)
+                rec.lead_id.sudo().message_post(body=msg)
         return True
 
     def _find_target_quotation_for_extra_charge(self):
@@ -1190,7 +1224,7 @@ class AutomobileTestDrive(models.Model):
                     formatted_amt,
                     f'{rec.extra_km:g}',
                 ))
-        if len(self) == 1 and opened_order:
+        if len(self) == 1 and opened_order and self.env['sale.order'].has_access('read'):
             return {
                 'name': _('Quotation'),
                 'type': 'ir.actions.act_window',

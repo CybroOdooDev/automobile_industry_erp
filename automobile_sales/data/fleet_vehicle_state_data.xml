@@ -28,6 +28,12 @@
             <field name="sequence">9</field>
             <field name="fold" eval="True"/>
         </record>
+
+        <record id="fleet_vehicle_state_returned" model="fleet.vehicle.state">
+            <field name="name">Returned to Vendor</field>
+            <field name="sequence">10</field>
+            <field name="fold" eval="True"/>
+        </record>
     </data>
 
 </odoo>

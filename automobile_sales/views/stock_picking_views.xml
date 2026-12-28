@@ -76,7 +76,7 @@
                 <field name="automobile_pdi_id" invisible="1" groups="automobile_sales.group_quality_team,automobile_sales.group_automobile_salesperson,automobile_sales.group_automobile_sales_manager,automobile_sales.group_automobile_admin,base.group_system"/>
                 <field name="automobile_rto_id" invisible="1" groups="automobile_sales.group_rto_registration,automobile_sales.group_automobile_salesperson,automobile_sales.group_automobile_sales_manager,automobile_sales.group_quality_inspector,automobile_sales.group_automobile_admin,base.group_system"/>
                 <field name="automobile_insurance_policy_id" invisible="1" groups="automobile_sales.group_automobile_salesperson,automobile_sales.group_automobile_sales_manager,automobile_sales.group_automobile_admin,base.group_system"/>
-                <field name="customisation_repair_id" invisible="1" groups="automobile_sales.group_automobile_salesperson,automobile_sales.group_quality_team,automobile_sales.group_quality_inspector,automobile_sales.group_automobile_sales_manager,automobile_sales.group_automobile_inventory_manager,automobile_sales.group_automobile_admin,stock.group_stock_user,base.group_system"/>
+                <field name="customisation_repair_id" invisible="1" groups="automobile_sales.group_service_employee,automobile_sales.group_service_manager,automobile_sales.group_automobile_salesperson,automobile_sales.group_quality_team,automobile_sales.group_quality_inspector,automobile_sales.group_automobile_sales_manager,automobile_sales.group_automobile_admin,base.group_system"/>
                 <field name="customisation_repair_state" invisible="1"/>
                 <field name="has_automobile_customisations" invisible="1"/>
                 <field name="pdi_state" invisible="1"/>
@@ -159,7 +159,7 @@
         <field name="inherit_id" ref="repair.repair_view_picking_form"/>
         <field name="arch" type="xml">
             <xpath expr="//button[@name='action_view_repairs']" position="attributes">
-                <attribute name="groups">automobile_sales.group_automobile_salesperson,automobile_sales.group_quality_team,automobile_sales.group_quality_inspector,automobile_sales.group_automobile_sales_manager,automobile_sales.group_automobile_inventory_manager,automobile_sales.group_automobile_admin,stock.group_stock_user,base.group_system</attribute>
+                <attribute name="groups">automobile_sales.group_service_employee,automobile_sales.group_service_manager,automobile_sales.group_automobile_salesperson,automobile_sales.group_quality_team,automobile_sales.group_quality_inspector,automobile_sales.group_automobile_sales_manager,automobile_sales.group_automobile_admin,base.group_system</attribute>
             </xpath>
         </field>
     </record>

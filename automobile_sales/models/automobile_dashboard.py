@@ -237,7 +237,7 @@ class AutomobileDashboard(models.AbstractModel):
         if model_name in ('crm.lead', 'sale.order', 'automobile.job.card'):
             return [('user_id', '=', salesperson_id)]
         if model_name == 'automobile.test.drive':
-            return ['|', ('employee_id.user_id', '=', salesperson_id), ('lead_id.user_id', '=', salesperson_id)]
+            return ['|', ('employee_id', '=', salesperson_id), ('lead_id.user_id', '=', salesperson_id)]
         if model_name == 'stock.picking':
             return [('sale_id.user_id', '=', salesperson_id)]
         if model_name == 'automobile.insurance.policy':

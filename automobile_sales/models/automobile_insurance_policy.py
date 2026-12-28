@@ -362,7 +362,7 @@ class AutomobileInsurancePolicy(models.Model):
     so_has_duration_years = fields.Boolean(compute='_compute_so_locked_fields', compute_sudo=True)
     so_has_ex_showroom_price = fields.Boolean(compute='_compute_so_locked_fields', compute_sudo=True)
     so_has_customer_amount = fields.Boolean(compute='_compute_so_locked_fields', compute_sudo=True)
-    notes = fields.Text(string='Internal Notes', copy=False, tracking=True)
+    notes = fields.Html(string='Internal Notes', copy=False, tracking=True)
 
     @api.depends('reapplied_policy_ids')
     def _compute_has_reapplied_policy(self):
@@ -499,13 +499,15 @@ class AutomobileInsurancePolicy(models.Model):
 
     @api.model
     def _is_vehicle_delivered(self, vehicle):
-        """Return True if the fleet vehicle is in Delivered stage or Customer / Delivered role."""
+        """Return True if the fleet vehicle is Delivered or Returned to Vendor."""
         if not vehicle:
             return False
         delivered_state = self.env.ref('automobile_sales.fleet_vehicle_state_delivered', raise_if_not_found=False)
+        returned_state = self.env.ref('automobile_sales.fleet_vehicle_state_returned', raise_if_not_found=False)
         return bool(
-            vehicle.vehicle_role == 'customer_sold'
+            vehicle.vehicle_role in ('customer_sold', 'vendor_returned')
             or (delivered_state and vehicle.state_id == delivered_state)
+            or (returned_state and vehicle.state_id == returned_state)
         )
 
     @api.depends(
@@ -517,12 +519,15 @@ class AutomobileInsurancePolicy(models.Model):
         'partner_id',
     )
     def _compute_available_customer_vehicles(self):
-        """Allow all non-delivered fleet vehicles (and show all when no customer is selected)."""
+        """Allow all active non-delivered, non-returned fleet vehicles."""
         FleetVehicle = self.env['fleet.vehicle']
         delivered_state = self.env.ref('automobile_sales.fleet_vehicle_state_delivered', raise_if_not_found=False)
-        not_delivered_domain = [('vehicle_role', '!=', 'customer_sold')]
+        returned_state = self.env.ref('automobile_sales.fleet_vehicle_state_returned', raise_if_not_found=False)
+        not_delivered_domain = [('vehicle_role', 'not in', ('customer_sold', 'vendor_returned'))]
         if delivered_state:
             not_delivered_domain.append(('state_id', '!=', delivered_state.id))
+        if returned_state:
+            not_delivered_domain.append(('state_id', '!=', returned_state.id))
         for rec in self:
             order = rec.sale_order_id._origin
             partner = rec.partner_id._origin

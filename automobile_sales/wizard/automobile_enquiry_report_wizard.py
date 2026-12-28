@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 
-from odoo import fields, models, _
+from odoo import api, fields, models, _
 
 
 class AutomobileEnquiryReportWizard(models.TransientModel):
@@ -15,13 +15,45 @@ class AutomobileEnquiryReportWizard(models.TransientModel):
     _report_xmlid = 'automobile_sales.action_report_automobile_enquiry'
     _report_file_prefix = 'customer_enquiry_report'
 
-    partner_id = fields.Many2one('res.partner', string='Customer')
+    partner_id = fields.Many2one(
+        'res.partner',
+        string='Customer',
+        domain=lambda self: self._get_existing_record_domain(
+            'crm_lead', 'partner_id', extra_where='active IS TRUE', allow_false_company=True,
+        ),
+    )
     user_id = fields.Many2one(
         'res.users',
         string='Salesperson',
-        domain="[('share', '=', False)]",
+        domain=lambda self: self._get_group_user_domain(
+            'automobile_sales.group_automobile_salesperson',
+            table_sql='crm_lead',
+            col_sql='user_id',
+            extra_where='active IS TRUE',
+            allow_false_company=True,
+        ),
     )
-    stage_id = fields.Many2one('crm.stage', string='Stage')
+    stage_id = fields.Many2one(
+        'crm.stage',
+        string='Stage',
+        domain=lambda self: self._get_existing_record_domain(
+            'crm_lead', 'stage_id', extra_where='active IS TRUE', allow_false_company=True,
+        ),
+    )
+
+    @api.model
+    def _get_vehicle_filter_source(self):
+        return (
+            "crm_lead l "
+            "LEFT JOIN fleet_vehicle_model fvm ON fvm.id = l.fleet_model_id "
+            "LEFT JOIN product_product pp ON pp.id = l.vehicle_product_id "
+            "LEFT JOIN fleet_vehicle_model fvm_p ON fvm_p.id = pp.fleet_model_id",
+            ('l.parent_fleet_model_id', 'fvm.parent_model', 'l.fleet_model_id', 'fvm_p.parent_model'),
+            ('l.fleet_model_id', 'pp.fleet_model_id'),
+            'l.active IS TRUE',
+            'l.company_id',
+            True,
+        )
 
     def _get_specific_filename_parts(self):
         """Return specific filename parts."""

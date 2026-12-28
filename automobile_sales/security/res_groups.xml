@@ -61,6 +61,24 @@
         <field name="comment">Manages standalone RTO vehicle registrations, updates registration numbers/fees, and marks vehicles Registered. Managed by Sales Manager.</field>
     </record>
 
+    <!-- 6b. Service Employee (Manager: Service Manager) -->
+    <record id="group_service_employee" model="res.groups">
+        <field name="name">Service Employee</field>
+        <field name="sequence">42</field>
+        <field name="privilege_id" ref="res_groups_privilege_automobile_sales"/>
+        <field name="implied_ids" eval="[(4, ref('base.group_user')), (4, ref('stock.group_stock_user')), (4, ref('fleet.fleet_group_user'))]"/>
+        <field name="comment">Executes assigned Repair Orders (failed PDI repairs, vehicle customisations, and HSRP license plate fitment). Assigned by Service Manager.</field>
+    </record>
+
+    <!-- 6c. Service Manager (Manages Service Employees & All Repairs) -->
+    <record id="group_service_manager" model="res.groups">
+        <field name="name">Service Manager</field>
+        <field name="sequence">45</field>
+        <field name="privilege_id" ref="res_groups_privilege_automobile_sales"/>
+        <field name="implied_ids" eval="[(4, ref('group_service_employee'))]"/>
+        <field name="comment">Manages all dealership Repair Orders, assigns Service Employees to repair jobs, confirms/cancels repairs, and oversees repair completion.</field>
+    </record>
+
     <!-- 7. Dealership Inventory Manager (Full Inventory, Purchase, Fleet & Vehicle Allotment) -->
     <record id="group_automobile_inventory_manager" model="res.groups">
         <field name="name">Inventory Manager</field>
@@ -84,7 +102,7 @@
         <field name="name">Dealership Administrator</field>
         <field name="sequence">70</field>
         <field name="privilege_id" ref="res_groups_privilege_automobile_sales"/>
-        <field name="implied_ids" eval="[(4, ref('group_automobile_sales_manager')), (4, ref('group_trade_in_inspector')), (4, ref('group_quality_inspector')), (4, ref('group_automobile_inventory_manager')), (4, ref('fleet.fleet_group_manager')), (4, ref('stock.group_stock_manager'))]"/>
+        <field name="implied_ids" eval="[(4, ref('group_automobile_sales_manager')), (4, ref('group_trade_in_inspector')), (4, ref('group_quality_inspector')), (4, ref('group_service_manager')), (4, ref('group_automobile_inventory_manager')), (4, ref('fleet.fleet_group_manager')), (4, ref('stock.group_stock_manager'))]"/>
         <field name="user_ids" eval="[(4, ref('base.user_root')), (4, ref('base.user_admin'))]"/>
         <field name="comment">Full administrative oversight across all automobile dealership workflows, configurations, and vehicle catalog.</field>
     </record>

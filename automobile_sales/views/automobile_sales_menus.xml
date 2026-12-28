@@ -66,7 +66,7 @@
     <!-- DEALERSHIP APP ROOT MENU -->
     <menuitem id="menu_automobile_sales_root"
               name="Automobile Dealership"
-              groups="automobile_sales.group_automobile_salesperson,automobile_sales.group_trade_employee,automobile_sales.group_quality_team,automobile_sales.group_rto_registration,automobile_sales.group_automobile_inventory_manager,automobile_sales.group_automobile_sales_manager,automobile_sales.group_automobile_admin"
+              groups="base.group_user"
               sequence="22">
 
         <!-- 0. DASHBOARD -->
@@ -79,11 +79,12 @@
         <!-- 1. CRM -->
         <menuitem id="menu_auto_crm"
                   name="CRM"
-                  groups="automobile_sales.group_automobile_salesperson"
+                  groups="base.group_user"
                   sequence="10">
             <menuitem id="menu_auto_crm_pipeline"
                       name="Pipeline"
                       action="crm.crm_lead_action_pipeline"
+                      groups="automobile_sales.group_automobile_salesperson"
                       sequence="10"/>
             <menuitem id="menu_auto_crm_leads"
                       name="Leads"
@@ -93,6 +94,7 @@
             <menuitem id="menu_auto_test_drives"
                       name="Test Drives"
                       action="action_automobile_test_drives"
+                      groups="base.group_user"
                       sequence="30"/>
         </menuitem>
 
@@ -131,7 +133,7 @@
         <!-- 3. OPERATIONS -->
         <menuitem id="menu_auto_operations"
                   name="Operations"
-                  groups="automobile_sales.group_automobile_salesperson,automobile_sales.group_quality_team,automobile_sales.group_rto_registration,automobile_sales.group_automobile_inventory_manager"
+                  groups="automobile_sales.group_automobile_salesperson,automobile_sales.group_quality_team,automobile_sales.group_rto_registration,automobile_sales.group_service_employee,automobile_sales.group_automobile_inventory_manager"
                   sequence="30">
             <menuitem id="menu_auto_ops_inventory_purchase"
                       name="Inventory &amp; Purchase"
@@ -195,12 +197,12 @@
             </menuitem>
             <menuitem id="menu_auto_ops_repairs"
                       name="Repairs"
-                      groups="automobile_sales.group_automobile_inventory_manager,automobile_sales.group_automobile_salesperson,automobile_sales.group_quality_team,automobile_sales.group_automobile_sales_manager,automobile_sales.group_automobile_admin,base.group_system,-automobile_sales.group_rto_registration"
+                      groups="automobile_sales.group_service_employee,automobile_sales.group_service_manager,automobile_sales.group_automobile_salesperson,automobile_sales.group_quality_team,automobile_sales.group_automobile_sales_manager,automobile_sales.group_automobile_admin,base.group_system,-automobile_sales.group_rto_registration"
                       sequence="25">
                 <menuitem id="menu_auto_repairs"
                           name="Repair Orders"
                           action="action_automobile_repairs"
-                          groups="automobile_sales.group_automobile_inventory_manager,automobile_sales.group_automobile_salesperson,automobile_sales.group_quality_team,automobile_sales.group_automobile_sales_manager,automobile_sales.group_automobile_admin,base.group_system,-automobile_sales.group_rto_registration"
+                          groups="automobile_sales.group_service_employee,automobile_sales.group_service_manager,automobile_sales.group_automobile_salesperson,automobile_sales.group_quality_team,automobile_sales.group_automobile_sales_manager,automobile_sales.group_automobile_admin,base.group_system,-automobile_sales.group_rto_registration"
                           sequence="10"/>
             </menuitem>
             <menuitem id="menu_auto_ops_delivery"
@@ -312,6 +314,11 @@
                       name="Fleet"
                       groups="automobile_sales.group_automobile_inventory_manager,fleet.fleet_group_manager,automobile_sales.group_automobile_admin,base.group_system"
                       sequence="30">
+                <menuitem id="automobile_fleet_vehicle_model_brand_menu"
+                          name="Manufacturers"
+                          action="fleet.fleet_vehicle_model_brand_action"
+                          groups="automobile_sales.group_automobile_inventory_manager,fleet.fleet_group_manager,automobile_sales.group_automobile_admin,base.group_system"
+                          sequence="5"/>
                 <menuitem id="automobile_fleet_vehicle_model_category_menu"
                           name="Vehicle Categories"
                           action="fleet.fleet_vehicle_model_category_action"
