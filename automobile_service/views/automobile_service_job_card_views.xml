@@ -96,12 +96,11 @@
             <form string="Service Job Card">
                 <header>
                     <button name="action_mark_received" string="Mark Received" type="object" class="btn-primary" invisible="state != 'draft'"/>
-                    <button name="action_submit_estimate" string="Submit Estimate Report" type="object" class="btn-primary" invisible="request_mode != 'repair' or state not in ('received', 'waiting_approval')"/>
-                    <button name="action_request_approval" string="Send Estimate" type="object" class="btn-secondary" groups="automobile_service.automobile_service_group_advisor,automobile_service.automobile_service_group_manager" invisible="request_mode != 'repair' or state not in ('received', 'waiting_approval')"/>
+                    <button name="action_submit_estimate" string="Submit Report to Manager" type="object" class="btn-primary" invisible="state not in ('received', 'waiting_approval') or internal_approval_state == 'pending'"/>
+                    <button name="action_submit_additional_work" string="Submit Extra Faults" type="object" class="btn-warning" invisible="state != 'in_progress' or internal_approval_state == 'pending'"/>
                     <button name="action_internal_approve" string="Approve &amp; Send to Customer" type="object" class="btn-success" groups="automobile_service.automobile_service_group_manager" invisible="internal_approval_state != 'pending'"/>
-                    <button name="action_internal_reject" string="Reject Estimate" type="object" class="btn-danger" invisible="state != 'waiting_approval'"/>
-                    <button name="action_approve_all_lines_backend" string="Record Customer Approval" type="object" class="btn-secondary" groups="automobile_service.automobile_service_group_advisor,automobile_service.automobile_service_group_manager" invisible="request_mode != 'repair' or state != 'waiting_approval' or internal_approval_state == 'pending' or customer_approval_state == 'approved'"/>
-                    <button name="action_assign_repair_employee_and_start" string="Assign Repair Employee &amp; Start" type="object" class="btn-primary" invisible="(request_mode == 'service' and state != 'received') or (request_mode == 'repair' and (state != 'waiting_approval' or internal_approval_state == 'pending' or customer_approval_state not in ('approved', 'partially_approved')))"/>
+                    <button name="action_internal_reject" string="Reject Report" type="object" class="btn-danger" groups="automobile_service.automobile_service_group_manager" invisible="internal_approval_state != 'pending'"/>
+                    <button name="action_assign_repair_employee_and_start" string="Assign Repair Employee &amp; Start" type="object" class="btn-primary" invisible="state not in ('waiting_approval', 'in_progress') or internal_approval_state != 'approved' or customer_approval_state not in ('approved', 'partially_approved')"/>
                     <button name="action_send_to_qc" string="Final Quality Check" type="object" class="btn-primary" invisible="state != 'in_progress'"/>
                     <button name="action_create_invoice" string="Create Invoice" type="object" class="btn-primary" groups="automobile_service.automobile_service_group_advisor,automobile_service.automobile_service_group_manager,account.group_account_invoice" invisible="state != 'ready' or invoice_count &gt; 0"/>
                     <button name="action_authorize_credit_release" string="Authorize Credit Release" type="object" class="btn-secondary" groups="automobile_service.automobile_service_group_manager" invisible="state != 'ready' or payment_status in ('paid', 'credit_authorized')"/>
@@ -259,10 +258,33 @@
         </field>
     </record>
 
+    <record id="automobile_service_job_card_view_pivot" model="ir.ui.view">
+        <field name="name">automobile.service.job.card.view.pivot</field>
+        <field name="model">automobile.service.job.card</field>
+        <field name="arch" type="xml">
+            <pivot string="Service Job Cards" sample="1">
+                <field name="service_type" type="col"/>
+                <field name="received_date" interval="month" type="row"/>
+                <field name="approved_total" type="measure"/>
+            </pivot>
+        </field>
+    </record>
+
+    <record id="automobile_service_job_card_view_graph" model="ir.ui.view">
+        <field name="name">automobile.service.job.card.view.graph</field>
+        <field name="model">automobile.service.job.card</field>
+        <field name="arch" type="xml">
+            <graph string="Service Job Cards" type="bar" sample="1">
+                <field name="received_date" interval="month"/>
+                <field name="approved_total" type="measure"/>
+            </graph>
+        </field>
+    </record>
+
     <record id="automobile_service_job_card_action" model="ir.actions.act_window">
         <field name="name">Service Job Cards</field>
         <field name="res_model">automobile.service.job.card</field>
-        <field name="view_mode">kanban,list,form</field>
+        <field name="view_mode">kanban,list,pivot,graph,form</field>
         <field name="help" type="html">
             <p class="o_view_nocontent_smiling_face">Create a Service Job Card</p>
             <p>Manage vehicle check-in, Service Plans or Repair complaints, estimates, Repair Orders, QC, and handover.</p>

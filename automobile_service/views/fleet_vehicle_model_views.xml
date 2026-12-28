@@ -8,7 +8,7 @@
             <xpath expr="//notebook" position="inside">
                 <page string="Free Services" name="page_free_services" invisible="not parent_model">
                     <field name="free_service_line_ids"
-                           groups="automobile_sales.group_automobile_fleet_mrp,fleet.fleet_group_manager,automobile_service.automobile_service_group_manager">
+                           groups="automobile_sales.group_automobile_inventory_manager,fleet.fleet_group_manager,automobile_service.automobile_service_group_manager">
                         <list editable="bottom">
                             <field name="sequence" widget="handle"/>
                             <field name="service_plan_id"/>

@@ -34,6 +34,7 @@
             <list string="Service Inspections" sample="1">
                 <field name="name"/>
                 <field name="inspection_type"/>
+                <field name="appointment_id" optional="show"/>
                 <field name="job_card_id"/>
                 <field name="fleet_vehicle_id"/>
                 <field name="partner_id"/>
@@ -44,7 +45,7 @@
                        decoration-info="state == 'draft'"
                        decoration-primary="state == 'assigned'"
                        decoration-warning="state in ('in_progress', 'submitted')"
-                       decoration-success="state in ('complete', 'passed')"
+                       decoration-success="state in ('received', 'complete', 'passed')"
                        decoration-danger="state == 'failed'"/>
             </list>
         </field>
@@ -77,7 +78,7 @@
             <form string="Vehicle Service Inspection">
                 <header>
                     <button name="action_assign_quality_employee"
-                            string="Assign Quality Employee"
+                            string="Assign"
                             type="object"
                             class="btn-primary"
                             groups="automobile_sales.group_quality_inspector,automobile_service.automobile_service_group_manager"
@@ -85,13 +86,19 @@
                     <button name="action_start_inspection"
                             string="Start Inspection"
                             type="object"
-                            class="btn-secondary"
-                            invisible="state not in ('draft', 'assigned')"/>
-                    <button name="action_complete_checkin"
-                            string="Complete Check-In"
+                            class="btn-primary"
+                            invisible="(inspection_type == 'check_in' and state != 'assigned') or (inspection_type == 'final_qc' and state not in ('draft', 'assigned'))"/>
+                    <button name="action_submit_checkin"
+                            string="Submit to Quality Inspector"
                             type="object"
                             class="btn-primary"
-                            invisible="inspection_type != 'check_in' or state not in ('draft', 'assigned', 'in_progress')"/>
+                            invisible="inspection_type != 'check_in' or state != 'in_progress'"/>
+                    <button name="action_mark_received"
+                            string="Mark as Received"
+                            type="object"
+                            class="btn-success"
+                            groups="automobile_sales.group_quality_inspector,automobile_service.automobile_service_group_manager"
+                            invisible="inspection_type != 'check_in' or state != 'submitted'"/>
                     <button name="action_submit_qc"
                             string="Submit to Quality Inspector"
                             type="object"
@@ -110,7 +117,7 @@
                             class="btn-danger"
                             groups="automobile_sales.group_quality_inspector,automobile_service.automobile_service_group_manager"
                             invisible="inspection_type != 'final_qc' or state != 'submitted'"/>
-                    <field name="state" widget="statusbar" statusbar_visible="draft,assigned,in_progress,complete,submitted,passed"/>
+                    <field name="state" widget="statusbar" statusbar_visible="draft,assigned,in_progress,submitted,received,passed"/>
                 </header>
                 <sheet>
                     <field name="all_lines_checked" invisible="1"/>
@@ -119,7 +126,8 @@
                         <h1><field name="name" readonly="1"/></h1>
                     </div>
                     <group>
-                        <group string="Vehicle &amp; Job Card">
+                        <group string="Vehicle &amp; Appointment / Job Card">
+                            <field name="appointment_id" readonly="state != 'draft'" invisible="not appointment_id and job_card_id"/>
                             <field name="job_card_id" readonly="state != 'draft'"/>
                             <field name="inspection_type" readonly="state != 'draft'"/>
                             <field name="fleet_vehicle_id"/>
@@ -130,22 +138,22 @@
                         <group string="Inspection Assignment &amp; Readings">
                             <field name="quality_user_id" readonly="state != 'draft'"/>
                             <field name="inspector_id" readonly="1"/>
-                            <field name="technician_id" readonly="state in ('complete', 'passed', 'failed')"/>
-                            <field name="inspection_date" readonly="state in ('complete', 'passed', 'failed')"/>
-                            <field name="odometer_reading" readonly="state in ('complete', 'passed', 'failed')"/>
-                            <field name="fuel_level" readonly="state in ('complete', 'passed', 'failed')"/>
-                            <field name="road_test_done" invisible="inspection_type != 'final_qc'" readonly="state in ('complete', 'passed', 'failed')"/>
-                            <field name="road_test_odometer" invisible="inspection_type != 'final_qc' or not road_test_done" readonly="state in ('complete', 'passed', 'failed')"/>
+                            <field name="technician_id" readonly="state in ('received', 'complete', 'passed', 'failed')"/>
+                            <field name="inspection_date" readonly="state in ('received', 'complete', 'passed', 'failed')"/>
+                            <field name="odometer_reading" readonly="state in ('received', 'complete', 'passed', 'failed')"/>
+                            <field name="fuel_level" readonly="state in ('received', 'complete', 'passed', 'failed')"/>
+                            <field name="road_test_done" invisible="inspection_type != 'final_qc'" readonly="state in ('received', 'complete', 'passed', 'failed')"/>
+                            <field name="road_test_odometer" invisible="inspection_type != 'final_qc' or not road_test_done" readonly="state in ('received', 'complete', 'passed', 'failed')"/>
                         </group>
                     </group>
                     <notebook>
                         <page string="Checklist" name="page_checklist">
-                            <field name="line_ids" readonly="state in ('complete', 'passed', 'failed')">
+                            <field name="line_ids" readonly="state in ('received', 'complete', 'passed', 'failed')">
                                 <list editable="bottom">
                                     <field name="sequence" widget="handle"/>
                                     <field name="name"/>
                                     <field name="status"
-                                           readonly="parent.inspection_type == 'final_qc' and parent.state != 'in_progress'"
+                                           readonly="parent.state != 'in_progress'"
                                            decoration-info="status == 'pending'"
                                            decoration-success="status == 'passed'"
                                            decoration-danger="status == 'failed'"
@@ -160,10 +168,10 @@
                         </page>
                         <page string="Condition &amp; Acknowledgement" name="page_checkin_notes" invisible="inspection_type != 'check_in'">
                             <group>
-                                <field name="valuables_notes" readonly="state in ('complete', 'passed', 'failed')"/>
-                                <field name="damage_diagram_notes" readonly="state in ('complete', 'passed', 'failed')"/>
-                                <field name="customer_acknowledged" widget="boolean_toggle" readonly="state in ('complete', 'passed', 'failed')"/>
-                                <field name="customer_signature" widget="signature" readonly="state in ('complete', 'passed', 'failed')"/>
+                                <field name="valuables_notes" readonly="state in ('received', 'complete', 'passed', 'failed')"/>
+                                <field name="damage_diagram_notes" readonly="state in ('received', 'complete', 'passed', 'failed')"/>
+                                <field name="customer_acknowledged" widget="boolean_toggle" readonly="state in ('received', 'complete', 'passed', 'failed')"/>
+                                <field name="customer_signature" widget="signature" readonly="state in ('received', 'complete', 'passed', 'failed')"/>
                             </group>
                         </page>
                         <page string="Failure / Override Audit" name="page_failure_audit" invisible="not failure_disposition">

@@ -139,7 +139,7 @@
         <field name="scheduled_start" eval="(DateTime.now() + relativedelta(days=1, hour=10, minute=0)).strftime('%Y-%m-%d %H:%M:%S')"/>
         <field name="scheduled_end" eval="(DateTime.now() + relativedelta(days=1, hour=11, minute=0)).strftime('%Y-%m-%d %H:%M:%S')"/>
         <field name="complaint_summary">Customer requested Premium Service package.</field>
-        <field name="state">submitted</field>
+        <field name="state">booked</field>
     </record>
 
     <!-- 6. Case 1B: Repair Request with Customer Complaint Lines Submitted to Service Manager (Priya's Creta) -->
@@ -152,7 +152,7 @@
         <field name="technician_id" ref="demo_user_service_technician"/>
         <field name="scheduled_start" eval="(DateTime.now() + relativedelta(days=1, hour=12, minute=0)).strftime('%Y-%m-%d %H:%M:%S')"/>
         <field name="scheduled_end" eval="(DateTime.now() + relativedelta(days=1, hour=13, minute=0)).strftime('%Y-%m-%d %H:%M:%S')"/>
-        <field name="state">submitted</field>
+        <field name="state">booked</field>
     </record>
 
     <record id="demo_service_complaint_priya_1" model="automobile.service.appointment.complaint">

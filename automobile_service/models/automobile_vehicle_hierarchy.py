@@ -18,7 +18,7 @@ class AutomobileVehicleHierarchy(models.AbstractModel):
     def _check_hierarchy_access(self):
         user = self.env.user
         allowed = (
-            user.has_group('automobile_sales.group_automobile_fleet_mrp')
+            user.has_group('automobile_sales.group_automobile_inventory_manager')
             or user.has_group('automobile_sales.group_automobile_admin')
             or user.has_group('base.group_system')
         )

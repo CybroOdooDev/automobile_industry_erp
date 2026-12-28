@@ -1,0 +1,103 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="automobile_service_report_view_pivot" model="ir.ui.view">
+        <field name="name">automobile.service.report.view.pivot</field>
+        <field name="model">automobile.service.report</field>
+        <field name="arch" type="xml">
+            <pivot string="Service Analysis" sample="1">
+                <field name="service_type" type="col"/>
+                <field name="date" interval="month" type="row"/>
+                <field name="approved_amount" type="measure"/>
+            </pivot>
+        </field>
+    </record>
+
+    <record id="automobile_service_report_view_graph" model="ir.ui.view">
+        <field name="name">automobile.service.report.view.graph</field>
+        <field name="model">automobile.service.report</field>
+        <field name="arch" type="xml">
+            <graph string="Service Analysis" type="bar" sample="1">
+                <field name="date" interval="month"/>
+                <field name="approved_amount" type="measure"/>
+            </graph>
+        </field>
+    </record>
+
+    <record id="automobile_service_report_view_list" model="ir.ui.view">
+        <field name="name">automobile.service.report.view.list</field>
+        <field name="model">automobile.service.report</field>
+        <field name="arch" type="xml">
+            <list string="Service Analysis" action="action_open_job_card" type="object">
+                <field name="date"/>
+                <field name="job_card_id"/>
+                <field name="partner_id"/>
+                <field name="fleet_vehicle_id" optional="show"/>
+                <field name="model_id" optional="hide"/>
+                <field name="service_type" optional="show"/>
+                <field name="line_type" optional="show"/>
+                <field name="product_id" optional="show"/>
+                <field name="line_name" invisible="product_id"/>
+                <field name="charge_type" optional="show"/>
+                <field name="technician_id" widget="many2one_avatar_user" optional="show"/>
+                <field name="product_uom_qty" sum="Total Qty"/>
+                <field name="price_subtotal" sum="Estimated Total" optional="hide"/>
+                <field name="approved_amount" sum="Approved Total"/>
+                <field name="actual_hours" sum="Actual Hours" optional="hide"/>
+                <field name="state" widget="badge" optional="show"/>
+                <field name="currency_id" column_invisible="1"/>
+                <field name="company_id" groups="base.group_multi_company" optional="hide"/>
+            </list>
+        </field>
+    </record>
+
+    <record id="automobile_service_report_view_search" model="ir.ui.view">
+        <field name="name">automobile.service.report.view.search</field>
+        <field name="model">automobile.service.report</field>
+        <field name="arch" type="xml">
+            <search string="Service Analysis">
+                <field name="job_card_id"/>
+                <field name="partner_id"/>
+                <field name="fleet_vehicle_id"/>
+                <field name="model_id"/>
+                <field name="product_id"/>
+                <field name="technician_id"/>
+                <field name="advisor_id"/>
+                <filter name="filter_delivered" string="Delivered" domain="[('state', '=', 'delivered')]"/>
+                <filter name="filter_not_cancelled" string="Not Cancelled" domain="[('state', '!=', 'cancelled')]"/>
+                <separator/>
+                <filter name="filter_customer_paid" string="Customer Paid" domain="[('charge_type', '=', 'customer')]"/>
+                <filter name="filter_warranty_free" string="Warranty / Free Service" domain="[('charge_type', 'in', ('warranty', 'free_service'))]"/>
+                <filter name="filter_additional" string="Additional Work" domain="[('work_scope', '=', 'additional')]"/>
+                <filter name="filter_approved" string="Customer Approved" domain="[('customer_approval_state', '=', 'approved')]"/>
+                <separator/>
+                <filter name="filter_date" date="date" default_period="month"/>
+                <group>
+                    <filter name="group_service_type" string="Service Type" context="{'group_by': 'service_type'}"/>
+                    <filter name="group_request_mode" string="Request Category" context="{'group_by': 'request_mode'}"/>
+                    <filter name="group_line_type" string="Line Type" context="{'group_by': 'line_type'}"/>
+                    <filter name="group_charge_type" string="Billing Type" context="{'group_by': 'charge_type'}"/>
+                    <filter name="group_model" string="Vehicle Model" context="{'group_by': 'model_id'}"/>
+                    <filter name="group_technician" string="Lead Technician" context="{'group_by': 'technician_id'}"/>
+                    <filter name="group_advisor" string="Service Advisor" context="{'group_by': 'advisor_id'}"/>
+                    <filter name="group_state" string="Status" context="{'group_by': 'state'}"/>
+                    <filter name="group_date_month" string="Month" context="{'group_by': 'date:month'}"/>
+                </group>
+            </search>
+        </field>
+    </record>
+
+    <record id="automobile_service_report_action" model="ir.actions.act_window">
+        <field name="name">Service Analysis</field>
+        <field name="res_model">automobile.service.report</field>
+        <field name="view_mode">pivot,graph,list</field>
+        <field name="context">{'search_default_filter_not_cancelled': 1}</field>
+        <field name="help" type="html">
+            <p class="o_view_nocontent_smiling_face">
+                No Service Analysis data yet
+            </p>
+            <p>
+                Analyze service revenue, parts vs. labour, technician hours, and vehicle models across Service Job Cards.
+            </p>
+        </field>
+    </record>
+</odoo>

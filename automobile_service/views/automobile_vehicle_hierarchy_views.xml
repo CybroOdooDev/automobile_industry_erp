@@ -10,6 +10,6 @@
               name="Vehicle Lifecycle Hierarchy"
               parent="automobile_sales.menu_auto_catalog"
               action="action_automobile_vehicle_hierarchy"
-              groups="automobile_sales.group_automobile_fleet_mrp,automobile_sales.group_automobile_admin"
+              groups="automobile_sales.group_automobile_inventory_manager,automobile_sales.group_automobile_admin"
               sequence="15"/>
 </odoo>

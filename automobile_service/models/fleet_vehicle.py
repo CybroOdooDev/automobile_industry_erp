@@ -147,7 +147,7 @@ class AutomobileVehicleFreeService(models.Model):
             'scheduled_start': start_dt,
             'scheduled_end': end_dt,
             'complaint_summary': self.env._('Scheduled Free Service: %s', self.service_plan_id.name),
-            'state': 'submitted',
+            'state': 'booked',
         })
         self.with_context(automobile_service_skip_free_roll=True).write({
             'scheduled_date': target_date,

@@ -38,10 +38,10 @@ class AutomobileServiceController(http.Controller):
                 'title': request.env._('Invalid or Expired Link'),
                 'message': request.env._('We could not verify this service estimate link. Please contact the service advisor.'),
             })
-        work_lines = job_card.line_ids.filtered(lambda l: l.line_type in ('labour', 'part'))
+        work_lines = job_card.line_ids.filtered(lambda l: l.line_type in ('labour', 'part') and not l.repair_order_id)
         can_decide = (
-            job_card.state == 'waiting_approval'
-            and job_card.internal_approval_state in ('not_required', 'approved')
+            job_card.state in ('waiting_approval', 'in_progress')
+            and job_card.internal_approval_state == 'approved'
         )
         return request.render('automobile_service.automobile_service_job_card_portal_estimate', {
             'job_card': job_card,
@@ -63,7 +63,7 @@ class AutomobileServiceController(http.Controller):
                 'title': request.env._('Invalid or Expired Link'),
                 'message': request.env._('We could not verify this service estimate link. Please contact the service advisor.'),
             })
-        if job_card.state != 'waiting_approval' or job_card.internal_approval_state == 'pending':
+        if job_card.state not in ('waiting_approval', 'in_progress') or job_card.internal_approval_state != 'approved':
             return request.render('automobile_service.automobile_service_job_card_portal_response', {
                 'valid': True,
                 'job_card': job_card,
@@ -71,7 +71,7 @@ class AutomobileServiceController(http.Controller):
                 'message': request.env._('Service Job Card %s is already in %s stage.', job_card.name, job_card.state),
             })
 
-        work_lines = job_card.line_ids.filtered(lambda l: l.line_type in ('labour', 'part'))
+        work_lines = job_card.line_ids.filtered(lambda l: l.line_type in ('labour', 'part') and not l.repair_order_id)
         decisions = {}
         for line in work_lines:
             val = kwargs.get(f'line_{line.id}')

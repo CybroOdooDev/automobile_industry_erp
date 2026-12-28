@@ -40,7 +40,7 @@ class TestAutomobileServiceWorkflow(TransactionCase):
         cls.user_quality_emp = _make_user('svc_quality_emp', 'automobile_sales.group_quality_team')
         cls.user_qc = _make_user('svc_qc', 'automobile_sales.group_quality_inspector')
         cls.user_manager = _make_user('svc_mgr', 'automobile_service.automobile_service_group_manager')
-        cls.user_fleet = _make_user('svc_fleet', 'automobile_sales.group_automobile_fleet_mrp')
+        cls.user_fleet = _make_user('svc_fleet', 'automobile_sales.group_automobile_inventory_manager')
 
         cls.tech_employee = cls.env['hr.employee'].create({
             'name': 'Workshop Technician',
@@ -150,21 +150,20 @@ class TestAutomobileServiceWorkflow(TransactionCase):
                 Command.create({'name': 'Engine noise', 'severity': 'normal'}),
             ],
         })
-        appt.action_submit_to_manager()
-        self.assertEqual(appt.state, 'submitted')
+        self.assertEqual(appt.state, 'booked')
+        self.assertTrue(appt.calendar_event_id)
 
-        # Service Manager creates Job Card with Technician -> auto-creates Draft Check-In
-        appt.technician_id = self.user_tech
-        appt.with_user(self.user_manager).action_manager_create_job_card()
-        self.assertEqual(appt.state, 'arrived')
-        job = appt.job_card_id
-        self.assertTrue(job)
-        self.assertEqual(job.request_mode, 'repair')
-        self.assertEqual(len(job.line_ids), 2)
-        checkin = job.inspection_ids
+        # Advisor marks Reached -> creates Draft Check-In linked to Appointment (no Job Card yet)
+        appt.with_user(self.user_advisor).action_reached()
+        self.assertEqual(appt.state, 'reached')
+        self.assertFalse(appt.job_card_id)
+        checkin = appt.checkin_inspection_id
+        self.assertTrue(checkin)
         self.assertEqual(checkin.state, 'draft')
+        self.assertEqual(checkin.partner_id, self.customer)
+        self.assertEqual(checkin.fleet_vehicle_id, self.vehicle_sold)
 
-        # Quality Inspector assigns Quality Employee -> Quality Employee completes Check-In -> Under Maintenance
+        # Quality Inspector assigns Quality Employee -> Assigned Employee starts & submits -> QI marks Received -> Under Maintenance
         checkin.quality_user_id = self.user_quality_emp
         checkin.with_user(self.user_qc).action_assign_quality_employee()
         self.assertEqual(checkin.state, 'assigned')
@@ -177,10 +176,22 @@ class TestAutomobileServiceWorkflow(TransactionCase):
             'fuel_level': 'three_quarter',
             'customer_acknowledged': True,
         })
-        checkin.with_user(self.user_quality_emp).action_complete_checkin()
-        self.assertEqual(checkin.state, 'complete')
-        self.assertEqual(job.state, 'received')
+        checkin.with_user(self.user_quality_emp).action_submit_checkin()
+        self.assertEqual(checkin.state, 'submitted')
+
+        checkin.with_user(self.user_qc).action_mark_received()
+        self.assertEqual(checkin.state, 'received')
         self.assertEqual(self.vehicle_sold.state_id, under_maint)
+
+        # Service Manager assigns Technician & creates Job Card -> links Check-In & starts in Received
+        appt.with_user(self.user_manager).write({'technician_id': self.user_tech.id})
+        appt.with_user(self.user_manager).action_manager_create_job_card()
+        job = appt.job_card_id
+        self.assertTrue(job)
+        self.assertEqual(job.request_mode, 'repair')
+        self.assertEqual(job.state, 'received')
+        self.assertEqual(checkin.job_card_id, job)
+        self.assertEqual(len(job.line_ids), 2)
 
         # Technician inspects & submits estimate report -> Manager approves -> Customer per-line decision
         line_labour = self.env['automobile.service.line'].with_user(self.user_tech).create({
@@ -293,23 +304,34 @@ class TestAutomobileServiceWorkflow(TransactionCase):
             'scheduled_start': start_dt,
             'scheduled_end': fields.Datetime.add(start_dt, hours=1),
         })
-        appt.action_submit_to_manager()
-        appt.technician_id = self.user_tech
-        appt.with_user(self.user_manager).action_manager_create_job_card()
-        job = appt.job_card_id
-        self.assertEqual(job.request_mode, 'service')
-        self.assertEqual(len(job.line_ids), len(premium_plan.line_ids))
-
-        checkin = job.inspection_ids
+        appt.with_user(self.user_advisor).action_reached()
+        checkin = appt.checkin_inspection_id
         checkin.quality_user_id = self.user_quality_emp
         checkin.with_user(self.user_qc).action_assign_quality_employee()
         checkin.with_user(self.user_quality_emp).action_start_inspection()
         checkin.line_ids.with_user(self.user_quality_emp).write({'status': 'passed'})
         checkin.with_user(self.user_quality_emp).write({'customer_acknowledged': True})
-        checkin.with_user(self.user_quality_emp).action_complete_checkin()
-        self.assertEqual(job.state, 'received')
+        checkin.with_user(self.user_quality_emp).action_submit_checkin()
+        checkin.with_user(self.user_qc).action_mark_received()
 
-        # Technician directly assigns Repair Employee -> Repair Order has Service Plan Jobs page lines
+        appt.with_user(self.user_manager).write({'technician_id': self.user_tech.id})
+        appt.with_user(self.user_manager).action_manager_create_job_card()
+        job = appt.job_card_id
+        self.assertEqual(job.request_mode, 'service')
+        self.assertEqual(job.state, 'received')
+        self.assertEqual(len(job.line_ids), len(premium_plan.line_ids))
+
+        # Service Plan also goes through Technician Report -> Manager Approval -> Customer Portal Approval
+        job.with_user(self.user_tech).action_submit_estimate()
+        self.assertEqual(job.internal_approval_state, 'pending')
+        job.with_user(self.user_manager).action_internal_approve()
+        self.assertEqual(job.internal_approval_state, 'approved')
+
+        plan_decisions = {l.id: 'approved' for l in job.line_ids}
+        job._apply_customer_decisions(plan_decisions, source='portal')
+        self.assertEqual(job.customer_approval_state, 'approved')
+
+        # Technician assigns Repair Employee -> Repair Order has Service Plan Jobs page lines
         job.with_user(self.user_tech).write({'repair_employee_id': self.tech_employee.id})
         job.with_user(self.user_tech).action_assign_repair_employee_and_start()
         self.assertEqual(job.state, 'in_progress')
@@ -370,13 +392,22 @@ class TestAutomobileServiceWorkflow(TransactionCase):
         self.assertEqual(line1.appointment_id, appt)
 
         # Complete full Free Service Job Card -> marks line1 done & sets line2 planned_date = done_date + 90 days
+        appt.with_user(self.user_advisor).action_reached()
+        checkin = appt.checkin_inspection_id
+        checkin.quality_user_id = self.user_quality_emp
+        checkin.with_user(self.user_qc).action_assign_quality_employee()
+        checkin.with_user(self.user_quality_emp).action_start_inspection()
+        checkin.line_ids.write({'status': 'passed'})
+        checkin.customer_acknowledged = True
+        checkin.with_user(self.user_quality_emp).action_submit_checkin()
+        checkin.with_user(self.user_qc).action_mark_received()
+
         appt.technician_id = self.user_tech
         appt.with_user(self.user_manager).action_manager_create_job_card()
         job = appt.job_card_id
-        checkin = job.inspection_ids
-        checkin.line_ids.write({'status': 'passed'})
-        checkin.customer_acknowledged = True
-        checkin.action_complete_checkin()
+        job.with_user(self.user_tech).action_submit_estimate()
+        job.with_user(self.user_manager).action_internal_approve()
+        job._apply_customer_decisions({l.id: 'approved' for l in job.line_ids}, source='portal')
 
         job.repair_employee_id = self.tech_employee
         job.action_assign_repair_employee_and_start()
@@ -477,7 +508,7 @@ class TestAutomobileServiceWorkflow(TransactionCase):
             start_dt + timedelta(hours=premium_plan.estimated_duration),
         )
 
-        # Draft appointment cannot generate Job Card before submission
+        # Booked appointment cannot generate Job Card before Check-In is Received
         real_appt = self.env['automobile.service.appointment'].with_user(self.user_advisor).create({
             'partner_id': self.customer.id,
             'fleet_vehicle_id': self.vehicle_sold.id,
@@ -487,37 +518,42 @@ class TestAutomobileServiceWorkflow(TransactionCase):
             'scheduled_start': start_dt,
             'scheduled_end': start_dt + timedelta(hours=premium_plan.estimated_duration),
         })
+        self.assertEqual(real_appt.state, 'booked')
+        self.assertTrue(real_appt.calendar_event_id)
         with self.assertRaises(UserError):
             real_appt.with_user(self.user_manager).action_manager_create_job_card()
 
-        # Submit locks Advisor edits & notifies Service Manager
-        real_appt.with_user(self.user_advisor).action_submit_to_manager()
-        self.assertEqual(real_appt.state, 'submitted')
+        # Reached locks Advisor edits & notifies Quality Inspector
+        real_appt.with_user(self.user_advisor).action_reached()
+        self.assertEqual(real_appt.state, 'reached')
         with self.assertRaises(AccessError):
             real_appt.with_user(self.user_advisor).write({'complaint_summary': 'Late edit by advisor'})
-        self.assertTrue(
-            real_appt.activity_ids.filtered(lambda a: a.user_id == self.user_manager),
-            'Service Manager must receive a To-Do activity when appointment is submitted',
-        )
-
-        # Manager assigns Technician & creates Job Card + Check-In -> Quality Inspector notified
-        real_appt.with_user(self.user_manager).write({'technician_id': self.user_tech.id})
-        real_appt.with_user(self.user_manager).action_manager_create_job_card()
-        job = real_appt.job_card_id
-        checkin = job.inspection_ids.filtered(lambda i: i.inspection_type == 'check_in')[:1]
+        checkin = real_appt.checkin_inspection_id
         self.assertTrue(checkin)
         self.assertTrue(
             checkin.activity_ids.filtered(lambda a: a.user_id == self.user_qc),
             'Quality Inspector must receive a To-Do activity when Check-In is created',
         )
 
-        # Complete Check-In, Repair (with picked Service Plan fee), and Final QC
+        # Complete Check-In, Technician Report, Manager + Customer Approval, Repair, and Final QC
         checkin.quality_user_id = self.user_quality_emp
         checkin.with_user(self.user_qc).action_assign_quality_employee()
         checkin.with_user(self.user_quality_emp).action_start_inspection()
         checkin.line_ids.with_user(self.user_quality_emp).write({'status': 'passed'})
         checkin.with_user(self.user_quality_emp).write({'customer_acknowledged': True})
-        checkin.with_user(self.user_quality_emp).action_complete_checkin()
+        checkin.with_user(self.user_quality_emp).action_submit_checkin()
+        checkin.with_user(self.user_qc).action_mark_received()
+
+        # Cannot create Job Card without Technician
+        with self.assertRaises(UserError):
+            real_appt.with_user(self.user_manager).action_manager_create_job_card()
+        real_appt.with_user(self.user_manager).write({'technician_id': self.user_tech.id})
+        real_appt.with_user(self.user_manager).action_manager_create_job_card()
+        job = real_appt.job_card_id
+
+        job.with_user(self.user_tech).action_submit_estimate()
+        job.with_user(self.user_manager).action_internal_approve()
+        job._apply_customer_decisions({l.id: 'approved' for l in job.line_ids}, source='portal')
 
         job.with_user(self.user_tech).write({'repair_employee_id': self.tech_employee.id})
         job.with_user(self.user_tech).action_assign_repair_employee_and_start()
@@ -546,6 +582,114 @@ class TestAutomobileServiceWorkflow(TransactionCase):
         # Technician reading a billed Job Card must NOT trigger AccessError on invoice_ids
         tech_vals = job.with_user(self.user_tech).read(['invoiced_amount', 'payment_status', 'invoice_count'])
         self.assertGreater(tech_vals[0]['invoiced_amount'], 0.0)
+
+
+    def test_08_workflow_guards_reschedule_rejections_and_extra_faults(self):
+        """Verify Failed to Reach reschedule, Check-In non-skippable guards, Manager/Customer rejections, and extra faults."""
+        start_dt = fields.Datetime.now()
+        appt = self.env['automobile.service.appointment'].with_user(self.user_advisor).create({
+            'partner_id': self.customer.id,
+            'fleet_vehicle_id': self.vehicle_sold.id,
+            'request_mode': 'repair',
+            'service_type': 'running_repair',
+            'scheduled_start': start_dt,
+            'scheduled_end': start_dt + timedelta(hours=1),
+            'complaint_summary': 'Clutch slipping',
+        })
+        # Failed to Reach -> Advisor reschedules without hitting edit lock
+        appt.with_user(self.user_advisor).action_failed_to_reach()
+        self.assertEqual(appt.state, 'failed_to_reach')
+        new_start = start_dt + timedelta(days=1)
+        appt.with_user(self.user_advisor).write({
+            'scheduled_start': new_start,
+            'scheduled_end': new_start + timedelta(hours=1),
+        })
+        appt.with_user(self.user_advisor).action_reschedule()
+        self.assertEqual(appt.state, 'booked')
+        self.assertEqual(appt.calendar_event_id.start, new_start)
+
+        # Reached -> Check-In non-skippable guards
+        appt.with_user(self.user_advisor).action_reached()
+        checkin = appt.checkin_inspection_id
+        # Cannot start before Assign
+        with self.assertRaises(UserError):
+            checkin.with_user(self.user_quality_emp).action_start_inspection()
+        checkin.quality_user_id = self.user_quality_emp
+        checkin.with_user(self.user_qc).action_assign_quality_employee()
+        # Only assigned employee can start
+        with self.assertRaises(AccessError):
+            checkin.with_user(self.user_qc).action_start_inspection()
+        checkin.with_user(self.user_quality_emp).action_start_inspection()
+        # Cannot submit without checklist & customer acknowledgement
+        with self.assertRaises(UserError):
+            checkin.with_user(self.user_quality_emp).action_submit_checkin()
+        checkin.line_ids.with_user(self.user_quality_emp).write({'status': 'passed'})
+        with self.assertRaises(UserError):
+            checkin.with_user(self.user_quality_emp).action_submit_checkin()
+        checkin.with_user(self.user_quality_emp).write({'customer_acknowledged': True})
+        # Cannot mark received before submit
+        with self.assertRaises(UserError):
+            checkin.with_user(self.user_qc).action_mark_received()
+        checkin.with_user(self.user_quality_emp).action_submit_checkin()
+        checkin.with_user(self.user_qc).action_mark_received()
+
+        appt.with_user(self.user_manager).write({'technician_id': self.user_tech.id})
+        appt.with_user(self.user_manager).action_manager_create_job_card()
+        job = appt.job_card_id
+
+        line1 = self.env['automobile.service.line'].with_user(self.user_tech).create({
+            'job_card_id': job.id,
+            'line_type': 'labour',
+            'product_id': self.labour_service.id,
+            'name': 'Clutch Overhaul',
+            'product_uom_qty': 1.0,
+            'price_unit': 2500.0,
+        })
+        job.with_user(self.user_tech).action_submit_estimate()
+
+        # Manager rejects report -> returns to technician with reason & activity
+        self.env['automobile.service.job.card.reject'].with_user(self.user_manager).create({
+            'job_card_id': job.id,
+            'rejection_scope': 'internal',
+            'reason': 'Include clutch plate part line',
+        }).action_confirm()
+        self.assertEqual(job.state, 'received')
+        self.assertEqual(job.internal_approval_state, 'rejected')
+        self.assertTrue(job.activity_ids.filtered(lambda a: a.user_id == self.user_tech))
+
+        # Resubmit -> Manager approves -> Customer rejects all lines -> Manager notified
+        job.with_user(self.user_tech).action_submit_estimate()
+        job.with_user(self.user_manager).action_internal_approve()
+        job._apply_customer_decisions({line1.id: 'rejected'}, source='portal', note='Too expensive')
+        self.assertEqual(job.customer_approval_state, 'rejected')
+        self.assertTrue(
+            job.activity_ids.filtered(lambda a: a.user_id == self.user_manager and 'Rejected All' in (a.summary or '')),
+        )
+
+        # Revise, approve, start repair, then add Extra Fault during repair
+        job.with_user(self.user_tech).action_submit_estimate()
+        job.with_user(self.user_manager).action_internal_approve()
+        job._apply_customer_decisions({line1.id: 'approved'}, source='portal')
+        job.with_user(self.user_tech).write({'repair_employee_id': self.tech_employee.id})
+        job.with_user(self.user_tech).action_start_repair()
+        self.assertEqual(job.state, 'in_progress')
+
+        extra_part = self.env['automobile.service.line'].with_user(self.user_tech).create({
+            'job_card_id': job.id,
+            'line_type': 'part',
+            'work_scope': 'additional',
+            'product_id': self.part_filter.id,
+            'name': 'Extra Oil Filter',
+            'product_uom_qty': 1.0,
+            'price_unit': 800.0,
+        })
+        job.with_user(self.user_tech).action_submit_additional_work()
+        self.assertEqual(job.internal_approval_state, 'pending')
+        job.with_user(self.user_manager).action_internal_approve()
+        job._apply_customer_decisions({extra_part.id: 'approved'}, source='portal')
+        job.with_user(self.user_tech).action_start_repair()
+        self.assertEqual(len(job.repair_order_ids), 2)
+        self.assertTrue(extra_part.repair_order_id)
 
 
 @tagged('post_install', '-at_install')
@@ -582,7 +726,8 @@ class TestAutomobileServicePortalHttp(HttpCase):
             'product_uom_qty': 1.0,
             'price_unit': 1200.0,
         })
-        job.action_request_approval()
+        job.action_submit_estimate()
+        job.action_internal_approve()
         url = f'/automobile/service/estimate/{job.id}/{job.portal_access_token}'
         res_get = self.url_open(url)
         self.assertEqual(res_get.status_code, 200, f'URL={url} BODY={res_get.text[:400]}')

@@ -37,7 +37,7 @@
     <menuitem id="automobile_service_menu"
               name="Service"
               parent="automobile_sales.menu_automobile_sales_root"
-              groups="automobile_service.automobile_service_group_advisor,automobile_service.automobile_service_group_technician,automobile_sales.group_quality_team,automobile_sales.group_quality_inspector,automobile_sales.group_automobile_fleet_mrp,automobile_service.automobile_service_group_manager"
+              groups="automobile_service.automobile_service_group_advisor,automobile_service.automobile_service_group_technician,automobile_sales.group_quality_team,automobile_sales.group_quality_inspector,automobile_sales.group_automobile_inventory_manager,automobile_service.automobile_service_group_manager"
               sequence="35">
 
         <menuitem id="automobile_service_appointment_menu"
@@ -61,7 +61,7 @@
         <menuitem id="automobile_service_free_schedule_menu"
                   name="Free Service Schedules"
                   action="automobile_service_free_schedule_action"
-                  groups="automobile_service.automobile_service_group_advisor,automobile_service.automobile_service_group_manager,automobile_sales.group_automobile_fleet_mrp"
+                  groups="automobile_service.automobile_service_group_advisor,automobile_service.automobile_service_group_manager,automobile_sales.group_automobile_inventory_manager"
                   sequence="25"/>
 
         <menuitem id="automobile_service_inspection_menu_checkin"
@@ -93,7 +93,21 @@
                   action="automobile_service_repair_order_action"
                   groups="automobile_service.automobile_service_group_technician,automobile_service.automobile_service_group_manager"
                   sequence="70"/>
+
+        <menuitem id="automobile_service_report_menu"
+                  name="Service Analysis"
+                  action="automobile_service_report_action"
+                  groups="automobile_service.automobile_service_group_advisor,automobile_service.automobile_service_group_manager"
+                  sequence="80"/>
     </menuitem>
+
+    <!-- SERVICE ANALYSIS UNDER DEALERSHIP REPORTING -->
+    <menuitem id="automobile_service_reporting_analysis_menu"
+              name="Service Analysis"
+              parent="automobile_sales.menu_auto_reports"
+              action="automobile_service_report_action"
+              groups="automobile_service.automobile_service_group_manager,automobile_sales.group_automobile_admin,base.group_system"
+              sequence="80"/>
 
     <!-- SERVICE CONFIGURATION UNDER DEALERSHIP CONFIGURATION -->
     <menuitem id="automobile_service_config_menu"

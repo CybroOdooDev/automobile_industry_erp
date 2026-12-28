@@ -2,7 +2,7 @@
 
 {
     'name': 'Automobile Service & Workshop',
-    'version': '20.0.1.0.0',
+    'version': '20.0.1.1.0',
     'author': 'Cybrosys',
     'category': 'Services/Automobile',
     'summary': 'After-Sales Vehicle Service Workflow Supporting Automobile Dealership',
@@ -54,6 +54,7 @@ after-sales vehicle servicing inside the Automobile Dealership app:
         'views/repair_order_views.xml',
         'views/res_config_settings_views.xml',
         'views/automobile_vehicle_hierarchy_views.xml',
+        'report/automobile_service_report_views.xml',
         'views/automobile_service_menus.xml',
         'report/automobile_service_job_card_reports.xml',
         'report/automobile_service_job_card_templates.xml',

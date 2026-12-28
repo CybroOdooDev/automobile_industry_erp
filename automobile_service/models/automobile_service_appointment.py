@@ -85,20 +85,18 @@ class AutomobileServiceAppointment(models.Model):
     )
     state = fields.Selection(
         selection=[
-            ('draft', 'Draft'),
-            ('submitted', 'Submitted to Manager'),
-            ('confirmed', 'Confirmed'),
-            ('arrived', 'Job Card Created'),
-            ('no_show', 'No Show'),
+            ('booked', 'Booked'),
+            ('reached', 'Reached'),
+            ('failed_to_reach', 'Failed to Reach'),
             ('cancelled', 'Cancelled'),
         ],
         string='Status',
-        default='draft',
+        default='booked',
         required=True,
         copy=False,
         tracking=True,
         group_expand='_expand_states',
-        help='Workflow stage from Draft through Submitted to Manager and Confirmed to Job Card Created.',
+        help='Workflow stage from Booked through Reached (Check-In) or Failed to Reach to Cancelled.',
     )
     partner_id = fields.Many2one(
         'res.partner',
@@ -205,7 +203,20 @@ class AutomobileServiceAppointment(models.Model):
         string='Calendar Event',
         readonly=True,
         copy=False,
-        help='Calendar appointment automatically created when confirming this booking.',
+        help='Calendar appointment automatically created when booking this appointment.',
+    )
+    checkin_inspection_id = fields.Many2one(
+        'automobile.service.inspection',
+        string='Check-In Inspection',
+        readonly=True,
+        copy=False,
+        tracking=True,
+        help='Check-In Inspection created when the customer arrives (Reached).',
+    )
+    checkin_state = fields.Selection(
+        related='checkin_inspection_id.state',
+        string='Check-In Status',
+        readonly=True,
     )
     complaint_summary = fields.Text(
         string='Customer Complaints / Notes',
@@ -343,7 +354,9 @@ class AutomobileServiceAppointment(models.Model):
                 start_dt = fields.Datetime.to_datetime(vals['scheduled_start'])
                 vals['scheduled_end'] = start_dt + timedelta(hours=hours)
         appointments = super().create(vals_list)
-        appointments.filtered(lambda a: a.state == 'submitted')._notify_manager_submitted()
+        for appointment in appointments.filtered(lambda a: a.state == 'booked'):
+            appointment._sync_calendar_event()
+            appointment._send_confirmation_email()
         return appointments
 
     def write(self, vals):
@@ -355,7 +368,7 @@ class AutomobileServiceAppointment(models.Model):
                 or self.env.user.has_group('base.group_system')
             )
         ):
-            locked = self.filtered(lambda a: a.state != 'draft')
+            locked = self.filtered(lambda a: a.state in ('reached', 'cancelled'))
             if locked:
                 raise AccessError(self.env._(
                     'Appointment %s is already %s and cannot be modified by a Service Advisor. Contact a Service Manager.',
@@ -369,64 +382,97 @@ class AutomobileServiceAppointment(models.Model):
 
     @api.ondelete(at_uninstall=False)
     def _unlink_draft_or_cancelled_only(self):
-        if any(rec.state not in ('draft', 'cancelled') for rec in self):
-            raise UserError(self.env._('Only Draft or Cancelled service appointments can be deleted.'))
+        if any(rec.state not in ('booked', 'cancelled') for rec in self):
+            raise UserError(self.env._('Only Booked or Cancelled service appointments can be deleted.'))
 
     # 9. Action methods
-    def action_submit_to_manager(self):
-        """Submit the customer service request to the Service Manager for review."""
-        for appointment in self:
-            if appointment.state != 'draft':
-                continue
-            appointment._validate_request_details()
-            appointment._sync_calendar_event()
-            appointment.with_context(automobile_service_skip_lock=True).write({'state': 'submitted'})
-            appointment.message_post(body=self.env._('Service request submitted to Service Manager for review.'))
-            appointment._notify_manager_submitted()
+    def _check_advisor_or_manager(self):
+        if not (
+            self.env.user.has_group('automobile_service.automobile_service_group_advisor')
+            or self.env.user.has_group('automobile_service.automobile_service_group_manager')
+        ):
+            raise AccessError(self.env._('Only a Service Advisor or Service Manager can perform this appointment action.'))
+
+    def action_reached(self):
+        """Mark customer as Reached, create Check-In Inspection linked to Appointment, and notify Quality Inspector."""
+        self.ensure_one()
+        self._check_advisor_or_manager()
+        if self.state not in ('booked', 'failed_to_reach'):
+            raise UserError(self.env._('Only Booked or Failed to Reach appointments can be marked Reached.'))
+        self._validate_request_details()
+        if self.checkin_inspection_id:
+            return self.action_view_checkin_inspection()
+        checkin = self.env['automobile.service.inspection'].create({
+            'company_id': self.company_id.id,
+            'appointment_id': self.id,
+            'inspection_type': 'check_in',
+            'odometer_reading': self.fleet_vehicle_id.odometer or 0.0,
+        })
+        self.with_context(automobile_service_skip_lock=True).write({
+            'state': 'reached',
+            'checkin_inspection_id': checkin.id,
+        })
+        return self.action_view_checkin_inspection()
+
+    def action_failed_to_reach(self):
+        """Mark appointment as Failed to Reach so the Service Advisor can reschedule."""
+        self.ensure_one()
+        self._check_advisor_or_manager()
+        if self.state != 'booked':
+            raise UserError(self.env._('Only Booked appointments can be marked Failed to Reach.'))
+        self.with_context(automobile_service_skip_lock=True).write({'state': 'failed_to_reach'})
+        self.message_post(body=self.env._('Customer failed to reach for the appointment. Reschedule when ready.'))
         return True
 
-    def action_confirm(self):
-        """Confirm submitted appointment, create/update calendar event, and notify customer."""
-        for appointment in self:
-            if appointment.state != 'submitted':
-                continue
-            appointment._validate_request_details()
-            appointment._sync_calendar_event()
-            appointment.with_context(automobile_service_skip_lock=True).write({'state': 'confirmed'})
-            appointment._send_confirmation_email()
+    def action_reschedule(self):
+        """Re-book a Failed to Reach appointment after updating dates, sync calendar, and re-send confirmation."""
+        self.ensure_one()
+        self._check_advisor_or_manager()
+        if self.state != 'failed_to_reach':
+            raise UserError(self.env._('Only Failed to Reach appointments can be rescheduled.'))
+        self.with_context(automobile_service_skip_lock=True).write({'state': 'booked'})
+        self._sync_calendar_event()
+        self._send_confirmation_email()
+        self.message_post(body=self.env._('Appointment rescheduled to %s.', self.scheduled_start))
         return True
 
     def action_manager_create_job_card(self):
-        """Service Manager reviews submitted/confirmed request, creates Job Card with Technician, and auto-creates Check-In."""
+        """Service Manager creates Job Card after Check-In is Received and a Technician is assigned."""
         self.ensure_one()
         if not self.env.user.has_group('automobile_service.automobile_service_group_manager'):
-            raise AccessError(self.env._('Only a Service Manager can create the Service Job Card from a submitted request.'))
-        if self.state not in ('submitted', 'confirmed'):
-            raise UserError(self.env._('Submit the Service Appointment to the Service Manager before creating a Service Job Card.'))
-        return self._create_job_card_and_checkin()
-
-    def action_mark_arrived_and_create_job_card(self):
-        """Mark customer arrived and open a new Service Job Card with Check-In Inspection."""
-        self.ensure_one()
-        if self.state not in ('draft', 'submitted', 'confirmed'):
-            raise UserError(self.env._('Only open appointments can be received into the workshop.'))
-        return self._create_job_card_and_checkin()
-
-    def action_mark_no_show(self):
-        """Mark confirmed appointment as No Show."""
-        self.ensure_one()
-        if self.state not in ('submitted', 'confirmed'):
-            raise UserError(self.env._('Only Submitted or Confirmed appointments can be marked No Show.'))
-        self.state = 'no_show'
-        return True
+            raise AccessError(self.env._('Only a Service Manager can create the Service Job Card.'))
+        if self.job_card_id:
+            return self.action_view_job_card()
+        if self.state != 'reached':
+            raise UserError(self.env._('Customer must be marked Reached before creating a Service Job Card.'))
+        checkin = self.checkin_inspection_id
+        if not checkin or checkin.state != 'received':
+            raise UserError(self.env._('Check-In Inspection must be Marked as Received by the Quality Inspector before creating a Service Job Card.'))
+        if not self.technician_id:
+            raise UserError(self.env._('Please assign a Technician before creating a Service Job Card.'))
+        return self._create_job_card_from_checkin()
 
     def action_cancel(self):
-        """Cancel appointment if not yet arrived with a job card."""
+        """Cancel appointment if not yet arrived with an active check-in received or job card."""
+        self._check_advisor_or_manager()
         for appointment in self:
             if appointment.job_card_id and appointment.job_card_id.state != 'cancelled':
                 raise UserError(self.env._('Cancel the linked Service Job Card before cancelling this appointment.'))
-            appointment.state = 'cancelled'
+            if appointment.checkin_inspection_id and appointment.checkin_inspection_id.state == 'received':
+                raise UserError(self.env._('Cannot cancel an appointment whose Check-In Inspection is already Received.'))
+            appointment.with_context(automobile_service_skip_lock=True).write({'state': 'cancelled'})
         return True
+
+    def action_view_checkin_inspection(self):
+        """Open the Check-In Inspection linked to this appointment."""
+        self.ensure_one()
+        return {
+            'name': self.env._('Check-In Inspection'),
+            'type': 'ir.actions.act_window',
+            'res_model': 'automobile.service.inspection',
+            'res_id': self.checkin_inspection_id.id,
+            'view_mode': 'form',
+        }
 
     def action_view_job_card(self):
         """Open the Service Job Card created from this appointment."""
@@ -447,7 +493,7 @@ class AutomobileServiceAppointment(models.Model):
         if self.request_mode == 'repair' and not (self.complaint_line_ids or self.complaint_summary):
             raise UserError(self.env._('Please enter at least one Customer Complaint before submitting a Repair request.'))
 
-    def _create_job_card_and_checkin(self):
+    def _create_job_card_from_checkin(self):
         self.ensure_one()
         if self.job_card_id:
             return self.action_view_job_card()
@@ -455,11 +501,12 @@ class AutomobileServiceAppointment(models.Model):
         if not self.calendar_event_id:
             self._sync_calendar_event()
         job_card = self.env['automobile.service.job.card'].sudo().create(self._prepare_job_card_vals())
-        self.write({
-            'state': 'arrived',
+        self.checkin_inspection_id.with_context(automobile_service_skip_lock=True).sudo().write({
             'job_card_id': job_card.id,
         })
-        job_card.sudo().action_create_checkin_inspection()
+        self.with_context(automobile_service_skip_lock=True).write({
+            'job_card_id': job_card.id,
+        })
         return self.action_view_job_card()
 
     def _prepare_job_card_vals(self):
@@ -478,7 +525,7 @@ class AutomobileServiceAppointment(models.Model):
                     'price_unit': 0.0 if self.service_type == 'free_service' else (pline.unit_price or 0.0),
                     'charge_type': 'free_service' if self.service_type == 'free_service' else 'customer',
                     'planned_hours': pline.planned_hours,
-                    'customer_approval_state': 'approved',
+                    'customer_approval_state': 'pending',
                 }))
         else:
             for cline in self.complaint_line_ids.sorted(key=lambda l: (l.sequence, l.id)):
@@ -496,6 +543,7 @@ class AutomobileServiceAppointment(models.Model):
                     'customer_approval_state': 'approved',
                 }))
 
+        checkin = self.checkin_inspection_id
         vals = {
             'company_id': self.company_id.id,
             'appointment_id': self.id,
@@ -506,8 +554,12 @@ class AutomobileServiceAppointment(models.Model):
             'service_plan_id': self.service_plan_id.id if self.service_plan_id else False,
             'free_service_line_id': self.free_service_line_id.id if self.free_service_line_id else False,
             'advisor_id': self.advisor_id.id,
-            'technician_id': self.technician_id.id if self.technician_id else False,
-            'odometer_in': self.fleet_vehicle_id.odometer or 0.0,
+            'technician_id': self.technician_id.id,
+            'odometer_in': checkin.odometer_reading if checkin and checkin.odometer_reading else (self.fleet_vehicle_id.odometer or 0.0),
+            'fuel_level': checkin.fuel_level if checkin and checkin.fuel_level else 'half',
+            'previous_fleet_state_id': checkin.previous_fleet_state_id.id if checkin and checkin.previous_fleet_state_id else False,
+            'state': 'received',
+            'received_date': fields.Datetime.now(),
         }
         if line_commands:
             vals['line_ids'] = line_commands
@@ -539,39 +591,3 @@ class AutomobileServiceAppointment(models.Model):
         template = self.env.ref('automobile_service.mail_template_service_appointment_confirm', raise_if_not_found=False)
         if template and self.partner_id.email:
             template.sudo().send_mail(self.id, force_send=False)
-
-    def _notify_manager_submitted(self):
-        """Send email and schedule To-Do activity for Service Manager(s) when an appointment is submitted."""
-        template = self.env.ref(
-            'automobile_service.mail_template_service_appointment_submitted_manager',
-            raise_if_not_found=False,
-        )
-        manager_group = self.env.ref('automobile_service.automobile_service_group_manager', raise_if_not_found=False)
-        for appointment in self:
-            managers = manager_group.user_ids.filtered(
-                lambda u: u.active and not u.share and appointment.company_id in u.company_ids
-            ) if manager_group else self.env['res.users']
-            for manager in managers:
-                target_email = manager.email or manager.partner_id.email
-                if template and target_email:
-                    appointment.company_id._send_automobile_mail(
-                        template,
-                        appointment.id,
-                        recipient_partner=manager.partner_id if manager.partner_id.email else None,
-                        email_to=None if manager.partner_id.email else target_email,
-                        sender_user=appointment.advisor_id or self.env.user,
-                        force_send=False,
-                    )
-                appointment.sudo().activity_schedule(
-                    act_type_xmlid='mail.mail_activity_data_todo',
-                    date_deadline=fields.Date.context_today(appointment),
-                    summary=self.env._('Review Submitted Service Appointment %s', appointment.name),
-                    note=self.env._(
-                        'Appointment %s for %s (%s) was submitted by %s. Assign a Technician and click Create Job Card & Check-In.',
-                        appointment.name,
-                        appointment.partner_id.display_name or '-',
-                        appointment.fleet_vehicle_id.display_name or '-',
-                        appointment.advisor_id.name or self.env.user.name,
-                    ),
-                    user_id=manager.id,
-                )

@@ -233,7 +233,7 @@
                             <div class="o_vh_org_row o_vh_org_row_single">
                                 <HierarchyNodeCard
                                     node="this.state.customerNode"
-                                    selectedId="this.state.selectedNode &amp;&amp; this.state.selectedNode.id"
+                                    selectedId="this.state.selectedNode ? this.state.selectedNode.id : false"
                                     isExpanded="false"
                                     onSelect="(n) => this.onSelectNode(n)"
                                     onOpenRecord="(n) => this.openRecord(n)"/>
@@ -272,7 +272,7 @@
                                                         <div t-if="level.depth > 0 &amp;&amp; level.nodes.length > 1" class="o_vh_org_cell_tick"/>
                                                         <HierarchyNodeCard
                                                             node="node"
-                                                            selectedId="this.state.selectedNode &amp;&amp; this.state.selectedNode.id"
+                                                            selectedId="this.state.selectedNode ? this.state.selectedNode.id : false"
                                                             isExpanded="this.isNodeExpanded(tree.vehicle_id, level.depth, node.id)"
                                                             onSelect="(n) => this.onSelectNode(n)"
                                                             onOpenRecord="(n) => this.openRecord(n)"
