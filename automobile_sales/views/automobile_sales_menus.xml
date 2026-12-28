@@ -48,17 +48,32 @@
         </field>
     </record>
 
+    <record id="action_automobile_repairs" model="ir.actions.act_window">
+        <field name="name">Repair Orders</field>
+        <field name="res_model">repair.order</field>
+        <field name="view_mode">list,kanban,form,pivot,graph,activity</field>
+        <field name="search_view_id" ref="repair.view_repair_order_form_filter"/>
+        <field name="help" type="html">
+            <p class="o_view_nocontent_empty_folder">
+                No Repair Orders yet
+            </p>
+            <p>
+                Vehicle customisation repairs, failed PDI repairs, and HSRP license plate fitment orders appear here.
+            </p>
+        </field>
+    </record>
+
     <!-- DEALERSHIP APP ROOT MENU -->
     <menuitem id="menu_automobile_sales_root"
               name="Automobile Dealership"
-              groups="automobile_sales.group_automobile_salesperson,automobile_sales.group_trade_employee,automobile_sales.group_quality_team,automobile_sales.group_rto_registration,automobile_sales.group_automobile_fleet_mrp,automobile_sales.group_automobile_sales_manager,automobile_sales.group_automobile_admin"
+              groups="automobile_sales.group_automobile_salesperson,automobile_sales.group_trade_employee,automobile_sales.group_quality_team,automobile_sales.group_rto_registration,automobile_sales.group_automobile_inventory_manager,automobile_sales.group_automobile_sales_manager,automobile_sales.group_automobile_admin"
               sequence="22">
 
         <!-- 0. DASHBOARD -->
         <menuitem id="menu_auto_dashboard"
                   name="Dashboard"
                   action="action_automobile_dashboard"
-                  groups="automobile_sales.group_automobile_salesperson,automobile_sales.group_trade_employee,automobile_sales.group_quality_team,automobile_sales.group_rto_registration,automobile_sales.group_automobile_fleet_mrp,automobile_sales.group_automobile_sales_manager,automobile_sales.group_automobile_admin,fleet.fleet_group_manager,base.group_system"
+                  groups="automobile_sales.group_automobile_salesperson,automobile_sales.group_trade_employee,automobile_sales.group_quality_team,automobile_sales.group_rto_registration,automobile_sales.group_automobile_inventory_manager,automobile_sales.group_automobile_sales_manager,automobile_sales.group_automobile_admin,fleet.fleet_group_manager,base.group_system"
                   sequence="5"/>
 
         <!-- 1. CRM -->
@@ -116,51 +131,86 @@
         <!-- 3. OPERATIONS -->
         <menuitem id="menu_auto_operations"
                   name="Operations"
-                  groups="automobile_sales.group_automobile_salesperson,automobile_sales.group_quality_team,automobile_sales.group_rto_registration,automobile_sales.group_automobile_fleet_mrp"
+                  groups="automobile_sales.group_automobile_salesperson,automobile_sales.group_quality_team,automobile_sales.group_rto_registration,automobile_sales.group_automobile_inventory_manager"
                   sequence="30">
+            <menuitem id="menu_auto_ops_inventory_purchase"
+                      name="Inventory &amp; Purchase"
+                      groups="automobile_sales.group_automobile_inventory_manager,automobile_sales.group_automobile_salesperson,automobile_sales.group_automobile_sales_manager,automobile_sales.group_automobile_admin,base.group_system"
+                      sequence="5">
+                <menuitem id="menu_auto_vehicle_allotments"
+                          name="Vehicle Allotments"
+                          action="action_automobile_vehicle_allotment"
+                          groups="automobile_sales.group_automobile_inventory_manager,automobile_sales.group_automobile_salesperson,automobile_sales.group_automobile_sales_manager,automobile_sales.group_automobile_admin,base.group_system"
+                          sequence="10"/>
+                <menuitem id="menu_auto_purchase_rfq"
+                          name="Requests for Quotation"
+                          action="purchase.purchase_rfq"
+                          groups="automobile_sales.group_automobile_inventory_manager,automobile_sales.group_automobile_admin,base.group_system"
+                          sequence="20"/>
+                <menuitem id="menu_auto_purchase_orders"
+                          name="Purchase Orders"
+                          action="purchase.purchase_form_action"
+                          groups="automobile_sales.group_automobile_inventory_manager,automobile_sales.group_automobile_admin,base.group_system"
+                          sequence="30"/>
+                <menuitem id="menu_auto_vendors"
+                          name="Vendors"
+                          action="account.res_partner_action_supplier"
+                          groups="automobile_sales.group_automobile_inventory_manager,automobile_sales.group_automobile_admin,base.group_system"
+                          sequence="40"/>
+            </menuitem>
             <menuitem id="menu_auto_ops_quality_insurance"
                       name="Quality &amp; Insurance"
-                      groups="automobile_sales.group_quality_team,automobile_sales.group_rto_registration,automobile_sales.group_automobile_salesperson,automobile_sales.group_automobile_sales_manager,automobile_sales.group_automobile_fleet_mrp,automobile_sales.group_automobile_admin"
+                      groups="automobile_sales.group_quality_team,automobile_sales.group_automobile_salesperson,automobile_sales.group_automobile_sales_manager,automobile_sales.group_automobile_admin,-automobile_sales.group_rto_registration"
                       sequence="10">
                 <menuitem id="menu_auto_pdi"
                           name="PDI Checklists"
                           action="action_automobile_pdi"
-                          groups="automobile_sales.group_quality_team,automobile_sales.group_automobile_salesperson,automobile_sales.group_automobile_fleet_mrp"
+                          groups="automobile_sales.group_quality_team,automobile_sales.group_automobile_salesperson"
                           sequence="10"/>
                 <menuitem id="menu_auto_insurance_policies"
                           name="Insurance Policies"
                           action="action_automobile_insurance_policies"
-                          groups="automobile_sales.group_automobile_salesperson,automobile_sales.group_automobile_sales_manager,automobile_sales.group_rto_registration,automobile_sales.group_automobile_fleet_mrp,automobile_sales.group_automobile_admin"
+                          groups="automobile_sales.group_automobile_salesperson,automobile_sales.group_automobile_sales_manager,automobile_sales.group_automobile_admin,-automobile_sales.group_rto_registration"
                           sequence="20"/>
             </menuitem>
             <menuitem id="menu_auto_ops_rto"
                       name="RTO &amp; Registration"
-                      groups="automobile_sales.group_rto_registration,automobile_sales.group_automobile_salesperson,automobile_sales.group_automobile_fleet_mrp"
+                      groups="automobile_sales.group_rto_registration,automobile_sales.group_automobile_salesperson"
                       sequence="20">
                 <menuitem id="menu_auto_rto"
                           name="RTO Registrations"
                           action="action_automobile_rto"
-                          groups="automobile_sales.group_rto_registration,automobile_sales.group_automobile_salesperson,automobile_sales.group_automobile_fleet_mrp"
+                          groups="automobile_sales.group_rto_registration,automobile_sales.group_automobile_salesperson"
                           sequence="10"/>
                 <menuitem id="menu_auto_fancy_number"
                           name="Fancy Numbers"
                           action="action_automobile_fancy_number"
-                          groups="automobile_sales.group_rto_registration,automobile_sales.group_automobile_salesperson,automobile_sales.group_automobile_fleet_mrp"
+                          groups="automobile_sales.group_rto_registration,automobile_sales.group_automobile_salesperson"
                           sequence="20"/>
                 <menuitem id="menu_auto_license_plate"
                           name="License Plates (HSRP)"
                           action="action_automobile_license_plate"
-                          groups="automobile_sales.group_rto_registration,automobile_sales.group_automobile_salesperson,automobile_sales.group_automobile_fleet_mrp"
+                          groups="automobile_sales.group_automobile_salesperson,automobile_sales.group_automobile_sales_manager,automobile_sales.group_automobile_admin"
                           sequence="30"/>
+            </menuitem>
+            <menuitem id="menu_auto_ops_repairs"
+                      name="Repairs"
+                      groups="automobile_sales.group_automobile_inventory_manager,automobile_sales.group_automobile_salesperson,automobile_sales.group_quality_team,automobile_sales.group_automobile_sales_manager,automobile_sales.group_automobile_admin,base.group_system,-automobile_sales.group_rto_registration"
+                      sequence="25">
+                <menuitem id="menu_auto_repairs"
+                          name="Repair Orders"
+                          action="action_automobile_repairs"
+                          groups="automobile_sales.group_automobile_inventory_manager,automobile_sales.group_automobile_salesperson,automobile_sales.group_quality_team,automobile_sales.group_automobile_sales_manager,automobile_sales.group_automobile_admin,base.group_system,-automobile_sales.group_rto_registration"
+                          sequence="10"/>
             </menuitem>
             <menuitem id="menu_auto_ops_delivery"
                       name="Delivery"
-                      groups="automobile_sales.group_automobile_salesperson,automobile_sales.group_automobile_sales_manager,automobile_sales.group_automobile_admin,base.group_system"
+                      groups="automobile_sales.group_automobile_salesperson,automobile_sales.group_automobile_sales_manager,automobile_sales.group_automobile_inventory_manager,automobile_sales.group_automobile_admin,base.group_system"
                       sequence="30">
                 <menuitem id="menu_auto_deliveries"
                           name="Vehicle Deliveries"
                           action="action_automobile_deliveries"
-                          groups="automobile_sales.group_automobile_salesperson,automobile_sales.group_automobile_sales_manager,automobile_sales.group_automobile_admin,base.group_system"
+                          groups="automobile_sales.group_automobile_salesperson,automobile_sales.group_automobile_sales_manager,automobile_sales.group_automobile_inventory_manager,automobile_sales.group_automobile_admin,base.group_system"
                           sequence="10"/>
             </menuitem>
         </menuitem>
@@ -168,7 +218,7 @@
         <!-- 4. FLEET -->
         <menuitem id="menu_auto_catalog"
                   name="Fleet"
-                  groups="automobile_sales.group_automobile_salesperson,automobile_sales.group_automobile_fleet_mrp,automobile_sales.group_trade_employee,automobile_sales.group_rto_registration"
+                  groups="automobile_sales.group_automobile_salesperson,automobile_sales.group_automobile_inventory_manager,automobile_sales.group_trade_employee,automobile_sales.group_rto_registration"
                   sequence="40">
             <menuitem id="menu_auto_fleet_vehicles"
                       name="Vehicles"
@@ -177,17 +227,17 @@
             <menuitem id="menu_auto_fleet_models"
                       name="Vehicle Models"
                       action="action_automobile_fleet_models"
-                      groups="automobile_sales.group_automobile_fleet_mrp,automobile_sales.group_automobile_sales_manager,automobile_sales.group_automobile_salesperson,automobile_sales.group_automobile_admin"
+                      groups="automobile_sales.group_automobile_inventory_manager,automobile_sales.group_automobile_sales_manager,automobile_sales.group_automobile_salesperson,automobile_sales.group_automobile_admin"
                       sequence="20"/>
             <menuitem id="menu_auto_accessories"
                       name="Accessories"
                       action="action_automobile_accessories"
-                      groups="automobile_sales.group_automobile_sales_manager,automobile_sales.group_automobile_salesperson,automobile_sales.group_automobile_fleet_mrp"
+                      groups="automobile_sales.group_automobile_sales_manager,automobile_sales.group_automobile_salesperson,automobile_sales.group_automobile_inventory_manager"
                       sequence="30"/>
             <menuitem id="menu_auto_vehicles"
                       name="Vehicle Products"
                       action="action_automobile_vehicles"
-                      groups="base.group_no_one"
+                      groups="automobile_sales.group_automobile_inventory_manager,automobile_sales.group_automobile_admin,base.group_system,-base.group_no_one"
                       sequence="40"/>
         </menuitem>
 
@@ -236,7 +286,7 @@
         <!-- 6. CONFIGURATION -->
         <menuitem id="menu_auto_config"
                   name="Configuration"
-                  groups="automobile_sales.group_automobile_sales_manager,automobile_sales.group_automobile_admin,automobile_sales.group_quality_inspector,automobile_sales.group_automobile_fleet_mrp,fleet.fleet_group_manager,base.group_system"
+                  groups="automobile_sales.group_automobile_sales_manager,automobile_sales.group_automobile_admin,automobile_sales.group_quality_inspector,automobile_sales.group_automobile_inventory_manager,fleet.fleet_group_manager,base.group_system"
                   sequence="60">
             <menuitem id="menu_auto_settings"
                       name="Settings"
@@ -260,27 +310,27 @@
             </menuitem>
             <menuitem id="menu_auto_config_fleet"
                       name="Fleet"
-                      groups="automobile_sales.group_automobile_fleet_mrp,fleet.fleet_group_manager,automobile_sales.group_automobile_admin,base.group_system"
+                      groups="automobile_sales.group_automobile_inventory_manager,fleet.fleet_group_manager,automobile_sales.group_automobile_admin,base.group_system"
                       sequence="30">
                 <menuitem id="automobile_fleet_vehicle_model_category_menu"
                           name="Vehicle Categories"
                           action="fleet.fleet_vehicle_model_category_action"
-                          groups="automobile_sales.group_automobile_fleet_mrp,fleet.fleet_group_manager,automobile_sales.group_automobile_admin,base.group_system"
+                          groups="automobile_sales.group_automobile_inventory_manager,fleet.fleet_group_manager,automobile_sales.group_automobile_admin,base.group_system"
                           sequence="10"/>
                 <menuitem id="menu_auto_vehicle_types"
                           name="Vehicle Types"
                           action="action_automobile_vehicle_types"
-                          groups="automobile_sales.group_automobile_fleet_mrp,fleet.fleet_group_manager,automobile_sales.group_automobile_admin,base.group_system"
+                          groups="automobile_sales.group_automobile_inventory_manager,fleet.fleet_group_manager,automobile_sales.group_automobile_admin,base.group_system"
                           sequence="20"/>
                 <menuitem id="menu_auto_features"
                           name="Features"
                           action="action_automobile_features"
-                          groups="automobile_sales.group_automobile_fleet_mrp,fleet.fleet_group_manager,automobile_sales.group_automobile_admin,base.group_system"
+                          groups="automobile_sales.group_automobile_inventory_manager,fleet.fleet_group_manager,automobile_sales.group_automobile_admin,base.group_system"
                           sequence="30"/>
                 <menuitem id="menu_auto_airbag_types"
                           name="Airbag Types"
                           action="action_automobile_airbag_types"
-                          groups="automobile_sales.group_automobile_fleet_mrp,fleet.fleet_group_manager,automobile_sales.group_automobile_admin,base.group_system"
+                          groups="automobile_sales.group_automobile_inventory_manager,fleet.fleet_group_manager,automobile_sales.group_automobile_admin,base.group_system"
                           sequence="40"/>
             </menuitem>
             <menuitem id="menu_auto_config_insurance"

@@ -49,10 +49,10 @@
         </record>
 
         <record id="demo_vendor_oem_west" model="res.partner">
-            <field name="name">WestCoast Auto OEM Distributors</field>
+            <field name="name">Western Auto OEM Supply Pvt Ltd</field>
             <field name="is_company" eval="True"/>
-            <field name="email">west.dispatch@westcoastauto.example.com</field>
-            <field name="phone">+91-2240001155</field>
+            <field name="email">orders@westernauto-oem.example.com</field>
+            <field name="phone">+91-2240003300</field>
             <field name="city">Pune</field>
             <field name="supplier_rank">1</field>
         </record>

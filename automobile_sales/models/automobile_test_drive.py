@@ -14,6 +14,8 @@ _TEST_DRIVE_SYSTEM_WRITE_FIELDS = frozenset({
     'activity_ids',
 })
 
+_TEST_DRIVE_BLOCKING_STATES = ('scheduled',)
+
 
 class AutomobileTestDrive(models.Model):
     """Vehicle Test Drive Appointment model."""
@@ -129,7 +131,7 @@ class AutomobileTestDrive(models.Model):
         string='Ending Odometer (km)',
         tracking=True,
         copy=False,
-        help="Record the vehicle's odometer reading in kilometres upon return; must be greater than or equal to Start Odometer.",
+        help="Record the vehicle's odometer reading in kilometres upon return; must be strictly greater than Start Odometer.",
     )
     driven_km = fields.Float(
         string='Distance Driven (km)',
@@ -225,6 +227,7 @@ class AutomobileTestDrive(models.Model):
     can_pay_extra_charge_directly = fields.Boolean(
         string='Can Pay Extra Charge Directly',
         compute='_compute_can_pay_extra_charge_directly',
+        compute_sudo=True,
         help='Indicates whether the extra KM charge can still be paid directly from this test drive (including while queued for Quotation before a Quotation is created).',
     )
     km_limit_exceeded = fields.Boolean(
@@ -291,11 +294,189 @@ class AutomobileTestDrive(models.Model):
         tracking=True,
     )
     is_editable = fields.Boolean(compute='_compute_is_editable')
+    has_schedule_conflict = fields.Boolean(
+        string='Has Schedule Conflict',
+        compute='_compute_schedule_conflict',
+        compute_sudo=True,
+    )
+    schedule_conflict_message = fields.Text(
+        string='Schedule Conflict Details',
+        compute='_compute_schedule_conflict',
+        compute_sudo=True,
+    )
+    vehicle_booked_slots_html = fields.Html(
+        string='Booked Slots for Selected Vehicle',
+        compute='_compute_vehicle_booked_slots_html',
+        compute_sudo=True,
+        sanitize=False,
+    )
 
     def _compute_is_editable(self):
         """Compute is editable."""
         for rec in self:
             rec.is_editable = rec.state == 'draft'
+
+    def _format_datetime_user_tz(self, dt):
+        """Format a UTC datetime string/object in the current user's timezone."""
+        if not dt:
+            return ''
+        local_dt = fields.Datetime.context_timestamp(self, dt)
+        return local_dt.strftime('%d %b %Y, %I:%M %p')
+
+    def _lock_fleet_vehicles_for_booking(self, vehicle_ids):
+        """Lock fleet.vehicle rows to prevent concurrent double-booking race conditions."""
+        unique_ids = sorted({vid for vid in vehicle_ids if vid})
+        if not unique_ids:
+            return
+        self.env.cr.execute(
+            "SELECT id FROM fleet_vehicle WHERE id IN %s ORDER BY id FOR UPDATE",
+            [tuple(unique_ids)],
+        )
+
+    def _get_vehicle_schedule_conflicts(self):
+        """Return active Test Drive appointments on the same demo vehicle that overlap with this record."""
+        self.ensure_one()
+        if not self.fleet_vehicle_id or not self.scheduled_start or not self.scheduled_end:
+            return self.env['automobile.test.drive']
+        if self.scheduled_end <= self.scheduled_start:
+            return self.env['automobile.test.drive']
+        domain = [
+            ('fleet_vehicle_id', '=', self.fleet_vehicle_id.id),
+            ('state', 'in', _TEST_DRIVE_BLOCKING_STATES),
+            ('scheduled_start', '<', self.scheduled_end),
+            ('scheduled_end', '>', self.scheduled_start),
+        ]
+        exclude_id = self._origin.id or (self.id if isinstance(self.id, int) else False)
+        if exclude_id:
+            domain.append(('id', '!=', exclude_id))
+        return self.env['automobile.test.drive'].sudo().search(domain, order='scheduled_start asc, id asc')
+
+    def _format_schedule_conflict_message(self, conflicts):
+        """Build a clear user-facing message listing conflicting appointments for the same demo vehicle."""
+        self.ensure_one()
+        state_labels = dict(self._fields['state'].selection)
+        vehicle_name = self.fleet_vehicle_id.sudo().display_name or _('Selected Vehicle')
+        lines = []
+        for conflict in conflicts:
+            lines.append(
+                _('• %(ref)s (%(status)s): %(start)s – %(end)s') % {
+                    'ref': conflict.name or _('New'),
+                    'status': state_labels.get(conflict.state, conflict.state),
+                    'start': self._format_datetime_user_tz(conflict.scheduled_start),
+                    'end': self._format_datetime_user_tz(conflict.scheduled_end),
+                }
+            )
+        return _(
+            'Demo vehicle "%(vehicle)s" is already booked during %(req_start)s – %(req_end)s.\n'
+            'Conflicting appointment(s):\n%(details)s\n'
+            'Please choose a different time slot or select another demo vehicle.'
+        ) % {
+            'vehicle': vehicle_name,
+            'req_start': self._format_datetime_user_tz(self.scheduled_start),
+            'req_end': self._format_datetime_user_tz(self.scheduled_end),
+            'details': '\n'.join(lines),
+        }
+
+    @api.depends('fleet_vehicle_id', 'scheduled_start', 'scheduled_end', 'state')
+    def _compute_schedule_conflict(self):
+        """Live clash detection against Scheduled appointments for form banner feedback before scheduling."""
+        for rec in self:
+            if rec.state not in ('draft', 'scheduled') or not rec.fleet_vehicle_id or not rec.scheduled_start or not rec.scheduled_end:
+                rec.has_schedule_conflict = False
+                rec.schedule_conflict_message = False
+                continue
+            if rec.scheduled_end <= rec.scheduled_start:
+                rec.has_schedule_conflict = True
+                rec.schedule_conflict_message = _('Appointment End must be strictly after Appointment Start.')
+                continue
+            conflicts = rec._get_vehicle_schedule_conflicts()
+            rec.has_schedule_conflict = bool(conflicts)
+            rec.schedule_conflict_message = rec._format_schedule_conflict_message(conflicts) if conflicts else False
+
+    @api.depends('fleet_vehicle_id', 'scheduled_start', 'scheduled_end', 'state')
+    def _compute_vehicle_booked_slots_html(self):
+        """Render active booked time slots for the selected demo vehicle (sudo-safe across salespersons)."""
+        state_labels = dict(self._fields['state'].selection)
+        badge_classes = {
+            'draft': 'text-bg-secondary',
+            'scheduled': 'text-bg-info',
+        }
+        now = fields.Datetime.now()
+        for rec in self:
+            if not rec.fleet_vehicle_id:
+                rec.vehicle_booked_slots_html = '<p class="text-muted mb-0">%s</p>' % html_escape(
+                    _('Select a Demo Fleet Vehicle to view its active booked slots.')
+                )
+                continue
+            domain = [
+                ('fleet_vehicle_id', '=', rec.fleet_vehicle_id.id),
+                ('state', 'in', _TEST_DRIVE_BLOCKING_STATES),
+                ('scheduled_end', '>=', now),
+            ]
+            exclude_id = rec._origin.id or (rec.id if isinstance(rec.id, int) else False)
+            if exclude_id:
+                domain.append(('id', '!=', exclude_id))
+            bookings = self.env['automobile.test.drive'].sudo().search(
+                domain, order='scheduled_start asc, id asc', limit=25
+            )
+            if not bookings:
+                rec.vehicle_booked_slots_html = '<p class="text-success mb-0">%s</p>' % html_escape(
+                    _('No scheduled upcoming bookings for this demo vehicle. All upcoming slots are available.')
+                )
+                continue
+            rows = []
+            for booking in bookings:
+                overlaps = bool(
+                    rec.scheduled_start
+                    and rec.scheduled_end
+                    and rec.scheduled_end > rec.scheduled_start
+                    and booking.scheduled_start
+                    and booking.scheduled_end
+                    and booking.scheduled_start < rec.scheduled_end
+                    and booking.scheduled_end > rec.scheduled_start
+                )
+                row_class = ' class="table-danger"' if overlaps else ''
+                clash_badge = (
+                    ' <span class="badge text-bg-danger ms-1">%s</span>' % html_escape(_('Clash'))
+                    if overlaps else ''
+                )
+                status_badge = '<span class="badge %s">%s</span>' % (
+                    badge_classes.get(booking.state, 'text-bg-secondary'),
+                    html_escape(state_labels.get(booking.state, booking.state)),
+                )
+                rows.append(
+                    '<tr%s>'
+                    '<td class="fw-semibold">%s%s</td>'
+                    '<td>%s</td>'
+                    '<td>%s</td>'
+                    '<td>%s</td>'
+                    '</tr>' % (
+                        row_class,
+                        html_escape(booking.name or ''),
+                        clash_badge,
+                        html_escape(rec._format_datetime_user_tz(booking.scheduled_start)),
+                        html_escape(rec._format_datetime_user_tz(booking.scheduled_end)),
+                        status_badge,
+                    )
+                )
+            rec.vehicle_booked_slots_html = (
+                '<div class="table-responsive">'
+                '<table class="table table-sm table-bordered mb-0">'
+                '<thead class="table-light">'
+                '<tr>'
+                '<th>%s</th><th>%s</th><th>%s</th><th>%s</th>'
+                '</tr>'
+                '</thead>'
+                '<tbody>%s</tbody>'
+                '</table>'
+                '</div>' % (
+                    html_escape(_('Reference')),
+                    html_escape(_('Start')),
+                    html_escape(_('End')),
+                    html_escape(_('Status')),
+                    ''.join(rows),
+                )
+            )
 
     @api.depends('start_odometer', 'end_odometer', 'km_limit', 'extra_charge_per_km')
     def _compute_driven_km(self):
@@ -375,10 +556,39 @@ class AutomobileTestDrive(models.Model):
 
     @api.constrains('scheduled_start', 'scheduled_end')
     def _check_scheduled_dates(self):
-        """Validate constraints on scheduled dates."""
+        """Validate that Appointment End is strictly after Appointment Start."""
         for rec in self:
-            if rec.scheduled_start and rec.scheduled_end and rec.scheduled_end < rec.scheduled_start:
-                raise ValidationError(_('Appointment End must be after Appointment Start.'))
+            if rec.scheduled_start and rec.scheduled_end and rec.scheduled_end <= rec.scheduled_start:
+                raise ValidationError(_('Appointment End must be strictly after Appointment Start.'))
+
+    @api.constrains('fleet_vehicle_id', 'scheduled_start', 'scheduled_end', 'state')
+    def _check_vehicle_schedule_overlap(self):
+        """Prevent overlapping Scheduled test drive appointments for the same demo vehicle."""
+        for rec in self:
+            if rec.state not in _TEST_DRIVE_BLOCKING_STATES:
+                continue
+            conflicts = rec._get_vehicle_schedule_conflicts()
+            if conflicts:
+                raise ValidationError(rec._format_schedule_conflict_message(conflicts))
+
+    @api.constrains('start_odometer', 'end_odometer', 'state')
+    def _check_end_odometer(self):
+        """Validate that Ending Odometer is positive and strictly greater than Start Odometer when entered or completed."""
+        for rec in self:
+            if rec.end_odometer < 0:
+                raise ValidationError(_('Ending Odometer cannot be negative.'))
+            if rec.end_odometer and rec.end_odometer <= rec.start_odometer:
+                raise ValidationError(_(
+                    'Ending Odometer (%s km) must be greater than Start Odometer (%s km).',
+                    rec.end_odometer,
+                    rec.start_odometer,
+                ))
+            if rec.state == 'done' and (not rec.end_odometer or rec.end_odometer <= rec.start_odometer):
+                raise ValidationError(_(
+                    'Please update the Ending Odometer reading (must be greater than Start Odometer %s km) before completing Test Drive %s.',
+                    rec.start_odometer,
+                    rec.name,
+                ))
 
     @api.onchange('fleet_vehicle_id')
     def _onchange_fleet_vehicle_id(self):
@@ -392,6 +602,9 @@ class AutomobileTestDrive(models.Model):
     def create(self, vals_list):
         """Create records with automobile dealership defaults and validations."""
         FleetVehicle = self.env['fleet.vehicle'].sudo()
+        self._lock_fleet_vehicles_for_booking([
+            vals.get('fleet_vehicle_id') for vals in vals_list if vals.get('fleet_vehicle_id')
+        ])
         for vals in vals_list:
             if vals.get('end_odometer') and vals.get('state', 'draft') == 'draft':
                 raise UserError(_('Ending Odometer can only be entered once the Test Drive appointment is Scheduled.'))
@@ -425,6 +638,11 @@ class AutomobileTestDrive(models.Model):
                 if 'end_odometer' in vals and vals['end_odometer']:
                     if any(rec.state == 'draft' for rec in self) and vals.get('state') != 'scheduled':
                         raise UserError(_('Ending Odometer can only be entered once the Test Drive appointment is Scheduled.'))
+        if any(field in vals for field in ('fleet_vehicle_id', 'scheduled_start', 'scheduled_end', 'state')):
+            vehicle_ids = list(self.mapped('fleet_vehicle_id').ids)
+            if vals.get('fleet_vehicle_id'):
+                vehicle_ids.append(vals['fleet_vehicle_id'])
+            self._lock_fleet_vehicles_for_booking(vehicle_ids)
         res = super().write(vals)
         if 'location' in vals:
             for rec in self.filtered('calendar_event_id'):
@@ -457,9 +675,15 @@ class AutomobileTestDrive(models.Model):
         CalendarEvent = self.env['calendar.event'].sudo()
         customer_template = self.env.ref('automobile_sales.mail_template_test_drive_scheduled_customer', raise_if_not_found=False)
         staff_template = self.env.ref('automobile_sales.mail_template_test_drive_scheduled_staff', raise_if_not_found=False)
+        self._lock_fleet_vehicles_for_booking(self.mapped('fleet_vehicle_id').ids)
         for rec in self:
             if rec.state != 'draft':
                 raise UserError(_('Only Draft test drives can be scheduled.'))
+            if not rec.scheduled_start or not rec.scheduled_end or rec.scheduled_end <= rec.scheduled_start:
+                raise ValidationError(_('Appointment End must be strictly after Appointment Start.'))
+            conflicts = rec._get_vehicle_schedule_conflicts()
+            if conflicts:
+                raise ValidationError(rec._format_schedule_conflict_message(conflicts))
             start_odo = rec.start_odometer or rec.fleet_vehicle_id.odometer or 0.0
             attendee_partner_ids = list(set(
                 rec.partner_id.ids
@@ -546,11 +770,17 @@ class AutomobileTestDrive(models.Model):
         for rec in self:
             if rec.state != 'scheduled':
                 raise UserError(_('Only Scheduled test drives can be completed.'))
-            if rec.end_odometer < rec.start_odometer:
-                raise UserError(_(
-                    'Ending Odometer (%s km) cannot be lower than Start Odometer (%s km).',
+            if not rec.end_odometer or rec.end_odometer <= 0:
+                raise ValidationError(_(
+                    'Please update the Ending Odometer reading before completing Test Drive %s.',
+                    rec.name,
+                ))
+            if rec.end_odometer <= rec.start_odometer:
+                raise ValidationError(_(
+                    'Ending Odometer (%s km) must be greater than Start Odometer (%s km) to complete Test Drive %s.',
                     rec.end_odometer,
                     rec.start_odometer,
+                    rec.name,
                 ))
             if rec.end_odometer > 0 and rec.fleet_vehicle_id:
                 Odometer.create({

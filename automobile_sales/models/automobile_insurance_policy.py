@@ -45,6 +45,7 @@ class AutomobileInsurancePolicy(models.Model):
         'sale.order',
         string='Available Customer Sales Orders',
         compute='_compute_available_sale_order_ids',
+        compute_sudo=True,
     )
     sale_order_id = fields.Many2one(
         'sale.order',
@@ -85,11 +86,13 @@ class AutomobileInsurancePolicy(models.Model):
         'fleet.vehicle.model',
         string='Available Customer Vehicle Models',
         compute='_compute_available_customer_vehicles',
+        compute_sudo=True,
     )
     available_fleet_model_ids = fields.Many2many(
         'fleet.vehicle.model',
         string='Available Customer Vehicle Variants',
         compute='_compute_available_customer_vehicles',
+        compute_sudo=True,
     )
     parent_fleet_model_id = fields.Many2one(
         'fleet.vehicle.model',
@@ -117,6 +120,7 @@ class AutomobileInsurancePolicy(models.Model):
         'fleet.vehicle',
         string='Available Customer Vehicles',
         compute='_compute_available_customer_vehicles',
+        compute_sudo=True,
     )
     fleet_vehicle_id = fields.Many2one(
         'fleet.vehicle',
@@ -348,15 +352,16 @@ class AutomobileInsurancePolicy(models.Model):
         related='sale_order_id.needs_order_change_approval',
         string='Sales Order Needs Revision Approval',
         readonly=True,
+        compute_sudo=True,
     )
-    so_has_fleet_vehicle = fields.Boolean(compute='_compute_so_locked_fields')
-    so_has_user = fields.Boolean(compute='_compute_so_locked_fields')
-    so_has_insurance_company = fields.Boolean(compute='_compute_so_locked_fields')
-    so_has_agent = fields.Boolean(compute='_compute_so_locked_fields')
-    so_has_insurance_line = fields.Boolean(compute='_compute_so_locked_fields')
-    so_has_duration_years = fields.Boolean(compute='_compute_so_locked_fields')
-    so_has_ex_showroom_price = fields.Boolean(compute='_compute_so_locked_fields')
-    so_has_customer_amount = fields.Boolean(compute='_compute_so_locked_fields')
+    so_has_fleet_vehicle = fields.Boolean(compute='_compute_so_locked_fields', compute_sudo=True)
+    so_has_user = fields.Boolean(compute='_compute_so_locked_fields', compute_sudo=True)
+    so_has_insurance_company = fields.Boolean(compute='_compute_so_locked_fields', compute_sudo=True)
+    so_has_agent = fields.Boolean(compute='_compute_so_locked_fields', compute_sudo=True)
+    so_has_insurance_line = fields.Boolean(compute='_compute_so_locked_fields', compute_sudo=True)
+    so_has_duration_years = fields.Boolean(compute='_compute_so_locked_fields', compute_sudo=True)
+    so_has_ex_showroom_price = fields.Boolean(compute='_compute_so_locked_fields', compute_sudo=True)
+    so_has_customer_amount = fields.Boolean(compute='_compute_so_locked_fields', compute_sudo=True)
     notes = fields.Text(string='Internal Notes', copy=False, tracking=True)
 
     @api.depends('reapplied_policy_ids')
@@ -1125,15 +1130,16 @@ class AutomobileInsurancePolicy(models.Model):
         return self.action_send_to_agent()
 
     def _check_agent_decision_recorder_permission(self):
-        """Restrict manual Agent Accept/Reject recording to RTO Registration Team and Administrators."""
+        """Restrict manual Agent Accept/Reject recording to Salesperson, Sales Manager, and Administrators."""
         if not (
             self.env.su
-            or self.env.user.has_group('automobile_sales.group_rto_registration')
+            or self.env.user.has_group('automobile_sales.group_automobile_salesperson')
+            or self.env.user.has_group('automobile_sales.group_automobile_sales_manager')
             or self.env.user.has_group('automobile_sales.group_automobile_admin')
             or self.env.user.has_group('base.group_system')
         ):
             raise AccessError(_(
-                'Only an Administrator or RTO Registration Team member can record an Insurance Agent Accept or Reject decision.'
+                'Only a Showroom Salesperson, Sales Manager, or Administrator can record an Insurance Agent Accept or Reject decision.'
             ))
 
     def action_agent_accept(self):
@@ -1520,6 +1526,42 @@ class AutomobileInsurancePolicy(models.Model):
                 rec.partner_id.email,
             ))
 
+    def _get_responsible_salesperson(self):
+        """Return the Salesperson responsible for the linked Sales Order."""
+        self.ensure_one()
+        order = self.sudo().sale_order_id
+        if not order:
+            return self.env['res.users']
+        return order.user_id or (order.job_card_id.user_id if order.job_card_id else self.env['res.users'])
+
+    def _send_salesperson_policy_issued_email(self):
+        """Email the responsible Salesperson of the linked Sales Order when Insurance Policy is Issued."""
+        template = self.env.ref('automobile_sales.mail_template_insurance_issued_salesperson', raise_if_not_found=False)
+        for rec in self:
+            order = rec.sudo().sale_order_id
+            if not order:
+                continue
+            salesperson = rec._get_responsible_salesperson()
+            if not template or not salesperson:
+                continue
+            recipient_partner = salesperson.partner_id
+            target_email = salesperson.email or recipient_partner.email
+            if not target_email:
+                continue
+            rec.company_id._send_automobile_mail(
+                template,
+                rec.id,
+                recipient_partner=recipient_partner if recipient_partner.email else None,
+                email_to=None if recipient_partner.email else target_email,
+                sender_user=self.env.user,
+                force_send=False,
+            )
+            msg = _(
+                'Insurance Issued notification email sent to responsible Salesperson %s.',
+                salesperson.name,
+            )
+            rec.sudo().message_post(body=msg)
+
     def _validate_and_finalize_issue(self):
         """Internal helper to validate and finalize issue."""
         for rec in self:
@@ -1554,6 +1596,7 @@ class AutomobileInsurancePolicy(models.Model):
             insurance_changed = changed_map.get(rec.id, False)
             rec.sudo().message_post(body=_('Insurance Policy %s marked as Issued (Policy No.: %s).', rec.name, rec.policy_number))
             rec._send_customer_policy_issued_email()
+            rec._send_salesperson_policy_issued_email()
             if rec.sale_order_id:
                 if insurance_changed:
                     rec.sale_order_id.sudo().message_post(body=_(

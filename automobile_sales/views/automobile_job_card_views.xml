@@ -18,6 +18,12 @@
                             class="btn-secondary"
                             groups="automobile_sales.group_automobile_salesperson,automobile_sales.group_automobile_sales_manager"
                             invisible="not has_trade_in or trade_in_id or state in ('quoted', 'done', 'cancelled')"/>
+                    <button name="action_create_another_trade_in"
+                            string="Trade In Another Vehicle"
+                            type="object"
+                            class="btn-secondary"
+                            groups="automobile_sales.group_automobile_salesperson,automobile_sales.group_automobile_sales_manager,automobile_sales.group_trade_in_inspector"
+                            invisible="not can_create_another_trade_in"/>
                     <button name="action_create_quotation"
                             string="Create Quotation"
                             type="object"
@@ -58,13 +64,16 @@
                     <field name="vehicle_product_id" invisible="1"/>
                     <field name="vehicle_type_model_id" invisible="1"/>
                     <field name="applicable_insurance_line_ids" invisible="1"/>
-                    <field name="trade_in_id" invisible="1" force_save="1"/>
+                    <field name="trade_in_id" invisible="1" force_save="1"
+                           groups="automobile_sales.group_automobile_salesperson,automobile_sales.group_trade_employee,automobile_sales.group_trade_in_inspector,automobile_sales.group_automobile_sales_manager,automobile_sales.group_automobile_admin,base.group_system"/>
+                    <field name="can_create_another_trade_in" invisible="1"/>
                     <div class="oe_button_box" name="button_box">
                         <button name="action_view_lead"
                                 type="object"
                                 class="oe_stat_button"
                                 icon="star"
                                 icon_class="oi-filled"
+                                groups="automobile_sales.group_automobile_salesperson,automobile_sales.group_trade_employee,automobile_sales.group_trade_in_inspector,automobile_sales.group_automobile_sales_manager,automobile_sales.group_automobile_admin,sales_team.group_sale_salesman,base.group_system"
                                 invisible="not lead_id">
                             <div class="o_stat_info">
                                 <span class="o_stat_text">Opportunity</span>
@@ -74,6 +83,7 @@
                                 type="object"
                                 class="oe_stat_button"
                                 icon="directions_car"
+                                groups="automobile_sales.group_automobile_salesperson,automobile_sales.group_automobile_sales_manager,automobile_sales.group_automobile_inventory_manager,automobile_sales.group_automobile_admin,base.group_system"
                                 invisible="test_drive_count == 0">
                             <field name="test_drive_count" widget="statinfo" string="Test Drives"/>
                         </button>
@@ -81,6 +91,7 @@
                                 type="object"
                                 class="oe_stat_button"
                                 icon="swap_horiz"
+                                groups="automobile_sales.group_automobile_salesperson,automobile_sales.group_trade_employee,automobile_sales.group_trade_in_inspector,automobile_sales.group_automobile_sales_manager,automobile_sales.group_automobile_admin,base.group_system"
                                 invisible="trade_in_count == 0">
                             <field name="trade_in_count" widget="statinfo" string="Trade-Ins"/>
                         </button>
@@ -88,6 +99,7 @@
                                 type="object"
                                 class="oe_stat_button"
                                 icon="edit_square"
+                                groups="automobile_sales.group_automobile_salesperson,automobile_sales.group_automobile_sales_manager,automobile_sales.group_automobile_inventory_manager,automobile_sales.group_automobile_admin,sales_team.group_sale_salesman,base.group_system"
                                 invisible="sale_order_count == 0">
                             <field name="sale_order_count" widget="statinfo" string="Quotations"/>
                         </button>
@@ -104,7 +116,8 @@
                             <field name="team_id" readonly="not is_editable"/>
                             <field name="tag_ids" widget="many2many_tags" readonly="not is_editable"/>
                             <field name="company_id" groups="base.group_multi_company" readonly="not is_editable"/>
-                            <field name="lead_id" invisible="lead_id" readonly="not is_editable"/>
+                            <field name="lead_id" invisible="lead_id" readonly="not is_editable"
+                                   groups="automobile_sales.group_automobile_salesperson,automobile_sales.group_trade_employee,automobile_sales.group_trade_in_inspector,automobile_sales.group_automobile_sales_manager,automobile_sales.group_automobile_admin,sales_team.group_sale_salesman,base.group_system"/>
                         </group>
                         <group string="Vehicle Selection &amp; Budget">
                             <field name="parent_fleet_model_id" readonly="not is_editable" string="Interested Vehicle"/>
@@ -152,7 +165,11 @@
                         </page>
 
                         <page string="Insurance" name="insurance">
+                              <div class="alert alert-info mb-2" role="alert" invisible="vehicle_type_model_id">
+                                Select a Vehicle Model / Variant above to list applicable insurance plans.
+                            </div>
                             <group>
+
                                 <group string="Customer Insurance Selection">
                                     <field name="customer_insurance_years" readonly="not is_editable"/>
                                     <field name="insurance_line_id"
@@ -176,9 +193,7 @@
                                 </group>
                             </group>
                             <separator string="Applicable Insurance Plans (Grouped by Insurance Company)"/>
-                            <div class="alert alert-info mb-2" role="alert" invisible="vehicle_type_model_id">
-                                Select a Vehicle Model / Variant above to list applicable insurance plans.
-                            </div>
+
                             <div class="alert alert-warning mb-2" role="alert" invisible="not vehicle_type_model_id or applicable_insurance_line_ids">
                                 No active insurance plans match the selected Vehicle Type and Insurance Duration.
                             </div>
@@ -203,13 +218,20 @@
                             </field>
                         </page>
 
-                        <page string="Trade-In Details" name="trade_in">
+                        <page string="Trade-In Details" name="trade_in"
+                              groups="automobile_sales.group_automobile_salesperson,automobile_sales.group_trade_employee,automobile_sales.group_trade_in_inspector,automobile_sales.group_automobile_sales_manager,automobile_sales.group_automobile_admin,base.group_system">
                             <group>
                                 <group string="Trade-In Vehicle">
                                     <field name="has_trade_in" readonly="trade_in_id or context.get('from_trade_in_record', False) or not is_editable" force_save="1"/>
                                     <field name="trade_in_brand_id" invisible="not has_trade_in" readonly="trade_in_id or context.get('from_trade_in_record', False) or not is_editable" force_save="1"/>
                                     <field name="trade_in_model" invisible="not has_trade_in" readonly="trade_in_id or context.get('from_trade_in_record', False) or not is_editable" force_save="1"/>
                                     <field name="trade_in_year" invisible="not has_trade_in" readonly="trade_in_id or context.get('from_trade_in_record', False) or not is_editable" force_save="1"/>
+                                    <field name="trade_in_registration_number"
+                                           invisible="not has_trade_in"
+                                           required="has_trade_in"
+                                           readonly="trade_in_id or context.get('from_trade_in_record', False) or not is_editable"
+                                           placeholder="e.g. KL-07-AB-1234"
+                                           force_save="1"/>
                                 </group>
                                 <group string="Valuation &amp; Inspection Schedule">
                                     <field name="trade_in_expected_value" invisible="not has_trade_in" readonly="trade_in_id or context.get('from_trade_in_record', False) or not is_editable" force_save="1"/>

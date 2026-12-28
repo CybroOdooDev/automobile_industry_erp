@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 
 from odoo import Command, api, fields, models, _
-from odoo.exceptions import UserError, ValidationError
+from odoo.exceptions import AccessError, UserError, ValidationError
 
 MODEL_SPEC_FIELD_MAP = {
     'model_year': 'model_year',
@@ -173,6 +173,7 @@ class FleetVehicleModel(models.Model):
     qty_available = fields.Float(
         string='Quantity On Hand',
         compute='_compute_qty_available',
+        compute_sudo=True,
         digits='Product Unit',
         help='On-hand stock quantity of the linked vehicle product for this child model.',
     )
@@ -252,10 +253,22 @@ class FleetVehicleModel(models.Model):
         string='Model Vendors',
         help='Vendors and purchase cost prices synced to the linked vehicle product.',
     )
+    purchase_order_ids = fields.One2many(
+        'purchase.order',
+        'automobile_fleet_model_id',
+        string='Purchase Orders',
+        readonly=True,
+    )
+    purchase_order_count = fields.Integer(
+        string='Purchase Orders',
+        compute='_compute_purchase_order_count',
+        compute_sudo=True,
+    )
     stock_quant_ids = fields.Many2many(
         'stock.quant',
         string='On-Hand Stock Units',
         compute='_compute_stock_quant_ids',
+        compute_sudo=True,
         help='All internal on-hand serial stock lines for this vehicle variant.',
     )
 
@@ -920,6 +933,105 @@ class FleetVehicleModel(models.Model):
             'domain': [('fleet_model_id', '=', self.id)],
         }
 
+    @api.depends('purchase_order_ids')
+    def _compute_purchase_order_count(self):
+        for model in self:
+            model.purchase_order_count = len(model.purchase_order_ids)
+
+    def action_view_purchase_orders(self):
+        """Open Purchase Orders created from this Child Vehicle Model."""
+        self.ensure_one()
+        orders = self.purchase_order_ids
+        if len(orders) == 1:
+            return {
+                'name': _('Purchase Order'),
+                'type': 'ir.actions.act_window',
+                'res_model': 'purchase.order',
+                'res_id': orders.id,
+                'view_mode': 'form',
+            }
+        return {
+            'name': _('Purchase Orders'),
+            'type': 'ir.actions.act_window',
+            'res_model': 'purchase.order',
+            'view_mode': 'list,form',
+            'domain': [('id', 'in', orders.ids)],
+        }
+
+    def action_create_purchase_order(self, vendor_line=False):
+        """Create a Draft Purchase Order (RFQ) for this Child Vehicle Model using its configured Vendor."""
+        self.ensure_one()
+        if not (
+            self.env.su
+            or self.env.user.has_group('automobile_sales.group_automobile_inventory_manager')
+            or self.env.user.has_group('purchase.group_purchase_user')
+            or self.env.user.has_group('automobile_sales.group_automobile_admin')
+            or self.env.user.has_group('base.group_system')
+        ):
+            raise AccessError(_(
+                'Only an Inventory Manager, Purchase User, or Dealership Administrator can create a Purchase Order.'
+            ))
+        if not self.parent_model:
+            raise UserError(_('Purchase Orders can only be created from a Child Vehicle Model.'))
+
+        company = self.company_id or self.env.company
+        product = self._ensure_vehicle_product() or self.product_id or self._get_default_vehicle_product()
+        if not product:
+            raise UserError(_('No Vehicle Product is configured for Child Model %s.', self.display_name))
+
+        if not vendor_line:
+            vendor_line = (
+                self.vendor_line_ids.filtered(lambda v: not v.company_id or v.company_id == company)[:1]
+                or self.vendor_line_ids[:1]
+            )
+        vendor = vendor_line.partner_id if vendor_line else (self.vendors[:1] or self.env['res.partner'])
+        cost_price = vendor_line.cost_price if vendor_line else 0.0
+        qty = max(vendor_line.min_qty or 1.0, 1.0) if vendor_line else 1.0
+        currency = vendor_line.currency_id if (vendor_line and vendor_line.currency_id) else company.currency_id
+
+        if not vendor and product.seller_ids:
+            sinfo = (
+                product.seller_ids.filtered(lambda s: not s.company_id or s.company_id == company)[:1]
+                or product.seller_ids[:1]
+            )
+            if sinfo:
+                vendor = sinfo.partner_id
+                cost_price = cost_price or sinfo.price or 0.0
+                qty = max(sinfo.min_qty or 1.0, 1.0)
+                if sinfo.currency_id:
+                    currency = sinfo.currency_id
+
+        if not vendor:
+            raise UserError(_(
+                'Please add a Vendor in the "Vendors" tab of Child Model %s before creating a Purchase Order.',
+                self.display_name,
+            ))
+
+        line_vals = {
+            'product_id': product.id,
+            'product_qty': qty,
+            'name': product.display_name,
+        }
+        if cost_price > 0:
+            line_vals['price_unit'] = cost_price
+
+        po_vals = {
+            'partner_id': vendor.id,
+            'company_id': company.id,
+            'currency_id': currency.id,
+            'origin': self.display_name,
+            'automobile_fleet_model_id': self.id,
+            'order_line': [Command.create(line_vals)],
+        }
+        po = self.env['purchase.order'].with_company(company).create(po_vals)
+        return {
+            'name': _('Purchase Order'),
+            'type': 'ir.actions.act_window',
+            'res_model': 'purchase.order',
+            'res_id': po.id,
+            'view_mode': 'form',
+        }
+
 
 class FleetVehicleModelVendor(models.Model):
     """Vehicle Model Vendor Pricing synced to product.supplierinfo."""
@@ -978,6 +1090,11 @@ class FleetVehicleModelVendor(models.Model):
         ondelete='set null',
         help='Synchronized Odoo vendor pricelist line (product.supplierinfo) on the linked Vehicle Product.',
     )
+
+    def action_create_purchase_order(self):
+        """Create a Purchase Order directly for this Child Model vendor row."""
+        self.ensure_one()
+        return self.model_id.action_create_purchase_order(vendor_line=self)
 
     @api.constrains('cost_price')
     def _check_non_negative_cost_price(self):

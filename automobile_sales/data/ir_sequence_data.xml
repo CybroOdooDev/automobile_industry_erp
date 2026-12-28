@@ -64,5 +64,13 @@
             <field name="padding">5</field>
             <field name="company_id" eval="False"/>
         </record>
+
+        <record id="seq_automobile_vehicle_allotment" model="ir.sequence">
+            <field name="name">Automobile Vehicle Allotment</field>
+            <field name="code">automobile.vehicle.allotment</field>
+            <field name="prefix">ALLOT/%(year)s/</field>
+            <field name="padding">5</field>
+            <field name="company_id" eval="False"/>
+        </record>
     </data>
 </odoo>

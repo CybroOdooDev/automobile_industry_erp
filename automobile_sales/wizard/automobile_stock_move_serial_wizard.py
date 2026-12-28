@@ -246,10 +246,7 @@ class AutomobileStockMoveSerialWizardLine(models.TransientModel):
             return _('%sDuplicate Chassis No. "%s" in popup.', row_prefix, chassis)
         if seen_engines is not None and engine and engine.casefold() in seen_engines:
             return _('%sDuplicate Engine No. "%s" in popup.', row_prefix, engine)
-        if seen_engines is not None and chassis and chassis.casefold() in seen_engines:
-            return _('%sChassis No. "%s" matches an Engine No. in another row.', row_prefix, chassis)
-        if seen_chassis is not None and engine and engine.casefold() in seen_chassis:
-            return _('%sEngine No. "%s" matches a Chassis No. in another row.', row_prefix, engine)
+
 
         if seen_chassis is None and seen_engines is None:
             for sib in self._other_sibling_lines():
@@ -258,13 +255,11 @@ class AutomobileStockMoveSerialWizardLine(models.TransientModel):
                 if field_changed != 'engine' and chassis:
                     if sib_c and sib_c.casefold() == chassis.casefold():
                         return _('Duplicate Chassis No. "%s" already entered in another row of this popup.', chassis)
-                    if sib_e and sib_e.casefold() == chassis.casefold():
-                        return _('Chassis No. "%s" matches an Engine No. entered in another row of this popup.', chassis)
+
                 if field_changed != 'chassis' and engine:
                     if sib_e and sib_e.casefold() == engine.casefold():
                         return _('Duplicate Engine No. "%s" already entered in another row of this popup.', engine)
-                    if sib_c and sib_c.casefold() == engine.casefold():
-                        return _('Engine No. "%s" matches a Chassis No. entered in another row of this popup.', engine)
+
 
         for other_ml in self._other_picking_lines():
             other_c = (other_ml.chassis_number or (other_ml.lot_id.chassis_number if other_ml.lot_id else '') or '').strip()

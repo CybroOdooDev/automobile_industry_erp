@@ -223,4 +223,15 @@ class SaleOrderLine(models.Model):
         return res
 
     def _action_launch_stock_rule(self, *, previous_product_uom_qty=False):
+        """Defer Delivery Order procurement for automobile orders until a Fleet Vehicle is allotted."""
+        if not self.env.context.get('allow_automobile_delivery_procurement'):
+            deferred = self.filtered(
+                lambda l: l.order_id and l.order_id.is_automobile_order and not l.order_id.fleet_vehicle_id
+            )
+            proceed = self - deferred
+            if not proceed:
+                return True
+            return super(SaleOrderLine, proceed)._action_launch_stock_rule(
+                previous_product_uom_qty=previous_product_uom_qty,
+            )
         return super()._action_launch_stock_rule(previous_product_uom_qty=previous_product_uom_qty)
