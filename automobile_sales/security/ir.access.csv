@@ -191,3 +191,8 @@ access_fleet_model_vendor_inv_mgr,fleet.vehicle.model.vendor inventory manager,f
 access_repair_order_inv_mgr,repair.order inventory manager,repair.order,automobile_sales.group_automobile_inventory_manager,crud,
 access_stock_move_serial_wizard_inv_mgr,automobile.stock.move.serial.wizard inventory manager,automobile.stock.move.serial.wizard,automobile_sales.group_automobile_inventory_manager,crud,
 access_stock_move_serial_wizard_line_inv_mgr,automobile.stock.move.serial.wizard.line inventory manager,automobile.stock.move.serial.wizard.line,automobile_sales.group_automobile_inventory_manager,crud,
+access_automobile_sales_report_salesperson,automobile.sales.report salesperson,automobile.sales.report,automobile_sales.group_automobile_salesperson,r,
+access_automobile_sales_report_sales_mgr,automobile.sales.report sales manager,automobile.sales.report,automobile_sales.group_automobile_sales_manager,r,
+access_automobile_sales_report_admin,automobile.sales.report admin,automobile.sales.report,automobile_sales.group_automobile_admin,r,
+access_automobile_sales_report_sys,automobile.sales.report system,automobile.sales.report,base.group_system,r,
+rule_automobile_sales_report_company,Automobile Sales Report multi-company,automobile.sales.report,,r,"[('company_id', 'in', company_ids)]"

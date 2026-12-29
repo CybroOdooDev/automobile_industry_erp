@@ -52,6 +52,7 @@
         'report/automobile_crm_fleet_report.xml',
         'report/automobile_report_actions.xml',
         'report/automobile_report_templates.xml',
+        'report/automobile_sales_report_views.xml',
         'data/mail_template_data.xml',
         'views/trade_in_portal_templates.xml',
         'views/quotation_portal_templates.xml',
