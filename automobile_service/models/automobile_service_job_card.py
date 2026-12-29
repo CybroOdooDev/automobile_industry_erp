@@ -284,7 +284,24 @@ class AutomobileServiceJobCard(models.Model):
     line_ids = fields.One2many(
         'automobile.service.line',
         'job_card_id',
-        string='Complaints, Service Jobs, Labour & Parts',
+        string='All Lines',
+    )
+    service_line_ids = fields.One2many(
+        'automobile.service.line',
+        'job_card_id',
+        string='Service Lines',
+        domain=[('line_type', '!=', 'complaint')],
+    )
+    complaint_line_ids = fields.One2many(
+        'automobile.service.line',
+        'job_card_id',
+        string='Customer Complaints',
+        domain=[('line_type', '=', 'complaint')],
+    )
+    complaint_summary = fields.Text(
+        related='appointment_id.complaint_summary',
+        string='Customer Complaint Summary',
+        readonly=True,
     )
     inspection_ids = fields.One2many(
         'automobile.service.inspection',
@@ -360,7 +377,7 @@ class AutomobileServiceJobCard(models.Model):
     @api.depends(
         'request_mode',
         'service_type',
-        'service_plan_id.base_fee',
+        'service_plan_id.plan_price',
         'line_ids.line_type',
         'line_ids.charge_type',
         'line_ids.price_subtotal',
@@ -368,11 +385,21 @@ class AutomobileServiceJobCard(models.Model):
     )
     def _compute_totals(self):
         for job in self:
-            work_lines = job.line_ids.filtered(lambda l: l.line_type in ('labour', 'part'))
+            work_lines = job.line_ids.filtered(lambda l: not l.display_type and l.line_type in ('labour', 'part'))
             billable = work_lines.filtered(lambda l: l.charge_type == 'customer')
+            plan_product = job.service_plan_id.service_product_id if job.service_plan_id else False
+            has_plan_line = bool(
+                plan_product
+                and any(l.product_id == plan_product for l in billable.filtered(lambda l: l.line_type == 'labour'))
+            )
             plan_fee = (
-                job.service_plan_id.base_fee or 0.0
-                if job.request_mode == 'service' and job.service_type != 'free_service' and job.service_plan_id
+                job.service_plan_id.plan_price or 0.0
+                if (
+                    job.request_mode == 'service'
+                    and job.service_type != 'free_service'
+                    and job.service_plan_id
+                    and not has_plan_line
+                )
                 else 0.0
             )
             job.estimated_labour_total = plan_fee + sum(billable.filtered(lambda l: l.line_type == 'labour').mapped('price_subtotal'))
@@ -382,22 +409,9 @@ class AutomobileServiceJobCard(models.Model):
                 billable.filtered(lambda l: l.customer_approval_state == 'approved').mapped('price_subtotal')
             )
 
-    @api.depends(
-        'line_ids.discount',
-        'line_ids.price_subtotal',
-        'line_ids.line_type',
-        'line_ids.charge_type',
-        'company_id.service_discount_approval_limit',
-        'company_id.service_high_value_approval_limit',
-    )
     def _compute_approval_requirements(self):
         for job in self:
-            thresholds = job._get_approval_thresholds()
-            work_lines = job.line_ids.filtered(lambda l: l.line_type in ('labour', 'part') and l.charge_type == 'customer')
-            max_discount = max(work_lines.mapped('discount'), default=0.0)
-            over_discount = max_discount > thresholds['discount_limit']
-            over_amount = job.estimated_total > thresholds['amount_limit'] > 0
-            job.needs_internal_approval = bool(over_discount or over_amount)
+            job.needs_internal_approval = False
 
     @api.depends('repair_order_ids.state', 'repair_order_ids.is_parts_available', 'repair_order_ids.move_ids')
     def _compute_operational_flags(self):
@@ -497,26 +511,43 @@ class AutomobileServiceJobCard(models.Model):
                 if not job.odometer_in and job.fleet_vehicle_id.odometer:
                     job.odometer_in = job.fleet_vehicle_id.odometer
 
-    @api.onchange('service_plan_id')
+    @api.onchange('service_plan_id', 'service_type')
     def _onchange_service_plan_id(self):
         for job in self:
             if job.request_mode == 'service' and job.service_plan_id and not job.line_ids and job.state == 'draft':
-                job.line_ids = [
+                plan = job.service_plan_id
+                cmds = []
+                if plan.service_product_id:
+                    cmds.append(Command.create({
+                        'sequence': 5,
+                        'line_type': 'labour',
+                        'product_id': plan.service_product_id.id,
+                        'name': plan.service_product_id.display_name or plan.name,
+                        'instructions': self.env._('Service Plan Package: %s', plan.name),
+                        'product_uom_qty': 1.0,
+                        'uom_id': plan.service_product_id.uom_id.id,
+                        'price_unit': 0.0 if job.service_type == 'free_service' else (plan.plan_price or 0.0),
+                        'charge_type': 'free_service' if job.service_type == 'free_service' else 'customer',
+                        'planned_hours': plan.estimated_duration or 0.0,
+                        'customer_approval_state': 'approved',
+                    }))
+                cmds.extend([
                     Command.create({
                         'sequence': pline.sequence,
-                        'line_type': pline.line_type,
+                        'line_type': 'part' if pline.product_id and pline.product_id.type != 'service' else 'labour',
                         'product_id': pline.product_id.id if pline.product_id else False,
                         'name': pline.name,
                         'instructions': pline.instructions or '',
                         'product_uom_qty': pline.quantity or 1.0,
                         'uom_id': pline.product_id.uom_id.id if pline.product_id else False,
-                        'price_unit': 0.0 if job.service_type == 'free_service' else (pline.unit_price or 0.0),
+                        'price_unit': 0.0,
                         'charge_type': 'free_service' if job.service_type == 'free_service' else 'customer',
                         'planned_hours': pline.planned_hours,
-                        'customer_approval_state': 'pending',
+                        'customer_approval_state': 'approved',
                     })
-                    for pline in job.service_plan_id.line_ids.sorted(key=lambda l: (l.sequence, l.id))
-                ]
+                    for pline in plan.line_ids.sorted(key=lambda l: (l.sequence, l.id))
+                ])
+                job.line_ids = cmds
 
     # 8. CRUD overrides
     @api.model_create_multi
@@ -527,15 +558,69 @@ class AutomobileServiceJobCard(models.Model):
                 vals['name'] = Sequence.next_by_code('automobile.service.job.card') or self.env._('New')
             if not vals.get('portal_access_token'):
                 vals['portal_access_token'] = str(uuid.uuid4())
-        return super().create(vals_list)
+        jobs = super().create(vals_list)
+        for job in jobs:
+            if job.request_mode == 'service' and job.service_plan_id and job.line_ids and not job.repair_order_ids:
+                work_lines = job.line_ids.filtered(lambda l: l.line_type in ('labour', 'part'))
+                if work_lines:
+                    work_lines.with_context(automobile_service_skip_lock=True).write({
+                        'customer_approval_state': 'approved',
+                    })
+                    job._create_repair_orders_for_lines(work_lines)
+                    job.with_context(automobile_service_skip_lock=True).write({
+                        'state': 'in_progress',
+                        'internal_approval_state': 'approved',
+                        'customer_approval_state': 'approved',
+                        'received_date': job.received_date or fields.Datetime.now(),
+                    })
+            elif job.technician_id:
+                job._notify_technician_assigned()
+        return jobs
 
     def write(self, vals):
         if not self.env.context.get('automobile_service_skip_lock'):
             if set(vals) - _JOB_CARD_SYSTEM_FIELDS:
                 if any(job.state in ('delivered', 'cancelled') for job in self):
-                    if not self.env.user.has_group('automobile_service.automobile_service_group_manager'):
+                    if not self.env.user.has_group('automobile_sales.group_service_manager'):
                         raise AccessError(self.env._('Delivered or Cancelled Service Job Cards cannot be modified.'))
-        return super().write(vals)
+        reassigned = self.env['automobile.service.job.card']
+        if 'technician_id' in vals and vals['technician_id']:
+            reassigned = self.filtered(lambda j: j.technician_id.id != vals['technician_id'])
+        res = super().write(vals)
+        if reassigned:
+            reassigned._notify_technician_assigned()
+        return res
+
+    def _notify_technician_assigned(self):
+        """Notify assigned Technician via email and To-Do activity with Job Card reference to submit estimate ASAP."""
+        template = self.env.ref('automobile_service.mail_template_service_job_card_technician_assigned', raise_if_not_found=False)
+        for job in self:
+            if job.request_mode == 'service' and job.service_plan_id:
+                continue
+            tech = job.technician_id
+            if not tech:
+                continue
+            target_email = tech.email or tech.partner_id.email
+            if template and target_email:
+                job.company_id._send_automobile_mail(
+                    template,
+                    job.id,
+                    recipient_partner=tech.partner_id if tech.partner_id.email else None,
+                    email_to=None if tech.partner_id.email else target_email,
+                    sender_user=self.env.user,
+                    force_send=False,
+                )
+            job.sudo().activity_schedule(
+                act_type_xmlid='mail.mail_activity_data_todo',
+                date_deadline=fields.Date.context_today(job),
+                summary=self.env._('Submit Estimate for Job Card %s', job.name),
+                note=self.env._(
+                    'You have been assigned Service Job Card %s for %s. Please complete and submit the estimate ASAP.',
+                    job.name,
+                    job.fleet_vehicle_id.display_name or '-',
+                ),
+                user_id=tech.id,
+            )
 
     @api.ondelete(at_uninstall=False)
     def _unlink_draft_only(self):
@@ -589,7 +674,7 @@ class AutomobileServiceJobCard(models.Model):
         if (
             self.technician_id
             and self.technician_id != self.env.user
-            and not self.env.user.has_group('automobile_service.automobile_service_group_manager')
+            and not self.env.user.has_group('automobile_sales.group_service_manager')
         ):
             raise AccessError(self.env._('Only the assigned Technician (%s) or a Service Manager can submit this report.', self.technician_id.name))
         if self.state not in ('received', 'waiting_approval'):
@@ -628,7 +713,7 @@ class AutomobileServiceJobCard(models.Model):
         if (
             self.technician_id
             and self.technician_id != self.env.user
-            and not self.env.user.has_group('automobile_service.automobile_service_group_manager')
+            and not self.env.user.has_group('automobile_sales.group_service_manager')
         ):
             raise AccessError(self.env._('Only the assigned Technician (%s) or a Service Manager can submit extra faults.', self.technician_id.name))
         if self.state != 'in_progress':
@@ -673,7 +758,7 @@ class AutomobileServiceJobCard(models.Model):
     def action_internal_approve(self):
         """Service Manager approves technician report / extra faults and sends estimate to customer."""
         self.ensure_one()
-        if not self.env.user.has_group('automobile_service.automobile_service_group_manager'):
+        if not self.env.user.has_group('automobile_sales.group_service_manager'):
             raise AccessError(self.env._('Only a Service Manager can approve reports and send them to the customer.'))
         if self.internal_approval_state != 'pending':
             raise UserError(self.env._('This Service Job Card is not awaiting Service Manager approval.'))
@@ -771,7 +856,7 @@ class AutomobileServiceJobCard(models.Model):
         self.ensure_one()
         if not (
             self.env.user.has_group('automobile_service.automobile_service_group_advisor')
-            or self.env.user.has_group('automobile_service.automobile_service_group_manager')
+            or self.env.user.has_group('automobile_sales.group_service_manager')
             or self.env.user.has_group('account.group_account_invoice')
         ):
             raise AccessError(self.env._('Only Service Advisors, Service Managers, or Accounting users can create service invoices.'))
@@ -797,7 +882,7 @@ class AutomobileServiceJobCard(models.Model):
         self.ensure_one()
         if not self.company_id.service_allow_credit_release:
             raise UserError(self.env._('Credit release is disabled in Dealership Settings.'))
-        if not self.env.user.has_group('automobile_service.automobile_service_group_manager'):
+        if not self.env.user.has_group('automobile_sales.group_service_manager'):
             raise AccessError(self.env._('Only a Service Manager can authorize credit release.'))
         return {
             'name': self.env._('Authorize Credit Release'),
@@ -896,8 +981,8 @@ class AutomobileServiceJobCard(models.Model):
         """Return configurable internal approval limits (extendable hook)."""
         self.ensure_one()
         return {
-            'discount_limit': self.company_id.service_discount_approval_limit or 0.0,
-            'amount_limit': self.company_id.service_high_value_approval_limit or 0.0,
+            'discount_limit': 0.0,
+            'amount_limit': 0.0,
         }
 
     def _get_delivery_blockers(self):
@@ -990,7 +1075,7 @@ class AutomobileServiceJobCard(models.Model):
 
     def _notify_manager_report_submitted(self):
         """Notify Service Manager(s) with a To-Do activity when a technician report is submitted."""
-        manager_group = self.env.ref('automobile_service.automobile_service_group_manager', raise_if_not_found=False)
+        manager_group = self.env.ref('automobile_sales.group_service_manager', raise_if_not_found=False)
         managers = manager_group.user_ids.filtered(
             lambda u: u.active and not u.share and self.company_id in u.company_ids
         ) if manager_group else self.env['res.users']
@@ -1035,7 +1120,7 @@ class AutomobileServiceJobCard(models.Model):
     def _notify_manager_customer_rejected_all(self, note=''):
         """Notify Service Manager(s) when customer rejects all lines to revise or close the job."""
         template = self.env.ref('automobile_service.mail_template_service_customer_rejected_all', raise_if_not_found=False)
-        manager_group = self.env.ref('automobile_service.automobile_service_group_manager', raise_if_not_found=False)
+        manager_group = self.env.ref('automobile_sales.group_service_manager', raise_if_not_found=False)
         managers = manager_group.user_ids.filtered(
             lambda u: u.active and not u.share and self.company_id in u.company_ids
         ) if manager_group else self.env['res.users']
@@ -1111,6 +1196,7 @@ class AutomobileServiceJobCard(models.Model):
     def _create_repair_orders_for_lines(self, lines):
         """Create separate repair orders for customer-paid vs warranty/free-service lines, plus Service Plan jobs & fees."""
         self.ensure_one()
+        lines = lines.filtered(lambda l: not l.display_type)
         RepairOrder = self.env['repair.order'].sudo()
         customer_lines = lines.filtered(lambda l: l.charge_type == 'customer')
         zero_charge_lines = lines - customer_lines
@@ -1182,6 +1268,11 @@ class AutomobileServiceJobCard(models.Model):
                         'repair_service_line_id': svc_line.id,
                         'task_status': 'assigned' if emp_id else 'pending',
                     })
+                    if self.service_plan_id and target_product == self.service_plan_id.service_product_id:
+                        self.with_context(automobile_service_skip_lock=True).write({
+                            'service_fee_repair_service_line_id': svc_line.id,
+                        })
+                        added_plan_fee = True
 
             # Include picked Service Plan package fee as a billable repair service line
             if (
@@ -1190,7 +1281,7 @@ class AutomobileServiceJobCard(models.Model):
                 and self.request_mode == 'service'
                 and self.service_type != 'free_service'
                 and self.service_plan_id
-                and (self.service_plan_id.base_fee or 0.0) > 0
+                and (self.service_plan_id.plan_price or 0.0) > 0
             ):
                 fee_product = self._get_service_fee_product()
                 fee_svc_line = self.env['repair.service.line'].sudo().create({
@@ -1198,6 +1289,7 @@ class AutomobileServiceJobCard(models.Model):
                     'product_id': fee_product.id,
                     'uom_id': fee_product.uom_id.id,
                     'quantity': 1.0,
+                    'price_unit': self.service_plan_id.plan_price or 0.0,
                     'description': self.env._('%s — Service Fee', self.service_plan_id.name),
                 })
                 self.with_context(automobile_service_skip_lock=True).write({
@@ -1219,7 +1311,7 @@ class AutomobileServiceJobCard(models.Model):
         for inv_line in draft_invoices.mapped('invoice_line_ids'):
             if fee_svc_id and inv_line.repair_service_line_id.id == fee_svc_id:
                 inv_line.sudo().write({
-                    'price_unit': self.service_plan_id.base_fee or 0.0,
+                    'price_unit': self.service_plan_id.plan_price or 0.0,
                     'discount': 0.0,
                 })
                 continue
@@ -1344,6 +1436,14 @@ class AutomobileServiceLine(models.Model):
     company_id = fields.Many2one(related='job_card_id.company_id', store=True)
     currency_id = fields.Many2one(related='job_card_id.currency_id', store=True)
     sequence = fields.Integer(default=10)
+    display_type = fields.Selection(
+        selection=[
+            ('line_section', 'Section'),
+            ('line_note', 'Note'),
+        ],
+        default=False,
+        help='Technical field for UX purposes (section headers and notes).',
+    )
     line_type = fields.Selection(
         selection=[
             ('complaint', 'Customer Complaint'),
@@ -1454,10 +1554,10 @@ class AutomobileServiceLine(models.Model):
     repair_service_line_id = fields.Many2one('repair.service.line', string='Repair Service Line', readonly=True, copy=False)
 
     # 5. Compute methods
-    @api.depends('line_type', 'charge_type', 'product_uom_qty', 'price_unit', 'discount')
+    @api.depends('display_type', 'line_type', 'charge_type', 'product_uom_qty', 'price_unit', 'discount')
     def _compute_price_subtotal(self):
         for line in self:
-            if line.line_type == 'complaint' or line.charge_type != 'customer':
+            if line.display_type or line.line_type == 'complaint' or line.charge_type != 'customer':
                 line.price_subtotal = 0.0
                 continue
             gross = line.product_uom_qty * line.price_unit

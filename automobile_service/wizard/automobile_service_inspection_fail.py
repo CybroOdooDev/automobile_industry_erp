@@ -37,7 +37,7 @@ class AutomobileServiceInspectionFail(models.TransientModel):
     def _compute_can_override(self):
         can_override = (
             self.env.user.has_group('automobile_sales.group_quality_inspector')
-            or self.env.user.has_group('automobile_service.automobile_service_group_manager')
+            or self.env.user.has_group('automobile_sales.group_service_manager')
         )
         for rec in self:
             rec.can_override = can_override

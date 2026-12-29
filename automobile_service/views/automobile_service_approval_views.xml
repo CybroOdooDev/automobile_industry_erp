@@ -7,11 +7,11 @@
             <list string="Service Approval History" create="0">
                 <field name="job_card_id"/>
                 <field name="approval_scope"/>
-                <field name="revision_number"/>
+                <field name="revision_number" optional="hide"/>
                 <field name="amount_snapshot" widget="monetary"/>
                 <field name="currency_id" column_invisible="1"/>
-                <field name="decision_source"/>
-                <field name="requested_date"/>
+                <field name="decision_source" optional="hide"/>
+                <field name="requested_date" optional="hide"/>
                 <field name="decision_date"/>
                 <field name="state" widget="badge"
                        decoration-warning="state == 'pending'"

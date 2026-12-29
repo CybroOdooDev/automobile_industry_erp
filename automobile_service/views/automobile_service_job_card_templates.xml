@@ -187,4 +187,142 @@
             </div>
         </t>
     </template>
+
+    <template id="automobile_service_appointment_portal_reschedule" name="Portal Reschedule Service Appointment">
+        <t t-call="portal.portal_layout">
+            <div class="container py-4">
+                <div class="row justify-content-center">
+                    <div class="col-lg-7">
+                        <div class="card shadow-sm">
+                            <div class="card-header bg-primary text-white">
+                                <h4 class="mb-0">Reschedule Service Appointment <t t-out="appointment.name"/></h4>
+                            </div>
+                            <div class="card-body p-4">
+                                <p class="text-muted">
+                                    Vehicle: <strong t-out="appointment.fleet_vehicle_id.display_name"/> |
+                                    Current Schedule: <strong t-out="appointment.scheduled_start"/> to <strong t-out="appointment.scheduled_end"/>
+                                </p>
+                                <div t-if="error" class="alert alert-danger" t-out="error"/>
+                                <form method="post" t-attf-action="/automobile/service/appointment/#{appointment.id}/#{token}/reschedule">
+                                    <input type="hidden" name="csrf_token" t-att-value="request.csrf_token()"/>
+                                    <div class="mb-3">
+                                        <label class="form-label fw-bold" for="scheduled_start">New Start Date &amp; Time</label>
+                                        <input type="datetime-local" class="form-control" id="scheduled_start" name="scheduled_start" required="required"/>
+                                    </div>
+                                    <div class="mb-3">
+                                        <label class="form-label fw-bold" for="reason">Reason for Change (Required)</label>
+                                        <textarea class="form-control" id="reason" name="reason" rows="3" required="required" placeholder="Please explain why you are changing the appointment date or time..."/>
+                                    </div>
+                                    <button type="submit" class="btn btn-primary">Confirm Reschedule</button>
+                                </form>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </t>
+    </template>
+
+    <template id="automobile_service_checkin_portal_form" name="Portal Check-In Inspection Verification">
+        <t t-call="portal.portal_layout">
+            <div class="container py-4">
+                <div class="row justify-content-center">
+                    <div class="col-lg-9">
+                        <div class="card shadow-sm">
+                            <div class="card-header bg-primary text-white">
+                                <h4 class="mb-0">Vehicle Check-In Inspection: <t t-out="inspection.name"/></h4>
+                            </div>
+                            <div class="card-body p-4">
+                                <div class="row mb-3">
+                                    <div class="col-md-6">
+                                        <strong>Customer:</strong> <t t-out="inspection.partner_id.name"/><br/>
+                                        <strong>Vehicle:</strong> <t t-out="inspection.fleet_vehicle_id.display_name"/> (<t t-out="inspection.vin_sn or '-'"/>)
+                                    </div>
+                                    <div class="col-md-6">
+                                        <strong>Odometer:</strong> <t t-out="inspection.odometer_reading"/> km<br/>
+                                        <strong>Fuel Level:</strong> <t t-out="inspection.fuel_level"/>
+                                    </div>
+                                </div>
+                                <div t-if="inspection.valuables_notes" class="mb-2">
+                                    <strong>Valuables &amp; Belongings:</strong> <span t-out="inspection.valuables_notes"/>
+                                </div>
+                                <div t-if="inspection.damage_diagram_notes" class="mb-3">
+                                    <strong>Scratches / Damage Notes:</strong> <span t-out="inspection.damage_diagram_notes"/>
+                                </div>
+                                <h5>Checklist Items</h5>
+                                <table class="table table-sm table-bordered mb-4">
+                                    <thead>
+                                        <tr>
+                                            <th>Item</th>
+                                            <th>Result</th>
+                                            <th>Remarks</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        <tr t-foreach="inspection.line_ids" t-as="line">
+                                            <td t-out="line.name"/>
+                                            <td t-out="line.status"/>
+                                            <td t-out="line.remarks or '-'"/>
+                                        </tr>
+                                    </tbody>
+                                </table>
+                                <div t-if="error" class="alert alert-danger" t-out="error"/>
+                                <div t-if="inspection.state != 'submitted'" class="alert alert-info">
+                                    This Check-In Inspection is currently in <strong><t t-out="inspection.state"/></strong> status.
+                                </div>
+                                <div t-if="inspection.state == 'submitted'" class="row g-3">
+                                    <div class="col-md-6 border rounded p-3">
+                                        <h5 class="text-success">Option 1: Verify &amp; Sign</h5>
+                                        <form id="checkin_verify_form" method="post" t-attf-action="/automobile/service/inspection/#{inspection.id}/#{token}">
+                                            <input type="hidden" name="csrf_token" t-att-value="request.csrf_token()"/>
+                                            <input type="hidden" name="action" value="verify"/>
+                                            <input type="hidden" name="signature_data" id="signature_data"/>
+                                            <p class="small text-muted mb-1">Draw your signature below:</p>
+                                            <canvas id="checkin_sig_pad" width="320" height="120" style="border: 1px solid #ccc; border-radius: 4px; width: 100%; touch-action: none;"></canvas>
+                                            <div class="mt-2 d-flex gap-2">
+                                                <button type="button" class="btn btn-sm btn-outline-secondary" onclick="window._clearCheckinSig &amp;&amp; window._clearCheckinSig()">Clear</button>
+                                                <button type="submit" class="btn btn-success">Verify &amp; Inform Quality Inspector</button>
+                                            </div>
+                                        </form>
+                                    </div>
+                                    <div class="col-md-6 border rounded p-3">
+                                        <h5 class="text-warning">Option 2: Raise an Issue</h5>
+                                        <form method="post" t-attf-action="/automobile/service/inspection/#{inspection.id}/#{token}">
+                                            <input type="hidden" name="csrf_token" t-att-value="request.csrf_token()"/>
+                                            <input type="hidden" name="action" value="raise_issue"/>
+                                            <div class="mb-2">
+                                                <label class="form-label small fw-bold" for="issue_summary">Issue Summary</label>
+                                                <textarea class="form-control" id="issue_summary" name="issue_summary" rows="4" required="required" placeholder="Describe the issue with the check-in inspection..."/>
+                                            </div>
+                                            <button type="submit" class="btn btn-warning">Raise Issue &amp; Inform Quality Inspector</button>
+                                        </form>
+                                    </div>
+                                    <script>
+                                        (function () {
+                                            var canvas = document.getElementById('checkin_sig_pad');
+                                            var input = document.getElementById('signature_data');
+                                            var form = document.getElementById('checkin_verify_form');
+                                            if (!canvas) return;
+                                            var ctx = canvas.getContext('2d');
+                                            var drawing = false;
+                                            function pos(e) {
+                                                var r = canvas.getBoundingClientRect();
+                                                var pt = e.touches ? e.touches[0] : e;
+                                                return { x: (pt.clientX - r.left) * (canvas.width / r.width), y: (pt.clientY - r.top) * (canvas.height / r.height) };
+                                            }
+                                            canvas.addEventListener('pointerdown', function (e) { drawing = true; var p = pos(e); ctx.beginPath(); ctx.moveTo(p.x, p.y); });
+                                            canvas.addEventListener('pointermove', function (e) { if (!drawing) return; var p = pos(e); ctx.lineTo(p.x, p.y); ctx.stroke(); });
+                                            window.addEventListener('pointerup', function () { drawing = false; });
+                                            window._clearCheckinSig = function () { ctx.clearRect(0, 0, canvas.width, canvas.height); input.value = ''; };
+                                            form.addEventListener('submit', function () { input.value = canvas.toDataURL('image/png'); });
+                                        })();
+                                    </script>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </t>
+    </template>
 </odoo>

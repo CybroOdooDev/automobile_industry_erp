@@ -1632,3 +1632,39 @@ class AutomobileVehicleHierarchy(models.AbstractModel):
             'filter_vehicles': filter_vehicles,
             'trees': trees,
         }
+
+    @api.model
+    def get_lifecycle_report_data(self, vehicle_id):
+        """Return structured lifecycle dossier data for the QWeb PDF report."""
+        self._check_hierarchy_access()
+        vehicle = self.env['fleet.vehicle'].sudo().browse(vehicle_id)
+        if not vehicle.exists():
+            return {'vehicle': {}, 'branches': []}
+        customer = self._resolve_vehicle_customer(vehicle)
+        tree = self._build_vehicle_tree(vehicle, customer=customer)
+        vehicle_info = {
+            'name': vehicle.display_name or vehicle.name,
+            'vin_sn': vehicle.vin_sn or '',
+            'engine_number': vehicle.engine_number if 'engine_number' in vehicle._fields else '',
+            'license_plate': vehicle.license_plate or '',
+            'model_name': vehicle.model_id.display_name if vehicle.model_id else '',
+            'color': vehicle.color or '',
+            'odometer': f'{vehicle.odometer:,.0f} km' if vehicle.odometer else '0 km',
+            'role': self._sel_label(vehicle, 'vehicle_role') if 'vehicle_role' in vehicle._fields else '',
+            'stage': vehicle.state_id.name if vehicle.state_id else '',
+            'owner_name': customer.name if customer else '',
+            'owner_phone': customer.phone if customer else '',
+            'owner_email': customer.email if customer else '',
+            'registration_date': self._fmt_date(vehicle.rto_registration_date) if 'rto_registration_date' in vehicle._fields and vehicle.rto_registration_date else self._fmt_date(vehicle.acquisition_date),
+        }
+        return {
+            'vehicle': vehicle_info,
+            'branches': tree.get('branches', []),
+        }
+
+    @api.model
+    def action_print_lifecycle_report(self, vehicle_ids):
+        """Return the QWeb PDF report action for the selected vehicle(s)."""
+        self._check_hierarchy_access()
+        vehicles = self.env['fleet.vehicle'].browse(vehicle_ids).exists()
+        return self.env.ref('automobile_service.action_report_vehicle_lifecycle').report_action(vehicles)

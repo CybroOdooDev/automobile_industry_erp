@@ -22,15 +22,6 @@ class AutomobileServiceSettings(models.TransientModel):
         related='company_id.currency_id',
         readonly=True,
     )
-    service_discount_approval_limit = fields.Float(
-        string='Max Advisor Discount (%)',
-        help='Service discounts above this percentage require Service Manager approval.',
-    )
-    service_high_value_approval_limit = fields.Monetary(
-        string='High-Value Estimate Limit',
-        currency_field='currency_id',
-        help='Service estimates exceeding this amount require Service Manager approval before sending to the customer.',
-    )
     service_allow_external_vehicles = fields.Boolean(
         string='Allow External Vehicles',
         help='Allow creating service bookings and job cards for vehicles not originally sold by the dealership.',
@@ -62,8 +53,6 @@ class AutomobileServiceSettings(models.TransientModel):
         company = self.env.company
         vals.update({
             'company_id': company.id,
-            'service_discount_approval_limit': company.service_discount_approval_limit,
-            'service_high_value_approval_limit': company.service_high_value_approval_limit,
             'service_allow_external_vehicles': company.service_allow_external_vehicles,
             'service_allow_credit_release': company.service_allow_credit_release,
             'service_free_interval_days': company.service_free_interval_days,
@@ -77,7 +66,7 @@ class AutomobileServiceSettings(models.TransientModel):
         """Persist workshop policy and free-service schedule settings to the active company."""
         self.ensure_one()
         if not (
-            self.env.user.has_group('automobile_service.automobile_service_group_manager')
+            self.env.user.has_group('automobile_sales.group_service_manager')
             or self.env.user.has_group('base.group_system')
         ):
             raise AccessError(self.env._('Only a Service Manager or Administrator can update Service Settings.'))
@@ -86,8 +75,6 @@ class AutomobileServiceSettings(models.TransientModel):
         if self.service_reminder_days_before < 0 or self.service_default_reminder_days < 0:
             raise ValidationError(self.env._('Reminder days cannot be negative.'))
         self.company_id.sudo().write({
-            'service_discount_approval_limit': self.service_discount_approval_limit,
-            'service_high_value_approval_limit': self.service_high_value_approval_limit,
             'service_allow_external_vehicles': self.service_allow_external_vehicles,
             'service_allow_credit_release': self.service_allow_credit_release,
             'service_free_interval_days': self.service_free_interval_days,

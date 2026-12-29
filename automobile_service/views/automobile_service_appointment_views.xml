@@ -9,14 +9,14 @@
                 <field name="scheduled_start"/>
                 <field name="partner_id"/>
                 <field name="fleet_vehicle_id"/>
-                <field name="license_plate" optional="show"/>
-                <field name="request_mode" optional="show"/>
-                <field name="service_plan_id" optional="show"/>
-                <field name="service_type" optional="show"/>
-                <field name="advisor_id" widget="many2one_avatar_user"/>
-                <field name="technician_id" widget="many2one_avatar_user" optional="show"/>
-                <field name="checkin_inspection_id" optional="show"/>
-                <field name="job_card_id" optional="show"/>
+                <field name="license_plate" optional="hide"/>
+                <field name="request_mode" optional="hide"/>
+                <field name="service_plan_id" optional="hide"/>
+                <field name="service_type" optional="hide"/>
+                <field name="advisor_id" widget="many2one_avatar_user" optional="hide"/>
+                <field name="technician_id" widget="many2one_avatar_user" optional="hide"/>
+                <field name="checkin_inspection_id" optional="hide"/>
+                <field name="job_card_id" optional="hide"/>
                 <field name="state" widget="badge"
                        decoration-info="state == 'booked'"
                        decoration-warning="state == 'failed_to_reach'"
@@ -74,12 +74,13 @@
         <field name="arch" type="xml">
             <form string="Service Appointment">
                 <header>
-                    <button name="action_reached" string="Reached" type="object" class="btn-primary" groups="automobile_service.automobile_service_group_advisor,automobile_service.automobile_service_group_manager" invisible="state not in ('booked', 'failed_to_reach')"/>
-                    <button name="action_failed_to_reach" string="Failed to Reach" type="object" class="btn-secondary" groups="automobile_service.automobile_service_group_advisor,automobile_service.automobile_service_group_manager" invisible="state != 'booked'"/>
-                    <button name="action_reschedule" string="Reschedule &amp; Rebook" type="object" class="btn-primary" groups="automobile_service.automobile_service_group_advisor,automobile_service.automobile_service_group_manager" invisible="state != 'failed_to_reach'"/>
-                    <button name="action_manager_create_job_card" string="Create Job Card" type="object" class="btn-primary" groups="automobile_service.automobile_service_group_manager" invisible="state != 'reached' or checkin_state != 'received' or job_card_id"/>
-                    <button name="action_cancel" string="Cancel" type="object" class="btn-secondary" groups="automobile_service.automobile_service_group_advisor,automobile_service.automobile_service_group_manager" invisible="state not in ('booked', 'failed_to_reach')"/>
-                    <field name="state" widget="statusbar" statusbar_visible="booked,reached"/>
+                    <button name="action_schedule_appointment" string="Schedule Appointment" type="object" class="btn-primary" groups="automobile_service.automobile_service_group_advisor,automobile_sales.group_service_manager" invisible="state != 'draft'"/>
+                    <button name="action_reached" string="Reached" type="object" class="btn-primary" groups="automobile_service.automobile_service_group_advisor,automobile_sales.group_service_manager" invisible="state not in ('booked', 'failed_to_reach')"/>
+                    <button name="action_open_reschedule_wizard" string="Reschedule / Change Date" type="object" class="btn-secondary" groups="automobile_service.automobile_service_group_advisor,automobile_sales.group_service_manager" invisible="state not in ('booked', 'failed_to_reach')"/>
+                    <button name="action_failed_to_reach" string="Failed to Reach" type="object" class="btn-secondary" groups="automobile_service.automobile_service_group_advisor,automobile_sales.group_service_manager" invisible="state != 'booked'"/>
+                    <button name="action_manager_create_job_card" string="Create Job Card" type="object" class="btn-primary" groups="automobile_sales.group_service_manager" invisible="state != 'reached' or checkin_state != 'received' or job_card_id"/>
+                    <button name="action_cancel" string="Cancel" type="object" class="btn-secondary" groups="automobile_service.automobile_service_group_advisor,automobile_sales.group_service_manager" invisible="state not in ('draft', 'booked', 'failed_to_reach')"/>
+                    <field name="state" widget="statusbar" statusbar_visible="draft,booked,reached"/>
                 </header>
                 <sheet>
                     <field name="is_service_manager" invisible="1"/>
@@ -90,6 +91,9 @@
                                 <span class="o_stat_text">Check-In</span>
                                 <span class="o_stat_value"><field name="checkin_state" readonly="1"/></span>
                             </div>
+                        </button>
+                        <button name="action_view_checkin_reinspections" type="object" class="oe_stat_button" icon="fa-refresh" invisible="checkin_inspection_count &lt;= 1">
+                            <field name="checkin_inspection_count" widget="statinfo" string="Re-Inspections"/>
                         </button>
                         <button name="action_view_job_card" type="object" class="oe_stat_button" icon="assignment" invisible="not job_card_id">
                             <div class="o_stat_info">
@@ -103,30 +107,30 @@
                     </div>
                     <group>
                         <group string="Customer &amp; Vehicle">
-                            <field name="fleet_vehicle_id" readonly="(state in ('reached', 'cancelled') and not is_service_manager) or job_card_id"/>
+                            <field name="fleet_vehicle_id" context="{'default_vehicle_role': 'customer_external', 'default_customer_id': partner_id}" readonly="(state in ('booked', 'reached', 'cancelled') and not is_service_manager) or job_card_id"/>
                             <field name="vin_sn"/>
                             <field name="license_plate"/>
-                            <field name="partner_id" readonly="(state in ('reached', 'cancelled') and not is_service_manager) or job_card_id"/>
+                            <field name="partner_id" readonly="(state in ('booked', 'reached', 'cancelled') and not is_service_manager) or job_card_id"/>
                             <field name="customer_phone"/>
                             <field name="customer_email"/>
                             <field name="free_service_line_id" readonly="1" invisible="not free_service_line_id"/>
                         </group>
                         <group string="Service Request &amp; Schedule">
-                            <field name="request_mode" widget="radio" readonly="(state in ('reached', 'cancelled') and not is_service_manager) or job_card_id"/>
-                            <field name="service_type" readonly="(state in ('reached', 'cancelled') and not is_service_manager) or job_card_id"/>
-                            <field name="service_plan_id" invisible="request_mode != 'service'" required="request_mode == 'service'" readonly="(state in ('reached', 'cancelled') and not is_service_manager) or job_card_id"/>
-                            <field name="scheduled_start" readonly="(state in ('reached', 'cancelled') and not is_service_manager) or job_card_id"/>
-                            <field name="scheduled_end" readonly="(state in ('reached', 'cancelled') and not is_service_manager) or job_card_id"/>
-                            <field name="advisor_id" readonly="(state in ('reached', 'cancelled') and not is_service_manager) or job_card_id"/>
+                            <field name="request_mode" widget="radio" readonly="(state in ('booked', 'reached', 'cancelled') and not is_service_manager) or job_card_id"/>
+                            <field name="service_type" readonly="(state in ('booked', 'reached', 'cancelled') and not is_service_manager) or job_card_id"/>
+                            <field name="service_plan_id" invisible="request_mode != 'service'" required="request_mode == 'service'" readonly="(state in ('booked', 'reached', 'cancelled') and not is_service_manager) or job_card_id"/>
+                            <field name="scheduled_start" readonly="state != 'draft' or job_card_id"/>
+                            <field name="scheduled_end" readonly="state != 'draft' or job_card_id"/>
+                            <field name="advisor_id" readonly="(state in ('booked', 'reached', 'cancelled') and not is_service_manager) or job_card_id"/>
                             <field name="technician_id" readonly="not is_service_manager or job_card_id or state == 'cancelled'"/>
                             <field name="checkin_inspection_id" readonly="1" invisible="not checkin_inspection_id"/>
                             <field name="calendar_event_id" readonly="1" invisible="not calendar_event_id"/>
-                            <field name="company_id" groups="base.group_multi_company" readonly="state in ('reached', 'cancelled') or job_card_id"/>
+                            <field name="company_id" groups="base.group_multi_company" readonly="state in ('booked', 'reached', 'cancelled') or job_card_id"/>
                         </group>
                     </group>
                     <notebook>
                         <page string="Customer Complaints" name="page_complaints" invisible="request_mode != 'repair'">
-                            <field name="complaint_line_ids" readonly="(state in ('reached', 'cancelled') and not is_service_manager) or job_card_id">
+                            <field name="complaint_line_ids" readonly="(state in ('booked', 'reached', 'cancelled') and not is_service_manager) or job_card_id">
                                 <list editable="bottom">
                                     <field name="sequence" widget="handle"/>
                                     <field name="name"/>
@@ -135,7 +139,7 @@
                                 </list>
                             </field>
                             <group string="Additional Summary">
-                                <field name="complaint_summary" nolabel="1" placeholder="Optional overall complaint summary..." readonly="(state in ('reached', 'cancelled') and not is_service_manager) or job_card_id"/>
+                                <field name="complaint_summary" nolabel="1" placeholder="Optional overall complaint summary..." readonly="(state in ('booked', 'reached', 'cancelled') and not is_service_manager) or job_card_id"/>
                             </group>
                         </page>
                         <page string="Request Notes" name="page_notes" invisible="request_mode == 'repair'">

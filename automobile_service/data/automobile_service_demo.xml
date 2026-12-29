@@ -2,35 +2,20 @@
 <odoo noupdate="1">
     <!-- 1. Demo Service Users & Technician / Repair Employee -->
     <record id="demo_user_service_advisor" model="res.users">
-        <field name="name">Devika Nair (Service Advisor)</field>
+        <field name="name">Sultan (Service Advisor)</field>
         <field name="login">auto_service_advisor</field>
         <field name="password">auto_service_advisor</field>
-        <field name="email">devika.service@dealership.example.com</field>
+        <field name="email">sultan.service@dealership.example.com</field>
         <field name="group_ids" eval="[(6, 0, [ref('automobile_service.automobile_service_group_advisor')])]"/>
     </record>
 
-    <record id="demo_user_service_technician" model="res.users">
-        <field name="name">Sandeep Kumar (Service Technician)</field>
-        <field name="login">auto_service_tech</field>
-        <field name="password">auto_service_tech</field>
-        <field name="email">sandeep.tech@dealership.example.com</field>
-        <field name="group_ids" eval="[(6, 0, [ref('automobile_service.automobile_service_group_technician')])]"/>
+    <record id="demo_emp_service_employee" model="hr.employee">
+        <field name="name">Arjun Pillai</field>
+        <field name="user_id" ref="automobile_sales.demo_user_service_employee"/>
+        <field name="work_email">arjun.service@dealership.example.com</field>
+        <field name="work_phone">+91-9800001005</field>
     </record>
 
-    <record id="demo_user_service_manager" model="res.users">
-        <field name="name">Rajeev Menon (Service Manager)</field>
-        <field name="login">auto_service_manager</field>
-        <field name="password">auto_service_manager</field>
-        <field name="email">rajeev.svcmgr@dealership.example.com</field>
-        <field name="group_ids" eval="[(6, 0, [ref('automobile_service.automobile_service_group_manager')])]"/>
-    </record>
-
-    <record id="demo_emp_service_technician" model="hr.employee">
-        <field name="name">Sandeep Kumar</field>
-        <field name="user_id" ref="demo_user_service_technician"/>
-        <field name="work_email">sandeep.tech@dealership.example.com</field>
-        <field name="work_phone">+91-9800002001</field>
-    </record>
 
     <!-- 2. Demo Workshop Services & Spare Parts -->
     <record id="demo_product_service_periodic" model="product.product">
@@ -135,7 +120,7 @@
         <field name="service_type">periodic</field>
         <field name="service_plan_id" ref="automobile_service.automobile_service_plan_premium"/>
         <field name="advisor_id" ref="demo_user_service_advisor"/>
-        <field name="technician_id" ref="demo_user_service_technician"/>
+        <field name="technician_id" ref="automobile_sales.demo_user_service_employee"/>
         <field name="scheduled_start" eval="(DateTime.now() + relativedelta(days=1, hour=10, minute=0)).strftime('%Y-%m-%d %H:%M:%S')"/>
         <field name="scheduled_end" eval="(DateTime.now() + relativedelta(days=1, hour=11, minute=0)).strftime('%Y-%m-%d %H:%M:%S')"/>
         <field name="complaint_summary">Customer requested Premium Service package.</field>
@@ -149,7 +134,7 @@
         <field name="request_mode">repair</field>
         <field name="service_type">running_repair</field>
         <field name="advisor_id" ref="demo_user_service_advisor"/>
-        <field name="technician_id" ref="demo_user_service_technician"/>
+        <field name="technician_id" ref="automobile_sales.demo_user_service_employee"/>
         <field name="scheduled_start" eval="(DateTime.now() + relativedelta(days=1, hour=12, minute=0)).strftime('%Y-%m-%d %H:%M:%S')"/>
         <field name="scheduled_end" eval="(DateTime.now() + relativedelta(days=1, hour=13, minute=0)).strftime('%Y-%m-%d %H:%M:%S')"/>
         <field name="state">booked</field>
@@ -177,8 +162,8 @@
         <field name="request_mode">repair</field>
         <field name="service_type">periodic</field>
         <field name="advisor_id" ref="demo_user_service_advisor"/>
-        <field name="technician_id" ref="demo_user_service_technician"/>
-        <field name="repair_employee_id" ref="demo_emp_service_technician"/>
+        <field name="technician_id" ref="automobile_sales.demo_user_service_employee"/>
+        <field name="repair_employee_id" ref="demo_emp_service_employee"/>
         <field name="odometer_in">9850.0</field>
         <field name="fuel_level">full</field>
         <field name="internal_approval_state">not_required</field>
@@ -193,7 +178,7 @@
         <field name="name">AC &amp; Cabin Filter Service</field>
         <field name="product_uom_qty">1.0</field>
         <field name="price_unit">1200.0</field>
-        <field name="technician_id" ref="demo_emp_service_technician"/>
+        <field name="technician_id" ref="demo_emp_service_employee"/>
         <field name="task_status">done</field>
         <field name="customer_approval_state">approved</field>
     </record>
@@ -205,7 +190,7 @@
         <field name="name">Synthetic Engine Oil 5W-30 (4L)</field>
         <field name="product_uom_qty">1.0</field>
         <field name="price_unit">2400.0</field>
-        <field name="technician_id" ref="demo_emp_service_technician"/>
+        <field name="technician_id" ref="demo_emp_service_employee"/>
         <field name="task_status">done</field>
         <field name="customer_approval_state">approved</field>
     </record>

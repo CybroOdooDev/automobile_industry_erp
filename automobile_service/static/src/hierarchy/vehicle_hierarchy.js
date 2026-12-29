@@ -488,6 +488,31 @@ export class VehicleHierarchyAction extends Component {
     get canvasStyle() {
         return `transform: scale(${this.state.zoom}); transform-origin: top left;`;
     }
+
+    get printableVehicleIds() {
+        if (this.state.selectedVehicle && this.state.selectedVehicle.id) {
+            return [this.state.selectedVehicle.id];
+        }
+        return (this.state.trees || []).map((tree) => tree.vehicle_id).filter(Boolean);
+    }
+
+    async printLifecycleReport() {
+        const ids = this.printableVehicleIds;
+        if (!ids.length) {
+            this.notification.add(_t("Select a vehicle first to print its lifecycle report."), {
+                type: "warning",
+            });
+            return;
+        }
+        const action = await this.orm.call(
+            "automobile.vehicle.hierarchy",
+            "action_print_lifecycle_report",
+            [ids]
+        );
+        if (action) {
+            await this.action.doAction(action);
+        }
+    }
 }
 
 registry.category("actions").add("automobile_service.vehicle_hierarchy", VehicleHierarchyAction);

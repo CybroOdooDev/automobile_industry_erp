@@ -8,14 +8,6 @@ class ResConfigSettings(models.TransientModel):
 
     _inherit = 'res.config.settings'
 
-    service_discount_approval_limit = fields.Float(
-        related='company_id.service_discount_approval_limit',
-        readonly=False,
-    )
-    service_high_value_approval_limit = fields.Monetary(
-        related='company_id.service_high_value_approval_limit',
-        readonly=False,
-    )
     service_allow_external_vehicles = fields.Boolean(
         related='company_id.service_allow_external_vehicles',
         readonly=False,

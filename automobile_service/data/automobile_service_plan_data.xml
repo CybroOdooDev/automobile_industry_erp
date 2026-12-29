@@ -13,8 +13,6 @@
     <record id="automobile_service_plan_normal" model="automobile.service.plan">
         <field name="name">Normal Service</field>
         <field name="code">SVC-NORM</field>
-        <field name="service_product_id" ref="product_service_fee_default"/>
-        <field name="base_fee">1500.0</field>
         <field name="description">Standard periodic maintenance covering exterior wash, body checkup, and fluid/tyre top-ups.</field>
     </record>
 
@@ -23,6 +21,7 @@
         <field name="sequence">10</field>
         <field name="name">Water Service</field>
         <field name="instructions">Perform thorough exterior foam wash and rinse.</field>
+        <field name="unit_price">500.0</field>
         <field name="planned_hours">0.5</field>
     </record>
 
@@ -31,6 +30,7 @@
         <field name="sequence">20</field>
         <field name="name">Body Checkup</field>
         <field name="instructions">Inspect doors, hinges, latches, wiper blades, and exterior fittings.</field>
+        <field name="unit_price">500.0</field>
         <field name="planned_hours">0.5</field>
     </record>
 
@@ -39,6 +39,7 @@
         <field name="sequence">30</field>
         <field name="name">Tyre Pressure &amp; Fluid Top-Up</field>
         <field name="instructions">Check all tyres including spare, top up washer and coolant reservoirs.</field>
+        <field name="unit_price">500.0</field>
         <field name="planned_hours">0.5</field>
     </record>
 
@@ -46,8 +47,6 @@
     <record id="automobile_service_plan_premium" model="automobile.service.plan">
         <field name="name">Premium Service</field>
         <field name="code">SVC-PREM</field>
-        <field name="service_product_id" ref="product_service_fee_default"/>
-        <field name="base_fee">3500.0</field>
         <field name="description">Comprehensive periodic service with water wash, engine oil change, underbody wash, and brake oil check.</field>
     </record>
 
@@ -56,6 +55,7 @@
         <field name="sequence">10</field>
         <field name="name">Water Service</field>
         <field name="instructions">Full exterior foam wash, interior vacuuming, and cabin wipe-down.</field>
+        <field name="unit_price">500.0</field>
         <field name="planned_hours">0.5</field>
     </record>
 
@@ -64,6 +64,7 @@
         <field name="sequence">20</field>
         <field name="name">Oil Change</field>
         <field name="instructions">Drain old engine oil, replace oil filter, and refill recommended grade oil.</field>
+        <field name="unit_price">1800.0</field>
         <field name="planned_hours">1.0</field>
     </record>
 
@@ -72,6 +73,7 @@
         <field name="sequence">30</field>
         <field name="name">Underbody Wash</field>
         <field name="instructions">High-pressure underbody wash and inspect chassis/exhaust mounting points.</field>
+        <field name="unit_price">700.0</field>
         <field name="planned_hours">0.5</field>
     </record>
 
@@ -80,6 +82,7 @@
         <field name="sequence">40</field>
         <field name="name">Check Brake Oil</field>
         <field name="instructions">Check brake fluid level, moisture/condition, and inspect brake pads &amp; lines.</field>
+        <field name="unit_price">500.0</field>
         <field name="planned_hours">0.5</field>
     </record>
     </data>

@@ -71,12 +71,12 @@
                 <field name="sequence" optional="hide" readonly="1"/>
                 <field name="service_plan_id" readonly="1"/>
                 <field name="planned_date" readonly="1"/>
-                <field name="scheduled_date"/>
-                <field name="done_date" readonly="1"/>
+                <field name="scheduled_date" optional="hide"/>
+                <field name="done_date" readonly="1" optional="hide"/>
                 <field name="is_done" widget="boolean_toggle" readonly="1"/>
-                <field name="reminder_sent" readonly="1" optional="show"/>
-                <field name="appointment_id" readonly="1"/>
-                <field name="job_card_id" readonly="1" optional="show"/>
+                <field name="reminder_sent" readonly="1" optional="hide"/>
+                <field name="appointment_id" readonly="1" optional="hide"/>
+                <field name="job_card_id" readonly="1" optional="hide"/>
                 <button name="action_schedule_appointment"
                         string="Schedule"
                         type="object"

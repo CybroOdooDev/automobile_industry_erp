@@ -6,11 +6,9 @@
         <field name="arch" type="xml">
             <form string="Service Workshop &amp; Schedule Settings">
                 <group>
-                    <group string="Internal Approval Thresholds">
+                    <group string="Company">
                         <field name="company_id" readonly="1"/>
                         <field name="currency_id" invisible="1"/>
-                        <field name="service_discount_approval_limit"/>
-                        <field name="service_high_value_approval_limit"/>
                     </group>
                     <group string="Workshop Policies &amp; Free Service Schedule">
                         <field name="service_allow_external_vehicles"/>

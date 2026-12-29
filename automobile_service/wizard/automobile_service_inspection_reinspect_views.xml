@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="automobile_service_inspection_reinspect_view_form" model="ir.ui.view">
+        <field name="name">automobile.service.inspection.reinspect.view.form</field>
+        <field name="model">automobile.service.inspection.reinspect</field>
+        <field name="arch" type="xml">
+            <form string="Create Check-In Re-Inspection">
+                <field name="allowed_quality_user_ids" invisible="1"/>
+                <group>
+                    <field name="inspection_id"/>
+                    <field name="quality_user_id" domain="[('id', 'in', allowed_quality_user_ids)]" options="{'no_create': True}"/>
+                    <field name="reason" placeholder="Enter re-inspection instructions or customer issue details..."/>
+                </group>
+                <footer>
+                    <button name="action_confirm_reinspect" string="Create Re-Inspection &amp; Notify" type="object" class="btn-primary"/>
+                    <button string="Cancel" class="btn-secondary" special="cancel"/>
+                </footer>
+            </form>
+        </field>
+    </record>
+</odoo>

@@ -17,8 +17,6 @@ class TestAutomobileServiceWorkflow(TransactionCase):
         super().setUpClass()
         cls.company = cls.env.company
         cls.company.write({
-            'service_discount_approval_limit': 10.0,
-            'service_high_value_approval_limit': 50000.0,
             'service_allow_external_vehicles': True,
             'service_allow_credit_release': True,
             'service_default_reminder_days': 180,
@@ -36,10 +34,10 @@ class TestAutomobileServiceWorkflow(TransactionCase):
             })
 
         cls.user_advisor = _make_user('svc_advisor', 'automobile_service.automobile_service_group_advisor')
-        cls.user_tech = _make_user('svc_tech', 'automobile_service.automobile_service_group_technician')
+        cls.user_tech = _make_user('svc_tech', 'automobile_sales.group_service_employee')
         cls.user_quality_emp = _make_user('svc_quality_emp', 'automobile_sales.group_quality_team')
         cls.user_qc = _make_user('svc_qc', 'automobile_sales.group_quality_inspector')
-        cls.user_manager = _make_user('svc_mgr', 'automobile_service.automobile_service_group_manager')
+        cls.user_manager = _make_user('svc_mgr', 'automobile_sales.group_service_manager')
         cls.user_fleet = _make_user('svc_fleet', 'automobile_sales.group_automobile_inventory_manager')
 
         cls.tech_employee = cls.env['hr.employee'].create({
@@ -150,6 +148,8 @@ class TestAutomobileServiceWorkflow(TransactionCase):
                 Command.create({'name': 'Engine noise', 'severity': 'normal'}),
             ],
         })
+        self.assertEqual(appt.state, 'draft')
+        appt.with_user(self.user_advisor).action_schedule_appointment()
         self.assertEqual(appt.state, 'booked')
         self.assertTrue(appt.calendar_event_id)
 
@@ -291,8 +291,12 @@ class TestAutomobileServiceWorkflow(TransactionCase):
 
     def test_04_case1a_service_plan_and_repair_order_checklist_page(self):
         premium_plan = self.env.ref('automobile_service.automobile_service_plan_premium')
+        # Verify auto-created service product & synced sale price
+        self.assertTrue(premium_plan.service_product_id)
+        self.assertEqual(premium_plan.service_product_id.list_price, premium_plan.plan_price)
         # Ensure at least one plan line has a billable product for invoicing check
         premium_plan.line_ids[0].product_id = self.labour_service.id
+        self.assertEqual(premium_plan.service_product_id.list_price, premium_plan.plan_price)
 
         start_dt = fields.Datetime.now()
         appt = self.env['automobile.service.appointment'].with_user(self.user_advisor).create({
@@ -304,6 +308,7 @@ class TestAutomobileServiceWorkflow(TransactionCase):
             'scheduled_start': start_dt,
             'scheduled_end': fields.Datetime.add(start_dt, hours=1),
         })
+        appt.with_user(self.user_advisor).action_schedule_appointment()
         appt.with_user(self.user_advisor).action_reached()
         checkin = appt.checkin_inspection_id
         checkin.quality_user_id = self.user_quality_emp
@@ -518,6 +523,8 @@ class TestAutomobileServiceWorkflow(TransactionCase):
             'scheduled_start': start_dt,
             'scheduled_end': start_dt + timedelta(hours=premium_plan.estimated_duration),
         })
+        self.assertEqual(real_appt.state, 'draft')
+        real_appt.with_user(self.user_advisor).action_schedule_appointment()
         self.assertEqual(real_appt.state, 'booked')
         self.assertTrue(real_appt.calendar_event_id)
         with self.assertRaises(UserError):
@@ -596,15 +603,23 @@ class TestAutomobileServiceWorkflow(TransactionCase):
             'scheduled_end': start_dt + timedelta(hours=1),
             'complaint_summary': 'Clutch slipping',
         })
-        # Failed to Reach -> Advisor reschedules without hitting edit lock
+        appt.with_user(self.user_advisor).action_schedule_appointment()
+        # Failed to Reach -> Advisor reschedules via wizard with reason
         appt.with_user(self.user_advisor).action_failed_to_reach()
         self.assertEqual(appt.state, 'failed_to_reach')
         new_start = start_dt + timedelta(days=1)
-        appt.with_user(self.user_advisor).write({
-            'scheduled_start': new_start,
-            'scheduled_end': new_start + timedelta(hours=1),
+        with self.assertRaises(UserError):
+            appt.with_user(self.user_manager).write({
+                'scheduled_start': new_start,
+                'scheduled_end': new_start + timedelta(hours=1),
+            })
+        wiz = self.env['automobile.service.appointment.reschedule'].with_user(self.user_advisor).create({
+            'appointment_id': appt.id,
+            'new_scheduled_start': new_start,
+            'new_scheduled_end': new_start + timedelta(hours=1),
+            'reason': 'Customer requested next day slot',
         })
-        appt.with_user(self.user_advisor).action_reschedule()
+        wiz.action_confirm_reschedule()
         self.assertEqual(appt.state, 'booked')
         self.assertEqual(appt.calendar_event_id.start, new_start)
 
@@ -620,17 +635,33 @@ class TestAutomobileServiceWorkflow(TransactionCase):
         with self.assertRaises(AccessError):
             checkin.with_user(self.user_qc).action_start_inspection()
         checkin.with_user(self.user_quality_emp).action_start_inspection()
-        # Cannot submit without checklist & customer acknowledgement
+        # Cannot submit without checklist completed
         with self.assertRaises(UserError):
             checkin.with_user(self.user_quality_emp).action_submit_checkin()
         checkin.line_ids.with_user(self.user_quality_emp).write({'status': 'passed'})
-        with self.assertRaises(UserError):
-            checkin.with_user(self.user_quality_emp).action_submit_checkin()
-        checkin.with_user(self.user_quality_emp).write({'customer_acknowledged': True})
         # Cannot mark received before submit
         with self.assertRaises(UserError):
             checkin.with_user(self.user_qc).action_mark_received()
         checkin.with_user(self.user_quality_emp).action_submit_checkin()
+        # Customer raises issue -> QI creates Re-Inspection
+        checkin.customer_issue_summary = 'Scratch on rear bumper missed'
+        checkin.action_customer_raise_issue()
+        self.assertEqual(checkin.customer_verification_state, 'issue_raised')
+        reinspect_wiz = self.env['automobile.service.inspection.reinspect'].with_user(self.user_qc).create({
+            'inspection_id': checkin.id,
+            'quality_user_id': self.user_quality_emp.id,
+            'reason': 'Re-check rear bumper scratch',
+        })
+        reinspect_wiz.action_confirm_reinspect()
+        self.assertEqual(checkin.state, 'failed')
+        checkin = appt.checkin_inspection_id
+        self.assertEqual(checkin.attempt_number, 2)
+        self.assertEqual(checkin.state, 'assigned')
+        checkin.with_user(self.user_quality_emp).action_start_inspection()
+        checkin.line_ids.with_user(self.user_quality_emp).write({'status': 'passed'})
+        checkin.with_user(self.user_quality_emp).action_submit_checkin()
+        checkin.action_customer_verify()
+        self.assertTrue(checkin.customer_acknowledged)
         checkin.with_user(self.user_qc).action_mark_received()
 
         appt.with_user(self.user_manager).write({'technician_id': self.user_tech.id})

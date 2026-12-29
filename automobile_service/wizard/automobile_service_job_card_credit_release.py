@@ -26,7 +26,7 @@ class AutomobileServiceJobCardCreditRelease(models.TransientModel):
     def action_confirm(self):
         """Authorize credit release on the Service Job Card and log approval history."""
         self.ensure_one()
-        if not self.env.user.has_group('automobile_service.automobile_service_group_manager'):
+        if not self.env.user.has_group('automobile_sales.group_service_manager'):
             raise AccessError(self.env._('Only a Service Manager can authorize credit release.'))
         job = self.job_card_id
         job.write({

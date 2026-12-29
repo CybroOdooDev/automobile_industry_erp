@@ -17,6 +17,22 @@ class AutomobileServiceController(http.Controller):
             return None
         return job_card
 
+    def _resolve_appointment(self, appointment_id, token):
+        appointment = request.env['automobile.service.appointment'].sudo().browse(appointment_id)
+        if not appointment.exists() or not token or not appointment.portal_access_token:
+            return None
+        if not consteq(appointment.portal_access_token, token):
+            return None
+        return appointment
+
+    def _resolve_inspection(self, inspection_id, token):
+        inspection = request.env['automobile.service.inspection'].sudo().browse(inspection_id)
+        if not inspection.exists() or not token or not inspection.portal_access_token:
+            return None
+        if not consteq(inspection.portal_access_token, token):
+            return None
+        return inspection
+
     def _resolve_free_service_line(self, line_id, token):
         line = request.env['automobile.vehicle.free.service'].sudo().browse(line_id)
         if not line.exists() or not token or not line.portal_access_token:
@@ -147,6 +163,119 @@ class AutomobileServiceController(http.Controller):
 
         return request.render('automobile_service.automobile_service_free_schedule_form', {
             'line': line,
+            'token': token,
+            'error': error,
+        })
+
+    @http.route([
+        '/automobile/service/appointment/<int:appointment_id>/<string:token>/reschedule',
+    ], type='http', auth='public', website=True, sitemap=False, methods=['GET', 'POST'], csrf=True)
+    def service_appointment_reschedule(self, appointment_id, token, **kwargs):
+        """Allow customer to change appointment date/time with a mandatory reason."""
+        appointment = self._resolve_appointment(appointment_id, token)
+        if not appointment:
+            return request.render('automobile_service.automobile_service_job_card_portal_response', {
+                'valid': False,
+                'job_card': None,
+                'title': request.env._('Invalid or Expired Link'),
+                'message': request.env._('We could not verify this appointment reschedule link.'),
+            })
+        if appointment.state not in ('booked', 'failed_to_reach'):
+            return request.render('automobile_service.automobile_service_job_card_portal_response', {
+                'valid': True,
+                'job_card': None,
+                'title': request.env._('Appointment Cannot Be Rescheduled'),
+                'message': request.env._('Appointment %s is currently in %s stage.', appointment.name, appointment.state),
+            })
+
+        error = False
+        if request.httprequest.method == 'POST':
+            raw_start = (kwargs.get('scheduled_start') or '').strip().replace('T', ' ')
+            reason = (kwargs.get('reason') or '').strip()
+            try:
+                if len(raw_start) == 16:
+                    raw_start += ':00'
+                new_start = fields.Datetime.to_datetime(raw_start)
+                if not new_start:
+                    raise ValidationError(request.env._('Please provide a valid appointment date/time.'))
+                appointment._apply_reschedule(new_start, None, reason, source='portal')
+                return request.render('automobile_service.automobile_service_job_card_portal_response', {
+                    'valid': True,
+                    'job_card': None,
+                    'title': request.env._('Appointment Rescheduled'),
+                    'message': request.env._(
+                        'Appointment %s has been rescheduled to %s. A confirmation email has been sent.',
+                        appointment.name,
+                        appointment.scheduled_start,
+                    ),
+                })
+            except (ValidationError, UserError, ValueError) as exc:
+                error = str(exc)
+
+        return request.render('automobile_service.automobile_service_appointment_portal_reschedule', {
+            'appointment': appointment,
+            'token': token,
+            'error': error,
+        })
+
+    @http.route([
+        '/automobile/service/inspection/<int:inspection_id>/<string:token>',
+    ], type='http', auth='public', website=True, sitemap=False, methods=['GET', 'POST'], csrf=True)
+    def service_checkin_portal(self, inspection_id, token, **kwargs):
+        """Allow customer to review Check-In inspection and either Verify (with signature) or Raise an Issue."""
+        inspection = self._resolve_inspection(inspection_id, token)
+        if not inspection or inspection.inspection_type != 'check_in':
+            return request.render('automobile_service.automobile_service_job_card_portal_response', {
+                'valid': False,
+                'job_card': None,
+                'title': request.env._('Invalid or Expired Link'),
+                'message': request.env._('We could not verify this Check-In inspection link.'),
+            })
+
+        error = False
+        if request.httprequest.method == 'POST' and inspection.state == 'submitted':
+            action = (kwargs.get('action') or '').strip()
+            try:
+                if action == 'verify':
+                    sig_data = (kwargs.get('signature_data') or '').strip()
+                    if sig_data.startswith('data:image') and ',' in sig_data:
+                        sig_data = sig_data.split(',', 1)[1]
+                    if sig_data:
+                        inspection.with_context(automobile_service_skip_lock=True).write({
+                            'customer_signature': sig_data,
+                        })
+                    inspection.action_customer_verify()
+                    return request.render('automobile_service.automobile_service_job_card_portal_response', {
+                        'valid': True,
+                        'job_card': None,
+                        'title': request.env._('Check-In Verified'),
+                        'message': request.env._(
+                            'Thank you! Check-In Inspection %s has been verified and the Quality Inspector has been notified.',
+                            inspection.name,
+                        ),
+                    })
+                elif action == 'raise_issue':
+                    summary = (kwargs.get('issue_summary') or '').strip()
+                    if not summary:
+                        raise ValidationError(request.env._('Please enter an issue summary before informing the Quality Inspector.'))
+                    inspection.with_context(automobile_service_skip_lock=True).write({
+                        'customer_issue_summary': summary,
+                    })
+                    inspection.action_customer_raise_issue()
+                    return request.render('automobile_service.automobile_service_job_card_portal_response', {
+                        'valid': True,
+                        'job_card': None,
+                        'title': request.env._('Issue Reported to Quality Inspector'),
+                        'message': request.env._(
+                            'Your issue on Check-In Inspection %s has been logged and the Quality Inspector has been notified.',
+                            inspection.name,
+                        ),
+                    })
+            except (ValidationError, UserError) as exc:
+                error = str(exc)
+
+        return request.render('automobile_service.automobile_service_checkin_portal_form', {
+            'inspection': inspection,
             'token': token,
             'error': error,
         })

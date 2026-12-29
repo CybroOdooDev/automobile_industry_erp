@@ -38,14 +38,10 @@ class AutomobileServicePlan(models.Model):
     service_product_id = fields.Many2one(
         'product.product',
         string='Service Fee Product',
+        readonly=True,
+        copy=False,
         domain="[('type', '=', 'service')]",
-        help='Service product used to invoice the selected Service Plan fee on the Repair Order.',
-    )
-    base_fee = fields.Monetary(
-        string='Service Plan Fee',
-        currency_field='currency_id',
-        default=0.0,
-        help='Standard package service fee billed when this Service Plan is selected (0.00 for Free Service).',
+        help='Service product automatically created for this Service Plan; its sale price mirrors Estimated Price.',
     )
     description = fields.Text(
         string='Description',
@@ -61,7 +57,7 @@ class AutomobileServicePlan(models.Model):
         string='Estimated Price',
         currency_field='currency_id',
         compute='_compute_totals',
-        help='Estimated selling total summed from Service Plan Fee and priced line items.',
+        help='Estimated selling price summed from all service plan line items (Quantity × Unit Price).',
     )
     line_ids = fields.One2many(
         'automobile.service.plan.line',
@@ -76,31 +72,64 @@ class AutomobileServicePlan(models.Model):
         for plan in self:
             plan.currency_id = plan.company_id.currency_id or default_currency
 
-    @api.depends('base_fee', 'line_ids.planned_hours', 'line_ids.quantity', 'line_ids.unit_price')
+    @api.depends('line_ids.planned_hours', 'line_ids.quantity', 'line_ids.unit_price')
     def _compute_totals(self):
         for plan in self:
             plan.estimated_duration = sum(plan.line_ids.mapped('planned_hours'))
-            plan.plan_price = (plan.base_fee or 0.0) + sum(l.quantity * l.unit_price for l in plan.line_ids)
+            plan.plan_price = sum(l.quantity * l.unit_price for l in plan.line_ids)
+
+    @api.model_create_multi
+    def create(self, vals_list):
+        plans = super().create(vals_list)
+        plans._sync_service_product()
+        return plans
+
+    def write(self, vals):
+        res = super().write(vals)
+        if not self.env.context.get('automobile_service_skip_product_sync'):
+            self._sync_service_product()
+        return res
+
+    def _sync_service_product(self):
+        """Auto-create and synchronize the linked Service Fee Product and its Sale Price with Estimated Price."""
+        Product = self.env['product.product'].sudo()
+        for plan in self:
+            price = plan.plan_price or 0.0
+            if not plan.service_product_id:
+                product = Product.create({
+                    'name': plan.name,
+                    'default_code': plan.code or False,
+                    'type': 'service',
+                    'is_vehicle': False,
+                    'sale_ok': True,
+                    'purchase_ok': False,
+                    'list_price': price,
+                    'company_id': plan.company_id.id if plan.company_id else False,
+                })
+                plan.with_context(automobile_service_skip_product_sync=True).write({
+                    'service_product_id': product.id,
+                })
+            else:
+                prod_vals = {}
+                if plan.service_product_id.name != plan.name:
+                    prod_vals['name'] = plan.name
+                if (plan.service_product_id.default_code or False) != (plan.code or False):
+                    prod_vals['default_code'] = plan.code or False
+                if plan.service_product_id.list_price != price:
+                    prod_vals['list_price'] = price
+                if prod_vals:
+                    plan.service_product_id.sudo().write(prod_vals)
 
     @api.model
     def _ensure_default_plan_fees(self):
-        """Populate default fee products and fees on built-in service plans when unset."""
-        fee_product = self.env.ref('automobile_service.product_service_fee_default', raise_if_not_found=False)
-        defaults = {
-            'automobile_service.automobile_service_plan_normal': 1500.0,
-            'automobile_service.automobile_service_plan_premium': 3500.0,
-        }
-        for xmlid, fee in defaults.items():
+        """Ensure built-in service plans have their linked service product and synced sale price."""
+        for xmlid in (
+            'automobile_service.automobile_service_plan_normal',
+            'automobile_service.automobile_service_plan_premium',
+        ):
             plan = self.env.ref(xmlid, raise_if_not_found=False)
-            if not plan:
-                continue
-            vals = {}
-            if not plan.service_product_id and fee_product:
-                vals['service_product_id'] = fee_product.id
-            if not plan.base_fee and not sum(l.quantity * l.unit_price for l in plan.line_ids):
-                vals['base_fee'] = fee
-            if vals:
-                plan.write(vals)
+            if plan:
+                plan._sync_service_product()
 
 
 class AutomobileServicePlanLine(models.Model):
@@ -123,36 +152,27 @@ class AutomobileServicePlanLine(models.Model):
         help='Execution order of this service job instruction.',
     )
     name = fields.Char(
-        string='Service Job / Instruction',
+        string='Service Job',
         required=True,
         translate=True,
         help='Name of the service task (e.g. Water Service, Oil Change, Underbody Wash, Check Brake Oil).',
     )
     instructions = fields.Text(
-        string='Detailed Instructions',
+        string='Description',
         translate=True,
-        help='Step-by-step guidance shown to the repair employee on the Repair Order.',
-    )
-    line_type = fields.Selection(
-        selection=[
-            ('labour', 'Labour / Service'),
-            ('part', 'Spare Part'),
-        ],
-        string='Type',
-        default='labour',
-        required=True,
-        help='Determines whether an optional linked product creates a service line or spare part move on the Repair Order.',
+        help='Step-by-step description of the service job.',
     )
     product_id = fields.Many2one(
         'product.product',
-        string='Product / Service',
-        help='Optional product or service linked for Repair Order billing and inventory consumption.',
+        string='Product',
+        domain="[('is_vehicle', '=', False)]",
+        help='The product used to complete the service job',
     )
     quantity = fields.Float(
         string='Quantity',
         default=1.0,
         digits='Product Unit',
-        help='Default quantity copied to the Service Job Card and Repair Order.',
+        help='Quantity of the product used to complete the service job.',
     )
     unit_price = fields.Float(
         string='Unit Price',
@@ -160,11 +180,11 @@ class AutomobileServicePlanLine(models.Model):
         store=True,
         readonly=False,
         digits='Product Price',
-        help='Default unit price derived from the linked Product / Service.',
+        help='Unit price computed from the selected product (editable).',
     )
     planned_hours = fields.Float(
-        string='Planned Hours',
-        help='Estimated workshop hours needed for this instruction.',
+        string='Hours',
+        help='Estimated workshop hours needed for this service job.',
     )
 
     @api.depends('product_id')
@@ -174,3 +194,21 @@ class AutomobileServicePlanLine(models.Model):
                 line.unit_price = line.product_id.lst_price
             elif not line.unit_price:
                 line.unit_price = 0.0
+
+    @api.model_create_multi
+    def create(self, vals_list):
+        lines = super().create(vals_list)
+        lines.mapped('plan_id')._sync_service_product()
+        return lines
+
+    def write(self, vals):
+        res = super().write(vals)
+        if any(k in vals for k in ('quantity', 'unit_price', 'product_id', 'plan_id')):
+            self.mapped('plan_id')._sync_service_product()
+        return res
+
+    def unlink(self):
+        plans = self.mapped('plan_id')
+        res = super().unlink()
+        plans._sync_service_product()
+        return res

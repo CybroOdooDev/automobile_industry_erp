@@ -12,6 +12,8 @@ _APPOINTMENT_SYSTEM_FIELDS = frozenset({
     'message_follower_ids',
     'message_ids',
     'activity_ids',
+    'calendar_event_id',
+    'portal_access_token',
 })
 
 
@@ -85,18 +87,19 @@ class AutomobileServiceAppointment(models.Model):
     )
     state = fields.Selection(
         selection=[
-            ('booked', 'Booked'),
+            ('draft', 'Draft'),
+            ('booked', 'Schedule Appointment'),
             ('reached', 'Reached'),
             ('failed_to_reach', 'Failed to Reach'),
             ('cancelled', 'Cancelled'),
         ],
         string='Status',
-        default='booked',
+        default='draft',
         required=True,
         copy=False,
         tracking=True,
         group_expand='_expand_states',
-        help='Workflow stage from Booked through Reached (Check-In) or Failed to Reach to Cancelled.',
+        help='Workflow stage from Draft through Schedule Appointment, Reached (Check-In) or Failed to Reach to Cancelled.',
     )
     partner_id = fields.Many2one(
         'res.partner',
@@ -245,10 +248,25 @@ class AutomobileServiceAppointment(models.Model):
         compute='_compute_is_service_manager',
         help='Technical flag indicating whether the current user belongs to Service Manager.',
     )
+    checkin_inspection_count = fields.Integer(
+        string='Check-In / Re-Inspections',
+        compute='_compute_checkin_inspection_count',
+    )
 
     # 5. Compute methods
+    def _compute_checkin_inspection_count(self):
+        Inspection = self.env['automobile.service.inspection'].sudo()
+        for appointment in self:
+            if not appointment.ids:
+                appointment.checkin_inspection_count = 0
+                continue
+            appointment.checkin_inspection_count = Inspection.search_count([
+                ('appointment_id', 'in', appointment.ids),
+                ('inspection_type', '=', 'check_in'),
+            ])
+
     def _compute_is_service_manager(self):
-        is_mgr = self.env.user.has_group('automobile_service.automobile_service_group_manager')
+        is_mgr = self.env.user.has_group('automobile_sales.group_service_manager')
         for appointment in self:
             appointment.is_service_manager = is_mgr
 
@@ -360,21 +378,25 @@ class AutomobileServiceAppointment(models.Model):
         return appointments
 
     def write(self, vals):
-        if (
-            not self.env.context.get('automobile_service_skip_lock')
-            and set(vals) - _APPOINTMENT_SYSTEM_FIELDS
-            and not (
-                self.env.user.has_group('automobile_service.automobile_service_group_manager')
+        if not self.env.context.get('automobile_service_skip_lock') and set(vals) - _APPOINTMENT_SYSTEM_FIELDS:
+            if any(k in vals for k in ('scheduled_start', 'scheduled_end')):
+                locked_schedule = self.filtered(lambda a: a.state in ('booked', 'failed_to_reach', 'reached'))
+                if locked_schedule:
+                    raise UserError(self.env._(
+                        'Please use the Reschedule / Change Date button to update the date or time of %s and provide a reason.',
+                        ', '.join(locked_schedule.mapped('name')),
+                    ))
+            if not (
+                self.env.user.has_group('automobile_sales.group_service_manager')
                 or self.env.user.has_group('base.group_system')
-            )
-        ):
-            locked = self.filtered(lambda a: a.state in ('reached', 'cancelled'))
-            if locked:
-                raise AccessError(self.env._(
-                    'Appointment %s is already %s and cannot be modified by a Service Advisor. Contact a Service Manager.',
-                    ', '.join(locked.mapped('name')),
-                    dict(self._fields['state'].selection).get(locked[0].state, locked[0].state),
-                ))
+            ):
+                locked = self.filtered(lambda a: a.state in ('booked', 'reached', 'cancelled'))
+                if locked:
+                    raise AccessError(self.env._(
+                        'Appointment %s is already %s and cannot be modified by a Service Advisor. Contact a Service Manager.',
+                        ', '.join(locked.mapped('name')),
+                        dict(self._fields['state'].selection).get(locked[0].state, locked[0].state),
+                    ))
         res = super().write(vals)
         if any(k in vals for k in ('scheduled_start', 'scheduled_end', 'advisor_id', 'partner_id', 'fleet_vehicle_id')):
             self.filtered('calendar_event_id')._sync_calendar_event()
@@ -382,16 +404,48 @@ class AutomobileServiceAppointment(models.Model):
 
     @api.ondelete(at_uninstall=False)
     def _unlink_draft_or_cancelled_only(self):
-        if any(rec.state not in ('booked', 'cancelled') for rec in self):
-            raise UserError(self.env._('Only Booked or Cancelled service appointments can be deleted.'))
+        if any(rec.state not in ('draft', 'cancelled') for rec in self):
+            raise UserError(self.env._('Only Draft or Cancelled service appointments can be deleted.'))
 
     # 9. Action methods
     def _check_advisor_or_manager(self):
         if not (
             self.env.user.has_group('automobile_service.automobile_service_group_advisor')
-            or self.env.user.has_group('automobile_service.automobile_service_group_manager')
+            or self.env.user.has_group('automobile_sales.group_service_manager')
         ):
             raise AccessError(self.env._('Only a Service Advisor or Service Manager can perform this appointment action.'))
+
+    def action_schedule_appointment(self):
+        """Confirm a Draft appointment, sync calendar, and send confirmation email to the customer."""
+        self.ensure_one()
+        self._check_advisor_or_manager()
+        if self.state != 'draft':
+            raise UserError(self.env._('Only Draft appointments can be scheduled.'))
+        self._validate_request_details()
+        self.with_context(automobile_service_skip_lock=True).write({'state': 'booked'})
+        self._sync_calendar_event()
+        self._send_confirmation_email()
+        self.message_post(body=self.env._('Appointment scheduled and confirmation email sent to customer.'))
+        return True
+
+    def action_open_reschedule_wizard(self):
+        """Open wizard to change appointment date/time with a mandatory reason."""
+        self.ensure_one()
+        self._check_advisor_or_manager()
+        if self.state not in ('booked', 'failed_to_reach'):
+            raise UserError(self.env._('Only Scheduled or Failed to Reach appointments can be rescheduled.'))
+        return {
+            'name': self.env._('Change Appointment Date & Time'),
+            'type': 'ir.actions.act_window',
+            'res_model': 'automobile.service.appointment.reschedule',
+            'view_mode': 'form',
+            'target': 'new',
+            'context': {
+                'default_appointment_id': self.id,
+                'default_new_scheduled_start': self.scheduled_start,
+                'default_new_scheduled_end': self.scheduled_end,
+            },
+        }
 
     def action_reached(self):
         """Mark customer as Reached, create Check-In Inspection linked to Appointment, and notify Quality Inspector."""
@@ -430,16 +484,96 @@ class AutomobileServiceAppointment(models.Model):
         self._check_advisor_or_manager()
         if self.state != 'failed_to_reach':
             raise UserError(self.env._('Only Failed to Reach appointments can be rescheduled.'))
-        self.with_context(automobile_service_skip_lock=True).write({'state': 'booked'})
+        return self.action_open_reschedule_wizard()
+
+    def _compute_end_datetime(self, start_dt):
+        """Calculate appointment end datetime from service plan duration or service type."""
+        self.ensure_one()
+        if not start_dt:
+            return False
+        if self.request_mode == 'service' and self.service_plan_id and self.service_plan_id.estimated_duration > 0:
+            return start_dt + timedelta(hours=self.service_plan_id.estimated_duration)
+        if self.scheduled_start and self.scheduled_end and self.scheduled_end > self.scheduled_start:
+            return start_dt + (self.scheduled_end - self.scheduled_start)
+        default_hours = 2 if self.service_type in ('periodic', 'body_shop', 'warranty', 'free_service') else 1
+        return start_dt + timedelta(hours=default_hours)
+
+    def _apply_reschedule(self, new_start, new_end, reason, source='backend'):
+        """Apply a date/time change with mandatory reason, log to chatter, sync calendar, and notify customer/advisor."""
+        self.ensure_one()
+        if self.state not in ('booked', 'failed_to_reach'):
+            raise UserError(self.env._('Only Scheduled or Failed to Reach appointments can be rescheduled.'))
+        reason_text = (reason or '').strip()
+        if not reason_text:
+            raise ValidationError(self.env._('Please provide a reason for changing the appointment date or time.'))
+        if not new_start:
+            raise ValidationError(self.env._('Please provide a valid Appointment Start date and time.'))
+        if not new_end:
+            new_end = self._compute_end_datetime(new_start)
+        if not new_end or new_end <= new_start:
+            raise ValidationError(self.env._('Appointment End must be later than Appointment Start.'))
+
+        old_start = self.scheduled_start
+        old_end = self.scheduled_end
+        vals = {
+            'scheduled_start': new_start,
+            'scheduled_end': new_end,
+        }
+        if self.state == 'failed_to_reach':
+            vals['state'] = 'booked'
+        self.with_context(automobile_service_skip_lock=True).write(vals)
         self._sync_calendar_event()
+        actor = self.env._('Customer (Portal)') if source == 'portal' else self.env.user.name
+        self.sudo().message_post(body=self.env._(
+            'Appointment rescheduled by %(actor)s.\n'
+            'Previous: %(old_start)s to %(old_end)s\n'
+            'New: %(new_start)s to %(new_end)s\n'
+            'Reason: %(reason)s',
+            actor=actor,
+            old_start=old_start,
+            old_end=old_end,
+            new_start=new_start,
+            new_end=new_end,
+            reason=reason_text,
+        ))
         self._send_confirmation_email()
-        self.message_post(body=self.env._('Appointment rescheduled to %s.', self.scheduled_start))
+        if source == 'portal':
+            self._send_portal_reschedule_advisor_email(reason_text)
+            if self.advisor_id:
+                self.sudo().activity_schedule(
+                    act_type_xmlid='mail.mail_activity_data_todo',
+                    date_deadline=fields.Date.context_today(self),
+                    summary=self.env._('Customer Rescheduled Appointment %s', self.name),
+                    note=self.env._('Customer changed schedule to %s (%s).', new_start, reason_text),
+                    user_id=self.advisor_id.id,
+                )
         return True
+
+    def _send_portal_reschedule_advisor_email(self, reason_text):
+        """Notify the assigned Service Advisor (or Service Manager) when customer reschedules via portal."""
+        template = self.env.ref(
+            'automobile_service.mail_template_service_appointment_rescheduled_advisor',
+            raise_if_not_found=False,
+        )
+        if not template:
+            return
+        for appointment in self:
+            recipient = appointment.advisor_id.partner_id if appointment.advisor_id else False
+            if not recipient:
+                mgr_group = self.env.ref('automobile_sales.group_service_manager', raise_if_not_found=False)
+                if mgr_group and mgr_group.user_ids:
+                    recipient = mgr_group.user_ids[0].partner_id
+            if recipient and recipient.email:
+                template.sudo().with_context(reschedule_reason=reason_text).send_mail(
+                    appointment.id,
+                    force_send=False,
+                    email_values={'email_to': recipient.email},
+                )
 
     def action_manager_create_job_card(self):
         """Service Manager creates Job Card after Check-In is Received and a Technician is assigned."""
         self.ensure_one()
-        if not self.env.user.has_group('automobile_service.automobile_service_group_manager'):
+        if not self.env.user.has_group('automobile_sales.group_service_manager'):
             raise AccessError(self.env._('Only a Service Manager can create the Service Job Card.'))
         if self.job_card_id:
             return self.action_view_job_card()
@@ -472,6 +606,20 @@ class AutomobileServiceAppointment(models.Model):
             'res_model': 'automobile.service.inspection',
             'res_id': self.checkin_inspection_id.id,
             'view_mode': 'form',
+        }
+
+    def action_view_checkin_reinspections(self):
+        """Open all Check-In and Re-Inspection records for this appointment in list and form views."""
+        self.ensure_one()
+        return {
+            'name': self.env._('Check-In & Re-Inspections'),
+            'type': 'ir.actions.act_window',
+            'res_model': 'automobile.service.inspection',
+            'view_mode': 'list,form',
+            'domain': [
+                ('appointment_id', 'in', self.ids),
+                ('inspection_type', '=', 'check_in'),
+            ],
         }
 
     def action_view_job_card(self):
@@ -513,19 +661,35 @@ class AutomobileServiceAppointment(models.Model):
         self.ensure_one()
         line_commands = []
         if self.request_mode == 'service' and self.service_plan_id:
-            for pline in self.service_plan_id.line_ids.sorted(key=lambda l: (l.sequence, l.id)):
+            plan = self.service_plan_id
+            if plan.service_product_id:
+                line_commands.append(Command.create({
+                    'sequence': 5,
+                    'line_type': 'labour',
+                    'product_id': plan.service_product_id.id,
+                    'name': plan.service_product_id.display_name or plan.name,
+                    'instructions': self.env._('Service Plan Package: %s', plan.name),
+                    'product_uom_qty': 1.0,
+                    'uom_id': plan.service_product_id.uom_id.id,
+                    'price_unit': 0.0 if self.service_type == 'free_service' else (plan.plan_price or 0.0),
+                    'charge_type': 'free_service' if self.service_type == 'free_service' else 'customer',
+                    'planned_hours': plan.estimated_duration or 0.0,
+                    'customer_approval_state': 'approved',
+                }))
+            for pline in plan.line_ids.sorted(key=lambda l: (l.sequence, l.id)):
+                derived_type = 'part' if pline.product_id and pline.product_id.type != 'service' else 'labour'
                 line_commands.append(Command.create({
                     'sequence': pline.sequence,
-                    'line_type': pline.line_type,
+                    'line_type': derived_type,
                     'product_id': pline.product_id.id if pline.product_id else False,
                     'name': pline.name,
                     'instructions': pline.instructions or '',
                     'product_uom_qty': pline.quantity or 1.0,
                     'uom_id': pline.product_id.uom_id.id if pline.product_id else False,
-                    'price_unit': 0.0 if self.service_type == 'free_service' else (pline.unit_price or 0.0),
+                    'price_unit': 0.0,
                     'charge_type': 'free_service' if self.service_type == 'free_service' else 'customer',
                     'planned_hours': pline.planned_hours,
-                    'customer_approval_state': 'pending',
+                    'customer_approval_state': 'approved',
                 }))
         else:
             for cline in self.complaint_line_ids.sorted(key=lambda l: (l.sequence, l.id)):
@@ -536,11 +700,23 @@ class AutomobileServiceAppointment(models.Model):
                     'name': desc,
                     'customer_approval_state': 'approved',
                 }))
+                line_commands.append(Command.create({
+                    'sequence': cline.sequence + 1000,
+                    'display_type': 'line_section',
+                    'line_type': 'labour',
+                    'name': desc,
+                }))
             if not line_commands and self.complaint_summary:
                 line_commands.append(Command.create({
                     'line_type': 'complaint',
                     'name': self.complaint_summary,
                     'customer_approval_state': 'approved',
+                }))
+                line_commands.append(Command.create({
+                    'sequence': 1000,
+                    'display_type': 'line_section',
+                    'line_type': 'labour',
+                    'name': self.complaint_summary,
                 }))
 
         checkin = self.checkin_inspection_id
@@ -584,7 +760,16 @@ class AutomobileServiceAppointment(models.Model):
             if appointment.calendar_event_id:
                 appointment.calendar_event_id.write(event_vals)
             else:
-                appointment.calendar_event_id = CalendarEvent.create(event_vals)
+                appointment.with_context(automobile_service_skip_lock=True).write({
+                    'calendar_event_id': CalendarEvent.create(event_vals).id,
+                })
+
+    def _get_portal_reschedule_url(self):
+        self.ensure_one()
+        if not self.portal_access_token:
+            self.sudo().with_context(automobile_service_skip_lock=True).write({'portal_access_token': str(uuid.uuid4())})
+        base_url = self.get_base_url()
+        return f'{base_url}/automobile/service/appointment/{self.id}/{self.portal_access_token}/reschedule'
 
     def _send_confirmation_email(self):
         self.ensure_one()

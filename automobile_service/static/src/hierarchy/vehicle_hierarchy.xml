@@ -175,6 +175,13 @@
                         </button>
                         <button type="button" class="btn btn-secondary" t-on-click="this.zoomIn" title="Zoom In">+</button>
                     </div>
+                    <button type="button"
+                            class="btn btn-primary btn-sm ms-2"
+                            t-att-disabled="!this.printableVehicleIds.length"
+                            t-on-click="this.printLifecycleReport"
+                            title="Print Vehicle Lifecycle PDF Report">
+                        <i class="fa fa-print me-1"/>Print Lifecycle Report
+                    </button>
                 </div>
             </header>
 

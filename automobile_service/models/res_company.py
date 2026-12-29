@@ -8,17 +8,6 @@ class ResCompany(models.Model):
 
     _inherit = 'res.company'
 
-    service_discount_approval_limit = fields.Float(
-        string='Service Discount Approval Limit (%)',
-        default=10.0,
-        help='Service discounts above this percentage require Service Manager approval.',
-    )
-    service_high_value_approval_limit = fields.Monetary(
-        string='High-Value Estimate Approval Limit',
-        currency_field='currency_id',
-        default=50000.0,
-        help='Service estimates exceeding this amount require Service Manager approval before sending to the customer.',
-    )
     service_allow_external_vehicles = fields.Boolean(
         string='Allow Servicing External Vehicles',
         default=True,

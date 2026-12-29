@@ -25,7 +25,7 @@ class TestAutomobileVehicleHierarchy(TransactionCase):
         cls.user_fleet = _make_user('vh_fleet', 'automobile_sales.group_automobile_inventory_manager')
         cls.user_admin = _make_user('vh_admin', 'automobile_sales.group_automobile_admin')
         cls.user_advisor = _make_user('vh_advisor', 'automobile_service.automobile_service_group_advisor')
-        cls.user_tech = _make_user('vh_tech', 'automobile_service.automobile_service_group_technician')
+        cls.user_tech = _make_user('vh_tech', 'automobile_sales.group_service_employee')
         cls.user_sales = _make_user('vh_sales', 'automobile_sales.group_automobile_salesperson')
 
         cls.customer_a = cls.env['res.partner'].create({
