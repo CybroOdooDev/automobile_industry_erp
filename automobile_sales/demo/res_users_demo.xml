@@ -65,5 +65,21 @@
             <field name="email">devika.inventory@dealership.example.com</field>
             <field name="group_ids" eval="[(6, 0, [ref('automobile_sales.group_automobile_inventory_manager')])]"/>
         </record>
+
+        <record id="demo_user_service_manager" model="res.users">
+            <field name="name">Suresh Babu (Service Manager)</field>
+            <field name="login">auto_service_manager</field>
+            <field name="password">1</field>
+            <field name="email">suresh.service.manager@dealership.example.com</field>
+            <field name="group_ids" eval="[(6, 0, [ref('automobile_sales.group_service_manager')])]"/>
+        </record>
+
+        <record id="demo_user_service_employee" model="res.users">
+            <field name="name">Arjun Pillai (Service Employee)</field>
+            <field name="login">auto_service_employee</field>
+            <field name="password">1</field>
+            <field name="email">arjun.service@dealership.example.com</field>
+            <field name="group_ids" eval="[(6, 0, [ref('automobile_sales.group_service_employee')])]"/>
+        </record>
     </data>
 </odoo>

@@ -76,10 +76,6 @@
                                 <td><span t-out="doc.inspector_id.name or '-'"/></td>
                             </tr>
                             <tr>
-                                <td class="text-muted">Inspector Role</td>
-                                <td><span t-out="doc.inspector_role or '-'"/></td>
-                            </tr>
-                            <tr>
                                 <td class="text-muted">Inspection Date</td>
                                 <td>
                                     <span t-if="doc.inspection_date" t-field="doc.inspection_date" t-options='{"widget": "datetime"}'/>

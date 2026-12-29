@@ -1,0 +1,176 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="action_report_vehicle_allotment" model="ir.actions.report">
+        <field name="name">Vehicle Allotment</field>
+        <field name="model">automobile.vehicle.allotment</field>
+        <field name="report_type">qweb-pdf</field>
+        <field name="report_name">automobile_sales.report_vehicle_allotment</field>
+        <field name="print_report_name">'Vehicle_Allotment_%s' % ((object.name or 'ALLOT').replace('/', '_'))</field>
+        <field name="binding_model_id" ref="model_automobile_vehicle_allotment"/>
+        <field name="binding_type">report</field>
+    </record>
+
+    <template id="report_vehicle_allotment_view">
+        <t t-set="doc_lang" t-value="doc.partner_id.lang or doc.company_id.partner_id.lang or env.user.lang"/>
+        <t t-set="doc" t-value="doc.with_context(lang=doc_lang)"/>
+        <t t-set="address">
+            <div t-if="doc.partner_id" t-field="doc.partner_id" class="mb-0"
+                 t-options='{"widget": "contact", "fields": ["address", "name", "phone", "email"], "no_marker": True, "phone_icons": True}'/>
+        </t>
+        <t t-set="layout_document_title">
+            <span>Vehicle Allotment # </span>
+            <span t-field="doc.name"/>
+        </t>
+        <t t-call="web.external_layout" company="(doc.company_id or env.company).sudo()" address="address" layout_document_title="layout_document_title">
+            <div class="page">
+                <div class="oe_structure"/>
+
+                <div class="row mb-3">
+                    <div class="col-6">
+                        <h5 class="border-bottom pb-1 mb-2">Customer &amp; Order Details</h5>
+                        <table class="table table-sm table-borderless mb-0">
+                            <tr>
+                                <td class="text-muted" style="width: 44%;">Allotment Ref.</td>
+                                <td><strong t-field="doc.name"/></td>
+                            </tr>
+                            <tr>
+                                <td class="text-muted">Status</td>
+                                <td><strong t-field="doc.state"/></td>
+                            </tr>
+                            <tr>
+                                <td class="text-muted">Allotment Type</td>
+                                <td><span t-field="doc.allotment_type"/></td>
+                            </tr>
+                            <tr>
+                                <td class="text-muted">Customer</td>
+                                <td><strong t-out="doc.partner_id.display_name or '-'"/></td>
+                            </tr>
+                            <tr>
+                                <td class="text-muted">Phone</td>
+                                <td><span t-out="doc.customer_phone or '-'"/></td>
+                            </tr>
+                            <tr>
+                                <td class="text-muted">Email</td>
+                                <td><span t-out="doc.customer_email or '-'"/></td>
+                            </tr>
+                            <tr>
+                                <td class="text-muted">Sales Order</td>
+                                <td><span t-out="doc.sale_order_id.sudo().name or '-'"/></td>
+                            </tr>
+                            <tr t-if="doc.salesperson_id">
+                                <td class="text-muted">Salesperson</td>
+                                <td><span t-out="doc.salesperson_id.sudo().name or '-'"/></td>
+                            </tr>
+                            <tr t-if="doc.source_pdi_id">
+                                <td class="text-muted">Source Failed PDI</td>
+                                <td><span t-out="doc.source_pdi_id.sudo().name"/></td>
+                            </tr>
+                        </table>
+                    </div>
+
+                    <div class="col-6">
+                        <h5 class="border-bottom pb-1 mb-2">Vehicle &amp; Allotment Details</h5>
+                        <table class="table table-sm table-borderless mb-0">
+                            <tr>
+                                <td class="text-muted" style="width: 44%;">Parent Model</td>
+                                <td><span t-out="doc.parent_fleet_model_id.display_name or '-'"/></td>
+                            </tr>
+                            <tr>
+                                <td class="text-muted">Vehicle Model</td>
+                                <td><strong t-out="doc.fleet_model_id.display_name or '-'"/></td>
+                            </tr>
+                            <tr>
+                                <td class="text-muted">Vehicle Variant</td>
+                                <td><span t-out="doc.vehicle_product_id.display_name or '-'"/></td>
+                            </tr>
+                            <tr>
+                                <td class="text-muted">Allotted Vehicle</td>
+                                <td><strong t-out="doc.fleet_vehicle_id.sudo().display_name or '-'"/></td>
+                            </tr>
+                            <tr>
+                                <td class="text-muted">Chassis / VIN No.</td>
+                                <td><strong t-out="doc.vin_sn or '-'"/></td>
+                            </tr>
+                            <tr>
+                                <td class="text-muted">Engine No.</td>
+                                <td><span t-out="doc.engine_number or '-'"/></td>
+                            </tr>
+                            <tr t-if="doc.lot_id">
+                                <td class="text-muted">Serial / Lot</td>
+                                <td><span t-out="doc.lot_id.sudo().name"/></td>
+                            </tr>
+                            <tr t-if="doc.allotted_by_id">
+                                <td class="text-muted">Allotted By</td>
+                                <td><span t-out="doc.allotted_by_id.sudo().name"/></td>
+                            </tr>
+                            <tr t-if="doc.allotted_date">
+                                <td class="text-muted">Allotted Date</td>
+                                <td><span t-field="doc.allotted_date" t-options='{"widget": "datetime"}'/></td>
+                            </tr>
+                        </table>
+                    </div>
+                </div>
+
+                <div class="mt-3" t-if="doc.picking_id or doc.pdi_id or doc.insurance_policy_id or doc.rto_id or doc.customisation_repair_id">
+                    <h5 class="border-bottom pb-1 mb-2">Linked Operational Records</h5>
+                    <table class="table table-sm table-bordered mb-0">
+                        <tr>
+                            <th style="width: 24%; background-color: #f8f9fa;">Delivery Order</th>
+                            <td style="width: 26%;"><span t-out="doc.picking_id.sudo().name or '-'"/></td>
+                            <th style="width: 24%; background-color: #f8f9fa;">PDI Checklist</th>
+                            <td style="width: 26%;"><span t-out="doc.pdi_id.sudo().name or '-'"/></td>
+                        </tr>
+                        <tr>
+                            <th style="background-color: #f8f9fa;">Insurance Policy</th>
+                            <td><span t-out="doc.insurance_policy_id.sudo().name or '-'"/></td>
+                            <th style="background-color: #f8f9fa;">RTO Registration</th>
+                            <td><span t-out="doc.rto_id.sudo().name or '-'"/></td>
+                        </tr>
+                        <tr t-if="doc.customisation_repair_id">
+                            <th style="background-color: #f8f9fa;">Customisation Repair</th>
+                            <td colspan="3"><span t-out="doc.customisation_repair_id.sudo().name"/></td>
+                        </tr>
+                    </table>
+                </div>
+
+                <div class="mt-3" t-if="doc.purchase_order_ids">
+                    <h5 class="border-bottom pb-1 mb-2">Linked Purchase Orders</h5>
+                    <table class="table table-sm table-bordered mb-0">
+                        <thead>
+                            <tr style="background-color: #f8f9fa;">
+                                <th>Reference</th>
+                                <th>Vendor</th>
+                                <th>Order Date</th>
+                                <th>Status</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            <tr t-foreach="doc.purchase_order_ids.sudo()" t-as="po">
+                                <td><strong t-out="po.name"/></td>
+                                <td><span t-out="po.partner_id.display_name or '-'"/></td>
+                                <td>
+                                    <span t-if="po.date_order" t-field="po.date_order" t-options='{"widget": "datetime"}'/>
+                                    <span t-else="">-</span>
+                                </td>
+                                <td><span t-field="po.state"/></td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+
+                <div class="mt-3" t-if="doc.notes">
+                    <h5 class="border-bottom pb-1 mb-2">Allotment Notes</h5>
+                    <p class="mb-0" t-out="doc.notes"/>
+                </div>
+            </div>
+        </t>
+    </template>
+
+    <template id="report_vehicle_allotment">
+        <t t-call="web.html_container">
+            <t t-foreach="docs" t-as="doc">
+                <t t-call="automobile_sales.report_vehicle_allotment_view" t-lang="doc.partner_id.lang or doc.company_id.partner_id.lang or env.user.lang"/>
+            </t>
+        </t>
+    </template>
+</odoo>

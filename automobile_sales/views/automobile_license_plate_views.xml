@@ -65,7 +65,7 @@
                             </div>
                         </button>
                         <button name="action_view_repair_order" type="object" class="oe_stat_button" icon="build"
-                                groups="automobile_sales.group_automobile_salesperson,automobile_sales.group_quality_team,automobile_sales.group_quality_inspector,automobile_sales.group_automobile_sales_manager,automobile_sales.group_automobile_inventory_manager,automobile_sales.group_automobile_admin,stock.group_stock_user,base.group_system"
+                                groups="automobile_sales.group_service_employee,automobile_sales.group_service_manager,automobile_sales.group_automobile_salesperson,automobile_sales.group_quality_team,automobile_sales.group_quality_inspector,automobile_sales.group_automobile_sales_manager,automobile_sales.group_automobile_admin,base.group_system"
                                 invisible="not repair_order_id">
                             <div class="o_stat_info">
                                 <span class="o_stat_text">Repair Order</span>
@@ -106,7 +106,7 @@
                             <field name="hsrp_order_no" readonly="not is_editable" placeholder="Auto-filled from PO"/>
                             <field name="hsrp_order_date" readonly="not is_editable"/>
                             <field name="repair_order_id" readonly="1" invisible="not repair_order_id"
-                                   groups="automobile_sales.group_automobile_salesperson,automobile_sales.group_quality_team,automobile_sales.group_quality_inspector,automobile_sales.group_automobile_sales_manager,automobile_sales.group_automobile_inventory_manager,automobile_sales.group_automobile_admin,stock.group_stock_user,base.group_system"/>
+                                   groups="automobile_sales.group_service_employee,automobile_sales.group_service_manager,automobile_sales.group_automobile_salesperson,automobile_sales.group_quality_team,automobile_sales.group_quality_inspector,automobile_sales.group_automobile_sales_manager,automobile_sales.group_automobile_admin,base.group_system"/>
                         </group>
                     </group>
                     <group string="Laser Codes &amp; Fitment Proof">

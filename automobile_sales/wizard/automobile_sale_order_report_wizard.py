@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 
-from odoo import fields, models, _
+from odoo import api, fields, models, _
 
 
 class AutomobileSaleOrderReportWizard(models.TransientModel):
@@ -15,11 +15,19 @@ class AutomobileSaleOrderReportWizard(models.TransientModel):
     _report_xmlid = 'automobile_sales.action_report_automobile_sale_order'
     _report_file_prefix = 'sale_order_report'
 
-    partner_id = fields.Many2one('res.partner', string='Customer')
+    partner_id = fields.Many2one(
+        'res.partner',
+        string='Customer',
+        domain=lambda self: self._get_existing_record_domain('sale_order', 'partner_id'),
+    )
     user_id = fields.Many2one(
         'res.users',
         string='Salesperson',
-        domain="[('share', '=', False)]",
+        domain=lambda self: self._get_group_user_domain(
+            'automobile_sales.group_automobile_salesperson',
+            table_sql='sale_order',
+            col_sql='user_id',
+        ),
     )
     state = fields.Selection(
         selection=[
@@ -30,6 +38,20 @@ class AutomobileSaleOrderReportWizard(models.TransientModel):
         ],
         string='Status',
     )
+
+    @api.model
+    def _get_vehicle_filter_source(self):
+        return (
+            "sale_order so "
+            "LEFT JOIN fleet_vehicle_model fvm ON fvm.id = so.fleet_model_id "
+            "LEFT JOIN product_product pp ON pp.id = so.vehicle_product_id "
+            "LEFT JOIN fleet_vehicle_model fvm_p ON fvm_p.id = pp.fleet_model_id",
+            ('so.parent_fleet_model_id', 'fvm.parent_model', 'so.fleet_model_id', 'fvm_p.parent_model'),
+            ('so.fleet_model_id', 'pp.fleet_model_id'),
+            None,
+            'so.company_id',
+            False,
+        )
 
     def _get_specific_filename_parts(self):
         """Return specific filename parts."""

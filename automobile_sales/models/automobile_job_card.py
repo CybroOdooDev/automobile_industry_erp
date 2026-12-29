@@ -92,9 +92,18 @@ class AutomobileJobCard(models.Model):
         readonly=False,
         tracking=True,
     )
+    @api.model
+    def _get_salesperson_domain(self):
+        """Return domain filtering users by the Showroom Salesperson group."""
+        group = self.env.ref('automobile_sales.group_automobile_salesperson', raise_if_not_found=False)
+        if group:
+            return [('share', '=', False), ('all_group_ids', 'in', [group.id])]
+        return [('share', '=', False)]
+
     user_id = fields.Many2one(
         'res.users',
         string='Salesperson',
+        domain=lambda self: self._get_salesperson_domain(),
         default=lambda self: self.env.user,
         tracking=True,
     )
@@ -1470,7 +1479,7 @@ class AutomobileJobCardLine(models.Model):
         compute='_compute_price_subtotal',
         store=True,
     )
-    notes = fields.Char(
+    notes = fields.Html(
         string='Customisation / Fitting Notes',
         help='Specify fitting instructions, color/finish details, or workshop remarks for this accessory.',
     )

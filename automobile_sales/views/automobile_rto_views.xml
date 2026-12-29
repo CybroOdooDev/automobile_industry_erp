@@ -59,7 +59,7 @@
                             type="object"
                             class="btn-primary"
                             groups="automobile_sales.group_rto_registration"
-                            invisible="state != 'cancelled' or has_active_rto"/>
+                            invisible="not can_do_rto_registration_rc or state != 'cancelled' or has_active_rto"/>
                     <button name="action_cancel"
                             string="Cancel"
                             type="object"

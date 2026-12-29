@@ -219,7 +219,7 @@ class AutomobileLicensePlate(models.Model):
         compute_sudo=True,
         help='Current status of the plate fitment repair order.',
     )
-    notes = fields.Text(string='HSRP Notes', copy=False, tracking=True)
+    notes = fields.Html(string='HSRP Notes', copy=False, tracking=True)
     is_editable = fields.Boolean(compute='_compute_is_editable')
 
     @api.depends(
@@ -705,11 +705,7 @@ class AutomobileLicensePlate(models.Model):
             out_picking = rec.sale_order_id.picking_ids.filtered(
                 lambda p: p.picking_type_code == 'outgoing' and p.state != 'cancel'
             )[:1] if rec.sale_order_id else self.env['stock.picking']
-            responsible = (
-                (rec.sale_order_id.user_id if rec.sale_order_id else False)
-                or (rec.rto_id.rto_user_id if rec.rto_id else False)
-                or self.env.user
-            )
+            service_mgr = RepairOrder._get_service_managers()[:1]
             lot = RepairOrder._resolve_repair_lot(
                 product,
                 fleet_vehicle=rec.fleet_vehicle_id,
@@ -723,7 +719,8 @@ class AutomobileLicensePlate(models.Model):
                 'company_id': rec.company_id.id,
                 'picking_id': out_picking.id if out_picking else False,
                 'partner_id': rec.partner_id.id if rec.partner_id else False,
-                'user_id': responsible.id,
+                'service_manager_id': service_mgr.id if service_mgr else False,
+                'user_id': False,
                 'internal_notes': _(
                     'Fix HSRP License Plate %s onto vehicle %s (VIN: %s, Front Laser: %s, Rear Laser: %s).',
                     rec.plate_number or rec.name,

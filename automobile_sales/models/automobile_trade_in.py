@@ -1,5 +1,7 @@
 # -*- coding: utf-8 -*-
 
+import base64
+import binascii
 from datetime import datetime, timedelta
 import re
 import uuid
@@ -113,6 +115,12 @@ class AutomobileTradeIn(models.Model):
         copy=False,
         help='Enter the 17-character VIN or chassis number verified during physical inspection (required before submitting for approval).',
     )
+    engine_number = fields.Char(
+        string='Engine Number',
+        tracking=True,
+        copy=False,
+        help='Enter the engine number verified on the trade-in vehicle during physical inspection.',
+    )
     odometer_km = fields.Float(
         string='Odometer (km)',
         tracking=True,
@@ -163,7 +171,65 @@ class AutomobileTradeIn(models.Model):
         tracking=True,
         copy=False,
     )
-    employee_notes = fields.Text(
+    rc_pdf = fields.Binary(
+        string='RC Document (PDF)',
+        attachment=True,
+        copy=False,
+        help='Upload the trade-in vehicle Registration Certificate (RC) in PDF format.',
+    )
+    rc_filename = fields.Char(
+        string='RC PDF Filename',
+        copy=False,
+    )
+    insurance_pdf = fields.Binary(
+        string='Insurance Document (PDF)',
+        attachment=True,
+        copy=False,
+        help='Upload the trade-in vehicle Insurance Policy in PDF format.',
+    )
+    insurance_filename = fields.Char(
+        string='Insurance PDF Filename',
+        copy=False,
+    )
+    insurance_expiry_date = fields.Date(
+        string='Insurance Expiry Date',
+        tracking=True,
+        copy=False,
+        help='Expiry date of the trade-in vehicle insurance policy.',
+    )
+    fitness_pdf = fields.Binary(
+        string='Fitness Certificate (PDF)',
+        attachment=True,
+        copy=False,
+        help='Upload the trade-in vehicle Fitness Certificate in PDF format.',
+    )
+    fitness_filename = fields.Char(
+        string='Fitness Certificate Filename',
+        copy=False,
+    )
+    fitness_end_date = fields.Date(
+        string='Fitness End Date',
+        tracking=True,
+        copy=False,
+        help='Validity end date of the trade-in vehicle Fitness Certificate.',
+    )
+    pollution_certificate_pdf = fields.Binary(
+        string='Pollution Certificate (PDF)',
+        attachment=True,
+        copy=False,
+        help='Upload the trade-in vehicle Pollution Under Control (PUC) Certificate in PDF format.',
+    )
+    pollution_certificate_filename = fields.Char(
+        string='Pollution Certificate Filename',
+        copy=False,
+    )
+    pollution_certificate_end_date = fields.Date(
+        string='Pollution Certificate End Date',
+        tracking=True,
+        copy=False,
+        help='Validity end date of the trade-in vehicle Pollution Certificate.',
+    )
+    employee_notes = fields.Html(
         string='Trade Employee Inspection Notes',
         tracking=True,
         copy=False,
@@ -412,6 +478,48 @@ class AutomobileTradeIn(models.Model):
             year_str = (rec.vehicle_year or '').strip()
             if not re.fullmatch(r'\d{4}', year_str) or not (1900 <= int(year_str) <= max_year):
                 raise ValidationError(_('Model Year must be a valid 4-digit year (between 1900 and %s).', max_year))
+
+    @staticmethod
+    def _validate_pdf_binary(binary_val, filename, label):
+        """Validate that an uploaded binary file is a valid PDF (.pdf + %PDF header)."""
+        if not binary_val:
+            return
+        fname = (filename or '').strip()
+        if fname and not fname.lower().endswith('.pdf'):
+            raise ValidationError(_('%s "%s" must be a PDF file (.pdf).', label, fname))
+        if hasattr(binary_val, 'content'):
+            raw_bytes = binary_val.content or b''
+        elif isinstance(binary_val, (bytes, bytearray)) and bytes(binary_val).startswith(b'%PDF'):
+            raw_bytes = bytes(binary_val)
+        else:
+            try:
+                raw_bytes = base64.b64decode(binary_val)
+            except (binascii.Error, TypeError, ValueError) as err:
+                raise ValidationError(_('%s must be a valid PDF file.', label)) from err
+        if not raw_bytes.startswith(b'%PDF'):
+            raise ValidationError(_('Invalid %s. Only valid PDF files are allowed.', label))
+
+    @api.constrains(
+        'rc_pdf',
+        'rc_filename',
+        'insurance_pdf',
+        'insurance_filename',
+        'fitness_pdf',
+        'fitness_filename',
+        'pollution_certificate_pdf',
+        'pollution_certificate_filename',
+    )
+    def _check_vehicle_document_pdfs(self):
+        """Validate uploaded RC, Insurance, Fitness, and Pollution Certificate PDFs."""
+        for rec in self:
+            rec._validate_pdf_binary(rec.rc_pdf, rec.rc_filename, _('RC Document'))
+            rec._validate_pdf_binary(rec.insurance_pdf, rec.insurance_filename, _('Insurance Document'))
+            rec._validate_pdf_binary(rec.fitness_pdf, rec.fitness_filename, _('Fitness Certificate'))
+            rec._validate_pdf_binary(
+                rec.pollution_certificate_pdf,
+                rec.pollution_certificate_filename,
+                _('Pollution Certificate'),
+            )
 
     @api.constrains('odometer_km')
     def _check_odometer_km(self):
@@ -689,7 +797,15 @@ class AutomobileTradeIn(models.Model):
                     ', '.join(missing_inspection_fields),
                     rec.name,
                 ))
-            if not rec.attachment_ids and not rec.message_attachment_count:
+            has_any_doc = bool(
+                rec.attachment_ids
+                or rec.message_attachment_count
+                or rec.rc_pdf
+                or rec.insurance_pdf
+                or rec.fitness_pdf
+                or rec.pollution_certificate_pdf
+            )
+            if not has_any_doc:
                 raise UserError(_('Please upload at least one inspection document or photo before submitting %s.', rec.name))
             rec.with_context(skip_state_lock=True).write({'state': 'submitted'})
             rec.message_post(body=_('Trade-in documents submitted by %s for Inspector review. Record is now locked for employees.', self.env.user.name))
@@ -734,6 +850,7 @@ class AutomobileTradeIn(models.Model):
             'customer_id': self.partner_id.id,
             'driver_id': self.partner_id.id,
             'vin_sn': self.vin_number or False,
+            'engine_number': self.engine_number or False,
             'license_plate': self.registration_number.strip() if self.registration_number else False,
             'odometer': self.odometer_km or 0.0,
             'car_value': self.assessed_value or 0.0,
@@ -973,6 +1090,7 @@ class AutomobileTradeIn(models.Model):
             'vehicle_year': self.vehicle_year,
             'registration_number': self.registration_number,
             'vin_number': self.vin_number,
+            'engine_number': self.engine_number,
             'odometer_km': self.odometer_km,
             'inspection_location': self.inspection_location,
             'inspection_datetime': self.inspection_datetime,

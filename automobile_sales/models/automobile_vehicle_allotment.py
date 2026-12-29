@@ -265,7 +265,7 @@ class AutomobileVehicleAllotment(models.Model):
         readonly=True,
         compute_sudo=True,
     )
-    notes = fields.Text(string='Allotment Notes', tracking=True)
+    notes = fields.Html(string='Allotment Notes', tracking=True)
 
     @api.model
     def _expand_states(self, values, domain):
@@ -275,7 +275,7 @@ class AutomobileVehicleAllotment(models.Model):
         for rec in self:
             rec.purchase_order_count = len(rec.purchase_order_ids)
 
-    @api.depends('company_id', 'fleet_model_id', 'vehicle_product_id', 'state')
+    @api.depends('company_id', 'fleet_model_id', 'vehicle_product_id', 'fleet_vehicle_id', 'state')
     def _compute_available_fleet_vehicles(self):
         """Find unallocated Fleet Vehicles in stage In Showroom Stock matching model & variant."""
         FleetVehicle = self.env['fleet.vehicle'].sudo()
@@ -308,9 +308,19 @@ class AutomobileVehicleAllotment(models.Model):
                 domain.append(('model_id', '=', rec.fleet_model_id.id))
 
             candidates = FleetVehicle.search(domain, order='id asc')
+            # Exclude any vehicle that failed PDI with Vendor Return disposition (awaiting supplier return)
+            failed_return_veh_ids = set(
+                self.env['automobile.pdi'].sudo().search([
+                    ('state', '=', 'failed'),
+                    ('failure_disposition', '=', 'vendor_return'),
+                    ('fleet_vehicle_id', 'in', candidates.ids),
+                ]).mapped('fleet_vehicle_id').ids
+            ) if candidates else set()
             # Filter out vehicles whose linked serial lot has no unreserved stock on hand
             eligible = FleetVehicle
             for veh in candidates:
+                if veh.id in failed_return_veh_ids:
+                    continue
                 if veh.lot_id and veh.product_id and veh.product_id.tracking in ('serial', 'lot'):
                     quants = Quant.search([
                         ('product_id', '=', veh.product_id.id),
@@ -322,6 +332,9 @@ class AutomobileVehicleAllotment(models.Model):
                     if avail_qty < 1.0:
                         continue
                 eligible |= veh
+            # Keep a vehicle already selected/reserved on this pending allotment visible in the list
+            if rec.state in ('pending', 'waiting_stock') and rec.fleet_vehicle_id:
+                eligible |= rec.fleet_vehicle_id.sudo()
             rec.available_fleet_vehicle_ids = eligible
             rec.available_fleet_count = len(eligible)
             rec.is_in_stock = bool(eligible)
@@ -590,6 +603,11 @@ class AutomobileVehicleAllotment(models.Model):
             product = Product.browse(vals['vehicle_product_id']) if vals.get('vehicle_product_id') else Product
             if child_model and not vals.get('parent_fleet_model_id') and child_model.parent_model:
                 vals['parent_fleet_model_id'] = child_model.parent_model.id
+            if child_model and not vals.get('vehicle_product_id'):
+                prod = child_model.product_id or child_model._get_default_vehicle_product()
+                if prod:
+                    vals['vehicle_product_id'] = prod.id
+                    product = prod
             if product and not vals.get('fleet_model_id') and product.fleet_model_id:
                 vals['fleet_model_id'] = product.fleet_model_id.id
                 child_model = product.fleet_model_id
@@ -612,6 +630,73 @@ class AutomobileVehicleAllotment(models.Model):
             for rec in records:
                 rec._initialize_post_create_state()
         return records
+
+    def _reserve_fleet_vehicle_for_allotment(self, vehicle):
+        """Move selected Fleet Vehicle to Reserved for Order and assign Customer; release any prior selection."""
+        self.ensure_one()
+        reserved_state = self.env.ref('automobile_sales.fleet_vehicle_state_reserved', raise_if_not_found=False)
+        previous_vehicle = self.sudo().fleet_vehicle_id
+        if previous_vehicle and previous_vehicle != vehicle and self.state != 'allotted':
+            self._release_reserved_fleet_vehicle(previous_vehicle)
+        if not vehicle:
+            return
+        veh_updates = {}
+        if self.partner_id:
+            veh_updates['customer_id'] = self.partner_id.id
+        if self.sale_order_id:
+            veh_updates['sale_order_id'] = self.sale_order_id.id
+        if reserved_state:
+            veh_updates['state_id'] = reserved_state.id
+        if veh_updates:
+            vehicle.sudo().with_context(
+                skip_fleet_product_sync=True,
+                allow_fleet_stage_transition=True,
+            ).write(veh_updates)
+
+    def _release_reserved_fleet_vehicle(self, vehicle=None):
+        """Return reserved Showroom Stock Fleet Vehicle(s) back to In Showroom Stock and clear customer/order."""
+        showroom_state = self.env.ref('automobile_sales.fleet_vehicle_state_showroom_stock', raise_if_not_found=False)
+        reserved_state = self.env.ref('automobile_sales.fleet_vehicle_state_reserved', raise_if_not_found=False)
+        for rec in self:
+            target = (vehicle if vehicle is not None else rec.sudo().fleet_vehicle_id)
+            if not target or not target.exists():
+                continue
+            target_sudo = target.sudo()
+            if target_sudo.vehicle_role != 'showroom_stock':
+                continue
+            if reserved_state and target_sudo.state_id != reserved_state:
+                continue
+            if target_sudo.sale_order_id and rec.sudo().sale_order_id and target_sudo.sale_order_id != rec.sudo().sale_order_id:
+                continue
+            release_vals = {
+                'customer_id': False,
+                'sale_order_id': False,
+            }
+            if showroom_state:
+                release_vals['state_id'] = showroom_state.id
+            target_sudo.with_context(
+                skip_fleet_product_sync=True,
+                allow_fleet_stage_transition=True,
+            ).write(release_vals)
+
+    def write(self, vals):
+        """Sync reserved Fleet Vehicle stage and customer when fleet_vehicle_id or partner_id changes."""
+        old_vehicles = {rec.id: rec.sudo().fleet_vehicle_id for rec in self} if 'fleet_vehicle_id' in vals else {}
+        res = super().write(vals)
+        if 'fleet_vehicle_id' in vals:
+            for rec in self:
+                old_veh = old_vehicles.get(rec.id)
+                new_veh = rec.sudo().fleet_vehicle_id
+                if old_veh and old_veh != new_veh and rec.state != 'allotted':
+                    rec._release_reserved_fleet_vehicle(old_veh)
+                if new_veh and rec.state in ('pending', 'waiting_stock'):
+                    rec._reserve_fleet_vehicle_for_allotment(new_veh)
+        elif 'partner_id' in vals:
+            for rec in self.filtered(lambda r: r.state in ('pending', 'waiting_stock') and r.fleet_vehicle_id):
+                rec.sudo().fleet_vehicle_id.with_context(skip_fleet_product_sync=True).write({
+                    'customer_id': rec.partner_id.id if rec.partner_id else False,
+                })
+        return res
 
     def _initialize_post_create_state(self):
         """Check showroom stock immediately after creation: notify Inventory Manager or trigger Out-of-Stock flow."""
@@ -849,7 +934,17 @@ class AutomobileVehicleAllotment(models.Model):
                     rec.name,
                 ))
             rec.invalidate_recordset(['available_fleet_vehicle_ids', 'available_fleet_count', 'is_in_stock'])
-            if vehicle.vehicle_role != 'showroom_stock' or (showroom_state and vehicle.state_id != showroom_state):
+            is_already_reserved_here = bool(
+                reserved_state
+                and vehicle.state_id == reserved_state
+                and rec.fleet_vehicle_id == vehicle
+                and (not vehicle.sale_order_id or (order and vehicle.sale_order_id == order))
+            )
+            if vehicle.vehicle_role != 'showroom_stock' or (
+                showroom_state
+                and vehicle.state_id != showroom_state
+                and not is_already_reserved_here
+            ):
                 raise UserError(_(
                     'Fleet Vehicle %s is not in "In Showroom Stock" stage and cannot be allotted.',
                     vehicle.display_name,
@@ -984,13 +1079,103 @@ class AutomobileVehicleAllotment(models.Model):
             rec.sudo().message_post(body=msg)
             order.message_post(body=msg)
 
+    def _get_connected_record_labels(self):
+        """Return human-readable labels for any records connected to this Vehicle Allotment."""
+        self.ensure_one()
+        rec_sudo = self.sudo()
+        links = []
+        direct_checks = [
+            ('sale_order_id', _('Sales Order')),
+            ('source_pdi_id', _('Source Failed PDI')),
+            ('picking_id', _('Delivery Order')),
+            ('pdi_id', _('PDI Checklist')),
+            ('insurance_policy_id', _('Insurance Policy')),
+            ('rto_id', _('RTO Registration')),
+            ('customisation_repair_id', _('Customisation Repair')),
+        ]
+        if rec_sudo.state == 'allotted' and rec_sudo.fleet_vehicle_id:
+            links.append(f"{_('Fleet Vehicle')} ({rec_sudo.fleet_vehicle_id.display_name})")
+        for field_name, label in direct_checks:
+            linked = rec_sudo[field_name]
+            if linked:
+                entry = f'{label} ({linked.display_name})'
+                if entry not in links:
+                    links.append(entry)
+        if rec_sudo.purchase_order_ids:
+            names = ', '.join(rec_sudo.purchase_order_ids.mapped('display_name'))
+            entry = f"{_('Purchase Order')} ({names})"
+            if entry not in links:
+                links.append(entry)
+
+        reverse_checks = [
+            ('sale.order', 'allotment_id', _('Sales Order')),
+            ('purchase.order', 'automobile_allotment_id', _('Purchase Order')),
+            ('repair.order', 'automobile_allotment_id', _('Repair Order')),
+        ]
+        for model_name, field_name, label in reverse_checks:
+            if model_name not in self.env:
+                continue
+            recs = self.env[model_name].sudo().search([(field_name, '=', self.id)], limit=5)
+            if recs:
+                names = ', '.join(recs.mapped('display_name'))
+                entry = f'{label} ({names})'
+                if entry not in links:
+                    links.append(entry)
+        return links
+
+    @api.ondelete(at_uninstall=False)
+    def _check_unlink_connected_records(self):
+        """Prevent deleting a Vehicle Allotment if it is allotted or connected to any record."""
+        if self.env.context.get('install_mode'):
+            return
+        for rec in self:
+            connected = rec._get_connected_record_labels()
+            if connected:
+                raise UserError(_(
+                    'Cannot delete Vehicle Allotment %s because it is connected to the following record(s): %s.',
+                    rec.name,
+                    ', '.join(connected),
+                ))
+            if rec.state == 'allotted':
+                raise UserError(_(
+                    'Cannot delete Vehicle Allotment %s because a vehicle has already been allotted.',
+                    rec.name,
+                ))
+
+    def unlink(self):
+        """Release any reserved Fleet Vehicle back to In Showroom Stock when an allotment is deleted."""
+        reserved_pairs = [
+            (rec.sudo().fleet_vehicle_id, rec.sudo().sale_order_id)
+            for rec in self
+            if rec.sudo().fleet_vehicle_id
+        ]
+        res = super().unlink()
+        showroom_state = self.env.ref('automobile_sales.fleet_vehicle_state_showroom_stock', raise_if_not_found=False)
+        reserved_state = self.env.ref('automobile_sales.fleet_vehicle_state_reserved', raise_if_not_found=False)
+        for vehicle, order in reserved_pairs:
+            if not vehicle.exists() or vehicle.vehicle_role != 'showroom_stock':
+                continue
+            if reserved_state and vehicle.state_id != reserved_state:
+                continue
+            if vehicle.sale_order_id and order and vehicle.sale_order_id != order:
+                continue
+            release_vals = {'customer_id': False, 'sale_order_id': False}
+            if showroom_state:
+                release_vals['state_id'] = showroom_state.id
+            vehicle.with_context(
+                skip_fleet_product_sync=True,
+                allow_fleet_stage_transition=True,
+            ).write(release_vals)
+        return res
+
     def action_cancel(self):
-        """Cancel an unallotted vehicle allotment."""
+        """Cancel an unallotted vehicle allotment and release any reserved vehicle back to Showroom Stock."""
         self._check_inventory_manager_permission()
         for rec in self:
             if rec.state == 'allotted':
                 raise UserError(_('Cannot cancel Allotment %s after a vehicle has already been allotted.', rec.name))
-            rec.sudo().write({'state': 'cancelled'})
+            rec._release_reserved_fleet_vehicle()
+            rec.sudo().write({'state': 'cancelled', 'fleet_vehicle_id': False})
             rec.sudo().activity_feedback(['mail.mail_activity_data_todo'])
         return True
 

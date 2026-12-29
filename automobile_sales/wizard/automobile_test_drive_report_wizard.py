@@ -18,17 +18,27 @@ class AutomobileTestDriveReportWizard(models.TransientModel):
     partner_id = fields.Many2one(
         'res.partner',
         string='Customer',
+        domain=lambda self: self._get_existing_record_domain('automobile_test_drive', 'partner_id'),
         help='Filter test drives by Customer.',
     )
     employee_id = fields.Many2one(
-        'hr.employee',
+        'res.users',
         string='Assigned Employee',
+        domain=lambda self: self._get_existing_record_domain(
+            'automobile_test_drive',
+            'employee_id',
+            extra_domain=[('share', '=', False)],
+        ),
         help='Filter test drives by Assigned Employee.',
     )
     fleet_vehicle_id = fields.Many2one(
         'fleet.vehicle',
         string='Demo Vehicle',
-        domain="[('vehicle_role', '=', 'demo_test_drive')]",
+        domain=lambda self: self._get_existing_record_domain(
+            'automobile_test_drive',
+            'fleet_vehicle_id',
+            extra_domain=[('vehicle_role', '=', 'demo_test_drive')],
+        ),
         help='Filter test drives by Demo / Test Drive Vehicle.',
     )
     state = fields.Selection(
@@ -70,6 +80,28 @@ class AutomobileTestDriveReportWizard(models.TransientModel):
         help='Filter test drives by whether the driven distance exceeded the KM limit (leave empty for all).',
     )
 
+    def init(self):
+        """Drop legacy hr.employee FK on transient wizard table when upgrading to res.users."""
+        super().init()
+        self.env.cr.execute("""
+            SELECT c.conname
+            FROM pg_constraint c
+            JOIN pg_class t ON t.oid = c.conrelid
+            JOIN pg_class rt ON rt.oid = c.confrelid
+            JOIN pg_attribute a ON a.attrelid = t.oid AND a.attnum = ANY(c.conkey)
+            WHERE t.relname = %s
+              AND a.attname = 'employee_id'
+              AND rt.relname = 'hr_employee'
+              AND c.contype = 'f'
+        """, (self._table,))
+        legacy_fks = [row[0] for row in self.env.cr.fetchall()]
+        if legacy_fks:
+            for fk_name in legacy_fks:
+                self.env.cr.execute(
+                    f'ALTER TABLE "{self._table}" DROP CONSTRAINT IF EXISTS "{fk_name}"'
+                )
+            self.env.cr.execute(f'UPDATE "{self._table}" SET employee_id = NULL')
+
     def _get_specific_filename_parts(self):
         """Return specific filename parts for active Test Drive filters."""
         parts = []
@@ -97,7 +129,7 @@ class AutomobileTestDriveReportWizard(models.TransientModel):
                 td.name AS ref_name,
                 td.scheduled_start,
                 p.name AS customer_name,
-                emp.name AS employee_name,
+                emp_p.name AS employee_name,
                 fv.name AS vehicle_name,
                 COALESCE(td.driven_km, 0.0) AS driven_km,
                 COALESCE(td.km_limit, 0.0) AS km_limit,
@@ -109,7 +141,8 @@ class AutomobileTestDriveReportWizard(models.TransientModel):
         from_sql = """
             FROM automobile_test_drive td
             LEFT JOIN res_partner p ON p.id = td.partner_id
-            LEFT JOIN hr_employee emp ON emp.id = td.employee_id
+            LEFT JOIN res_users emp ON emp.id = td.employee_id
+            LEFT JOIN res_partner emp_p ON emp_p.id = emp.partner_id
             LEFT JOIN fleet_vehicle fv ON fv.id = td.fleet_vehicle_id
         """
         params = []

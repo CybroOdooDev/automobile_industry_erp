@@ -106,13 +106,14 @@ class FleetVehicle(models.Model):
             ('customer_sold', 'Customer / Delivered'),
             ('trade_in', 'Trade-In Vehicle'),
             ('internal_fleet', 'Internal Fleet'),
+            ('vendor_returned', 'Returned to Vendor'),
         ],
         string='Dealership Role',
         default='showroom_stock',
         required=True,
         tracking=True,
         group_expand='_expand_vehicle_roles',
-        help='Controls where this vehicle can be used: Showroom Stock for customer allocation/delivery, Demo for test drives, Customer/Delivered for sold units, or Trade-In for evaluated used vehicles.',
+        help='Controls where this vehicle can be used: Showroom Stock for customer allocation/delivery, Demo for test drives, Customer/Delivered for sold units, Trade-In for evaluated used vehicles, Internal Fleet, or Returned to Vendor for units sent back to supplier.',
     )
     test_drive_extra_charge_per_km = fields.Monetary(
         string='Extra Charge per KM',
@@ -232,6 +233,15 @@ class FleetVehicle(models.Model):
         tracking=True,
         check_company=True,
         help='Sales Order to which this physical VIN is currently allocated or delivered.',
+    )
+    return_picking_id = fields.Many2one(
+        'stock.picking',
+        string='Vendor Return Transfer',
+        copy=False,
+        readonly=True,
+        tracking=True,
+        check_company=True,
+        help='Completed supplier return transfer through which this vehicle was returned to the vendor.',
     )
     trade_in_id = fields.Many2one(
         'automobile.trade.in',
@@ -477,6 +487,12 @@ class FleetVehicle(models.Model):
                     'fleet.fleet_vehicle_state_downgraded',
                 ),
             ),
+            'vendor_returned': (
+                'automobile_sales.fleet_vehicle_state_returned',
+                (
+                    'automobile_sales.fleet_vehicle_state_returned',
+                ),
+            ),
         }
         return mapping.get(role, mapping['showroom_stock'])
 
@@ -495,6 +511,7 @@ class FleetVehicle(models.Model):
             'automobile_sales.fleet_vehicle_state_demo': 'demo_test_drive',
             'automobile_sales.fleet_vehicle_state_delivered': 'customer_sold',
             'automobile_sales.fleet_vehicle_state_trade_in': 'trade_in',
+            'automobile_sales.fleet_vehicle_state_returned': 'vendor_returned',
         }
         for xmlid, role in state_to_role.items():
             rec = self.env.ref(xmlid, raise_if_not_found=False)
@@ -660,13 +677,14 @@ class FleetVehicle(models.Model):
     @api.constrains('vin_sn', 'product_id', 'company_id', 'active')
     def _check_unique_vin_per_product(self):
         """Validate constraints on unique vin per product."""
-        for vehicle in self.filtered(lambda v: v.vin_sn and v.product_id and v.active):
+        for vehicle in self.filtered(lambda v: v.vin_sn and v.product_id and v.active and v.vehicle_role != 'vendor_returned'):
             dup = self.search([
                 ('id', '!=', vehicle.id),
                 ('vin_sn', '=', vehicle.vin_sn),
                 ('product_id', '=', vehicle.product_id.id),
                 ('company_id', '=', vehicle.company_id.id),
                 ('active', '=', True),
+                ('vehicle_role', '!=', 'vendor_returned'),
             ], limit=1)
             if dup:
                 raise ValidationError(_(
@@ -834,7 +852,7 @@ class FleetVehicle(models.Model):
         if self.env.context.get('install_mode'):
             return
         for vehicle in self:
-            if vehicle.vehicle_role in ('trade_in', 'internal_fleet'):
+            if vehicle.vehicle_role in ('trade_in', 'internal_fleet', 'vendor_returned'):
                 continue
             missing = []
             if not vehicle.parent_model_id:
@@ -856,8 +874,8 @@ class FleetVehicle(models.Model):
 
     @api.constrains('vin_sn', 'engine_number', 'company_id', 'active')
     def _check_unique_engine_number(self):
-        """Ensure Chassis/VIN and Engine Number are unique and not identical across active vehicles."""
-        for vehicle in self.filtered(lambda v: v.active):
+        """Ensure Chassis/VIN and Engine Number are unique and not identical across active non-returned vehicles."""
+        for vehicle in self.filtered(lambda v: v.active and v.vehicle_role != 'vendor_returned'):
             vin = (vehicle.vin_sn or '').strip()
             engine = (vehicle.engine_number or '').strip()
             if vin and engine and vin.casefold() == engine.casefold():
@@ -871,6 +889,7 @@ class FleetVehicle(models.Model):
                     ('engine_number', '=', engine),
                     ('company_id', 'in', [vehicle.company_id.id, False]),
                     ('active', '=', True),
+                    ('vehicle_role', '!=', 'vendor_returned'),
                 ], limit=1)
                 if dup:
                     raise ValidationError(_(
@@ -883,6 +902,7 @@ class FleetVehicle(models.Model):
                     ('vin_sn', '=', engine),
                     ('company_id', 'in', [vehicle.company_id.id, False]),
                     ('active', '=', True),
+                    ('vehicle_role', '!=', 'vendor_returned'),
                 ], limit=1)
                 if dup_vin:
                     raise ValidationError(_(
@@ -896,6 +916,7 @@ class FleetVehicle(models.Model):
                     ('vin_sn', '=', vin),
                     ('company_id', 'in', [vehicle.company_id.id, False]),
                     ('active', '=', True),
+                    ('vehicle_role', '!=', 'vendor_returned'),
                 ], limit=1)
                 if dup_vin_self:
                     raise ValidationError(_(
@@ -908,6 +929,7 @@ class FleetVehicle(models.Model):
                     ('engine_number', '=', vin),
                     ('company_id', 'in', [vehicle.company_id.id, False]),
                     ('active', '=', True),
+                    ('vehicle_role', '!=', 'vendor_returned'),
                 ], limit=1)
                 if dup_eng_self:
                     raise ValidationError(_(
@@ -1414,3 +1436,26 @@ class FleetVehicle(models.Model):
             'res_id': self.rto_id.id,
             'view_mode': 'form',
         }
+
+    def action_select_for_allotment(self):
+        """Select this Showroom Stock vehicle on the calling Vehicle Allotment record."""
+        self.ensure_one()
+        Allotment = self.env['automobile.vehicle.allotment']
+        Allotment._check_inventory_manager_permission()
+        allotment_id = self.env.context.get('allotment_id')
+        if not allotment_id:
+            return False
+        allotment = Allotment.browse(allotment_id)
+        if not allotment.exists():
+            return False
+        if allotment.state in ('allotted', 'cancelled'):
+            raise UserError(_('Allotment %s is already %s and cannot be modified.', allotment.name, allotment.state))
+        allotment.invalidate_recordset(['available_fleet_vehicle_ids', 'available_fleet_count', 'is_in_stock'])
+        if self not in allotment.available_fleet_vehicle_ids:
+            raise UserError(_(
+                'Fleet Vehicle %s is not available in Showroom Stock for allotment %s.',
+                self.display_name,
+                allotment.name,
+            ))
+        allotment.write({'fleet_vehicle_id': self.id})
+        return True

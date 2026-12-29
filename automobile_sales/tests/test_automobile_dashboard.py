@@ -103,11 +103,7 @@ class TestAutomobileDashboard(TransactionCase):
             'vehicle_product_id': cls.var_sedan.product_id.id,
             'company_id': cls.company.id,
         })
-        cls.emp_1 = cls.env['hr.employee'].create({
-            'name': 'Dash Rep 1',
-            'user_id': cls.user_sales_1.id,
-            'company_id': cls.company.id,
-        })
+        cls.emp_1 = cls.user_sales_1
         cls.test_drive_exc = cls.env['automobile.test.drive'].create({
             'partner_id': cls.customer.id,
             'lead_id': cls.lead_1.id,

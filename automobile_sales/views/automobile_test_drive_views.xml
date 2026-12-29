@@ -10,42 +10,42 @@
                             string="Schedule Appointment"
                             type="object"
                             class="btn-primary"
-                            groups="automobile_sales.group_automobile_salesperson"
+                            groups="base.group_user"
                             invisible="state != 'draft'"/>
                     <button name="action_complete_test_drive"
                             string="Complete &amp; Update Odometer"
                             type="object"
                             class="btn-success"
-                            groups="automobile_sales.group_automobile_salesperson"
+                            groups="base.group_user"
                             invisible="state != 'scheduled'"/>
                     <button name="action_mark_interested_create_lead"
                             string="Mark Interested &amp; Create Lead"
                             type="object"
                             class="btn-primary"
-                            groups="automobile_sales.group_automobile_salesperson"
+                            groups="base.group_user"
                             invisible="state != 'done' or conversion_status != 'pending'"/>
                     <button name="action_mark_conversion_failed"
                             string="Not Interested"
                             type="object"
                             class="btn-danger"
-                            groups="automobile_sales.group_automobile_salesperson"
+                            groups="base.group_user"
                             invisible="state != 'done' or conversion_status != 'pending'"/>
                     <button name="action_pay_extra_charge"
                             string="Pay Extra Charge"
                             type="object"
                             class="btn-primary"
-                            groups="automobile_sales.group_automobile_salesperson"
+                            groups="base.group_user"
                             invisible="not can_pay_extra_charge_directly"/>
                     <button name="action_add_extra_charge_to_quotation"
                             string="Add Extra Charge to Quotation"
                             type="object"
                             class="btn-secondary"
-                            groups="automobile_sales.group_automobile_salesperson"
+                            groups="base.group_user"
                             invisible="state != 'done' or conversion_status != 'converted' or extra_charge_amount &lt;= 0 or extra_charge_payment_state != 'unpaid'"/>
                     <button name="action_cancel"
                             string="Cancel"
                             type="object"
-                            groups="automobile_sales.group_automobile_salesperson"
+                            groups="base.group_user"
                             invisible="state in ('done', 'not_interested', 'cancelled')"/>
                     <field name="state" widget="statusbar" statusbar_visible="draft,scheduled,done,not_interested"/>
                 </header>
@@ -64,14 +64,15 @@
                 </div>
                 <div class="alert alert-info mb-0"
                      role="alert"
-                     invisible="extra_charge_payment_mode != 'quotation' or extra_charge_sale_order_id or not can_pay_extra_charge_directly">
+                     invisible="extra_charge_payment_mode != 'quotation' or not can_pay_extra_charge_directly">
                     <strong>Queued for Quotation:</strong>
                     The extra KM charge will be added automatically when a Quotation is created from the Job Card.
                     You can still click <strong>Pay Extra Charge</strong> before the Quotation is created to pay directly and remove it from the Quotation queue.
                 </div>
                 <sheet>
                     <field name="calendar_event_id" invisible="1"/>
-                    <field name="job_card_id" invisible="1"/>
+                    <field name="job_card_id" invisible="1"
+                           groups="automobile_sales.group_automobile_salesperson,automobile_sales.group_automobile_sales_manager,automobile_sales.group_trade_employee,automobile_sales.group_trade_in_inspector,automobile_sales.group_automobile_inventory_manager,automobile_sales.group_automobile_admin,base.group_system"/>
                     <field name="conversion_status" invisible="1"/>
                     <field name="currency_id" invisible="1"/>
                     <field name="km_limit_exceeded" invisible="1"/>
@@ -148,14 +149,15 @@
                             <field name="fleet_vehicle_id"
                                    readonly="state != 'draft'"
                                    options="{'no_create': True, 'no_create_edit': True}"/>
-                            <field name="employee_id" readonly="state != 'draft'"/>
+                            <field name="employee_id" widget="many2one_avatar_user" readonly="state != 'draft'"/>
                             <field name="location" readonly="state != 'draft'" placeholder="e.g. Showroom / Customer Address"/>
                             <field name="scheduled_start"
                                    string="Appointment"
                                    widget="daterange"
                                    options="{'end_date_field': 'scheduled_end', 'always_range': True}"
                                    readonly="state != 'draft'"/>
-                            <field name="lead_id" invisible="state != 'draft'" readonly="state != 'draft'"/>
+                            <field name="lead_id" invisible="state != 'draft'" readonly="state != 'draft'"
+                                   groups="automobile_sales.group_automobile_salesperson,automobile_sales.group_trade_employee,automobile_sales.group_trade_in_inspector,automobile_sales.group_automobile_sales_manager,automobile_sales.group_automobile_admin,sales_team.group_sale_salesman,base.group_system"/>
                             <field name="company_id" groups="base.group_multi_company" readonly="state != 'draft'"/>
                         </group>
                         <group string="Odometer &amp; KM Limit Tracking" name="group_odometer_tracking">
@@ -262,7 +264,7 @@
                 <field name="customer_email" optional="show"/>
                 <field name="customer_phone" optional="show"/>
                 <field name="fleet_vehicle_id"/>
-                <field name="employee_id"/>
+                <field name="employee_id" widget="many2one_avatar_user"/>
                 <field name="location" optional="show"/>
                 <field name="scheduled_start"/>
                 <field name="scheduled_end" optional="show"/>
@@ -334,7 +336,7 @@
                         <field name="fleet_vehicle_id" class="text-muted"/>
                         <div class="d-flex justify-content-between align-items-center mt-2">
                             <field name="scheduled_start"/>
-                            <field name="employee_id" widget="many2one_avatar_employee"/>
+                            <field name="employee_id" widget="many2one_avatar_user"/>
                         </div>
                     </t>
                 </templates>
@@ -386,7 +388,7 @@
             <activity string="Test Drive Appointments">
                 <templates>
                     <div t-name="activity-box">
-                        <field name="employee_id" widget="many2one_avatar_employee"/>
+                        <field name="employee_id" widget="many2one_avatar_user"/>
                         <div class="flex-grow-1">
                             <field name="name" display="full" class="fw-bold"/>
                             <field name="partner_id" muted="1" display="full"/>

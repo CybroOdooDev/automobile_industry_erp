@@ -47,6 +47,7 @@
         'report/automobile_job_card_report.xml',
         'report/automobile_test_drive_report.xml',
         'report/automobile_pdi_report.xml',
+        'report/automobile_vehicle_allotment_report.xml',
         'report/automobile_insurance_report.xml',
         'report/automobile_rto_report.xml',
         'report/automobile_crm_fleet_report.xml',

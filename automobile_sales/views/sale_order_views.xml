@@ -245,7 +245,7 @@
                         type="object"
                         class="oe_stat_button"
                         icon="build"
-                        groups="automobile_sales.group_automobile_salesperson,automobile_sales.group_quality_team,automobile_sales.group_quality_inspector,automobile_sales.group_automobile_sales_manager,automobile_sales.group_automobile_inventory_manager,automobile_sales.group_automobile_admin,stock.group_stock_user,base.group_system"
+                        groups="automobile_sales.group_service_employee,automobile_sales.group_service_manager,automobile_sales.group_automobile_salesperson,automobile_sales.group_quality_team,automobile_sales.group_quality_inspector,automobile_sales.group_automobile_sales_manager,automobile_sales.group_automobile_admin,base.group_system"
                         invisible="not customisation_repair_id">
                     <div class="o_stat_info">
                         <span class="o_stat_text">Customisation</span>
@@ -289,7 +289,7 @@
                             <field name="pdi_id" invisible="1" groups="automobile_sales.group_quality_team,automobile_sales.group_automobile_salesperson,automobile_sales.group_automobile_sales_manager,automobile_sales.group_automobile_admin,base.group_system"/>
                             <field name="rto_id" invisible="1" groups="automobile_sales.group_rto_registration,automobile_sales.group_automobile_salesperson,automobile_sales.group_automobile_sales_manager,automobile_sales.group_quality_inspector,automobile_sales.group_automobile_admin,base.group_system"/>
                             <field name="insurance_policy_id" invisible="1" groups="automobile_sales.group_automobile_salesperson,automobile_sales.group_automobile_sales_manager,automobile_sales.group_automobile_admin,base.group_system"/>
-                            <field name="customisation_repair_id" invisible="1" groups="automobile_sales.group_automobile_salesperson,automobile_sales.group_quality_team,automobile_sales.group_quality_inspector,automobile_sales.group_automobile_sales_manager,automobile_sales.group_automobile_inventory_manager,automobile_sales.group_automobile_admin,stock.group_stock_user,base.group_system"/>
+                            <field name="customisation_repair_id" invisible="1" groups="automobile_sales.group_service_employee,automobile_sales.group_service_manager,automobile_sales.group_automobile_salesperson,automobile_sales.group_quality_team,automobile_sales.group_quality_inspector,automobile_sales.group_automobile_sales_manager,automobile_sales.group_automobile_admin,base.group_system"/>
                             <field name="customisation_repair_state" invisible="1"/>
                             <field name="has_automobile_customisations" invisible="1"/>
                             <field name="is_customer_invoice_paid" invisible="1"/>
