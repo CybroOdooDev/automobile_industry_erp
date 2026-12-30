@@ -7,7 +7,10 @@ from odoo.tools import consteq
 
 class AutomobileTestDriveController(http.Controller):
 
+    """Automobiletestdrivecontroller component."""
+
     def _resolve_test_drive(self, test_drive_id, token):
+        """Internal helper to resolve test drive."""
         td = request.env['automobile.test.drive'].sudo().browse(test_drive_id)
         if not td.exists() or not token or not td.followup_access_token:
             return None
@@ -16,6 +19,7 @@ class AutomobileTestDriveController(http.Controller):
         return td
 
     def _render_invalid_link(self):
+        """Internal helper to render invalid link."""
         return request.render('automobile_sales.test_drive_portal_response', {
             'valid': False,
             'test_drive': False,
@@ -25,6 +29,7 @@ class AutomobileTestDriveController(http.Controller):
         })
 
     def _render_feedback_form(self, td, token, choice, error_message=False):
+        """Internal helper to render feedback form."""
         return request.render('automobile_sales.test_drive_portal_feedback_form', {
             'test_drive': td,
             'token': token,
@@ -39,6 +44,7 @@ class AutomobileTestDriveController(http.Controller):
         '/automobile/test_drive/<int:test_drive_id>/interested/<string:token>',
     ], type='http', auth='public', website=True, sitemap=False, methods=['GET'])
     def test_drive_interested(self, test_drive_id, token=None, **kwargs):
+        """Handle test drive interested."""
         token = token or kwargs.get('token')
         td = self._resolve_test_drive(test_drive_id, token)
         if not td:
@@ -58,6 +64,7 @@ class AutomobileTestDriveController(http.Controller):
         '/automobile/test_drive/<int:test_drive_id>/not_interested/<string:token>',
     ], type='http', auth='public', website=True, sitemap=False, methods=['GET'])
     def test_drive_not_interested(self, test_drive_id, token=None, **kwargs):
+        """Handle test drive not interested."""
         token = token or kwargs.get('token')
         td = self._resolve_test_drive(test_drive_id, token)
         if not td:
@@ -76,6 +83,7 @@ class AutomobileTestDriveController(http.Controller):
         '/automobile/test_drive/<int:test_drive_id>/submit',
     ], type='http', auth='public', website=True, sitemap=False, methods=['POST'], csrf=True)
     def test_drive_feedback_submit(self, test_drive_id, token=None, **kwargs):
+        """Handle test drive feedback submit."""
         token = token or kwargs.get('token')
         td = self._resolve_test_drive(test_drive_id, token)
         if not td:

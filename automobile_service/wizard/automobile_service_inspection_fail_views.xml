@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="automobile_service_inspection_fail_view_form" model="ir.ui.view">
+        <field name="name">automobile.service.inspection.fail.view.form</field>
+        <field name="model">automobile.service.inspection.fail</field>
+        <field name="arch" type="xml">
+            <form string="Final Quality Check Disposition">
+                <group>
+                    <field name="can_override" invisible="1"/>
+                    <field name="inspection_id" readonly="1"/>
+                    <field name="disposition" widget="radio" readonly="not can_override"/>
+                    <field name="reason" placeholder="Describe defect or override justification..."/>
+                </group>
+                <footer>
+                    <button name="action_confirm" string="Confirm" type="object" class="btn-primary"/>
+                    <button string="Cancel" class="btn-secondary" special="cancel"/>
+                </footer>
+            </form>
+        </field>
+    </record>
+</odoo>

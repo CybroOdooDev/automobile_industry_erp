@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="view_automobile_trade_in_reject_wizard_form" model="ir.ui.view">
+        <field name="name">automobile.trade.in.reject.wizard.form</field>
+        <field name="model">automobile.trade.in.reject.wizard</field>
+        <field name="arch" type="xml">
+            <form string="Record Customer Trade-In Rejection">
+                <div class="alert alert-danger mb-3" role="alert">
+                    Record the customer's rejection reason for this Trade-In offer and choose any requested follow-up action.
+                </div>
+                <group>
+                    <field name="trade_in_id" readonly="1" force_save="1"/>
+                    <field name="rejection_reason" placeholder="Enter customer's rejection reason..."/>
+                    <field name="followup_action" widget="radio"/>
+                    <field name="preferred_call_datetime" invisible="followup_action != 'extra_trade_in'"/>
+                </group>
+                <footer>
+                    <button name="action_confirm_reject"
+                            string="Confirm Customer Rejection"
+                            type="object"
+                            class="btn-danger"/>
+                    <button string="Cancel" class="btn-secondary" special="cancel"/>
+                </footer>
+            </form>
+        </field>
+    </record>
+</odoo>

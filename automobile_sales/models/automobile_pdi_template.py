@@ -2,6 +2,8 @@
 from odoo import  fields, models
 
 class AutomobilePdiTemplate(models.Model):
+    """Standard PDI Checklist Item Template model."""
+
     _name = 'automobile.pdi.template'
     _description = 'Standard PDI Checklist Item Template'
     _order = 'sequence, id'

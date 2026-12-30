@@ -9,7 +9,10 @@ MAX_POLICY_PDF_BYTES = 10 * 1024 * 1024
 
 class AutomobileInsuranceController(http.Controller):
 
+    """Automobileinsurancecontroller component."""
+
     def _resolve_policy(self, policy_id, token):
+        """Internal helper to resolve policy."""
         policy = request.env['automobile.insurance.policy'].sudo().browse(policy_id)
         if not policy.exists() or not token or not policy.access_token:
             return None
@@ -18,6 +21,7 @@ class AutomobileInsuranceController(http.Controller):
         return policy
 
     def _render_invalid_link(self):
+        """Internal helper to render invalid link."""
         return request.render('automobile_sales.insurance_portal_response', {
             'valid': False,
             'policy': False,
@@ -27,6 +31,7 @@ class AutomobileInsuranceController(http.Controller):
         })
 
     def _default_accept_dates(self, policy):
+        """Return default value for accept dates."""
         start_date = fields.Date.context_today(policy)
         years = int(policy.duration_years or 1)
         expiry_date = fields.Date.add(start_date, years=years)
@@ -37,6 +42,7 @@ class AutomobileInsuranceController(http.Controller):
         '/automobile/insurance/<int:policy_id>/accept/<string:token>',
     ], type='http', auth='public', website=True, sitemap=False, methods=['GET'])
     def insurance_accept(self, policy_id, token=None, **kwargs):
+        """Handle insurance accept."""
         token = token or kwargs.get('token')
         policy = self._resolve_policy(policy_id, token)
         if not policy:
@@ -75,6 +81,7 @@ class AutomobileInsuranceController(http.Controller):
         '/automobile/insurance/<int:policy_id>/accept/<string:token>',
     ], type='http', auth='public', website=True, sitemap=False, methods=['POST'], csrf=True)
     def insurance_accept_submit(self, policy_id, token=None, **kwargs):
+        """Handle insurance accept submit."""
         token = token or kwargs.get('token')
         policy = self._resolve_policy(policy_id, token)
         if not policy:
@@ -162,6 +169,7 @@ class AutomobileInsuranceController(http.Controller):
         '/automobile/insurance/<int:policy_id>/reject/<string:token>',
     ], type='http', auth='public', website=True, sitemap=False, methods=['GET'])
     def insurance_reject(self, policy_id, token=None, **kwargs):
+        """Handle insurance reject."""
         token = token or kwargs.get('token')
         policy = self._resolve_policy(policy_id, token)
         if not policy:
@@ -197,6 +205,7 @@ class AutomobileInsuranceController(http.Controller):
         '/automobile/insurance/<int:policy_id>/reject/<string:token>',
     ], type='http', auth='public', website=True, sitemap=False, methods=['POST'], csrf=True)
     def insurance_reject_submit(self, policy_id, token=None, **kwargs):
+        """Handle insurance reject submit."""
         token = token or kwargs.get('token')
         policy = self._resolve_policy(policy_id, token)
         if not policy:

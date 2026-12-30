@@ -1,0 +1,439 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <!-- 1. RTO Registration Summary -->
+    <record id="action_report_rto_registration" model="ir.actions.report">
+        <field name="name">RTO Registration Summary</field>
+        <field name="model">automobile.rto.registration</field>
+        <field name="report_type">qweb-pdf</field>
+        <field name="report_name">automobile_sales.report_rto_registration</field>
+        <field name="print_report_name">'RTO_%s' % ((object.name or 'RTO').replace('/', '_'))</field>
+        <field name="binding_model_id" ref="model_automobile_rto_registration"/>
+        <field name="binding_type">report</field>
+    </record>
+
+    <template id="report_rto_registration_view">
+        <t t-set="doc_lang" t-value="doc.partner_id.lang or doc.company_id.partner_id.lang or env.user.lang"/>
+        <t t-set="doc" t-value="doc.with_context(lang=doc_lang)"/>
+        <t t-set="address">
+            <div t-if="doc.partner_id" t-field="doc.partner_id" class="mb-0"
+                 t-options='{"widget": "contact", "fields": ["address", "name", "phone", "email"], "no_marker": True, "phone_icons": True}'/>
+        </t>
+        <t t-set="layout_document_title">
+            <span>RTO Registration # </span>
+            <span t-field="doc.name"/>
+        </t>
+        <t t-call="web.external_layout" company="(doc.company_id or env.company).sudo()" address="address" layout_document_title="layout_document_title">
+            <div class="page">
+                <div class="oe_structure"/>
+
+                <div class="row mb-3">
+                    <div class="col-6">
+                        <h5 class="border-bottom pb-1 mb-2">Registration &amp; Applicant</h5>
+                        <table class="table table-sm table-borderless mb-0">
+                            <tr>
+                                <td class="text-muted" style="width: 46%;">RTO Reference</td>
+                                <td><strong t-field="doc.name"/></td>
+                            </tr>
+                            <tr>
+                                <td class="text-muted">Status</td>
+                                <td><strong t-field="doc.state"/></td>
+                            </tr>
+                            <tr>
+                                <td class="text-muted">Customer</td>
+                                <td><strong t-out="doc.partner_id.display_name or '-'"/></td>
+                            </tr>
+                            <tr>
+                                <td class="text-muted">Sales Order</td>
+                                <td><span t-out="doc.sale_order_id.name or '-'"/></td>
+                            </tr>
+                            <tr>
+                                <td class="text-muted">Assigned RTO Member</td>
+                                <td><span t-out="doc.rto_user_id.name or '-'"/></td>
+                            </tr>
+                            <tr>
+                                <td class="text-muted">RTO Office</td>
+                                <td><span t-out="doc.rto_office or '-'"/></td>
+                            </tr>
+                            <tr>
+                                <td class="text-muted">Application Number</td>
+                                <td><span t-out="doc.application_no or '-'"/></td>
+                            </tr>
+                            <tr>
+                                <td class="text-muted">Perm. Registration No.</td>
+                                <td><strong t-out="doc.perm_reg_no or '-'"/></td>
+                            </tr>
+                            <tr>
+                                <td class="text-muted">Registration Date</td>
+                                <td>
+                                    <span t-if="doc.registration_date" t-field="doc.registration_date" t-options='{"widget": "date"}'/>
+                                    <span t-else="">-</span>
+                                </td>
+                            </tr>
+                        </table>
+                    </div>
+
+                    <div class="col-6">
+                        <h5 class="border-bottom pb-1 mb-2">Vehicle &amp; Insurance</h5>
+                        <table class="table table-sm table-borderless mb-0">
+                            <tr>
+                                <td class="text-muted" style="width: 46%;">Parent Model</td>
+                                <td><span t-out="doc.parent_fleet_model_id.display_name or '-'"/></td>
+                            </tr>
+                            <tr>
+                                <td class="text-muted">Vehicle Variant</td>
+                                <td><strong t-out="doc.fleet_model_id.display_name or doc.vehicle_product_id.display_name or '-'"/></td>
+                            </tr>
+                            <tr>
+                                <td class="text-muted">VIN / Chassis No.</td>
+                                <td><span t-out="doc.vin_sn or '-'"/></td>
+                            </tr>
+                            <tr>
+                                <td class="text-muted">Current Plate</td>
+                                <td><span t-out="doc.license_plate or '-'"/></td>
+                            </tr>
+                            <tr>
+                                <td class="text-muted">Insurance Policy</td>
+                                <td><span t-out="doc.insurance_policy_id.name or '-'"/></td>
+                            </tr>
+                            <tr>
+                                <td class="text-muted">Insurance Company</td>
+                                <td><span t-out="doc.insurance_company_id.name or '-'"/></td>
+                            </tr>
+                            <tr>
+                                <td class="text-muted">Insurance Number</td>
+                                <td><span t-out="doc.insurance_policy_number or '-'"/></td>
+                            </tr>
+                            <tr>
+                                <td class="text-muted">Insurance Status</td>
+                                <td>
+                                    <span t-if="doc.insurance_policy_state" t-field="doc.insurance_policy_state"/>
+                                    <span t-else="">-</span>
+                                </td>
+                            </tr>
+                        </table>
+                    </div>
+                </div>
+
+                <div class="row mt-3">
+                    <div class="col-6">
+                        <h5 class="border-bottom pb-1 mb-2">Road Tax &amp; Fees</h5>
+                        <table class="table table-sm table-bordered mb-0">
+                            <tr>
+                                <th style="width: 48%; background-color: #f8f9fa;">Road Tax Amount</th>
+                                <td><span t-field="doc.road_tax_amount" t-options='{"widget": "monetary", "display_currency": doc.currency_id}'/></td>
+                            </tr>
+                            <tr>
+                                <th style="background-color: #f8f9fa;">Road Tax Payment</th>
+                                <td><span t-field="doc.road_tax_payment_state"/></td>
+                            </tr>
+                            <tr>
+                                <th style="background-color: #f8f9fa;">Payment Ref.</th>
+                                <td><span t-out="doc.road_tax_payment_ref or '-'"/></td>
+                            </tr>
+                            <tr>
+                                <th style="background-color: #f8f9fa;">RTO Fee Paid</th>
+                                <td><span t-field="doc.rto_fee_paid" t-options='{"widget": "monetary", "display_currency": doc.currency_id}'/></td>
+                            </tr>
+                        </table>
+                    </div>
+
+                    <div class="col-6">
+                        <h5 class="border-bottom pb-1 mb-2">Fancy Number, HSRP &amp; RC Book</h5>
+                        <table class="table table-sm table-bordered mb-0">
+                            <tr>
+                                <th style="width: 46%; background-color: #f8f9fa;">Fancy Number Status</th>
+                                <td><span t-field="doc.fancy_status"/></td>
+                            </tr>
+                            <tr>
+                                <th style="background-color: #f8f9fa;">HSRP Plate Status</th>
+                                <td>
+                                    <span t-if="doc.plate_state" t-field="doc.plate_state"/>
+                                    <span t-else="">Not Created</span>
+                                </td>
+                            </tr>
+                            <tr>
+                                <th style="background-color: #f8f9fa;">RC Book Status</th>
+                                <td><span t-field="doc.rc_state"/></td>
+                            </tr>
+                            <tr>
+                                <th style="background-color: #f8f9fa;">RC Number</th>
+                                <td><span t-out="doc.rc_number or '-'"/></td>
+                            </tr>
+                            <tr t-if="doc.rc_issue_date">
+                                <th style="background-color: #f8f9fa;">RC Issue Date</th>
+                                <td><span t-field="doc.rc_issue_date" t-options='{"widget": "date"}'/></td>
+                            </tr>
+                        </table>
+                    </div>
+                </div>
+
+                <div class="mt-3" t-if="doc.notes or doc.rc_notes">
+                    <h5 class="border-bottom pb-1 mb-2">Notes</h5>
+                    <table class="table table-sm table-bordered mb-0">
+                        <tr t-if="doc.notes">
+                            <th style="width: 28%; background-color: #f8f9fa;">RTO Notes</th>
+                            <td><span t-out="doc.notes"/></td>
+                        </tr>
+                        <tr t-if="doc.rc_notes">
+                            <th style="width: 28%; background-color: #f8f9fa;">RC Notes</th>
+                            <td><span t-out="doc.rc_notes"/></td>
+                        </tr>
+                    </table>
+                </div>
+            </div>
+        </t>
+    </template>
+
+    <template id="report_rto_registration">
+        <t t-call="web.html_container">
+            <t t-foreach="docs" t-as="doc">
+                <t t-call="automobile_sales.report_rto_registration_view" t-lang="doc.partner_id.lang or doc.company_id.partner_id.lang or env.user.lang"/>
+            </t>
+        </t>
+    </template>
+
+    <!-- 2. Fancy / Choice Number Request -->
+    <record id="action_report_fancy_number" model="ir.actions.report">
+        <field name="name">Fancy Number Request</field>
+        <field name="model">automobile.fancy.number</field>
+        <field name="report_type">qweb-pdf</field>
+        <field name="report_name">automobile_sales.report_fancy_number</field>
+        <field name="print_report_name">'Fancy_Number_%s' % ((object.name or 'FN').replace('/', '_'))</field>
+        <field name="binding_model_id" ref="model_automobile_fancy_number"/>
+        <field name="binding_type">report</field>
+    </record>
+
+    <template id="report_fancy_number_view">
+        <t t-set="doc_lang" t-value="doc.partner_id.lang or doc.company_id.partner_id.lang or env.user.lang"/>
+        <t t-set="doc" t-value="doc.with_context(lang=doc_lang)"/>
+        <t t-set="address">
+            <div t-if="doc.partner_id" t-field="doc.partner_id" class="mb-0"
+                 t-options='{"widget": "contact", "fields": ["address", "name", "phone", "email"], "no_marker": True, "phone_icons": True}'/>
+        </t>
+        <t t-set="layout_document_title">
+            <span>Fancy Number Request # </span>
+            <span t-field="doc.name"/>
+        </t>
+        <t t-call="web.external_layout" company="(doc.company_id or env.company).sudo()" address="address" layout_document_title="layout_document_title">
+            <div class="page">
+                <div class="oe_structure"/>
+
+                <div class="row mb-3">
+                    <div class="col-6">
+                        <h5 class="border-bottom pb-1 mb-2">Request &amp; Vehicle Details</h5>
+                        <table class="table table-sm table-borderless mb-0">
+                            <tr>
+                                <td class="text-muted" style="width: 44%;">Fancy Request Ref.</td>
+                                <td><strong t-field="doc.name"/></td>
+                            </tr>
+                            <tr>
+                                <td class="text-muted">Status</td>
+                                <td><strong t-field="doc.state"/></td>
+                            </tr>
+                            <tr>
+                                <td class="text-muted">RTO Registration</td>
+                                <td><span t-out="doc.rto_id.name or '-'"/></td>
+                            </tr>
+                            <tr>
+                                <td class="text-muted">Sales Order</td>
+                                <td><span t-out="doc.sale_order_id.name or '-'"/></td>
+                            </tr>
+                            <tr>
+                                <td class="text-muted">Customer</td>
+                                <td><strong t-out="doc.partner_id.display_name or '-'"/></td>
+                            </tr>
+                            <tr>
+                                <td class="text-muted">Vehicle Variant</td>
+                                <td><span t-out="doc.vehicle_product_id.display_name or '-'"/></td>
+                            </tr>
+                            <tr>
+                                <td class="text-muted">Fleet Vehicle (VIN)</td>
+                                <td><span t-out="doc.fleet_vehicle_id.vin_sn or doc.fleet_vehicle_id.display_name or '-'"/></td>
+                            </tr>
+                        </table>
+                    </div>
+
+                    <div class="col-6">
+                        <h5 class="border-bottom pb-1 mb-2">Allotment &amp; Fee Details</h5>
+                        <table class="table table-sm table-borderless mb-0">
+                            <tr>
+                                <td class="text-muted" style="width: 48%;">Requested Fancy No.</td>
+                                <td><strong t-out="doc.fancy_requested_no or '-'"/></td>
+                            </tr>
+                            <tr>
+                                <td class="text-muted">Allotted Fancy No.</td>
+                                <td><strong t-out="doc.allotted_number or '-'"/></td>
+                            </tr>
+                            <tr>
+                                <td class="text-muted">Booking / Allotment Ref.</td>
+                                <td><span t-out="doc.fancy_booking_ref or '-'"/></td>
+                            </tr>
+                            <tr>
+                                <td class="text-muted">Allotment Valid Upto</td>
+                                <td>
+                                    <span t-if="doc.fancy_allotment_expiry" t-field="doc.fancy_allotment_expiry" t-options='{"widget": "date"}'/>
+                                    <span t-else="">-</span>
+                                </td>
+                            </tr>
+                            <tr>
+                                <td class="text-muted">Fee Paid By</td>
+                                <td><span t-field="doc.fancy_fee_paid_by"/></td>
+                            </tr>
+                            <tr>
+                                <td class="text-muted">Fancy Number Fee</td>
+                                <td><strong><span t-field="doc.fancy_number_fee" t-options='{"widget": "monetary", "display_currency": doc.currency_id}'/></strong></td>
+                            </tr>
+                        </table>
+                    </div>
+                </div>
+
+                <div class="mt-3" t-if="doc.notes">
+                    <h5 class="border-bottom pb-1 mb-2">Notes</h5>
+                    <p><span t-out="doc.notes"/></p>
+                </div>
+            </div>
+        </t>
+    </template>
+
+    <template id="report_fancy_number">
+        <t t-call="web.html_container">
+            <t t-foreach="docs" t-as="doc">
+                <t t-call="automobile_sales.report_fancy_number_view" t-lang="doc.partner_id.lang or doc.company_id.partner_id.lang or env.user.lang"/>
+            </t>
+        </t>
+    </template>
+
+    <!-- 3. License Plate (HSRP) Summary -->
+    <record id="action_report_license_plate" model="ir.actions.report">
+        <field name="name">License Plate (HSRP) Summary</field>
+        <field name="model">automobile.license.plate</field>
+        <field name="report_type">qweb-pdf</field>
+        <field name="report_name">automobile_sales.report_license_plate</field>
+        <field name="print_report_name">'HSRP_%s' % ((object.name or 'HSRP').replace('/', '_'))</field>
+        <field name="binding_model_id" ref="model_automobile_license_plate"/>
+        <field name="binding_type">report</field>
+    </record>
+
+    <template id="report_license_plate_view">
+        <t t-set="doc_lang" t-value="doc.partner_id.lang or doc.company_id.partner_id.lang or env.user.lang"/>
+        <t t-set="doc" t-value="doc.with_context(lang=doc_lang)"/>
+        <t t-set="address">
+            <div t-if="doc.partner_id" t-field="doc.partner_id" class="mb-0"
+                 t-options='{"widget": "contact", "fields": ["address", "name", "phone", "email"], "no_marker": True, "phone_icons": True}'/>
+        </t>
+        <t t-set="layout_document_title">
+            <span>License Plate (HSRP) # </span>
+            <span t-field="doc.name"/>
+        </t>
+        <t t-call="web.external_layout" company="(doc.company_id or env.company).sudo()" address="address" layout_document_title="layout_document_title">
+            <div class="page">
+                <div class="oe_structure"/>
+
+                <div class="row mb-3">
+                    <div class="col-6">
+                        <h5 class="border-bottom pb-1 mb-2">HSRP &amp; Vehicle Details</h5>
+                        <table class="table table-sm table-borderless mb-0">
+                            <tr>
+                                <td class="text-muted" style="width: 46%;">HSRP Reference</td>
+                                <td><strong t-field="doc.name"/></td>
+                            </tr>
+                            <tr>
+                                <td class="text-muted">Plate Status</td>
+                                <td><strong t-field="doc.state"/></td>
+                            </tr>
+                            <tr>
+                                <td class="text-muted">Allotted Plate No.</td>
+                                <td><strong t-out="doc.plate_number or '-'"/></td>
+                            </tr>
+                            <tr>
+                                <td class="text-muted">Fancy / Choice Number</td>
+                                <td><span t-out="'Yes' if doc.is_fancy_number else 'No'"/></td>
+                            </tr>
+                            <tr>
+                                <td class="text-muted">Customer</td>
+                                <td><strong t-out="doc.partner_id.display_name or '-'"/></td>
+                            </tr>
+                            <tr>
+                                <td class="text-muted">RTO Registration</td>
+                                <td><span t-out="doc.rto_id.name or '-'"/></td>
+                            </tr>
+                            <tr>
+                                <td class="text-muted">Sales Order</td>
+                                <td><span t-out="doc.sale_order_id.name or '-'"/></td>
+                            </tr>
+                            <tr>
+                                <td class="text-muted">Vehicle Variant</td>
+                                <td><span t-out="doc.vehicle_product_id.display_name or '-'"/></td>
+                            </tr>
+                            <tr>
+                                <td class="text-muted">VIN / Chassis No.</td>
+                                <td><span t-out="doc.fleet_vehicle_id.vin_sn or '-'"/></td>
+                            </tr>
+                        </table>
+                    </div>
+
+                    <div class="col-6">
+                        <h5 class="border-bottom pb-1 mb-2">Procurement &amp; Fitment</h5>
+                        <table class="table table-sm table-borderless mb-0">
+                            <tr>
+                                <td class="text-muted" style="width: 48%;">HSRP Vendor</td>
+                                <td><span t-out="doc.hsrp_vendor_id.name or '-'"/></td>
+                            </tr>
+                            <tr>
+                                <td class="text-muted">HSRP Order No.</td>
+                                <td><span t-out="doc.hsrp_order_no or '-'"/></td>
+                            </tr>
+                            <tr>
+                                <td class="text-muted">HSRP Order Date</td>
+                                <td>
+                                    <span t-if="doc.hsrp_order_date" t-field="doc.hsrp_order_date" t-options='{"widget": "date"}'/>
+                                    <span t-else="">-</span>
+                                </td>
+                            </tr>
+                            <tr>
+                                <td class="text-muted">HSRP Cost</td>
+                                <td><span t-field="doc.hsrp_unit_cost" t-options='{"widget": "monetary", "display_currency": doc.currency_id}'/></td>
+                            </tr>
+                            <tr>
+                                <td class="text-muted">Purchase Order</td>
+                                <td><span t-out="doc.hsrp_po_id.name or '-'"/></td>
+                            </tr>
+                            <tr>
+                                <td class="text-muted">Front Laser Code</td>
+                                <td><strong t-out="doc.hsrp_front_laser_code or '-'"/></td>
+                            </tr>
+                            <tr>
+                                <td class="text-muted">Rear Laser Code</td>
+                                <td><strong t-out="doc.hsrp_rear_laser_code or '-'"/></td>
+                            </tr>
+                            <tr>
+                                <td class="text-muted">Plate Affixed Date</td>
+                                <td>
+                                    <span t-if="doc.plate_affixed_date" t-field="doc.plate_affixed_date" t-options='{"widget": "date"}'/>
+                                    <span t-else="">-</span>
+                                </td>
+                            </tr>
+                            <tr>
+                                <td class="text-muted">Fitment Repair Order</td>
+                                <td><span t-out="doc.repair_order_id.name or '-'"/></td>
+                            </tr>
+                        </table>
+                    </div>
+                </div>
+
+                <div class="mt-3" t-if="doc.notes">
+                    <h5 class="border-bottom pb-1 mb-2">HSRP Notes</h5>
+                    <p><span t-out="doc.notes"/></p>
+                </div>
+            </div>
+        </t>
+    </template>
+
+    <template id="report_license_plate">
+        <t t-call="web.html_container">
+            <t t-foreach="docs" t-as="doc">
+                <t t-call="automobile_sales.report_license_plate_view" t-lang="doc.partner_id.lang or doc.company_id.partner_id.lang or env.user.lang"/>
+            </t>
+        </t>
+    </template>
+</odoo>

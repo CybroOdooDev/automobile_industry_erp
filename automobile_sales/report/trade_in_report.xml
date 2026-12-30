@@ -6,6 +6,7 @@
         <field name="report_type">qweb-pdf</field>
         <field name="report_name">automobile_sales.report_trade_in_evaluation</field>
         <field name="print_report_name">'trade_in_evaluation_%s_%s' % (time.strftime('%d%b%Y_%H%M'), (object.name or 'TI').replace('/', '_'))</field>
+        <field name="binding_model_id" ref="model_automobile_trade_in"/>
         <field name="binding_type">report</field>
     </record>
 
@@ -69,8 +70,8 @@
                         <h5 class="border-bottom pb-1 mb-2">Vehicle Read Values &amp; Valuation</h5>
                         <table class="table table-sm table-borderless mb-0">
                             <tr>
-                                <td class="text-muted" style="width: 48%;">Trade-In Brand</td>
-                                <td><strong t-out="doc.trade_in_brand or '-'"/></td>
+                                <td class="text-muted" style="width: 48%;">Manufacturer</td>
+                                <td><strong t-out="doc.brand_id.name or doc.trade_in_brand or '-'"/></td>
                             </tr>
                             <tr>
                                 <td class="text-muted">Trade-In Model</td>
@@ -89,6 +90,10 @@
                                 <td><span t-out="doc.vin_number or '-'"/></td>
                             </tr>
                             <tr>
+                                <td class="text-muted">Engine Number</td>
+                                <td><span t-out="doc.engine_number or '-'"/></td>
+                            </tr>
+                            <tr>
                                 <td class="text-muted">Odometer Reading</td>
                                 <td>
                                     <span t-if="doc.odometer_km" t-field="doc.odometer_km"/> <span t-if="doc.odometer_km">km</span>
@@ -105,6 +110,50 @@
                             </tr>
                         </table>
                     </div>
+                </div>
+
+                <div class="mt-3" t-if="doc.rc_pdf or doc.insurance_pdf or doc.insurance_expiry_date or doc.fitness_pdf or doc.fitness_end_date or doc.pollution_certificate_pdf or doc.pollution_certificate_end_date">
+                    <h5 class="border-bottom pb-1 mb-2">Vehicle Documents &amp; Validity</h5>
+                    <table class="table table-sm table-bordered">
+                        <thead>
+                            <tr style="background-color: #f8f9fa;">
+                                <th style="width: 30%;">Document</th>
+                                <th style="width: 40%;">File</th>
+                                <th style="width: 30%;">Expiry / End Date</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            <tr t-if="doc.rc_pdf">
+                                <td><strong>RC Document (PDF)</strong></td>
+                                <td><span t-out="doc.rc_filename or 'Uploaded'"/></td>
+                                <td>-</td>
+                            </tr>
+                            <tr t-if="doc.insurance_pdf or doc.insurance_expiry_date">
+                                <td><strong>Insurance Document (PDF)</strong></td>
+                                <td><span t-out="doc.insurance_filename or ('Uploaded' if doc.insurance_pdf else '-')"/></td>
+                                <td>
+                                    <span t-if="doc.insurance_expiry_date" t-field="doc.insurance_expiry_date"/>
+                                    <span t-else="">-</span>
+                                </td>
+                            </tr>
+                            <tr t-if="doc.fitness_pdf or doc.fitness_end_date">
+                                <td><strong>Fitness Certificate (PDF)</strong></td>
+                                <td><span t-out="doc.fitness_filename or ('Uploaded' if doc.fitness_pdf else '-')"/></td>
+                                <td>
+                                    <span t-if="doc.fitness_end_date" t-field="doc.fitness_end_date"/>
+                                    <span t-else="">-</span>
+                                </td>
+                            </tr>
+                            <tr t-if="doc.pollution_certificate_pdf or doc.pollution_certificate_end_date">
+                                <td><strong>Pollution Certificate (PDF)</strong></td>
+                                <td><span t-out="doc.pollution_certificate_filename or ('Uploaded' if doc.pollution_certificate_pdf else '-')"/></td>
+                                <td>
+                                    <span t-if="doc.pollution_certificate_end_date" t-field="doc.pollution_certificate_end_date"/>
+                                    <span t-else="">-</span>
+                                </td>
+                            </tr>
+                        </tbody>
+                    </table>
                 </div>
 
                 <div class="mt-3">

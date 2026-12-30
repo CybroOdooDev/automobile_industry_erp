@@ -4,18 +4,24 @@
         <field name="name">automobile.quotation.reject.wizard.form</field>
         <field name="model">automobile.quotation.reject.wizard</field>
         <field name="arch" type="xml">
-            <form string="Reject Quotation">
-                <div class="alert alert-warning mb-3" role="alert">
+            <form string="Reject Quotation / Order">
+                <field name="rejection_type" invisible="1"/>
+                <div class="alert alert-warning mb-3" role="alert" invisible="rejection_type != 'manager'">
                     Provide a clear reason for rejecting this quotation. The reason will be displayed as a warning
                     on the quotation so the salesperson can rework and resubmit it for approval.
                 </div>
+                <div class="alert alert-danger mb-3" role="alert" invisible="rejection_type != 'customer'">
+                    Record the customer's rejection reason. Manager approval will be reset so the quotation/order can
+                    be reworked, and a follow-up Call Activity will be scheduled for the salesperson.
+                </div>
                 <group>
                     <field name="sale_order_id" readonly="1" force_save="1"/>
-                    <field name="rejection_reason" placeholder="Enter reason for rejecting this quotation..."/>
+                    <field name="rejection_reason" placeholder="Enter reason for rejection..."/>
+                    <field name="preferred_call_datetime" invisible="rejection_type != 'customer'"/>
                 </group>
                 <footer>
                     <button name="action_confirm_reject"
-                            string="Reject Quotation"
+                            string="Confirm Rejection"
                             type="object"
                             class="btn-danger"/>
                     <button string="Cancel" class="btn-secondary" special="cancel"/>

@@ -1,13 +1,13 @@
 # -*- coding: utf-8 -*-
 
-from odoo import fields, models, _
+from odoo import api, fields, models, _
 
 
 class AutomobileJobCardReportWizard(models.TransientModel):
     """Wizard for generating Job Card PDF and Excel reports via SQL."""
 
     _name = 'automobile.job.card.report.wizard'
-    _inherit = ['automobile.report.wizard.mixin']
+    _inherit = ['automobile.report.wizard.mixin', 'automobile.vehicle.report.filter.mixin']
     _description = 'Job Card Report Wizard'
 
     _target_model_name = 'automobile.job.card'
@@ -15,11 +15,19 @@ class AutomobileJobCardReportWizard(models.TransientModel):
     _report_xmlid = 'automobile_sales.action_report_automobile_job_card'
     _report_file_prefix = 'job_card_report'
 
-    partner_id = fields.Many2one('res.partner', string='Customer')
+    partner_id = fields.Many2one(
+        'res.partner',
+        string='Customer',
+        domain=lambda self: self._get_existing_record_domain('automobile_job_card', 'partner_id'),
+    )
     user_id = fields.Many2one(
         'res.users',
-        string='Salesperson / Assigned Employee',
-        domain="[('share', '=', False)]",
+        string='Salesperson',
+        domain=lambda self: self._get_group_user_domain(
+            'automobile_sales.group_automobile_salesperson',
+            table_sql='automobile_job_card',
+            col_sql='user_id',
+        ),
     )
     state = fields.Selection(
         selection=[
@@ -32,7 +40,22 @@ class AutomobileJobCardReportWizard(models.TransientModel):
         string='Status',
     )
 
+    @api.model
+    def _get_vehicle_filter_source(self):
+        return (
+            "automobile_job_card jc "
+            "LEFT JOIN fleet_vehicle_model fvm ON fvm.id = jc.fleet_model_id "
+            "LEFT JOIN product_product pp ON pp.id = jc.vehicle_product_id "
+            "LEFT JOIN fleet_vehicle_model fvm_p ON fvm_p.id = pp.fleet_model_id",
+            ('jc.parent_fleet_model_id', 'fvm.parent_model', 'jc.fleet_model_id', 'fvm_p.parent_model'),
+            ('jc.fleet_model_id', 'pp.fleet_model_id'),
+            None,
+            'jc.company_id',
+            False,
+        )
+
     def _get_specific_filename_parts(self):
+        """Return specific filename parts."""
         parts = []
         if self.partner_id:
             parts.append(self.partner_id.name)
@@ -43,6 +66,7 @@ class AutomobileJobCardReportWizard(models.TransientModel):
         return parts
 
     def _get_sql_parts(self):
+        """Return sql parts."""
         lang = self._sql_lang()
         select_sql = """
             SELECT
@@ -116,10 +140,18 @@ class AutomobileJobCardReportWizard(models.TransientModel):
             where_clauses.append('jc.state = %s')
             params.append(self.state)
             filters.append([_('Status'), self._selection_label('automobile.job.card', 'state', self.state)])
+        self._add_sql_vehicle_filter(
+            where_clauses,
+            params,
+            filters,
+            model_cols=('jc.parent_fleet_model_id', 'fvm.parent_model', 'jc.fleet_model_id'),
+            variant_cols=('jc.fleet_model_id', 'pp.fleet_model_id'),
+        )
         self._add_sql_company_filter(where_clauses, params, filters, 'jc.company_id')
         return select_sql, from_sql, where_clauses, params, 'jc.create_date DESC, jc.id DESC', filters
 
     def _get_columns(self):
+        """Return columns."""
         return [
             {'label': _('Job Card Ref'), 'type': 'text', 'align': 'left'},
             {'label': _('Date'), 'type': 'date', 'align': 'center'},
@@ -134,6 +166,7 @@ class AutomobileJobCardReportWizard(models.TransientModel):
         ]
 
     def _build_rows_from_sql(self, sql_rows, currency):
+        """Internal helper to build rows from sql."""
         raw_rows = []
         display_rows = []
         tot_custom = 0.0

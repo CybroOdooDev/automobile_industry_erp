@@ -21,14 +21,30 @@
         <field name="arch" type="xml">
             <form string="Vehicle Insurance">
                 <sheet>
+                    <div class="oe_button_box" name="button_box">
+                        <button name="action_view_insurance_policies"
+                                type="object"
+                                class="oe_stat_button"
+                                icon="security"
+                                groups="automobile_sales.group_automobile_salesperson,automobile_sales.group_automobile_sales_manager,automobile_sales.group_rto_registration,automobile_sales.group_automobile_admin,base.group_system"
+                                invisible="not id">
+                            <field name="policy_count" widget="statinfo" string="Policies"/>
+                        </button>
+                    </div>
                     <widget name="web_ribbon" text="Archived" bg_color="text-bg-danger" invisible="active"/>
                     <div class="oe_title">
-                        <h1><field name="name" placeholder="Insurance Partner Name..."/></h1>
+                        <h1><field name="name" placeholder="Insurance Partner Name..." readonly="1"/></h1>
                     </div>
                     <group>
                         <group>
-                            <field name="insurance_company_id"/>
-                            <field name="agent_id"/>
+                            <field name="insurance_company_id"
+                                   context="{'default_is_insurance_company': True}"
+                                   domain="[('is_insurance_company', '=', True)]"/>
+                            <field name="agent_id"
+                                   context="{'default_parent_id': insurance_company_id}"
+                                   domain="[('parent_id', '=?', insurance_company_id)]"/>
+                            <field name="branch_id"
+                                   context="{'default_parent_id': insurance_company_id, 'default_type': 'branch'}"/>
                             <field name="branch_location"/>
                         </group>
                         <group>
@@ -42,7 +58,7 @@
                             <field name="line_ids">
                                 <list editable="bottom">
                                     <field name="vehicle_type_id" options="{'no_create': True}"/>
-                                    <field name="insurance_type"/>
+                                    <field name="coverage_type_id" required="1"/>
                                     <field name="min_years"/>
                                     <field name="rate_pct"/>
                                     <field name="name" optional="show"/>
@@ -81,19 +97,122 @@
                 <field name="name"/>
                 <field name="insurance_company_id"/>
                 <field name="vehicle_type_id"/>
-                <field name="insurance_type"/>
+                <field name="coverage_type_id"/>
                 <group>
                     <filter string="Insurance Company" name="group_insurance_company" context="{'group_by': 'insurance_company_id'}"/>
                     <filter string="Vehicle Type" name="group_vehicle_type" context="{'group_by': 'vehicle_type_id'}"/>
-                    <filter string="Coverage Type" name="group_insurance_type" context="{'group_by': 'insurance_type'}"/>
+                    <filter string="Coverage Type" name="group_coverage_type" context="{'group_by': 'coverage_type_id'}"/>
                 </group>
             </search>
+        </field>
+    </record>
+
+    <record id="view_automobile_vehicle_insurance_kanban" model="ir.ui.view">
+        <field name="name">automobile.vehicle.insurance.kanban</field>
+        <field name="model">automobile.vehicle.insurance</field>
+        <field name="arch" type="xml">
+            <kanban sample="1">
+                <field name="agent_id"/>
+                <field name="branch_id"/>
+                <templates>
+                    <t t-name="card">
+                        <field name="name" class="fw-bold"/>
+                        <div class="text-muted" invisible="not agent_name">
+                            <span>Agent: </span><field name="agent_name"/>
+                        </div>
+                        <div class="text-muted" invisible="not branch_address">
+                            <span>Branch: </span><field name="branch_address"/>
+                        </div>
+                        <div class="d-flex justify-content-end align-items-center mt-2">
+                            <span>Partnership: <field name="partnership_rate"/>%</span>
+                        </div>
+                    </t>
+                </templates>
+            </kanban>
+        </field>
+    </record>
+
+    <record id="view_automobile_vehicle_insurance_activity" model="ir.ui.view">
+        <field name="name">automobile.vehicle.insurance.activity</field>
+        <field name="model">automobile.vehicle.insurance</field>
+        <field name="arch" type="xml">
+            <activity string="Vehicle Insurance Partners">
+                <templates>
+                    <div t-name="activity-box">
+                        <div class="flex-grow-1">
+                            <field name="name" display="full" class="fw-bold"/>
+                            <field name="insurance_company_id" muted="1" display="full"/>
+                        </div>
+                    </div>
+                </templates>
+            </activity>
         </field>
     </record>
 
     <record id="action_automobile_vehicle_insurance" model="ir.actions.act_window">
         <field name="name">Vehicle Insurance</field>
         <field name="res_model">automobile.vehicle.insurance</field>
+        <field name="view_mode">list,kanban,form,activity</field>
+        <field name="search_view_id" ref="view_automobile_vehicle_insurance_search"/>
+        <field name="help" type="html">
+            <p class="o_view_nocontent_smiling_face">
+                Add an Insurance Partner &amp; Plans
+            </p>
+            <p>
+                Configure insurance companies, their agents, partnership rates, and vehicle-type insurance plans.
+            </p>
+        </field>
+    </record>
+
+    <!-- Insurance Coverage Types Views & Action -->
+    <record id="view_automobile_insurance_coverage_type_list" model="ir.ui.view">
+        <field name="name">automobile.insurance.coverage.type.list</field>
+        <field name="model">automobile.insurance.coverage.type</field>
+        <field name="arch" type="xml">
+            <list string="Insurance Coverage Types">
+                <field name="sequence" widget="handle"/>
+                <field name="name"/>
+                <field name="code" optional="show"/>
+                <field name="description" optional="show"/>
+                <field name="active" optional="hide"/>
+            </list>
+        </field>
+    </record>
+
+    <record id="view_automobile_insurance_coverage_type_form" model="ir.ui.view">
+        <field name="name">automobile.insurance.coverage.type.form</field>
+        <field name="model">automobile.insurance.coverage.type</field>
+        <field name="arch" type="xml">
+            <form string="Insurance Coverage Type">
+                <sheet>
+                    <widget name="web_ribbon" text="Archived" bg_color="text-bg-danger" invisible="active"/>
+                    <group>
+                        <group>
+                            <field name="name"/>
+                            <field name="code"/>
+                            <field name="sequence"/>
+                            <field name="active" invisible="1"/>
+                        </group>
+                        <group>
+                            <field name="description" placeholder="Optional description of coverage benefits..."/>
+                        </group>
+                    </group>
+                </sheet>
+            </form>
+        </field>
+    </record>
+
+    <record id="action_automobile_insurance_coverage_type" model="ir.actions.act_window">
+        <field name="name">Insurance Coverage Types</field>
+        <field name="res_model">automobile.insurance.coverage.type</field>
         <field name="view_mode">list,form</field>
+        <field name="help" type="html">
+            <p class="o_view_nocontent_smiling_face">
+                Add an Insurance Coverage Type
+            </p>
+            <p>
+                Configure coverage types (e.g. Bumper to Bumper, Comprehensive, Zero Depreciation, Third Party) available for vehicle insurance plans.
+            </p>
+        </field>
     </record>
 </odoo>

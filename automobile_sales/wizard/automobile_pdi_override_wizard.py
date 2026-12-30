@@ -5,6 +5,8 @@ from odoo.exceptions import AccessError, UserError
 
 
 class AutomobilePdiOverrideWizard(models.TransientModel):
+    """Quality Inspector Override Wizard for Failed PDI Checks model."""
+
     _name = 'automobile.pdi.override.wizard'
     _description = 'Quality Inspector Override Wizard for Failed PDI Checks'
 
@@ -27,6 +29,7 @@ class AutomobilePdiOverrideWizard(models.TransientModel):
 
     @api.depends('pdi_id', 'pdi_id.line_ids.status', 'pdi_id.line_ids.remarks')
     def _compute_failed_line_summary(self):
+        """Compute failed line summary."""
         for wiz in self:
             if not wiz.pdi_id:
                 wiz.failed_line_summary = ''
@@ -38,13 +41,14 @@ class AutomobilePdiOverrideWizard(models.TransientModel):
             )
 
     def action_confirm_override(self):
+        """Execute workflow action: confirm override."""
         self.ensure_one()
         if not self.env.user.has_group('automobile_sales.group_quality_inspector'):
             raise AccessError(_('Only a Quality Inspector can override failed PDI checks and approve the inspection.'))
         reason = (self.override_reason or '').strip()
         if not reason:
             raise UserError(_('Please provide a reason before overriding failed PDI checks.'))
-        if self.pdi_id.state not in ('in_progress', 'submitted'):
-            raise UserError(_('Only In Progress or Submitted PDI inspections can be overridden and passed.'))
+        if self.pdi_id.state != 'submitted':
+            raise UserError(_('Only Submitted PDI inspections can be overridden and passed.'))
         self.pdi_id._finalize_pass_pdi(override_reason=reason)
         return {'type': 'ir.actions.act_window_close'}

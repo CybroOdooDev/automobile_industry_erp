@@ -44,4 +44,13 @@
         <field name="print_report_name">(object.get_dynamic_report_filename())</field>
         <field name="binding_type">report</field>
     </record>
+
+    <record id="action_report_automobile_test_drive" model="ir.actions.report">
+        <field name="name">Test Drive Report</field>
+        <field name="model">automobile.test.drive.report.wizard</field>
+        <field name="report_type">qweb-pdf</field>
+        <field name="report_name">automobile_sales.report_automobile_test_drive</field>
+        <field name="print_report_name">(object.get_dynamic_report_filename())</field>
+        <field name="binding_type">report</field>
+    </record>
 </odoo>

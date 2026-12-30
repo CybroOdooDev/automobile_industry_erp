@@ -4,9 +4,12 @@ from odoo import Command, models, _
 
 
 class SaleOrderDiscount(models.TransientModel):
+    """Automobile dealership extensions for sale.order.discount."""
+
     _inherit = 'sale.order.discount'
 
     def _get_discountable_order_lines(self):
+        """Return discountable order lines."""
         lines = super()._get_discountable_order_lines()
         if self.sale_order_id.is_automobile_order or self.env.context.get('automobile_vehicle_only_discount'):
             return lines.filtered(lambda l: l.automobile_line_type == 'vehicle' or l.product_id.is_vehicle)[:1]
@@ -15,6 +18,7 @@ class SaleOrderDiscount(models.TransientModel):
         return lines
 
     def _create_discount_lines(self):
+        """Internal helper to create discount lines."""
         self.ensure_one()
         order = self.sale_order_id
         if not order.is_automobile_order:

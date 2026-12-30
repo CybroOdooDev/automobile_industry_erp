@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <data noupdate="1">
+        <!-- Demo Insurance Partners -->
+        <record id="demo_ins_partner_hdfc" model="automobile.vehicle.insurance">
+            <field name="insurance_company_id" ref="demo_ins_co_hdfc"/>
+            <field name="agent_id" ref="demo_ins_agent_hdfc_1"/>
+            <field name="branch_id" ref="demo_ins_branch_hdfc_kochi"/>
+            <field name="branch_location">Kochi Regional Desk</field>
+            <field name="partnership_rate">15.0</field>
+        </record>
+
+        <record id="demo_ins_partner_icici" model="automobile.vehicle.insurance">
+            <field name="insurance_company_id" ref="demo_ins_co_icici"/>
+            <field name="agent_id" ref="demo_ins_agent_icici_1"/>
+            <field name="branch_location">Bengaluru Hub</field>
+            <field name="partnership_rate">12.5</field>
+        </record>
+
+        <record id="demo_ins_partner_bajaj" model="automobile.vehicle.insurance">
+            <field name="insurance_company_id" ref="demo_ins_co_bajaj"/>
+            <field name="agent_id" ref="demo_ins_agent_bajaj_1"/>
+            <field name="branch_location">Chennai South</field>
+            <field name="partnership_rate">14.0</field>
+        </record>
+    </data>
+</odoo>

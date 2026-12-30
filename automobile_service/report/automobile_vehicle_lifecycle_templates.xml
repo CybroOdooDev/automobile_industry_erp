@@ -1,0 +1,137 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <template id="report_vehicle_lifecycle_node_recursive">
+        <div style="border: 1px solid #D1D5DB; border-radius: 6px; margin-bottom: 10px; page-break-inside: avoid;">
+            <div style="background: #F3F4F6; padding: 6px 10px; border-bottom: 1px solid #D1D5DB; font-size: 11px; font-weight: 700; color: #111827;">
+                <span t-out="node.get('model_label') or ''"/>: <span t-out="node.get('title') or ''"/>
+                <span t-if="node.get('status')" style="float: right; background: #E5E7EB; color: #1F2937; padding: 1px 7px; border-radius: 10px; font-size: 9px;">
+                    <t t-out="node.get('status')"/>
+                </span>
+            </div>
+            <div style="padding: 8px 10px; font-size: 10px; background: #FFFFFF;">
+                <div t-if="node.get('subtitle') or node.get('date') or node.get('amount')" style="margin-bottom: 5px; color: #4B5563;">
+                    <span t-if="node.get('subtitle')" t-out="node.get('subtitle')"/>
+                    <span t-if="node.get('date')" class="ms-2"> | <strong>Date:</strong> <t t-out="node.get('date')"/></span>
+                    <span t-if="node.get('amount')" class="ms-2"> | <strong>Amount:</strong> <t t-out="node.get('amount')"/></span>
+                </div>
+                <table t-if="node.get('metadata')" class="table table-sm mb-1" style="font-size: 9.8px;">
+                    <tbody>
+                        <t t-foreach="node.get('metadata')" t-as="meta">
+                            <tr t-if="meta.get('value')">
+                                <td style="width: 32%; font-weight: 600; color: #4B5563; border-top: 1px solid #F3F4F6; padding: 3px 6px;" t-out="meta.get('label')"/>
+                                <td style="color: #111827; border-top: 1px solid #F3F4F6; padding: 3px 6px;" t-out="meta.get('value')"/>
+                            </tr>
+                        </t>
+                    </tbody>
+                </table>
+                <div t-if="node.get('employees')" style="margin-top: 4px; font-size: 9.5px; color: #374151;">
+                    <strong>Staff:</strong>
+                    <t t-foreach="node.get('employees')" t-as="emp">
+                        <span style="display: inline-block; background: #F3F4F6; padding: 1px 6px; border-radius: 4px; margin-right: 4px;">
+                            <t t-out="emp.get('role')"/>: <t t-out="emp.get('name')"/>
+                        </span>
+                    </t>
+                </div>
+            </div>
+        </div>
+        <t t-if="node.get('children')">
+            <t t-set="children_list" t-value="node.get('children')"/>
+            <div style="margin-left: 16px; border-left: 2px solid #E5E7EB; padding-left: 10px;">
+                <t t-foreach="children_list" t-as="child_node">
+                    <t t-set="node" t-value="child_node"/>
+                    <t t-call="automobile_service.report_vehicle_lifecycle_node_recursive"/>
+                </t>
+            </div>
+        </t>
+    </template>
+
+    <template id="report_vehicle_lifecycle_document">
+        <t t-call="web.external_layout">
+            <div class="page" style="font-size: 10.5px; color: #1F2937;">
+                <t t-set="dossier" t-value="env['automobile.vehicle.hierarchy'].get_lifecycle_report_data(doc.id)"/>
+                <t t-set="veh" t-value="dossier.get('vehicle', {})"/>
+                <t t-set="branches" t-value="dossier.get('branches', [])"/>
+
+                <div style="border-bottom: 3px solid #714B67; padding-bottom: 8px; margin-bottom: 12px;">
+                    <h2 style="margin: 0; color: #714B67; font-size: 19px; font-weight: 700;">Vehicle Lifecycle Dossier</h2>
+                    <div style="color: #4B5563; font-size: 11px;">
+                        <strong t-out="veh.get('name')"/>
+                        <span t-if="veh.get('license_plate')"> &#8226; Plate: <strong t-out="veh.get('license_plate')"/></span>
+                        <span t-if="veh.get('vin_sn')"> &#8226; VIN: <strong t-out="veh.get('vin_sn')"/></span>
+                    </div>
+                </div>
+
+                <!-- Vehicle Master Form Box -->
+                <div style="border: 1px solid #D1D5DB; border-radius: 6px; margin-bottom: 12px; page-break-inside: avoid;">
+                    <div style="background: #F3F4F6; padding: 6px 10px; border-bottom: 1px solid #D1D5DB; font-weight: 700; font-size: 11px;">
+                        Vehicle Master Record
+                        <span t-if="veh.get('stage')" style="float: right; background: #D1FAE5; color: #065F46; padding: 1px 7px; border-radius: 10px; font-size: 9px;" t-out="veh.get('stage')"/>
+                    </div>
+                    <div style="padding: 8px 10px;">
+                        <table class="table table-sm mb-0" style="font-size: 10px;">
+                            <tbody>
+                                <tr>
+                                    <td style="width: 18%; font-weight: 600; color: #4B5563; border: none;">VIN / Chassis:</td>
+                                    <td style="width: 32%; border: none;" t-out="veh.get('vin_sn') or '-'"/>
+                                    <td style="width: 18%; font-weight: 600; color: #4B5563; border: none;">Current Owner:</td>
+                                    <td style="width: 32%; border: none;" t-out="veh.get('owner_name') or '-'"/>
+                                </tr>
+                                <tr>
+                                    <td style="font-weight: 600; color: #4B5563; border-top: 1px solid #F3F4F6;">Engine No.:</td>
+                                    <td style="border-top: 1px solid #F3F4F6;" t-out="veh.get('engine_number') or '-'"/>
+                                    <td style="font-weight: 600; color: #4B5563; border-top: 1px solid #F3F4F6;">Owner Phone:</td>
+                                    <td style="border-top: 1px solid #F3F4F6;" t-out="veh.get('owner_phone') or '-'"/>
+                                </tr>
+                                <tr>
+                                    <td style="font-weight: 600; color: #4B5563; border-top: 1px solid #F3F4F6;">License Plate:</td>
+                                    <td style="border-top: 1px solid #F3F4F6;" t-out="veh.get('license_plate') or '-'"/>
+                                    <td style="font-weight: 600; color: #4B5563; border-top: 1px solid #F3F4F6;">Owner Email:</td>
+                                    <td style="border-top: 1px solid #F3F4F6;" t-out="veh.get('owner_email') or '-'"/>
+                                </tr>
+                                <tr>
+                                    <td style="font-weight: 600; color: #4B5563; border-top: 1px solid #F3F4F6;">Model / Color:</td>
+                                    <td style="border-top: 1px solid #F3F4F6;"><t t-out="veh.get('model_name') or '-'"/> (<t t-out="veh.get('color') or '-'"/>)</td>
+                                    <td style="font-weight: 600; color: #4B5563; border-top: 1px solid #F3F4F6;">Odometer:</td>
+                                    <td style="border-top: 1px solid #F3F4F6;" t-out="veh.get('odometer') or '-'"/>
+                                </tr>
+                                <tr>
+                                    <td style="font-weight: 600; color: #4B5563; border-top: 1px solid #F3F4F6;">Vehicle Role:</td>
+                                    <td style="border-top: 1px solid #F3F4F6;" t-out="veh.get('role') or '-'"/>
+                                    <td style="font-weight: 600; color: #4B5563; border-top: 1px solid #F3F4F6;">Reg. Date:</td>
+                                    <td style="border-top: 1px solid #F3F4F6;" t-out="veh.get('registration_date') or '-'"/>
+                                </tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+
+                <!-- Continuous Lifecycle Branches (No Forced Page Breaks) -->
+                <t t-foreach="branches" t-as="branch">
+                    <div style="background: #714B67; color: #FFFFFF; padding: 5px 10px; font-size: 11.5px; font-weight: 700; border-radius: 4px; margin: 12px 0 8px 0; page-break-after: avoid;">
+                        <t t-out="branch.get('title')"/>
+                        <span style="float: right; font-weight: 500; font-size: 10px;">
+                            <t t-out="len(branch.get('nodes') or [])"/> record(s)
+                        </span>
+                    </div>
+                    <t t-if="branch.get('nodes')">
+                        <t t-foreach="branch.get('nodes')" t-as="bchild">
+                            <t t-set="node" t-value="bchild"/>
+                            <t t-call="automobile_service.report_vehicle_lifecycle_node_recursive"/>
+                        </t>
+                    </t>
+                    <div t-else="" style="padding: 6px 10px; color: #6B7280; font-style: italic; border: 1px dashed #D1D5DB; border-radius: 4px; margin-bottom: 10px;">
+                        No records recorded in this lifecycle stage.
+                    </div>
+                </t>
+            </div>
+        </t>
+    </template>
+
+    <template id="report_vehicle_lifecycle">
+        <t t-call="web.html_container">
+            <t t-foreach="docs" t-as="doc">
+                <t t-call="automobile_service.report_vehicle_lifecycle_document"/>
+            </t>
+        </t>
+    </template>
+</odoo>

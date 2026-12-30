@@ -1,13 +1,13 @@
 # -*- coding: utf-8 -*-
 
-from odoo import fields, models, _
+from odoo import api, fields, models, _
 
 
 class AutomobileSaleOrderReportWizard(models.TransientModel):
     """Wizard for generating Sales Order PDF and Excel reports via SQL."""
 
     _name = 'automobile.sale.order.report.wizard'
-    _inherit = ['automobile.report.wizard.mixin']
+    _inherit = ['automobile.report.wizard.mixin', 'automobile.vehicle.report.filter.mixin']
     _description = 'Sales Order Report Wizard'
 
     _target_model_name = 'sale.order'
@@ -15,11 +15,19 @@ class AutomobileSaleOrderReportWizard(models.TransientModel):
     _report_xmlid = 'automobile_sales.action_report_automobile_sale_order'
     _report_file_prefix = 'sale_order_report'
 
-    partner_id = fields.Many2one('res.partner', string='Customer')
+    partner_id = fields.Many2one(
+        'res.partner',
+        string='Customer',
+        domain=lambda self: self._get_existing_record_domain('sale_order', 'partner_id'),
+    )
     user_id = fields.Many2one(
         'res.users',
         string='Salesperson',
-        domain="[('share', '=', False)]",
+        domain=lambda self: self._get_group_user_domain(
+            'automobile_sales.group_automobile_salesperson',
+            table_sql='sale_order',
+            col_sql='user_id',
+        ),
     )
     state = fields.Selection(
         selection=[
@@ -31,7 +39,22 @@ class AutomobileSaleOrderReportWizard(models.TransientModel):
         string='Status',
     )
 
+    @api.model
+    def _get_vehicle_filter_source(self):
+        return (
+            "sale_order so "
+            "LEFT JOIN fleet_vehicle_model fvm ON fvm.id = so.fleet_model_id "
+            "LEFT JOIN product_product pp ON pp.id = so.vehicle_product_id "
+            "LEFT JOIN fleet_vehicle_model fvm_p ON fvm_p.id = pp.fleet_model_id",
+            ('so.parent_fleet_model_id', 'fvm.parent_model', 'so.fleet_model_id', 'fvm_p.parent_model'),
+            ('so.fleet_model_id', 'pp.fleet_model_id'),
+            None,
+            'so.company_id',
+            False,
+        )
+
     def _get_specific_filename_parts(self):
+        """Return specific filename parts."""
         parts = []
         if self.partner_id:
             parts.append(self.partner_id.name)
@@ -42,6 +65,7 @@ class AutomobileSaleOrderReportWizard(models.TransientModel):
         return parts
 
     def _get_sql_parts(self):
+        """Return sql parts."""
         lang = self._sql_lang()
         select_sql = """
             SELECT
@@ -89,10 +113,18 @@ class AutomobileSaleOrderReportWizard(models.TransientModel):
             where_clauses.append('so.state = %s')
             params.append(self.state)
             filters.append([_('Status'), self._selection_label('sale.order', 'state', self.state)])
+        self._add_sql_vehicle_filter(
+            where_clauses,
+            params,
+            filters,
+            model_cols=('so.parent_fleet_model_id', 'fvm.parent_model', 'so.fleet_model_id'),
+            variant_cols=('so.fleet_model_id', 'pp.fleet_model_id'),
+        )
         self._add_sql_company_filter(where_clauses, params, filters, 'so.company_id')
         return select_sql, from_sql, where_clauses, params, 'so.date_order DESC, so.id DESC', filters
 
     def _get_columns(self):
+        """Return columns."""
         return [
             {'label': _('Order Ref'), 'type': 'text', 'align': 'left'},
             {'label': _('Order Date'), 'type': 'date', 'align': 'center'},
@@ -108,6 +140,7 @@ class AutomobileSaleOrderReportWizard(models.TransientModel):
         ]
 
     def _build_rows_from_sql(self, sql_rows, currency):
+        """Internal helper to build rows from sql."""
         raw_rows = []
         display_rows = []
         tot_untaxed = 0.0

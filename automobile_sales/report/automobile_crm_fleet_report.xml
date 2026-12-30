@@ -1,0 +1,619 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <!-- 1. CRM Lead / Vehicle Enquiry Summary -->
+    <record id="action_report_crm_lead_enquiry" model="ir.actions.report">
+        <field name="name">Vehicle Enquiry Summary</field>
+        <field name="model">crm.lead</field>
+        <field name="report_type">qweb-pdf</field>
+        <field name="report_name">automobile_sales.report_crm_lead_enquiry</field>
+        <field name="print_report_name">'Enquiry_%s' % ((object.name or 'Lead').replace('/', '_'))</field>
+        <field name="binding_model_id" ref="crm.model_crm_lead"/>
+        <field name="binding_type">report</field>
+    </record>
+
+    <template id="report_crm_lead_enquiry_view">
+        <t t-set="doc_lang" t-value="doc.partner_id.lang or doc.company_id.partner_id.lang or env.user.lang"/>
+        <t t-set="doc" t-value="doc.with_context(lang=doc_lang)"/>
+        <t t-set="address">
+            <div t-if="doc.partner_id" t-field="doc.partner_id" class="mb-0"
+                 t-options='{"widget": "contact", "fields": ["address", "name", "phone", "email"], "no_marker": True, "phone_icons": True}'/>
+        </t>
+        <t t-set="layout_document_title">
+            <span>Vehicle Enquiry — </span>
+            <span t-out="doc.name"/>
+        </t>
+        <t t-call="web.external_layout" company="(doc.company_id or env.company).sudo()" address="address" layout_document_title="layout_document_title">
+            <div class="page">
+                <div class="oe_structure"/>
+
+                <div class="row mb-3">
+                    <div class="col-6">
+                        <h5 class="border-bottom pb-1 mb-2">Lead &amp; Customer Details</h5>
+                        <table class="table table-sm table-borderless mb-0">
+                            <tr>
+                                <td class="text-muted" style="width: 42%;">Enquiry / Opportunity</td>
+                                <td><strong t-out="doc.name"/></td>
+                            </tr>
+                            <tr>
+                                <td class="text-muted">Stage</td>
+                                <td><strong t-out="doc.stage_id.name or '-'"/></td>
+                            </tr>
+                            <tr>
+                                <td class="text-muted">Customer</td>
+                                <td><strong t-out="doc.partner_id.display_name or doc.contact_name or '-'"/></td>
+                            </tr>
+                            <tr>
+                                <td class="text-muted">Phone</td>
+                                <td><span t-out="doc.phone or '-'"/></td>
+                            </tr>
+                            <tr>
+                                <td class="text-muted">Email</td>
+                                <td><span t-out="doc.email_from or '-'"/></td>
+                            </tr>
+                            <tr>
+                                <td class="text-muted">Salesperson</td>
+                                <td><span t-out="doc.user_id.name or '-'"/></td>
+                            </tr>
+                            <tr>
+                                <td class="text-muted">Sales Team</td>
+                                <td><span t-out="doc.team_id.name or '-'"/></td>
+                            </tr>
+                        </table>
+                    </div>
+
+                    <div class="col-6">
+                        <h5 class="border-bottom pb-1 mb-2">Vehicle Interest &amp; Budget</h5>
+                        <table class="table table-sm table-borderless mb-0">
+                            <tr>
+                                <td class="text-muted" style="width: 46%;">Parent Model</td>
+                                <td><span t-out="doc.parent_fleet_model_id.display_name or '-'"/></td>
+                            </tr>
+                            <tr>
+                                <td class="text-muted">Child Model</td>
+                                <td><strong t-out="doc.fleet_model_id.display_name or '-'"/></td>
+                            </tr>
+                            <tr>
+                                <td class="text-muted">Selected Variant</td>
+                                <td><strong t-out="doc.vehicle_product_id.display_name or '-'"/></td>
+                            </tr>
+                            <tr>
+                                <td class="text-muted">Variant Price</td>
+                                <td><span t-field="doc.vehicle_price" t-options='{"widget": "monetary", "display_currency": doc.company_currency}'/></td>
+                            </tr>
+                            <tr>
+                                <td class="text-muted">Customer Budget</td>
+                                <td><span t-field="doc.customer_budget" t-options='{"widget": "monetary", "display_currency": doc.company_currency}'/></td>
+                            </tr>
+                            <tr>
+                                <td class="text-muted">Expected Revenue</td>
+                                <td><strong><span t-field="doc.expected_revenue" t-options='{"widget": "monetary", "display_currency": doc.company_currency}'/></strong></td>
+                            </tr>
+                            <tr>
+                                <td class="text-muted">Linked Job Card</td>
+                                <td>
+                                    <span t-if="doc.job_card_id" t-out="doc.job_card_id.name"/>
+                                    <span t-else="">-</span>
+                                </td>
+                            </tr>
+                        </table>
+                    </div>
+                </div>
+
+                <div class="mt-3" t-if="doc.test_drive_ids">
+                    <h5 class="border-bottom pb-1 mb-2">Test Drive Appointments</h5>
+                    <table class="table table-sm table-bordered">
+                        <thead>
+                            <tr style="background-color: #f8f9fa;">
+                                <th>Reference</th>
+                                <th>Demo Vehicle</th>
+                                <th>Assigned Employee</th>
+                                <th>Schedule</th>
+                                <th>Status</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            <tr t-foreach="doc.test_drive_ids" t-as="td">
+                                <td><span t-out="td.name"/></td>
+                                <td><span t-out="td.fleet_vehicle_id.display_name or '-'"/></td>
+                                <td><span t-out="td.employee_id.name or '-'"/></td>
+                                <td>
+                                    <span t-if="td.scheduled_start" t-field="td.scheduled_start" t-options='{"widget": "datetime"}'/>
+                                    <span t-else="">-</span>
+                                </td>
+                                <td><span t-field="td.state"/></td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+
+                <div class="mt-3" t-if="doc.description">
+                    <h5 class="border-bottom pb-1 mb-2">Internal Notes</h5>
+                    <div t-field="doc.description"/>
+                </div>
+            </div>
+        </t>
+    </template>
+
+    <template id="report_crm_lead_enquiry">
+        <t t-call="web.html_container">
+            <t t-foreach="docs" t-as="doc">
+                <t t-call="automobile_sales.report_crm_lead_enquiry_view" t-lang="doc.partner_id.lang or doc.company_id.partner_id.lang or env.user.lang"/>
+            </t>
+        </t>
+    </template>
+
+    <!-- 2. Fleet Vehicle Dossier -->
+    <record id="action_report_fleet_vehicle_dossier" model="ir.actions.report">
+        <field name="name">Vehicle Dossier</field>
+        <field name="model">fleet.vehicle</field>
+        <field name="report_type">qweb-pdf</field>
+        <field name="report_name">automobile_sales.report_fleet_vehicle_dossier</field>
+        <field name="print_report_name">'Vehicle_%s' % ((object.license_plate or object.vin_sn or object.name or 'Fleet').replace('/', '_'))</field>
+        <field name="binding_model_id" ref="fleet.model_fleet_vehicle"/>
+        <field name="binding_type">report</field>
+    </record>
+
+    <template id="report_fleet_vehicle_dossier_view">
+        <t t-set="doc_lang" t-value="doc.customer_id.lang or doc.company_id.partner_id.lang or env.user.lang"/>
+        <t t-set="doc" t-value="doc.with_context(lang=doc_lang)"/>
+        <t t-set="address">
+            <div t-if="doc.customer_id" t-field="doc.customer_id" class="mb-0"
+                 t-options='{"widget": "contact", "fields": ["address", "name", "phone", "email"], "no_marker": True, "phone_icons": True}'/>
+        </t>
+        <t t-set="layout_document_title">
+            <span>Vehicle Dossier — </span>
+            <span t-out="doc.license_plate or doc.vin_sn or doc.display_name"/>
+        </t>
+        <t t-call="web.external_layout" company="(doc.company_id or env.company).sudo()" address="address" layout_document_title="layout_document_title">
+            <div class="page">
+                <div class="oe_structure"/>
+
+                <div class="row mb-3">
+                    <div class="col-6">
+                        <h5 class="border-bottom pb-1 mb-2">Vehicle Identity &amp; Role</h5>
+                        <table class="table table-sm table-borderless mb-0">
+                            <tr>
+                                <td class="text-muted" style="width: 44%;">Vehicle</td>
+                                <td><strong t-out="doc.display_name"/></td>
+                            </tr>
+                            <tr>
+                                <td class="text-muted">License Plate</td>
+                                <td><strong t-out="doc.license_plate or '-'"/></td>
+                            </tr>
+                            <tr>
+                                <td class="text-muted">Parent Model</td>
+                                <td><span t-out="doc.parent_model_id.display_name or '-'"/></td>
+                            </tr>
+                            <tr>
+                                <td class="text-muted">Model / Variant</td>
+                                <td><strong t-out="doc.model_id.display_name or '-'"/></td>
+                            </tr>
+                            <tr>
+                                <td class="text-muted">Dealership Role</td>
+                                <td><strong t-field="doc.vehicle_role"/></td>
+                            </tr>
+                            <tr>
+                                <td class="text-muted">Stage</td>
+                                <td><span t-out="doc.state_id.name or '-'"/></td>
+                            </tr>
+                            <tr>
+                                <td class="text-muted">VIN / Chassis No.</td>
+                                <td><strong t-out="doc.vin_sn or doc.lot_id.sudo().chassis_number or '-'"/></td>
+                            </tr>
+                            <tr>
+                                <td class="text-muted">Engine Number</td>
+                                <td><span t-out="doc.engine_number or doc.lot_id.sudo().engine_number or '-'"/></td>
+                            </tr>
+                            <tr>
+                                <td class="text-muted">Serial / Lot</td>
+                                <td><span t-out="doc.lot_id.sudo().name or '-'"/></td>
+                            </tr>
+                        </table>
+                    </div>
+
+                    <div class="col-6">
+                        <h5 class="border-bottom pb-1 mb-2">Dealership Links &amp; Specifications</h5>
+                        <table class="table table-sm table-borderless mb-0">
+                            <tr>
+                                <td class="text-muted" style="width: 46%;">Customer</td>
+                                <td><strong t-out="doc.customer_id.display_name or '-'"/></td>
+                            </tr>
+                            <tr>
+                                <td class="text-muted">Vehicle Product</td>
+                                <td><span t-out="doc.product_id.display_name or '-'"/></td>
+                            </tr>
+                            <tr>
+                                <td class="text-muted">Sales Order</td>
+                                <td><span t-out="doc.sale_order_id.name or '-'"/></td>
+                            </tr>
+                            <tr>
+                                <td class="text-muted">Insurance Policy</td>
+                                <td><span t-out="doc.insurance_policy_id.name or '-'"/></td>
+                            </tr>
+                            <tr>
+                                <td class="text-muted">Trade-In Evaluation</td>
+                                <td><span t-out="doc.trade_in_id.name or '-'"/></td>
+                            </tr>
+                            <tr>
+                                <td class="text-muted">Vehicle Type</td>
+                                <td><span t-out="doc.vehicle_type_model_id.name or '-'"/></td>
+                            </tr>
+                            <tr>
+                                <td class="text-muted">Fuel / Transmission</td>
+                                <td>
+                                    <span t-if="doc.fuel_type" t-field="doc.fuel_type"/>
+                                    <span t-else="">-</span>
+                                    <span> / </span>
+                                    <span t-if="doc.transmission" t-field="doc.transmission"/>
+                                    <span t-else="">-</span>
+                                </td>
+                            </tr>
+                            <tr>
+                                <td class="text-muted">Drive Type / Color</td>
+                                <td>
+                                    <span t-if="doc.drive_type" t-field="doc.drive_type"/>
+                                    <span t-else="">-</span>
+                                    <span> / </span>
+                                    <span t-out="doc.color or '-'"/>
+                                </td>
+                            </tr>
+                            <tr>
+                                <td class="text-muted">Last Odometer</td>
+                                <td><span t-out="'%.2f' % (doc.odometer or 0.0)"/> <span t-out="doc.odometer_unit or 'km'"/></td>
+                            </tr>
+                        </table>
+                    </div>
+                </div>
+
+                <div class="mt-3" t-if="doc.airbag_type_ids or doc.safety_feature_ids or doc.fuel_capacity or doc.airbag_count">
+                    <h5 class="border-bottom pb-1 mb-2">Equipment &amp; Safety</h5>
+                    <table class="table table-sm table-bordered mb-0">
+                        <tr>
+                            <th style="width: 28%; background-color: #f8f9fa;">Fuel / Battery Capacity</th>
+                            <td><span t-out="doc.fuel_capacity or '-'"/></td>
+                            <th style="width: 24%; background-color: #f8f9fa;">Airbags</th>
+                            <td><span t-out="doc.airbag_count or 0"/></td>
+                        </tr>
+                        <tr t-if="doc.airbag_type_ids">
+                            <th style="background-color: #f8f9fa;">Airbag Types</th>
+                            <td colspan="3">
+                                <span t-foreach="doc.airbag_type_ids" t-as="ab">
+                                    <span t-out="ab.name"/><t t-if="not ab_last">, </t>
+                                </span>
+                            </td>
+                        </tr>
+                        <tr t-if="doc.safety_feature_ids">
+                            <th style="background-color: #f8f9fa;">Safety Features</th>
+                            <td colspan="3">
+                                <span t-foreach="doc.safety_feature_ids" t-as="sf">
+                                    <span t-out="sf.name"/><t t-if="not sf_last">, </t>
+                                </span>
+                            </td>
+                        </tr>
+                    </table>
+                </div>
+
+                <t t-set="model_vendors" t-value="doc.model_id.vendor_line_ids.sudo().filtered(lambda v: not v.company_id or v.company_id in env.companies) if doc.model_id else []"/>
+                <div class="mt-3" t-if="model_vendors">
+                    <h5 class="border-bottom pb-1 mb-2">Model Vendors &amp; Purchase Prices</h5>
+                    <table class="table table-sm table-bordered">
+                        <thead>
+                            <tr style="background-color: #f8f9fa;">
+                                <th>Vendor</th>
+                                <th class="text-end" style="width: 24%;">Purchase Price</th>
+                                <th class="text-end" style="width: 14%;">Min Qty</th>
+                                <th class="text-end" style="width: 18%;">Lead Time (Days)</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            <tr t-foreach="model_vendors" t-as="vline">
+                                <td><strong t-out="vline.partner_id.display_name or '-'"/></td>
+                                <td class="text-end"><span t-field="vline.cost_price" t-options='{"widget": "monetary", "display_currency": vline.currency_id}'/></td>
+                                <td class="text-end"><span t-out="'%.2f' % (vline.min_qty or 0.0)"/></td>
+                                <td class="text-end"><span t-out="vline.delay or 0"/></td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+
+                <t t-set="model_quants" t-value="doc.model_id.stock_quant_ids.sudo().filtered(lambda q: not q.company_id or q.company_id in env.companies) if doc.model_id else []"/>
+                <div class="mt-3" t-if="model_quants">
+                    <h5 class="border-bottom pb-1 mb-2">On-Hand Variant Stock (Serial, Chassis &amp; Engine No.)</h5>
+                    <table class="table table-sm table-bordered mb-0">
+                        <thead>
+                            <tr style="background-color: #f8f9fa;">
+                                <th>Serial Number</th>
+                                <th>Chassis No.</th>
+                                <th>Engine No.</th>
+                                <th>Location</th>
+                                <th class="text-end" style="width: 10%;">On Hand</th>
+                                <th class="text-end" style="width: 10%;">Reserved</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            <tr t-foreach="model_quants" t-as="quant">
+                                <td><strong t-out="quant.lot_id.sudo().name or '-'"/></td>
+                                <td><span t-out="quant.chassis_number or quant.lot_id.sudo().chassis_number or '-'"/></td>
+                                <td><span t-out="quant.engine_number or quant.lot_id.sudo().engine_number or '-'"/></td>
+                                <td><span t-out="quant.location_id.sudo().complete_name or quant.location_id.sudo().name or '-'"/></td>
+                                <td class="text-end"><span t-out="'%.0f' % (quant.quantity or 0.0)"/></td>
+                                <td class="text-end"><span t-out="'%.0f' % (quant.reserved_quantity or 0.0)"/></td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </t>
+    </template>
+
+    <template id="report_fleet_vehicle_dossier">
+        <t t-call="web.html_container">
+            <t t-foreach="docs" t-as="doc">
+                <t t-call="automobile_sales.report_fleet_vehicle_dossier_view" t-lang="doc.customer_id.lang or doc.company_id.partner_id.lang or env.user.lang"/>
+            </t>
+        </t>
+    </template>
+
+    <!-- 3. Fleet Vehicle Model Specification Sheet -->
+    <record id="action_report_fleet_model_spec" model="ir.actions.report">
+        <field name="name">Vehicle Model Specification</field>
+        <field name="model">fleet.vehicle.model</field>
+        <field name="report_type">qweb-pdf</field>
+        <field name="report_name">automobile_sales.report_fleet_model_spec</field>
+        <field name="print_report_name">'Model_Spec_%s' % ((object.name or 'Model').replace('/', '_'))</field>
+        <field name="binding_model_id" ref="fleet.model_fleet_vehicle_model"/>
+        <field name="binding_type">report</field>
+    </record>
+
+    <template id="report_fleet_model_spec_view">
+        <t t-set="doc_lang" t-value="env.company.partner_id.lang or env.user.lang"/>
+        <t t-set="doc" t-value="doc.with_context(lang=doc_lang)"/>
+        <t t-set="layout_document_title">
+            <span>Vehicle Specification — </span>
+            <span t-out="doc.display_name"/>
+        </t>
+        <t t-call="web.external_layout" company="env.company.sudo()" layout_document_title="layout_document_title">
+            <div class="page">
+                <div class="oe_structure"/>
+
+                <div class="row mb-3">
+                    <div class="col-6">
+                        <h5 class="border-bottom pb-1 mb-2">Model Overview</h5>
+                        <table class="table table-sm table-borderless mb-0">
+                            <tr>
+                                <td class="text-muted" style="width: 44%;">Brand</td>
+                                <td><strong t-out="doc.brand_id.name or '-'"/></td>
+                            </tr>
+                            <tr>
+                                <td class="text-muted">Model Name</td>
+                                <td><strong t-out="doc.name"/></td>
+                            </tr>
+                            <tr t-if="doc.parent_model">
+                                <td class="text-muted">Parent Model</td>
+                                <td><span t-out="doc.parent_model.display_name"/></td>
+                            </tr>
+                            <tr>
+                                <td class="text-muted">Category</td>
+                                <td><span t-out="doc.category_id.name or '-'"/></td>
+                            </tr>
+                            <tr>
+                                <td class="text-muted">Vehicle Type</td>
+                                <td><span t-out="doc.vehicle_type_model_id.name or doc.vehicle_type or '-'"/></td>
+                            </tr>
+                            <tr>
+                                <td class="text-muted">Base Ex-Showroom Price</td>
+                                <td><strong><span t-field="doc.base_list_price" t-options='{"widget": "monetary", "display_currency": doc.currency_id}'/></strong></td>
+                            </tr>
+                            <tr>
+                                <td class="text-muted">Available Stock</td>
+                                <td><span t-out="'%.0f' % (doc.qty_available or 0.0)"/> units</td>
+                            </tr>
+                        </table>
+                    </div>
+
+                    <div class="col-6">
+                        <h5 class="border-bottom pb-1 mb-2">Technical Specifications</h5>
+                        <table class="table table-sm table-borderless mb-0">
+                            <tr>
+                                <td class="text-muted" style="width: 46%;">Model Year</td>
+                                <td><span t-out="doc.model_year or '-'"/></td>
+                            </tr>
+                            <tr>
+                                <td class="text-muted">Fuel / Powertrain</td>
+                                <td>
+                                    <span t-if="doc.default_fuel_type" t-field="doc.default_fuel_type"/>
+                                    <span t-else="">-</span>
+                                </td>
+                            </tr>
+                            <tr>
+                                <td class="text-muted">Transmission</td>
+                                <td>
+                                    <span t-if="doc.transmission" t-field="doc.transmission"/>
+                                    <span t-else="">-</span>
+                                </td>
+                            </tr>
+                            <tr>
+                                <td class="text-muted">Drive Type</td>
+                                <td>
+                                    <span t-if="doc.drive_type" t-field="doc.drive_type"/>
+                                    <span t-else="">-</span>
+                                </td>
+                            </tr>
+                            <tr>
+                                <td class="text-muted">Seats / Doors</td>
+                                <td><span t-out="doc.seats or '-'"/> / <span t-out="doc.doors or '-'"/></td>
+                            </tr>
+                            <tr>
+                                <td class="text-muted">Color</td>
+                                <td><span t-out="doc.color or '-'"/></td>
+                            </tr>
+                            <tr>
+                                <td class="text-muted">Fuel / Battery Capacity</td>
+                                <td><span t-out="doc.fuel_capacity or '-'"/></td>
+                            </tr>
+                            <tr>
+                                <td class="text-muted">Airbags</td>
+                                <td><span t-out="doc.airbag_count or 0"/></td>
+                            </tr>
+                        </table>
+                    </div>
+                </div>
+
+                <div class="mt-3" t-if="doc.attribute_line_ids">
+                    <h5 class="border-bottom pb-1 mb-2">Variant Configuration Options</h5>
+                    <table class="table table-sm table-bordered">
+                        <thead>
+                            <tr style="background-color: #f8f9fa;">
+                                <th style="width: 30%;">Attribute</th>
+                                <th>Available Values</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            <tr t-foreach="doc.attribute_line_ids" t-as="attr_line">
+                                <td><strong t-out="attr_line.attribute_id.name"/></td>
+                                <td>
+                                    <span t-foreach="attr_line.value_ids" t-as="val">
+                                        <span t-out="val.name"/><t t-if="not val_last">, </t>
+                                    </span>
+                                </td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+
+                <div class="mt-3" t-if="doc.safety_feature_ids or doc.airbag_type_ids">
+                    <h5 class="border-bottom pb-1 mb-2">Safety &amp; Features</h5>
+                    <table class="table table-sm table-bordered">
+                        <tr t-if="doc.airbag_type_ids">
+                            <th style="width: 28%; background-color: #f8f9fa;">Airbag Types</th>
+                            <td>
+                                <span t-foreach="doc.airbag_type_ids" t-as="ab">
+                                    <span t-out="ab.name"/><t t-if="not ab_last">, </t>
+                                </span>
+                            </td>
+                        </tr>
+                        <tr t-if="doc.safety_feature_ids">
+                            <th style="width: 28%; background-color: #f8f9fa;">Installed Features</th>
+                            <td>
+                                <span t-foreach="doc.safety_feature_ids" t-as="sf">
+                                    <span t-out="sf.name"/><t t-if="not sf_last">, </t>
+                                </span>
+                            </td>
+                        </tr>
+                    </table>
+                </div>
+
+                <div class="mt-3" t-if="doc.customization_possible and doc.possible_customization_ids">
+                    <h5 class="border-bottom pb-1 mb-2">Available Accessories &amp; Customisations</h5>
+                    <table class="table table-sm table-bordered">
+                        <thead>
+                            <tr style="background-color: #f8f9fa;">
+                                <th>Accessory / Customisation</th>
+                                <th class="text-end" style="width: 22%;">List Price</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            <tr t-foreach="doc.possible_customization_ids" t-as="acc">
+                                <td><span t-out="acc.display_name"/></td>
+                                <td class="text-end"><span t-field="acc.lst_price" t-options='{"widget": "monetary", "display_currency": doc.currency_id}'/></td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+
+                <div class="mt-3" t-if="doc.child_model_ids">
+                    <h5 class="border-bottom pb-1 mb-2">Available Variants / Trims</h5>
+                    <table class="table table-sm table-bordered mb-0">
+                        <thead>
+                            <tr style="background-color: #f8f9fa;">
+                                <th>Variant</th>
+                                <th>Fuel / Transmission</th>
+                                <th class="text-end">Ex-Showroom Price</th>
+                                <th class="text-end">Stock</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            <tr t-foreach="doc.child_model_ids" t-as="child">
+                                <td><strong t-out="child.display_name"/></td>
+                                <td>
+                                    <span t-if="child.default_fuel_type" t-field="child.default_fuel_type"/>
+                                    <span t-if="child.transmission"> / <span t-field="child.transmission"/></span>
+                                </td>
+                                <td class="text-end"><span t-field="child.base_list_price" t-options='{"widget": "monetary", "display_currency": child.currency_id}'/></td>
+                                <td class="text-end"><span t-out="'%.0f' % (child.qty_available or 0.0)"/></td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+
+                <t t-set="vendor_lines" t-value="doc.vendor_line_ids.sudo().filtered(lambda v: not v.company_id or v.company_id in env.companies)"/>
+                <div class="mt-3" t-if="doc.parent_model or vendor_lines">
+                    <h5 class="border-bottom pb-1 mb-2">Vendors &amp; Purchase Prices</h5>
+                    <table class="table table-sm table-bordered">
+                        <thead>
+                            <tr style="background-color: #f8f9fa;">
+                                <th>Vendor</th>
+                                <th class="text-end" style="width: 24%;">Purchase Price</th>
+                                <th class="text-end" style="width: 14%;">Min Qty</th>
+                                <th class="text-end" style="width: 18%;">Lead Time (Days)</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            <t t-if="vendor_lines">
+                                <tr t-foreach="vendor_lines" t-as="vline">
+                                    <td><strong t-out="vline.partner_id.display_name or '-'"/></td>
+                                    <td class="text-end"><span t-field="vline.cost_price" t-options='{"widget": "monetary", "display_currency": vline.currency_id}'/></td>
+                                    <td class="text-end"><span t-out="'%.2f' % (vline.min_qty or 0.0)"/></td>
+                                    <td class="text-end"><span t-out="vline.delay or 0"/></td>
+                                </tr>
+                            </t>
+                            <tr t-else="">
+                                <td colspan="4" class="text-center text-muted">No vendors configured for this vehicle model.</td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+
+                <t t-set="stock_quants" t-value="doc.stock_quant_ids.sudo().filtered(lambda q: not q.company_id or q.company_id in env.companies)"/>
+                <div class="mt-3" t-if="doc.parent_model or stock_quants">
+                    <h5 class="border-bottom pb-1 mb-2">On-Hand Stock (Serial, Chassis &amp; Engine No.)</h5>
+                    <table class="table table-sm table-bordered mb-0">
+                        <thead>
+                            <tr style="background-color: #f8f9fa;">
+                                <th>Serial Number</th>
+                                <th>Chassis No.</th>
+                                <th>Engine No.</th>
+                                <th>Stock Location</th>
+                                <th class="text-end" style="width: 10%;">On Hand</th>
+                                <th class="text-end" style="width: 10%;">Reserved</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            <t t-if="stock_quants">
+                                <tr t-foreach="stock_quants" t-as="quant">
+                                    <td><strong t-out="quant.lot_id.sudo().name or '-'"/></td>
+                                    <td><span t-out="quant.chassis_number or quant.lot_id.sudo().chassis_number or '-'"/></td>
+                                    <td><span t-out="quant.engine_number or quant.lot_id.sudo().engine_number or '-'"/></td>
+                                    <td><span t-out="quant.location_id.sudo().complete_name or quant.location_id.sudo().name or '-'"/></td>
+                                    <td class="text-end"><span t-out="'%.0f' % (quant.quantity or 0.0)"/></td>
+                                    <td class="text-end"><span t-out="'%.0f' % (quant.reserved_quantity or 0.0)"/></td>
+                                </tr>
+                            </t>
+                            <tr t-else="">
+                                <td colspan="6" class="text-center text-muted">No on-hand stock units available.</td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </t>
+    </template>
+
+    <template id="report_fleet_model_spec">
+        <t t-call="web.html_container">
+            <t t-foreach="docs" t-as="doc">
+                <t t-call="automobile_sales.report_fleet_model_spec_view" t-lang="env.company.partner_id.lang or env.user.lang"/>
+            </t>
+        </t>
+    </template>
+</odoo>

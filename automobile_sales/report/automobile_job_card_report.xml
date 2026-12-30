@@ -1,0 +1,205 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="action_report_job_card_document" model="ir.actions.report">
+        <field name="name">Vehicle Job Card</field>
+        <field name="model">automobile.job.card</field>
+        <field name="report_type">qweb-pdf</field>
+        <field name="report_name">automobile_sales.report_job_card_document</field>
+        <field name="print_report_name">'Job_Card_%s' % ((object.name or 'JC').replace('/', '_'))</field>
+        <field name="binding_model_id" ref="model_automobile_job_card"/>
+        <field name="binding_type">report</field>
+    </record>
+
+    <template id="report_job_card_document_view">
+        <t t-set="doc_lang" t-value="doc.partner_id.lang or doc.company_id.partner_id.lang or env.user.lang"/>
+        <t t-set="doc" t-value="doc.with_context(lang=doc_lang)"/>
+        <t t-set="address">
+            <div t-if="doc.partner_id" t-field="doc.partner_id" class="mb-0"
+                 t-options='{"widget": "contact", "fields": ["address", "name", "phone", "email"], "no_marker": True, "phone_icons": True}'/>
+        </t>
+        <t t-set="layout_document_title">
+            <span>Vehicle Job Card # </span>
+            <span t-field="doc.name"/>
+        </t>
+        <t t-call="web.external_layout" company="(doc.company_id or env.company).sudo()" address="address" layout_document_title="layout_document_title">
+            <div class="page">
+                <div class="oe_structure"/>
+
+                <div class="row mb-3">
+                    <div class="col-6">
+                        <h5 class="border-bottom pb-1 mb-2">Customer &amp; Inquiry Details</h5>
+                        <table class="table table-sm table-borderless mb-0">
+                            <tr>
+                                <td class="text-muted" style="width: 44%;">Job Card Ref.</td>
+                                <td><strong t-field="doc.name"/></td>
+                            </tr>
+                            <tr>
+                                <td class="text-muted">Status</td>
+                                <td><strong t-field="doc.state"/></td>
+                            </tr>
+                            <tr>
+                                <td class="text-muted">Customer</td>
+                                <td><strong t-out="doc.partner_id.display_name or '-'"/></td>
+                            </tr>
+                            <tr>
+                                <td class="text-muted">Phone</td>
+                                <td><span t-out="doc.phone or '-'"/></td>
+                            </tr>
+                            <tr>
+                                <td class="text-muted">Email</td>
+                                <td><span t-out="doc.email_from or '-'"/></td>
+                            </tr>
+                            <tr>
+                                <td class="text-muted">CRM Opportunity</td>
+                                <td><span t-out="doc.lead_id.name or '-'"/></td>
+                            </tr>
+                            <tr>
+                                <td class="text-muted">Salesperson</td>
+                                <td><span t-out="doc.user_id.name or '-'"/></td>
+                            </tr>
+                            <tr>
+                                <td class="text-muted">Sales Team</td>
+                                <td><span t-out="doc.team_id.name or '-'"/></td>
+                            </tr>
+                            <tr t-if="doc.active_sale_order_id">
+                                <td class="text-muted">Quotation / Order</td>
+                                <td><strong t-out="doc.active_sale_order_id.name"/></td>
+                            </tr>
+                        </table>
+                    </div>
+
+                    <div class="col-6">
+                        <h5 class="border-bottom pb-1 mb-2">Vehicle Selection &amp; Pricing</h5>
+                        <table class="table table-sm table-borderless mb-0">
+                            <tr>
+                                <td class="text-muted" style="width: 46%;">Parent Model</td>
+                                <td><span t-out="doc.parent_fleet_model_id.display_name or '-'"/></td>
+                            </tr>
+                            <tr>
+                                <td class="text-muted">Vehicle Variant</td>
+                                <td><strong t-out="doc.fleet_model_id.display_name or doc.vehicle_product_id.display_name or '-'"/></td>
+                            </tr>
+                            <tr>
+                                <td class="text-muted">Customer Budget</td>
+                                <td><span t-field="doc.customer_budget" t-options='{"widget": "monetary", "display_currency": doc.currency_id}'/></td>
+                            </tr>
+                            <tr>
+                                <td class="text-muted">Ex-Showroom Price</td>
+                                <td><strong t-field="doc.vehicle_list_price" t-options='{"widget": "monetary", "display_currency": doc.currency_id}'/></td>
+                            </tr>
+                            <tr>
+                                <td class="text-muted">Customisation Total</td>
+                                <td><span t-field="doc.customisation_total" t-options='{"widget": "monetary", "display_currency": doc.currency_id}'/></td>
+                            </tr>
+                            <tr>
+                                <td class="text-muted">Discount (%)</td>
+                                <td><span t-out="'%.2f' % (doc.discount_requested_pct or 0.0)"/>%</td>
+                            </tr>
+                            <tr>
+                                <td class="text-muted">Discount Amount</td>
+                                <td><span t-field="doc.discount_amount" t-options='{"widget": "monetary", "display_currency": doc.currency_id}'/></td>
+                            </tr>
+                            <tr>
+                                <td class="text-muted">Estimated Net Total</td>
+                                <td><strong><span t-field="doc.estimated_net_total" t-options='{"widget": "monetary", "display_currency": doc.currency_id}'/></strong></td>
+                            </tr>
+                        </table>
+                    </div>
+                </div>
+
+                <div class="mt-3">
+                    <h5 class="border-bottom pb-1 mb-2">Vehicle Customisations &amp; Accessories</h5>
+                    <table class="table table-sm table-bordered">
+                        <thead>
+                            <tr style="background-color: #f8f9fa;">
+                                <th style="width: 24%;">Accessory / Customisation</th>
+                                <th>Description</th>
+                                <th class="text-end" style="width: 10%;">Qty</th>
+                                <th class="text-end" style="width: 16%;">Unit Price</th>
+                                <th class="text-end" style="width: 16%;">Subtotal</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            <t t-if="doc.customisation_line_ids">
+                                <tr t-foreach="doc.customisation_line_ids" t-as="line">
+                                    <td><span t-out="line.product_id.display_name or '-'"/></td>
+                                    <td>
+                                        <span t-out="line.name"/>
+                                        <div t-if="line.notes" class="text-muted small"><span t-out="line.notes"/></div>
+                                    </td>
+                                    <td class="text-end"><span t-out="'%.2f' % line.quantity"/></td>
+                                    <td class="text-end"><span t-field="line.price_unit" t-options='{"widget": "monetary", "display_currency": doc.currency_id}'/></td>
+                                    <td class="text-end"><span t-field="line.price_subtotal" t-options='{"widget": "monetary", "display_currency": doc.currency_id}'/></td>
+                                </tr>
+                            </t>
+                            <tr t-else="">
+                                <td colspan="5" class="text-center text-muted">No customisations or accessories added.</td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+
+                <div class="row mt-3">
+                    <div class="col-6">
+                        <h5 class="border-bottom pb-1 mb-2">Trade-In &amp; Fancy Number</h5>
+                        <table class="table table-sm table-bordered mb-0">
+                            <tr>
+                                <th style="width: 45%; background-color: #f8f9fa;">Trade-In Requested</th>
+                                <td><span t-out="'Yes' if doc.has_trade_in else 'No'"/></td>
+                            </tr>
+                            <tr t-if="doc.has_trade_in">
+                                <th style="background-color: #f8f9fa;">Trade-In Record</th>
+                                <td><span t-out="doc.trade_in_id.name or '-'"/></td>
+                            </tr>
+                            <tr t-if="doc.has_trade_in">
+                                <th style="background-color: #f8f9fa;">Approved Trade-In Value</th>
+                                <td><span t-field="doc.trade_in_assessed_value" t-options='{"widget": "monetary", "display_currency": doc.currency_id}'/></td>
+                            </tr>
+                            <tr>
+                                <th style="background-color: #f8f9fa;">Fancy Number</th>
+                                <td>
+                                    <span t-if="doc.is_fancy_number" t-out="doc.fancy_requested_no or 'Requested'"/>
+                                    <span t-else="">No</span>
+                                </td>
+                            </tr>
+                            <tr t-if="doc.is_fancy_number">
+                                <th style="background-color: #f8f9fa;">Est. Fancy Number Fee</th>
+                                <td><span t-field="doc.fancy_number_fee" t-options='{"widget": "monetary", "display_currency": doc.currency_id}'/></td>
+                            </tr>
+                        </table>
+                    </div>
+
+                    <div class="col-6">
+                        <h5 class="border-bottom pb-1 mb-2">Insurance Estimate</h5>
+                        <table class="table table-sm table-bordered mb-0">
+                            <tr>
+                                <th style="width: 45%; background-color: #f8f9fa;">Selected Plan</th>
+                                <td><span t-out="doc.insurance_line_id.display_name or '-'"/></td>
+                            </tr>
+                            <tr>
+                                <th style="background-color: #f8f9fa;">Insurance Company</th>
+                                <td><span t-out="doc.insurance_company_id.name or '-'"/></td>
+                            </tr>
+                            <tr>
+                                <th style="background-color: #f8f9fa;">Duration (Years)</th>
+                                <td><span t-out="doc.customer_insurance_years or '-'"/></td>
+                            </tr>
+                            <tr>
+                                <th style="background-color: #f8f9fa;">Total Insurance</th>
+                                <td><strong><span t-field="doc.insurance_calculated_amount" t-options='{"widget": "monetary", "display_currency": doc.currency_id}'/></strong></td>
+                            </tr>
+                        </table>
+                    </div>
+                </div>
+            </div>
+        </t>
+    </template>
+
+    <template id="report_job_card_document">
+        <t t-call="web.html_container">
+            <t t-foreach="docs" t-as="doc">
+                <t t-call="automobile_sales.report_job_card_document_view" t-lang="doc.partner_id.lang or doc.company_id.partner_id.lang or env.user.lang"/>
+            </t>
+        </t>
+    </template>
+</odoo>

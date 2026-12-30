@@ -2,7 +2,8 @@
 
 import re
 
-from odoo import fields, models
+from odoo import api, fields, models, _
+from odoo.exceptions import ValidationError
 from odoo.tools import formataddr
 
 SERVICE_PRODUCT_DEFS = {
@@ -12,10 +13,13 @@ SERVICE_PRODUCT_DEFS = {
     'fancy_number': ('automobile_fancy_number_product_id', 'automobile_sales.prod_service_fancy_number', 'AUTO-FANCY-NO', 'Fancy / Choice Number Fee', 0.0),
     'hsrp_plate': ('automobile_hsrp_charge_product_id', 'automobile_sales.prod_service_hsrp_charge', 'AUTO-HSRP-CHARGE', 'HSRP License Plate Charges', 1000.0),
     'trade_in': ('automobile_trade_in_product_id', 'automobile_sales.prod_service_trade_in', 'AUTO-TRADE-IN', 'Used Vehicle Trade-In Deduction', 0.0),
+    'test_drive_extra_km': ('automobile_test_drive_charge_product_id', 'automobile_sales.prod_service_test_drive_extra_km', 'AUTO-TD-EXTRA-KM', 'Test Drive Extra KM Charge', 0.0),
 }
 
 
 class ResCompany(models.Model):
+    """Automobile dealership extensions for res.company."""
+
     _inherit = 'res.company'
 
     test_drive_km_limit = fields.Float(
@@ -28,46 +32,73 @@ class ResCompany(models.Model):
         string='Road Tax Service Product',
         domain="[('type', '=', 'service')]",
         default=lambda self: self.env.ref('automobile_sales.prod_service_road_tax', raise_if_not_found=False),
+        help='Default service product used for the Road Tax line on automobile Quotations.',
     )
     automobile_insurance_product_id = fields.Many2one(
         'product.product',
         string='Vehicle Insurance Service Product',
         domain="[('type', '=', 'service')]",
         default=lambda self: self.env.ref('automobile_sales.prod_service_insurance', raise_if_not_found=False),
+        help='Default service product used for the Vehicle Insurance line on automobile Quotations.',
     )
     automobile_rto_charge_product_id = fields.Many2one(
         'product.product',
-        string='RTO Registration Fee Product',
+        string='RTO Registration Service Product',
         domain="[('type', '=', 'service')]",
         default=lambda self: self.env.ref('automobile_sales.prod_service_rto_fee', raise_if_not_found=False),
+        help='Default service product used for the RTO Registration Fee line on automobile Quotations.',
+    )
+    automobile_rto_registration_fee = fields.Monetary(
+        string='Default RTO Registration Fee',
+        currency_field='currency_id',
+        default=12000.0,
+        help='Default RTO registration fee applied automatically on automobile Quotations and RTO Registrations.',
     )
     automobile_fancy_number_product_id = fields.Many2one(
         'product.product',
         string='Fancy Number Fee Product',
         domain="[('type', '=', 'service')]",
         default=lambda self: self.env.ref('automobile_sales.prod_service_fancy_number', raise_if_not_found=False),
+        help='Default service product used when billing a dealership-paid Fancy Number Fee on a Quotation.',
     )
     automobile_hsrp_charge_product_id = fields.Many2one(
         'product.product',
         string='HSRP License Plate Charge Product',
         domain="[('type', '=', 'service')]",
         default=lambda self: self.env.ref('automobile_sales.prod_service_hsrp_charge', raise_if_not_found=False),
+        help='Default service product used for HSRP license plate charges on automobile Quotations.',
     )
     automobile_trade_in_product_id = fields.Many2one(
         'product.product',
         string='Trade-In Deduction Product',
         domain="[('type', '=', 'service')]",
         default=lambda self: self.env.ref('automobile_sales.prod_service_trade_in', raise_if_not_found=False),
+        help='Default service product used to add the negative Trade-In deduction line on a Quotation.',
+    )
+    automobile_test_drive_charge_product_id = fields.Many2one(
+        'product.product',
+        string='Test Drive Extra KM Charge Product',
+        domain="[('type', '=', 'service')]",
+        default=lambda self: self.env.ref('automobile_sales.prod_service_test_drive_extra_km', raise_if_not_found=False),
+        help='Service product used when billing Test Drive Extra KM Charges on a Quotation.',
     )
     automobile_hsrp_vendor_id = fields.Many2one(
         'res.partner',
         string='Default HSRP Vendor',
+        help='Default vendor used to auto-create and confirm an HSRP Purchase Order when an RTO Registration is marked Registered.',
     )
     automobile_hsrp_product_id = fields.Many2one(
         'product.product',
         string='HSRP License Plate Product',
         domain="[('purchase_ok', '=', True)]",
+        help='Default purchase product used on automatically created HSRP Purchase Orders.',
     )
+
+    @api.constrains('automobile_rto_registration_fee')
+    def _check_automobile_rto_registration_fee(self):
+        for company in self:
+            if company.automobile_rto_registration_fee < 0:
+                raise ValidationError(_('Default RTO Registration Fee cannot be negative.'))
 
     def _get_automobile_service_product(self, key, create_if_missing=True):
         """Return default statutory/trade-in service product without requiring Settings config."""
@@ -119,6 +150,7 @@ class ResCompany(models.Model):
 
     @staticmethod
     def _sanitize_email_header(value):
+        """Internal helper to sanitize email header."""
         if not value or not isinstance(value, str):
             return value
         return re.sub(r'[\r\n]+', ' ', value).strip()

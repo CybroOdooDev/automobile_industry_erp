@@ -4,6 +4,8 @@ from odoo import fields, models
 
 
 class CrmStage(models.Model):
+    """Automobile dealership extensions for crm.stage."""
+
     _inherit = 'crm.stage'
 
     is_negotiation = fields.Boolean(

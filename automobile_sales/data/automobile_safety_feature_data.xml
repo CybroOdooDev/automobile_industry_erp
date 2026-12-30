@@ -1,23 +1,5 @@
-<?xml version="1.0" encoding="utf-8"?>
+<?xml version="1.0" encoding="UTF-8" ?>
 <odoo>
-    <!-- Vehicle Types -->
-    <data noupdate="1">
-        <record id="vehicle_type_car" model="fleet.vehicle.type">
-            <field name="name">Car</field>
-            <field name="vehicle_type">car</field>
-            <field name="has_airbags" eval="True"/>
-        </record>
-        <record id="vehicle_type_bike" model="fleet.vehicle.type">
-            <field name="name">Bike</field>
-            <field name="vehicle_type">bike</field>
-            <field name="has_airbags" eval="False"/>
-        </record>
-        <record id="vehicle_type_other" model="fleet.vehicle.type">
-            <field name="name">Other</field>
-            <field name="vehicle_type">other</field>
-            <field name="has_airbags" eval="False"/>
-        </record>
-    </data>
     <data noupdate="1">
         <!-- Default Vehicle Safety Features -->
         <record id="safety_feature_airbags" model="automobile.safety.feature">
@@ -28,7 +10,8 @@
         <record id="safety_feature_abs_ebd" model="automobile.safety.feature">
             <field name="name">ABS with EBD</field>
             <field name="color">2</field>
-            <field name="vehicle_type_ids" eval="[(6, 0, [ref('automobile_sales.vehicle_type_car'), ref('automobile_sales.vehicle_type_bike')])]"/>
+            <field name="vehicle_type_ids"
+                   eval="[(6, 0, [ref('automobile_sales.vehicle_type_car'), ref('automobile_sales.vehicle_type_bike')])]"/>
         </record>
         <record id="safety_feature_esc" model="automobile.safety.feature">
             <field name="name">Electronic Stability Control (ESC)</field>
@@ -53,41 +36,13 @@
         <record id="safety_feature_tpms" model="automobile.safety.feature">
             <field name="name">TPMS (Tyre Pressure Monitoring)</field>
             <field name="color">7</field>
-            <field name="vehicle_type_ids" eval="[(6, 0, [ref('automobile_sales.vehicle_type_car'), ref('automobile_sales.vehicle_type_bike')])]"/>
+            <field name="vehicle_type_ids"
+                   eval="[(6, 0, [ref('automobile_sales.vehicle_type_car'), ref('automobile_sales.vehicle_type_bike')])]"/>
         </record>
         <record id="safety_feature_isofix" model="automobile.safety.feature">
             <field name="name">ISOFIX Child Seat Mounts</field>
             <field name="color">8</field>
             <field name="vehicle_type_ids" eval="[(6, 0, [ref('automobile_sales.vehicle_type_car')])]"/>
-        </record>
-    </data>
-
-    <data noupdate="1">
-        <!-- Dealership Fleet States -->
-        <record id="fleet_vehicle_state_showroom_stock" model="fleet.vehicle.state">
-            <field name="name">In Showroom Stock</field>
-            <field name="sequence">1</field>
-        </record>
-
-        <record id="fleet_vehicle_state_demo" model="fleet.vehicle.state">
-            <field name="name">Demo Test Drive</field>
-            <field name="sequence">2</field>
-        </record>
-
-        <record id="fleet_vehicle_state_reserved" model="fleet.vehicle.state">
-            <field name="name">Reserved for Order</field>
-            <field name="sequence">3</field>
-        </record>
-
-        <record id="fleet_vehicle_state_trade_in" model="fleet.vehicle.state">
-            <field name="name">Trade-In Yard</field>
-            <field name="sequence">4</field>
-        </record>
-
-        <record id="fleet_vehicle_state_delivered" model="fleet.vehicle.state">
-            <field name="name">Sold / Delivered</field>
-            <field name="sequence">9</field>
-            <field name="fold" eval="True"/>
         </record>
     </data>
 </odoo>

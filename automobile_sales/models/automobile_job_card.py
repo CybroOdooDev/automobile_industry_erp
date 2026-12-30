@@ -17,9 +17,11 @@ _JOB_CARD_SYSTEM_WRITE_FIELDS = frozenset({
 
 
 class AutomobileJobCard(models.Model):
+    """Automobile Dealership Job Card model."""
+
     _name = 'automobile.job.card'
     _description = 'Automobile Dealership Job Card'
-    _inherit = ['mail.thread', 'mail.activity.mixin']
+    _inherit = ['mail.thread', 'mail.activity.mixin', 'automobile.kanban.fold.mixin']
     _order = 'id desc'
 
     name = fields.Char(
@@ -55,6 +57,7 @@ class AutomobileJobCard(models.Model):
         required=True,
         tracking=True,
         copy=False,
+        group_expand=True,
     )
     is_editable = fields.Boolean(compute='_compute_is_editable')
 
@@ -70,18 +73,37 @@ class AutomobileJobCard(models.Model):
         'res.partner',
         string='Customer',
         tracking=True,
+        required=True,
+        help='Customer linked to this record.',
     )
     email_from = fields.Char(
         string='Customer Email',
+        compute='_compute_partner_contact_info',
+        precompute=True,
+        store=True,
+        readonly=False,
         tracking=True,
     )
     phone = fields.Char(
         string='Phone',
+        compute='_compute_partner_contact_info',
+        precompute=True,
+        store=True,
+        readonly=False,
         tracking=True,
     )
+    @api.model
+    def _get_salesperson_domain(self):
+        """Return domain filtering users by the Showroom Salesperson group."""
+        group = self.env.ref('automobile_sales.group_automobile_salesperson', raise_if_not_found=False)
+        if group:
+            return [('share', '=', False), ('all_group_ids', 'in', [group.id])]
+        return [('share', '=', False)]
+
     user_id = fields.Many2one(
         'res.users',
         string='Salesperson',
+        domain=lambda self: self._get_salesperson_domain(),
         default=lambda self: self.env.user,
         tracking=True,
     )
@@ -103,29 +125,34 @@ class AutomobileJobCard(models.Model):
         string='Parent Vehicle Model',
         domain="[('parent_model', '=', False)]",
         tracking=True,
+        help='Select the Parent Vehicle Model to filter Child Models and variants.',
     )
     fleet_model_id = fields.Many2one(
         'fleet.vehicle.model',
         string='Child Vehicle Model',
         domain="[('parent_model', '!=', False), ('parent_model', '=', parent_fleet_model_id)]",
         tracking=True,
+        help='Select the Child Model trim/specification; determines available customisations and Vehicle Type.',
     )
     vehicle_product_id = fields.Many2one(
         'product.product',
         string='Selected Variant',
         domain="[('is_vehicle', '=', True), ('fleet_model_id', '=?', fleet_model_id)]",
         tracking=True,
+        help='Exact vehicle variant to quote; sets the base Ex-Showroom Price on the Job Card and resulting Quotation.',
     )
     customer_budget = fields.Monetary(
         string='Customer Budget',
         currency_field='currency_id',
         tracking=True,
         copy=False,
+        help="Customer's stated budget for comparing against the estimated net total.",
     )
     vehicle_list_price = fields.Monetary(
         string='Ex-Showroom Price',
         currency_field='currency_id',
         compute='_compute_pricing_summary',
+        help='Base selling price of the Selected Variant before discounts, customisations, statutory fees, or trade-in deductions.',
     )
 
     # --- Vehicle Customisation & Accessories ---
@@ -143,6 +170,7 @@ class AutomobileJobCard(models.Model):
         'automobile.job.card.line',
         'job_card_id',
         string='Vehicle Customisations & Accessories',
+        help='Accessories and fitments chosen by the customer; automatically copied as order lines when generating the Quotation.',
     )
     customisation_total = fields.Monetary(
         string='Customisation Total',
@@ -155,6 +183,7 @@ class AutomobileJobCard(models.Model):
         string='Discount (%)',
         tracking=True,
         copy=False,
+        help="Enter the discount percentage requested on the vehicle's Ex-Showroom Price (does not apply to accessories, insurance, or RTO fees).",
     )
     discount_amount = fields.Monetary(
         string='Discount Amount (on Ex-Showroom)',
@@ -176,17 +205,20 @@ class AutomobileJobCard(models.Model):
         string='Fancy / Choice Number Requested',
         tracking=True,
         copy=False,
+        help='Enable if the customer wants a specific fancy/choice registration number; creates a Fancy Number request during RTO registration.',
     )
     fancy_requested_no = fields.Char(
         string='Requested Fancy / Choice No.',
         tracking=True,
         copy=False,
+        help="Enter the customer's preferred registration number or last 4 digits to be requested at RTO.",
     )
     fancy_number_fee = fields.Monetary(
         string='Estimated Fancy Number Fee',
         currency_field='currency_id',
         tracking=True,
         copy=False,
+        help='Estimated RTO fee for reserving the fancy number; carried to the Quotation if billed through the dealership.',
     )
 
     # --- Trade-In Data (handled on Job Card & Trade-In Inspection) ---
@@ -194,6 +226,7 @@ class AutomobileJobCard(models.Model):
         string='Customer Has Trade-In',
         tracking=True,
         copy=False,
+        help='Enable if the customer is exchanging an existing vehicle so a Trade-In Evaluation can be scheduled and credited.',
     )
     trade_in_ids = fields.Many2many(
         'automobile.trade.in',
@@ -206,7 +239,7 @@ class AutomobileJobCard(models.Model):
     )
     trade_in_count = fields.Integer(
         string='Trade-Ins',
-        compute='_compute_trade_in_summary',
+        compute='_compute_trade_in_count',
     )
     trade_in_id = fields.Many2one(
         'automobile.trade.in',
@@ -218,29 +251,58 @@ class AutomobileJobCard(models.Model):
         related='trade_in_id.state',
         string='Trade-In Status',
         copy=False,
+        compute_sudo=True,
+    )
+    can_create_another_trade_in = fields.Boolean(
+        string='Can Trade In Another Vehicle',
+        compute='_compute_can_create_another_trade_in',
+        compute_sudo=True,
+    )
+    @api.model
+    def _get_trade_in_year_selection(self):
+        current_year = fields.Date.context_today(self).year
+        return [(str(i), str(i)) for i in range(current_year, 1969, -1)]
+
+    trade_in_brand_id = fields.Many2one(
+        'fleet.vehicle.model.brand',
+        string='Trade-In Brand',
+        tracking=True,
+        help='Manufacturer (Brand) from Fleet Models for the trade-in vehicle.',
     )
     trade_in_brand = fields.Char(
-        string='Trade-In Brand',
+        string='Trade-In Brand Name',
+        compute='_compute_trade_in_brand',
+        store=True,
+        readonly=False,
         tracking=True,
     )
     trade_in_model = fields.Char(
         string='Trade-In Model',
         tracking=True,
     )
-    trade_in_year = fields.Char(
-        string='Trade-In Year',
-        size=4,
+    trade_in_year = fields.Selection(
+        selection='_get_trade_in_year_selection',
+        string='Model Year',
         tracking=True,
+    )
+    trade_in_registration_number = fields.Char(
+        string='Registration Number',
+        tracking=True,
+        copy=False,
+        help="Registration / license plate number of the customer's trade-in vehicle (required when Trade-In is enabled).",
     )
     trade_in_expected_value = fields.Monetary(
         string='Customer Expected Value',
         currency_field='currency_id',
         tracking=True,
+        help='Initial exchange price expected by the customer before physical inspection.',
     )
     trade_in_assessed_value = fields.Monetary(
         string='Approved Trade-In Value',
         compute='_compute_trade_in_summary',
+        compute_sudo=True,
         currency_field='currency_id',
+        help='Final valuation approved by the Trade-In Inspector and accepted by the customer; deducted from the Quotation total.',
     )
     trade_in_inspection_location = fields.Char(
         string='Inspection Location',
@@ -264,6 +326,7 @@ class AutomobileJobCard(models.Model):
         default='1',
         tracking=True,
         copy=False,
+        help="Number of policy years requested by the customer; used to multiply annual premium and filter plans by their minimum tenure.",
     )
     applicable_insurance_line_ids = fields.Many2many(
         'automobile.vehicle.insurance.line',
@@ -276,6 +339,7 @@ class AutomobileJobCard(models.Model):
         domain="[('id', 'in', applicable_insurance_line_ids)]",
         tracking=True,
         copy=False,
+        help='Choose an applicable insurance plan (filtered by Vehicle Type and minimum duration) to estimate insurance cost on the Quotation.',
     )
     insurance_company_id = fields.Many2one(
         'res.partner',
@@ -299,10 +363,17 @@ class AutomobileJobCard(models.Model):
         string='Partnership Rate (%)',
         readonly=True,
     )
-    insurance_type = fields.Selection(
-        related='insurance_line_id.insurance_type',
+    coverage_type_id = fields.Many2one(
+        'automobile.insurance.coverage.type',
+        related='insurance_line_id.coverage_type_id',
         string='Coverage Type',
         readonly=True,
+    )
+    insurance_type = fields.Selection(
+        related='insurance_line_id.insurance_type',
+        string='Coverage Type (Legacy)',
+        readonly=True,
+        help='Legacy selection key synchronized with Coverage Type.',
     )
     insurance_min_years = fields.Selection(
         related='insurance_line_id.min_years',
@@ -318,20 +389,24 @@ class AutomobileJobCard(models.Model):
         string='Base Ex-Showroom Amount',
         currency_field='currency_id',
         compute='_compute_insurance_amounts',
+        help='Ex-Showroom Price used as the base amount for calculating the percentage-based insurance premium.',
     )
     insurance_annual_amount = fields.Monetary(
         string='Annual Insurance Premium',
         currency_field='currency_id',
         compute='_compute_insurance_amounts',
+        help='Estimated yearly insurance premium calculated as Ex-Showroom Price × Insurance Rate (%).',
     )
     insurance_calculated_amount = fields.Monetary(
         string='Total Insurance Amount',
         currency_field='currency_id',
         compute='_compute_insurance_amounts',
+        help='Total estimated insurance premium across the selected Insurance Duration (Years).',
     )
     insurance_calculation_note = fields.Char(
         string='Calculation Breakdown',
         compute='_compute_insurance_amounts',
+        help='Formula breakdown showing how the total insurance premium was computed.',
     )
     road_tax_rate = fields.Float(
         related='vehicle_type_model_id.road_tax_rate',
@@ -344,10 +419,12 @@ class AutomobileJobCard(models.Model):
         'automobile.test.drive',
         string='Test Drive Appointments',
         compute='_compute_test_drives',
+        compute_sudo=True,
     )
     test_drive_count = fields.Integer(
         string='Test Drives',
         compute='_compute_test_drives',
+        compute_sudo=True,
     )
     sale_order_ids = fields.One2many(
         'sale.order',
@@ -366,6 +443,7 @@ class AutomobileJobCard(models.Model):
 
     @api.depends('state')
     def _compute_is_editable(self):
+        """Compute is editable."""
         for rec in self:
             rec.is_editable = rec.state in ('draft', 'negotiation')
 
@@ -379,6 +457,7 @@ class AutomobileJobCard(models.Model):
         'customisation_line_ids.product_id',
     )
     def _compute_available_customizations(self):
+        """Compute available customizations."""
         for rec in self:
             model = rec.fleet_model_id or (rec.vehicle_product_id and rec.vehicle_product_id.fleet_model_id)
             allowed = model.possible_customization_ids if (model and model.customization_possible) else self.env['product.product']
@@ -394,10 +473,46 @@ class AutomobileJobCard(models.Model):
         'trade_in_id.assessed_value',
         'trade_in_id.state',
     )
+    @api.depends('trade_in_brand_id', 'trade_in_brand_id.name')
+    def _compute_trade_in_brand(self):
+        for card in self:
+            if card.trade_in_brand_id:
+                card.trade_in_brand = card.trade_in_brand_id.name
+
+    @api.onchange('trade_in_brand_id')
+    def _onchange_trade_in_brand_id(self):
+        for card in self:
+            if card.trade_in_brand_id:
+                card.trade_in_brand = card.trade_in_brand_id.name
+
+    @api.depends('trade_in_ids', 'trade_in_id')
+    def _compute_trade_in_count(self):
+        """Count only Trade-In records accessible to the current user (respecting record rules)."""
+        TradeIn = self.env['automobile.trade.in']
+        can_read = TradeIn.has_access('read')
+        for rec in self:
+            if not can_read:
+                rec.trade_in_count = 0
+                continue
+            all_ids = (rec.sudo().trade_in_ids | rec.sudo().trade_in_id).ids
+            rec.trade_in_count = TradeIn.search_count([('id', 'in', all_ids)]) if all_ids else 0
+
+    @api.depends('has_trade_in', 'state', 'trade_in_id', 'trade_in_id.state', 'trade_in_ids', 'trade_in_ids.state')
+    def _compute_can_create_another_trade_in(self):
+        """Allow creating a new Trade-In for another vehicle when a prior Trade-In was rejected and none is currently open."""
+        for rec in self:
+            if not rec.has_trade_in or rec.state in ('quoted', 'done', 'cancelled'):
+                rec.can_create_another_trade_in = False
+                continue
+            all_ti = rec.trade_in_ids | rec.trade_in_id
+            has_rejected = any(t.state in ('rejected', 'customer_rejected') for t in all_ti)
+            has_open = any(t.state in ('draft', 'pending_inspection', 'submitted', 'passed') for t in all_ti)
+            rec.can_create_another_trade_in = bool(has_rejected and not has_open)
+
     def _compute_trade_in_summary(self):
+        """Compute trade in assessed value summary."""
         for rec in self:
             all_trade_ins = rec.trade_in_ids | rec.trade_in_id
-            rec.trade_in_count = len(all_trade_ins)
             accepted = all_trade_ins.filtered(lambda t: t.state in ('customer_accepted', 'applied'))
             rec.trade_in_assessed_value = sum((accepted or all_trade_ins).mapped('assessed_value'))
 
@@ -418,6 +533,7 @@ class AutomobileJobCard(models.Model):
         'trade_in_id.state',
     )
     def _compute_pricing_summary(self):
+        """Compute pricing summary."""
         for rec in self:
             vehicle_price = (
                 rec.fleet_model_id.base_list_price
@@ -435,7 +551,7 @@ class AutomobileJobCard(models.Model):
             custom_total = sum(rec.customisation_line_ids.mapped('price_subtotal'))
             discount_amount = vehicle_price * ((rec.discount_requested_pct or 0.0) / 100.0)
             discounted_subtotal = (vehicle_price - discount_amount) + custom_total
-            all_trade_ins = rec.trade_in_ids | rec.trade_in_id
+            all_trade_ins = rec.sudo().trade_in_ids | rec.sudo().trade_in_id
             accepted_trade_ins = all_trade_ins.filtered(lambda t: t.state in ('customer_accepted', 'applied'))
             trade_in_credit = sum(accepted_trade_ins.mapped('assessed_value')) if accepted_trade_ins else 0.0
             rec.vehicle_list_price = vehicle_price
@@ -450,6 +566,7 @@ class AutomobileJobCard(models.Model):
         'parent_fleet_model_id.vehicle_type_model_id',
     )
     def _compute_vehicle_type_model_id(self):
+        """Compute vehicle type model."""
         for rec in self:
             rec.vehicle_type_model_id = (
                 rec.fleet_model_id.vehicle_type_model_id
@@ -459,6 +576,7 @@ class AutomobileJobCard(models.Model):
 
     @api.depends('vehicle_type_model_id', 'customer_insurance_years', 'company_id')
     def _compute_applicable_insurance_lines(self):
+        """Compute applicable insurance lines."""
         Line = self.env['automobile.vehicle.insurance.line']
         for rec in self:
             vtype = rec.vehicle_type_model_id
@@ -483,6 +601,7 @@ class AutomobileJobCard(models.Model):
         'currency_id',
     )
     def _compute_insurance_amounts(self):
+        """Compute insurance amounts."""
         for rec in self:
             base = rec.vehicle_list_price or 0.0
             rec.insurance_base_amount = base
@@ -511,6 +630,7 @@ class AutomobileJobCard(models.Model):
 
     @api.depends('lead_id', 'lead_id.test_drive_ids')
     def _compute_test_drives(self):
+        """Compute test drives."""
         for rec in self:
             tds = rec.lead_id.test_drive_ids if rec.lead_id else self.env['automobile.test.drive']
             rec.test_drive_ids = tds
@@ -518,14 +638,30 @@ class AutomobileJobCard(models.Model):
 
     @api.depends('sale_order_ids', 'sale_order_ids.state')
     def _compute_sale_order_count(self):
+        """Compute sale order count."""
         for rec in self:
             rec.sale_order_count = len(rec.sale_order_ids)
             rec.active_sale_order_id = rec.sale_order_ids.filtered(
                 lambda o: o.state in ('draft', 'sent')
             ).sorted('id', reverse=True)[:1]
 
+    @api.depends('partner_id', 'partner_id.email', 'partner_id.phone', 'lead_id', 'lead_id.email_from', 'lead_id.phone')
+    def _compute_partner_contact_info(self):
+        """Always update email and phone from the selected Customer, falling back to CRM Opportunity."""
+        for rec in self:
+            if rec.partner_id:
+                rec.email_from = rec.partner_id.email or (rec.lead_id.email_from if rec.lead_id else False)
+                rec.phone = rec.partner_id.phone or (rec.lead_id.phone if rec.lead_id else False)
+            elif rec.lead_id:
+                rec.email_from = rec.lead_id.email_from
+                rec.phone = rec.lead_id.phone
+            else:
+                rec.email_from = False
+                rec.phone = False
+
     @api.onchange('lead_id')
     def _onchange_lead_id(self):
+        """Update dependent fields when lead changes."""
         for rec in self:
             lead = rec.lead_id
             if not lead:
@@ -554,6 +690,7 @@ class AutomobileJobCard(models.Model):
 
     @api.onchange('parent_fleet_model_id')
     def _onchange_parent_fleet_model_id(self):
+        """Update dependent fields when parent fleet model changes."""
         for rec in self:
             if rec.fleet_model_id and rec.fleet_model_id.parent_model != rec.parent_fleet_model_id:
                 rec.fleet_model_id = False
@@ -565,6 +702,7 @@ class AutomobileJobCard(models.Model):
 
     @api.onchange('fleet_model_id')
     def _onchange_fleet_model_id_variant(self):
+        """Update dependent fields when fleet model id variant changes."""
         for rec in self:
             if rec.fleet_model_id:
                 if rec.fleet_model_id.parent_model:
@@ -591,12 +729,14 @@ class AutomobileJobCard(models.Model):
 
     @api.onchange('customer_insurance_years')
     def _onchange_customer_insurance_years(self):
+        """Update dependent fields when customer insurance years changes."""
         for rec in self:
             if rec.insurance_line_id and rec.insurance_line_id not in rec.applicable_insurance_line_ids:
                 rec.insurance_line_id = False
 
     @api.onchange('is_fancy_number')
     def _onchange_is_fancy_number(self):
+        """Update dependent fields when is fancy number changes."""
         for rec in self:
             if not rec.is_fancy_number:
                 rec.fancy_requested_no = False
@@ -604,6 +744,7 @@ class AutomobileJobCard(models.Model):
 
     @api.constrains('trade_in_year')
     def _check_trade_in_year(self):
+        """Validate constraints on trade in year."""
         max_year = fields.Date.context_today(self).year + 1
         for rec in self.filtered('trade_in_year'):
             year_str = (rec.trade_in_year or '').strip()
@@ -613,13 +754,35 @@ class AutomobileJobCard(models.Model):
                     max_year,
                 ))
 
+    @api.constrains('has_trade_in', 'trade_in_registration_number')
+    def _check_trade_in_registration_number(self):
+        """Require and validate the Trade-In vehicle Registration Number when Trade-In is enabled."""
+        for rec in self:
+            if not rec.has_trade_in:
+                continue
+            reg = (rec.trade_in_registration_number or '').strip().upper()
+            if not reg:
+                raise ValidationError(_(
+                    'Trade-In Vehicle Registration Number is required when "Customer Has Trade-In" is enabled.'
+                ))
+            if (
+                not re.fullmatch(r'[A-Z0-9][A-Z0-9\-\s]{3,19}', reg)
+                or not (re.search(r'[A-Z]', reg) and re.search(r'[0-9]', reg))
+            ):
+                raise ValidationError(_(
+                    'Please enter a valid Trade-In Registration Number (e.g. KL-07-AB-1234 — 4 to 20 alphanumeric characters containing both letters and numbers). Got: "%s".',
+                    rec.trade_in_registration_number,
+                ))
+
     @api.constrains('discount_requested_pct')
     def _check_discount_requested_pct(self):
+        """Validate constraints on discount requested pct."""
         for rec in self:
             if rec.discount_requested_pct < 0 or rec.discount_requested_pct > 100:
                 raise ValidationError(_('Discount (%) must be between 0 and 100.'))
 
     def _resolve_vehicle_product(self):
+        """Internal helper to resolve vehicle product."""
         self.ensure_one()
         if self.fleet_model_id:
             if (
@@ -636,6 +799,7 @@ class AutomobileJobCard(models.Model):
         return self.env['product.product']
 
     def _get_all_trade_ins(self):
+        """Return all trade ins."""
         self.ensure_one()
         return self.trade_in_ids | self.trade_in_id
 
@@ -647,12 +811,86 @@ class AutomobileJobCard(models.Model):
             return self.env['automobile.trade.in']
         return all_trade_ins.filtered(lambda ti: ti._is_available_for_quotation(order))
 
+    @api.model
+    def default_get(self, fields_list):
+        """Populate defaults from Trade-In record and Customer when created from Trade-In."""
+        res = super().default_get(fields_list)
+        if res.get('trade_in_id'):
+            ti = self.env['automobile.trade.in'].sudo().browse(res['trade_in_id'])
+            if ti.exists():
+                if 'has_trade_in' in fields_list:
+                    res['has_trade_in'] = True
+                if 'partner_id' in fields_list and not res.get('partner_id') and ti.partner_id:
+                    res['partner_id'] = ti.partner_id.id
+                if 'company_id' in fields_list and not res.get('company_id') and ti.company_id:
+                    res['company_id'] = ti.company_id.id
+                if 'trade_in_brand_id' in fields_list and not res.get('trade_in_brand_id') and ti.brand_id:
+                    res['trade_in_brand_id'] = ti.brand_id.id
+                if 'trade_in_brand' in fields_list and not res.get('trade_in_brand') and (ti.brand_id or ti.trade_in_brand):
+                    res['trade_in_brand'] = ti.brand_id.name if ti.brand_id else ti.trade_in_brand
+                if 'trade_in_model' in fields_list and not res.get('trade_in_model') and ti.trade_in_model:
+                    res['trade_in_model'] = ti.trade_in_model
+                if 'trade_in_year' in fields_list and not res.get('trade_in_year') and ti.vehicle_year:
+                    res['trade_in_year'] = ti.vehicle_year
+                if 'trade_in_registration_number' in fields_list and not res.get('trade_in_registration_number') and ti.registration_number:
+                    res['trade_in_registration_number'] = ti.registration_number
+                if 'trade_in_expected_value' in fields_list and not res.get('trade_in_expected_value') and ti.expected_value:
+                    res['trade_in_expected_value'] = ti.expected_value
+                if 'trade_in_inspection_location' in fields_list and not res.get('trade_in_inspection_location') and ti.inspection_location:
+                    res['trade_in_inspection_location'] = ti.inspection_location
+                if 'trade_in_inspection_datetime' in fields_list and not res.get('trade_in_inspection_datetime') and ti.inspection_datetime:
+                    res['trade_in_inspection_datetime'] = ti.inspection_datetime
+        if res.get('partner_id'):
+            partner = self.env['res.partner'].sudo().browse(res['partner_id'])
+            if partner.exists():
+                if 'email_from' in fields_list and not res.get('email_from') and partner.email:
+                    res['email_from'] = partner.email
+                if 'phone' in fields_list and not res.get('phone') and partner.phone:
+                    res['phone'] = partner.phone
+        return res
+
     @api.model_create_multi
     def create(self, vals_list):
+        """Create records with automobile dealership defaults and validations."""
         Model = self.env['fleet.vehicle.model']
         for vals in vals_list:
             if vals.get('discount_requested_pct') and vals.get('state', 'draft') != 'negotiation':
                 raise UserError(_('Discount can only be added in the Negotiation & Customisation stage.'))
+            if vals.get('trade_in_id'):
+                ti = self.env['automobile.trade.in'].sudo().browse(vals['trade_in_id'])
+                if ti.exists():
+                    vals['has_trade_in'] = True
+                    if 'trade_in_ids' not in vals:
+                        vals['trade_in_ids'] = [Command.link(ti.id)]
+                    if not vals.get('partner_id') and ti.partner_id:
+                        vals['partner_id'] = ti.partner_id.id
+                    if not vals.get('company_id') and ti.company_id:
+                        vals['company_id'] = ti.company_id.id
+                    if not vals.get('trade_in_brand_id') and ti.brand_id:
+                        vals['trade_in_brand_id'] = ti.brand_id.id
+                    if not vals.get('trade_in_brand') and (ti.brand_id or ti.trade_in_brand):
+                        vals['trade_in_brand'] = ti.brand_id.name if ti.brand_id else ti.trade_in_brand
+                    if not vals.get('trade_in_model') and ti.trade_in_model:
+                        vals['trade_in_model'] = ti.trade_in_model
+                    if not vals.get('trade_in_year') and ti.vehicle_year:
+                        vals['trade_in_year'] = ti.vehicle_year
+                    if not vals.get('trade_in_registration_number') and ti.registration_number:
+                        vals['trade_in_registration_number'] = ti.registration_number
+                    if not vals.get('trade_in_expected_value') and ti.expected_value:
+                        vals['trade_in_expected_value'] = ti.expected_value
+                    if not vals.get('trade_in_inspection_location') and ti.inspection_location:
+                        vals['trade_in_inspection_location'] = ti.inspection_location
+                    if not vals.get('trade_in_inspection_datetime') and ti.inspection_datetime:
+                        vals['trade_in_inspection_datetime'] = ti.inspection_datetime
+            if vals.get('trade_in_registration_number') and isinstance(vals['trade_in_registration_number'], str):
+                vals['trade_in_registration_number'] = vals['trade_in_registration_number'].strip().upper() or False
+            if vals.get('partner_id'):
+                partner = self.env['res.partner'].sudo().browse(vals['partner_id'])
+                if partner.exists():
+                    if not vals.get('email_from') and partner.email:
+                        vals['email_from'] = partner.email
+                    if not vals.get('phone') and partner.phone:
+                        vals['phone'] = partner.phone
             if vals.get('lead_id'):
                 lead = self.env['crm.lead'].browse(vals['lead_id'])
                 model = lead.fleet_model_id or (lead.vehicle_product_id and lead.vehicle_product_id.fleet_model_id)
@@ -707,10 +945,15 @@ class AutomobileJobCard(models.Model):
                     sync_vals['trade_in_id'] = rec.trade_in_ids[:1].id
                 if sync_vals:
                     super(AutomobileJobCard, rec.with_context(skip_so_sync=True)).write(sync_vals)
+            if rec.trade_in_id and not rec.trade_in_id.job_card_id:
+                rec.trade_in_id.sudo().with_context(skip_state_lock=True).write({'job_card_id': rec.id})
         return records
 
     def write(self, vals):
+        """Update records while enforcing dealership workflow locks and syncs."""
         vals = dict(vals)
+        if 'trade_in_registration_number' in vals and isinstance(vals['trade_in_registration_number'], str):
+            vals['trade_in_registration_number'] = vals['trade_in_registration_number'].strip().upper() or False
         if not self.env.context.get('skip_state_lock'):
             non_system_fields = set(vals) - _JOB_CARD_SYSTEM_WRITE_FIELDS
             if non_system_fields and not self.env.su:
@@ -736,9 +979,11 @@ class AutomobileJobCard(models.Model):
         if not self.env.context.get('skip_trade_in_intake_lock'):
             protected = {
                 'has_trade_in',
+                'trade_in_brand_id',
                 'trade_in_brand',
                 'trade_in_model',
                 'trade_in_year',
+                'trade_in_registration_number',
                 'trade_in_expected_value',
                 'trade_in_inspection_location',
                 'trade_in_inspection_datetime',
@@ -817,6 +1062,7 @@ class AutomobileJobCard(models.Model):
         return res
 
     def _sync_to_active_quotation(self):
+        """Internal helper to sync to active quotation."""
         for rec in self:
             order = rec.active_sale_order_id
             if order and order.state in ('draft', 'sent') and rec.state == 'negotiation':
@@ -824,10 +1070,12 @@ class AutomobileJobCard(models.Model):
 
     @api.ondelete(at_uninstall=False)
     def _unlink_draft_only(self):
+        """Enforce deletion rule: draft only."""
         if any(rec.state != 'draft' for rec in self):
             raise UserError(_('Job Cards cannot be deleted once moved out of Draft status.'))
 
     def action_start_negotiation(self):
+        """Execute workflow action: start negotiation."""
         for rec in self:
             if rec.state != 'draft':
                 raise UserError(_('Only Draft Job Cards can be moved to Negotiation & Customisation.'))
@@ -835,6 +1083,7 @@ class AutomobileJobCard(models.Model):
         return True
 
     def action_create_trade_in_record(self):
+        """Execute workflow action: create trade in record."""
         self.ensure_one()
         if not (
             self.env.user.has_group('automobile_sales.group_automobile_salesperson')
@@ -846,15 +1095,21 @@ class AutomobileJobCard(models.Model):
         if not self.partner_id:
             raise UserError(_('Please select a Customer before creating a Trade-In Inspection.'))
         if not self.trade_in_id:
-            if not (self.trade_in_brand or self.trade_in_model):
+            if not (self.trade_in_brand_id or self.trade_in_brand or self.trade_in_model):
                 raise UserError(_('Please enter the Trade-In Brand and Model before creating the inspection record.'))
+            reg_no = (self.trade_in_registration_number or '').strip().upper()
+            if not reg_no:
+                raise ValidationError(_('Please enter the Trade-In Vehicle Registration Number before creating the inspection record.'))
+            brand_name = (self.trade_in_brand_id.name if self.trade_in_brand_id else (self.trade_in_brand or '')).strip() or False
             trade_in = self.env['automobile.trade.in'].sudo().create({
                 'job_card_id': self.id,
                 'partner_id': self.partner_id.id,
                 'company_id': (self.company_id or self.env.company).id,
-                'trade_in_brand': (self.trade_in_brand or '').strip() or False,
+                'brand_id': self.trade_in_brand_id.id if self.trade_in_brand_id else False,
+                'trade_in_brand': brand_name,
                 'trade_in_model': (self.trade_in_model or '').strip() or False,
                 'vehicle_year': (self.trade_in_year or '').strip() or False,
+                'registration_number': reg_no,
                 'expected_value': self.trade_in_expected_value or 0.0,
                 'inspection_location': self.trade_in_inspection_location,
                 'inspection_datetime': self.trade_in_inspection_datetime or fields.Datetime.now(),
@@ -866,10 +1121,62 @@ class AutomobileJobCard(models.Model):
             })
         return self.action_view_trade_in()
 
-    def _check_quotation_creation_gates(self):
+    def action_create_another_trade_in(self):
+        """Create a new Draft Trade-In record for another vehicle with Customer & Job Card pre-filled."""
         self.ensure_one()
+        if not (
+            self.env.user.has_group('automobile_sales.group_automobile_salesperson')
+            or self.env.user.has_group('automobile_sales.group_automobile_sales_manager')
+            or self.env.user.has_group('automobile_sales.group_trade_in_inspector')
+            or self.env.user.has_group('automobile_sales.group_automobile_admin')
+        ):
+            raise AccessError(_('Only Salesperson, Sales Manager, Trade-In Inspector, or Administrator can create a new Trade-In record.'))
         if not self.partner_id:
-            raise UserError(_('Please select a Customer on Job Card %s before creating a Quotation.', self.name))
+            raise UserError(_('Please select a Customer before creating a Trade-In Inspection.'))
+        all_ti = self.sudo().trade_in_ids | self.sudo().trade_in_id
+        latest_rejected = all_ti.filtered(
+            lambda t: t.state in ('rejected', 'customer_rejected')
+        ).sorted('id', reverse=True)[:1]
+        new_vals = {
+            'company_id': (self.company_id or self.env.company).id,
+            'job_card_id': self.id,
+            'sale_order_id': self.active_sale_order_id.id if self.active_sale_order_id else False,
+            'partner_id': self.partner_id.id,
+            'attempt_number': 1,
+            'state': 'draft',
+        }
+        if latest_rejected:
+            new_vals.update({
+                'inspector_id': latest_rejected.inspector_id.id if latest_rejected.inspector_id else False,
+                'previous_trade_in_id': latest_rejected.id,
+                'previous_trade_in_ids': [Command.set((latest_rejected.previous_trade_in_ids | latest_rejected).ids)],
+            })
+        new_trade_in = self.env['automobile.trade.in'].sudo().with_context(
+            skip_state_lock=True,
+            skip_job_card_vehicle_autofill=True,
+        ).create(new_vals)
+        self.with_context(skip_trade_in_intake_lock=True, skip_state_lock=True).sudo().write({
+            'has_trade_in': True,
+            'trade_in_id': new_trade_in.id,
+            'trade_in_ids': [Command.link(new_trade_in.id)],
+        })
+        self.message_post(body=_(
+            'Created new Draft Trade-In %s for another vehicle (Customer: %s).',
+            new_trade_in.name,
+            self.partner_id.display_name,
+        ))
+        return {
+            'name': _('New Trade-In Evaluation'),
+            'type': 'ir.actions.act_window',
+            'res_model': 'automobile.trade.in',
+            'res_id': new_trade_in.id,
+            'view_mode': 'form',
+        }
+
+    def _check_quotation_creation_gates(self):
+        """Validate constraints on quotation creation gates."""
+        self.ensure_one()
+
         if not self.insurance_line_id:
             raise UserError(_(
                 'Please select an Insurance Policy on the Insurance tab of Job Card %s before creating a Quotation.',
@@ -889,17 +1196,8 @@ class AutomobileJobCard(models.Model):
                 self.insurance_line_id.min_years,
             ))
 
-    def _check_no_existing_active_quotation(self):
-        self.ensure_one()
-        existing = self.sale_order_ids.filtered(lambda o: o.state != 'cancel')
-        if existing:
-            raise UserError(_(
-                'Quotation %s already exists for Job Card %s. You cannot create a new quotation; update the current quotation instead.',
-                ', '.join(existing.mapped('name')),
-                self.name,
-            ))
-
     def _prepare_quotation_vals(self):
+        """Prepare dictionary values for quotation vals."""
         self.ensure_one()
         vehicle_product = self._resolve_vehicle_product()
         eligible_trade_ins = self._get_quotation_trade_ins()
@@ -938,6 +1236,7 @@ class AutomobileJobCard(models.Model):
         return vals
 
     def _prepare_quotation_update_vals(self, order):
+        """Prepare dictionary values for quotation update vals."""
         self.ensure_one()
         vehicle_product = self._resolve_vehicle_product()
         eligible_trade_ins = self._get_quotation_trade_ins(order)
@@ -974,10 +1273,11 @@ class AutomobileJobCard(models.Model):
         return vals
 
     def action_create_quotation(self):
+        """Execute workflow action: create quotation."""
         self.ensure_one()
         if self.state in ('done', 'cancelled'):
             raise UserError(_('Cannot create a Quotation from a Done or Cancelled Job Card.'))
-        self._check_no_existing_active_quotation()
+
         self._check_quotation_creation_gates()
         vehicle_product = self._resolve_vehicle_product()
         if vehicle_product and self.vehicle_product_id != vehicle_product:
@@ -1000,6 +1300,7 @@ class AutomobileJobCard(models.Model):
         }
 
     def action_update_quotation(self):
+        """Execute workflow action: update quotation."""
         self.ensure_one()
         if self.state in ('done', 'cancelled'):
             raise UserError(_('Cannot update a Quotation from a Done or Cancelled Job Card.'))
@@ -1027,6 +1328,7 @@ class AutomobileJobCard(models.Model):
         }
 
     def action_confirm(self):
+        """Execute workflow action: confirm."""
         for rec in self:
             if rec.state != 'quoted':
                 raise UserError(_('Only Job Cards with a Quotation Created can be confirmed.'))
@@ -1035,6 +1337,7 @@ class AutomobileJobCard(models.Model):
         return True
 
     def action_reopen_negotiation(self):
+        """Execute workflow action: reopen negotiation."""
         for rec in self:
             if rec.state not in ('quoted', 'cancelled'):
                 continue
@@ -1049,6 +1352,7 @@ class AutomobileJobCard(models.Model):
         return True
 
     def action_cancel(self):
+        """Execute workflow action: cancel."""
         for rec in self:
             if rec.state == 'done':
                 raise UserError(_('Cannot cancel a Done Job Card.'))
@@ -1056,6 +1360,7 @@ class AutomobileJobCard(models.Model):
         return True
 
     def action_view_lead(self):
+        """Open window action for lead."""
         self.ensure_one()
         return {
             'name': _('CRM Opportunity'),
@@ -1066,8 +1371,10 @@ class AutomobileJobCard(models.Model):
         }
 
     def action_view_trade_in(self):
+        """Open window action for trade in."""
         self.ensure_one()
-        all_trade_ins = self._get_all_trade_ins()
+        all_ids = (self.sudo().trade_in_ids | self.sudo().trade_in_id).ids
+        all_trade_ins = self.env['automobile.trade.in'].search([('id', 'in', all_ids)]) if all_ids else self.env['automobile.trade.in']
         action = {
             'name': _('Trade-In Inspections'),
             'type': 'ir.actions.act_window',
@@ -1087,6 +1394,7 @@ class AutomobileJobCard(models.Model):
         return action
 
     def action_view_test_drives(self):
+        """Open window action for test drives."""
         self.ensure_one()
         return {
             'name': _('Test Drive Appointments'),
@@ -1101,6 +1409,7 @@ class AutomobileJobCard(models.Model):
         }
 
     def action_view_quotations(self):
+        """Open window action for quotations."""
         self.ensure_one()
         action = {
             'name': _('Quotations / Sales Orders'),
@@ -1120,6 +1429,8 @@ class AutomobileJobCard(models.Model):
 
 
 class AutomobileJobCardLine(models.Model):
+    """Job Card Vehicle Customisation / Accessory Line model."""
+
     _name = 'automobile.job.card.line'
     _description = 'Job Card Vehicle Customisation / Accessory Line'
     _order = 'sequence, id'
@@ -1160,6 +1471,7 @@ class AutomobileJobCardLine(models.Model):
     price_unit = fields.Monetary(
         string='Unit Price',
         currency_field='currency_id',
+        help='Unit selling price for this accessory/customisation carried over to the Quotation.',
     )
     price_subtotal = fields.Monetary(
         string='Subtotal',
@@ -1167,15 +1479,20 @@ class AutomobileJobCardLine(models.Model):
         compute='_compute_price_subtotal',
         store=True,
     )
-    notes = fields.Char(string='Customisation / Fitting Notes')
+    notes = fields.Html(
+        string='Customisation / Fitting Notes',
+        help='Specify fitting instructions, color/finish details, or workshop remarks for this accessory.',
+    )
 
     @api.depends('quantity', 'price_unit')
     def _compute_price_subtotal(self):
+        """Compute price subtotal."""
         for line in self:
             line.price_subtotal = (line.quantity or 0.0) * (line.price_unit or 0.0)
 
     @api.constrains('product_id', 'job_card_id')
     def _check_allowed_model_customization(self):
+        """Validate constraints on allowed model customization."""
         for line in self:
             model = line.job_card_id.fleet_model_id or (
                 line.job_card_id.vehicle_product_id and line.job_card_id.vehicle_product_id.fleet_model_id
@@ -1196,6 +1513,7 @@ class AutomobileJobCardLine(models.Model):
 
     @api.constrains('product_id', 'job_card_id')
     def _check_unique_customization_product(self):
+        """Validate constraints on unique customization product."""
         for line in self.filtered(lambda l: l.product_id and l.job_card_id):
             dup = line.job_card_id.customisation_line_ids.filtered(
                 lambda l: l.id != line.id and l.product_id == line.product_id
@@ -1209,6 +1527,7 @@ class AutomobileJobCardLine(models.Model):
 
     @api.onchange('product_id')
     def _onchange_product_id(self):
+        """Update dependent fields when product changes."""
         for line in self:
             if line.product_id:
                 line.name = line.product_id.display_name
@@ -1216,6 +1535,7 @@ class AutomobileJobCardLine(models.Model):
 
     @api.model_create_multi
     def create(self, vals_list):
+        """Create records with automobile dealership defaults and validations."""
         if not self.env.su and not self.env.context.get('skip_state_lock'):
             card_ids = [vals['job_card_id'] for vals in vals_list if vals.get('job_card_id')]
             if card_ids:
@@ -1231,6 +1551,7 @@ class AutomobileJobCardLine(models.Model):
         return lines
 
     def write(self, vals):
+        """Update records while enforcing dealership workflow locks and syncs."""
         if not self.env.su and not self.env.context.get('skip_state_lock'):
             locked_ro = self.mapped('job_card_id').filtered(lambda r: r.state in ('quoted', 'done'))
             if locked_ro:
@@ -1244,6 +1565,7 @@ class AutomobileJobCardLine(models.Model):
         return res
 
     def unlink(self):
+        """Delete records after validating dealership deletion constraints."""
         if not self.env.su and not self.env.context.get('skip_state_lock'):
             locked_ro = self.mapped('job_card_id').filtered(lambda r: r.state in ('quoted', 'done'))
             if locked_ro:

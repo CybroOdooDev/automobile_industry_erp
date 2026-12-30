@@ -1,0 +1,262 @@
+<?xml version="1.0" encoding="utf-8"?>
+<templates xml:space="preserve">
+
+    <t t-name="automobile_sales.DashboardKpiCard">
+        <div t-attf-class="o_auto_kpi_card o_kpi_{{this.props.kpi.color || 'primary'}}"
+             t-on-click="this.onClick"
+             role="button">
+            <div class="o_auto_kpi_label" t-out="this.props.kpi.label"/>
+            <div class="o_auto_kpi_value" t-out="this.props.kpi.value"/>
+            <div t-attf-class="o_auto_kpi_sub o_sub_{{this.props.kpi.sub_direction || 'flat'}}">
+                <span t-if="this.props.kpi.sub_direction === 'up'" class="me-1">&#9650;</span>
+                <span t-elif="this.props.kpi.sub_direction === 'down'" class="me-1">&#9660;</span>
+                <span t-out="this.props.kpi.sub_text"/>
+            </div>
+        </div>
+    </t>
+
+    <t t-name="automobile_sales.DashboardChartCard">
+        <div t-attf-class="o_auto_card {{this.props.extraClass || ''}}">
+            <div class="o_auto_card_title" t-out="this.props.title"/>
+            <t t-if="this.hasData">
+                <div t-if="this.props.chartType === 'doughnut'" class="o_auto_doughnut_wrap">
+                    <div class="o_auto_doughnut_canvas_box">
+                        <canvas t-ref="this.canvasRef"/>
+                    </div>
+                    <ul class="o_auto_doughnut_legend">
+                        <t t-foreach="this.props.payload.items" t-as="item" t-key="item.label">
+                            <li t-on-click="() => this.onLegendClick(item)" role="button">
+                                <span class="o_legend_dot" t-attf-style="background-color: {{item.color}};"/>
+                                <span class="o_legend_label" t-out="item.label"/>
+                                <span class="o_legend_val" t-out="item.count"/>
+                            </li>
+                        </t>
+                    </ul>
+                </div>
+                <div t-else="" class="o_auto_chart_box">
+                    <canvas t-ref="this.canvasRef"/>
+                </div>
+            </t>
+            <div t-else="" class="o_auto_empty_state">
+                <span>No records for this period</span>
+            </div>
+        </div>
+    </t>
+
+    <t t-name="automobile_sales.AutomobileDashboard">
+        <div t-attf-class="o_automobile_dashboard {{this.props.className || ''}}">
+            <div class="o_auto_scroll_body">
+            <!-- Header & Filters -->
+            <div class="o_auto_dash_header">
+                <h1 class="o_auto_dash_title">Dealership Overview</h1>
+                <div class="o_auto_dash_filters">
+                    <label t-if="this.state.data.role.can_crm_sales or this.state.data.role.can_deliveries" class="o_auto_filter_chip">
+                        <span class="o_filter_prefix">Period:</span>
+                        <select class="o_auto_select"
+                                t-att-value="this.state.filters.period"
+                                t-on-change="(ev) => this.onFilterChange('period', ev)">
+                            <t t-foreach="this.periodOptions" t-as="opt" t-key="opt.value">
+                                <option t-att-value="opt.value" t-att-selected="this.state.filters.period === opt.value" t-out="opt.label"/>
+                            </t>
+                        </select>
+                    </label>
+                    <label t-if="this.state.data.role.is_manager and this.state.data.filter_options.salespersons.length" class="o_auto_filter_chip">
+                        <span class="o_filter_prefix">Salesperson:</span>
+                        <select class="o_auto_select"
+                                t-att-value="this.state.filters.salesperson_id"
+                                t-on-change="(ev) => this.onFilterChange('salesperson_id', ev)">
+                            <option value="">All</option>
+                            <t t-foreach="this.state.data.filter_options.salespersons" t-as="sp" t-key="sp.id">
+                                <option t-att-value="sp.id" t-att-selected="this.isFilterSelected('salesperson_id', sp.id)" t-out="sp.name"/>
+                            </t>
+                        </select>
+                    </label>
+                    <label t-if="this.state.data.filter_options.categories.length" class="o_auto_filter_chip">
+                        <span class="o_filter_prefix">Category:</span>
+                        <select class="o_auto_select"
+                                t-att-value="this.state.filters.category_id"
+                                t-on-change="(ev) => this.onFilterChange('category_id', ev)">
+                            <option value="">All</option>
+                            <t t-foreach="this.state.data.filter_options.categories" t-as="cat" t-key="cat.id">
+                                <option t-att-value="cat.id" t-att-selected="this.isFilterSelected('category_id', cat.id)" t-out="cat.name"/>
+                            </t>
+                        </select>
+                    </label>
+                    <label t-if="this.state.data.role.is_manager and this.state.data.filter_options.fleet_models.length" class="o_auto_filter_chip">
+                        <span class="o_filter_prefix">Model:</span>
+                        <select class="o_auto_select"
+                                t-att-value="this.state.filters.vehicle_model_id"
+                                t-on-change="(ev) => this.onFilterChange('vehicle_model_id', ev)">
+                            <option value="">All</option>
+                            <t t-foreach="this.state.data.filter_options.fleet_models" t-as="fm" t-key="fm.id">
+                                <option t-att-value="fm.id" t-att-selected="this.isFilterSelected('vehicle_model_id', fm.id)" t-out="fm.name"/>
+                            </t>
+                        </select>
+                    </label>
+                    <label t-if="this.state.data.role.is_manager and this.state.filters.vehicle_model_id and this.state.data.filter_options.vehicle_variants.length" class="o_auto_filter_chip">
+                        <span class="o_filter_prefix">Variant:</span>
+                        <select class="o_auto_select"
+                                t-att-value="this.state.filters.vehicle_variant_id"
+                                t-on-change="(ev) => this.onFilterChange('vehicle_variant_id', ev)">
+                            <option value="">All</option>
+                            <t t-foreach="this.state.data.filter_options.vehicle_variants" t-as="vv" t-key="vv.id">
+                                <option t-att-value="vv.id" t-att-selected="this.isFilterSelected('vehicle_variant_id', vv.id)" t-out="vv.name"/>
+                            </t>
+                        </select>
+                    </label>
+                </div>
+            </div>
+
+            <!-- Skeleton Loading -->
+            <t t-if="this.state.loading and !this.state.data.kpis.length">
+                <div class="o_auto_grid_12">
+                    <div class="o_span_2 o_auto_skeleton_card" t-foreach="[1,2,3,4,5,6]" t-as="sk" t-key="sk"/>
+                    <div class="o_span_5 o_auto_skeleton_card o_skel_tall"/>
+                    <div class="o_span_4 o_auto_skeleton_card o_skel_tall"/>
+                    <div class="o_span_3 o_auto_skeleton_card o_skel_tall"/>
+                </div>
+            </t>
+
+            <!-- Main Content Grid -->
+            <t t-else="">
+                <div class="o_auto_grid_12">
+                    <!-- Row 1: KPI Cards -->
+                    <t t-foreach="this.state.data.kpis" t-as="kpi" t-key="kpi.key">
+                        <div class="o_span_2">
+                            <DashboardKpiCard kpi="kpi" onDrillDown="(act) => this.openAction(act)"/>
+                        </div>
+                    </t>
+
+                    <!-- Row 2: Trend (5), Funnel (4), Quotation Stages (3) -->
+                    <div t-if="this.state.data.charts.orders_vs_deliveries" class="o_span_5">
+                        <DashboardChartCard title="'Orders vs deliveries (6 months)'"
+                                            chartType="'grouped_bar'"
+                                            payload="this.state.data.charts.orders_vs_deliveries"
+                                            onDrillDown="(act) => this.openAction(act)"/>
+                    </div>
+                    <div t-if="this.state.data.charts.sales_funnel" class="o_span_4">
+                        <DashboardChartCard title="'Sales funnel'"
+                                            chartType="'hbar'"
+                                            payload="this.state.data.charts.sales_funnel"
+                                            onDrillDown="(act) => this.openAction(act)"/>
+                    </div>
+                    <div t-if="this.state.data.charts.quotation_stages" class="o_span_3">
+                        <DashboardChartCard title="'Quotation stages'"
+                                            chartType="'doughnut'"
+                                            payload="this.state.data.charts.quotation_stages"
+                                            onDrillDown="(act) => this.openAction(act)"/>
+                    </div>
+
+                    <!-- Row 3: Delivery Readiness (5), Action Queue (4), PDI Status (3) -->
+                    <div t-if="this.state.data.role.can_crm_sales" class="o_span_5">
+                        <div class="o_auto_card">
+                            <div class="o_auto_card_title">Delivery readiness</div>
+                            <t t-if="this.state.data.delivery_readiness.length">
+                                <div class="table-responsive">
+                                    <table class="o_auto_table">
+                                        <thead>
+                                            <tr>
+                                                <th>Order</th>
+                                                <th t-if="this.readinessCols.show_salesperson">Salesperson</th>
+                                                <th t-if="this.readinessCols.show_pdi">PDI</th>
+                                                <th t-if="this.readinessCols.show_insurance">Insurance</th>
+                                                <th t-if="this.readinessCols.show_rto">RTO</th>
+                                                <th t-if="this.readinessCols.show_rto">Plate</th>
+                                                <th t-if="this.readinessCols.show_rto">RC</th>
+                                                <th t-if="this.readinessCols.show_delivery">Delivery</th>
+                                                <th t-if="this.readinessCols.show_payment">Payment</th>
+                                            </tr>
+                                        </thead>
+                                        <tbody>
+                                            <t t-foreach="this.state.data.delivery_readiness" t-as="row" t-key="row.id">
+                                                <tr t-on-click="() => this.openOrderForm(row.id)" role="button" class="o_auto_row_link">
+                                                    <td class="fw-semibold" t-out="row.name"/>
+                                                    <td t-if="this.readinessCols.show_salesperson" t-out="row.salesperson_name"/>
+                                                    <td t-if="this.readinessCols.show_pdi and row.pdi"><span t-attf-class="o_auto_pill o_pill_{{row.pdi.tone}}" t-out="row.pdi.label"/></td>
+                                                    <td t-if="this.readinessCols.show_insurance and row.insurance"><span t-attf-class="o_auto_pill o_pill_{{row.insurance.tone}}" t-out="row.insurance.label"/></td>
+                                                    <td t-if="this.readinessCols.show_rto and row.rto"><span t-attf-class="o_auto_pill o_pill_{{row.rto.tone}}" t-out="row.rto.label"/></td>
+                                                    <td t-if="this.readinessCols.show_rto and row.plate"><span t-attf-class="o_auto_pill o_pill_{{row.plate.tone}}" t-out="row.plate.label"/></td>
+                                                    <td t-if="this.readinessCols.show_rto and row.rc"><span t-attf-class="o_auto_pill o_pill_{{row.rc.tone}}" t-out="row.rc.label"/></td>
+                                                    <td t-if="this.readinessCols.show_delivery and row.delivery"><span t-attf-class="o_auto_pill o_pill_{{row.delivery.tone}}" t-out="row.delivery.label"/></td>
+                                                    <td t-if="this.readinessCols.show_payment and row.payment"><span t-attf-class="o_auto_pill o_pill_{{row.payment.tone}}" t-out="row.payment.label"/></td>
+                                                </tr>
+                                            </t>
+                                        </tbody>
+                                    </table>
+                                </div>
+                            </t>
+                            <div t-else="" class="o_auto_empty_state">
+                                <span>No pending vehicle deliveries</span>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div t-if="this.state.data.action_queue.length" class="o_span_4">
+                        <div class="o_auto_card">
+                            <div class="o_auto_card_title">Action queue</div>
+                            <div class="table-responsive">
+                                <table class="o_auto_table">
+                                    <thead>
+                                        <tr>
+                                            <th>Waiting on</th>
+                                            <th>Item</th>
+                                            <th class="text-end">Count</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        <t t-foreach="this.state.data.action_queue" t-as="q" t-key="q_index">
+                                            <tr t-on-click="() => this.openAction(q.action)" role="button" class="o_auto_row_link">
+                                                <td class="fw-medium" t-out="q.waiting_on"/>
+                                                <td t-out="q.item"/>
+                                                <td class="text-end">
+                                                    <span t-attf-class="o_auto_count_badge o_badge_{{q.severity}}" t-out="q.count"/>
+                                                </td>
+                                            </tr>
+                                        </t>
+                                    </tbody>
+                                </table>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div t-if="this.state.data.charts.pdi_status" class="o_span_3">
+                        <DashboardChartCard title="'PDI status'"
+                                            chartType="'doughnut'"
+                                            payload="this.state.data.charts.pdi_status"
+                                            onDrillDown="(act) => this.openAction(act)"/>
+                    </div>
+
+                    <!-- Row 4: RTO Pipeline (4), Vehicle Stock (4), Orders by Salesperson (4) -->
+                    <div t-if="this.state.data.charts.rto_pipeline" class="o_span_4">
+                        <DashboardChartCard title="'RTO registration pipeline'"
+                                            chartType="'hbar'"
+                                            payload="this.state.data.charts.rto_pipeline"
+                                            onDrillDown="(act) => this.openAction(act)"/>
+                    </div>
+                    <div t-if="this.state.data.charts.stock_by_category" class="o_span_4">
+                        <DashboardChartCard title="'Vehicle stock by category'"
+                                            chartType="'hbar'"
+                                            payload="this.state.data.charts.stock_by_category"
+                                            onDrillDown="(act) => this.openAction(act)"/>
+                    </div>
+                    <div t-if="this.state.data.charts.orders_by_salesperson" class="o_span_4">
+                        <DashboardChartCard title="'Orders by salesperson'"
+                                            chartType="'hbar'"
+                                            payload="this.state.data.charts.orders_by_salesperson"
+                                            onDrillDown="(act) => this.openAction(act)"/>
+                    </div>
+
+                    <!-- Role-specific Trade-In chart when Trade Employee / Inspector is viewing -->
+                    <div t-if="this.state.data.charts.trade_in_by_state" class="o_span_6">
+                        <DashboardChartCard title="'Trade-In evaluations by stage'"
+                                            chartType="'hbar'"
+                                            payload="this.state.data.charts.trade_in_by_state"
+                                            onDrillDown="(act) => this.openAction(act)"/>
+                    </div>
+                </div>
+            </t>
+            </div>
+        </div>
+    </t>
+
+</templates>

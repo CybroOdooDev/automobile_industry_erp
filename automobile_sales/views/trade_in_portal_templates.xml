@@ -76,7 +76,7 @@
                                                    value="extra_trade_in"
                                                    t-att-checked="'checked' if followup_action == 'extra_trade_in' else None"/>
                                             <label class="form-check-label" for="followup_extra_trade_in">
-                                                <strong>Request an Extra Trade-In</strong> — Schedule a phone call with our Trade-In Inspector to discuss trading in another/additional vehicle.
+                                                <strong>Trade In Another Vehicle</strong> — Create a new Trade-In record linked to your Job Card and schedule a call with our Trade-In Inspector to evaluate another vehicle.
                                             </label>
                                         </div>
                                     </div>

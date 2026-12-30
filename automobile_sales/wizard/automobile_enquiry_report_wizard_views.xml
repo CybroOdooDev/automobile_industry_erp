@@ -7,14 +7,16 @@
             <form string="Customer Enquiry Report">
                 <group>
                     <group string="Date &amp; Company">
+                        <field name="company_id" groups="base.group_multi_company" options="{'no_create': True}"/>
+                        <field name="user_id" options="{'no_create': True}"/>
                         <field name="date_from"/>
                         <field name="date_to"/>
-                        <field name="company_id" groups="base.group_multi_company" options="{'no_create': True}"/>
                     </group>
                     <group string="Enquiry Filters">
                         <field name="partner_id" options="{'no_create': True}"/>
-                        <field name="user_id" options="{'no_create': True}"/>
                         <field name="stage_id" options="{'no_create': True}"/>
+                        <field name="vehicle_model_id" options="{'no_create': True, 'no_open': True}"/>
+                        <field name="vehicle_variant_id" invisible="not vehicle_model_id" options="{'no_create': True, 'no_open': True}"/>
                     </group>
                 </group>
                 <footer>

@@ -7,7 +7,10 @@ from odoo.tools import consteq
 
 class AutomobileQuotationController(http.Controller):
 
+    """Automobilequotationcontroller component."""
+
     def _resolve_order(self, order_id, token):
+        """Internal helper to resolve order."""
         order = request.env['sale.order'].sudo().browse(order_id)
         if not order.exists() or not token or not order.quotation_decision_token:
             return None
@@ -20,6 +23,7 @@ class AutomobileQuotationController(http.Controller):
         '/automobile/quotation/<int:order_id>/accept/<string:token>',
     ], type='http', auth='public', website=False)
     def quotation_accept(self, order_id, token=None, **kwargs):
+        """Handle quotation accept."""
         order = self._resolve_order(order_id, token)
         if not order:
             return request.render('automobile_sales.quotation_portal_response', {
@@ -29,24 +33,36 @@ class AutomobileQuotationController(http.Controller):
                 'title': _('Invalid or Expired Link'),
                 'message': _('We could not verify this quotation link. Please contact the dealership.'),
             })
-        if order.state in ('draft', 'sent') and order.manager_approval_state == 'approved' and order.customer_approval_state == 'pending':
-            order.action_customer_accept_quotation()
-            title = _('Quotation Accepted')
-            message = _(
-                'Thank you! You have accepted Quotation %s for a total of %s %s. Our dealership team will now proceed to confirm your order.',
-                order.name,
-                f'{order.amount_total:,.2f}',
-                order.currency_id.name or '',
-            )
-        elif order.customer_approval_state == 'accepted' or order.state == 'sale':
+        if order.state in ('draft', 'sent', 'sale') and order.manager_approval_state == 'approved' and order.customer_approval_state == 'pending':
+            is_revision = order.state == 'sale'
+            order.with_context(from_customer_portal=True).action_customer_accept_quotation()
+            if is_revision:
+                title = _('Revised Sales Order Accepted')
+                message = _(
+                    'Thank you! You have accepted the revised Sales Order %s for a total of %s %s. Our dealership team will now proceed with invoicing.',
+                    order.name,
+                    f'{order.amount_total:,.2f}',
+                    order.currency_id.name or '',
+                )
+            else:
+                title = _('Quotation Accepted')
+                message = _(
+                    'Thank you! You have accepted Quotation %s for a total of %s %s. Our dealership team will now proceed to confirm your order.',
+                    order.name,
+                    f'{order.amount_total:,.2f}',
+                    order.currency_id.name or '',
+                )
+        elif order.customer_approval_state == 'accepted':
             title = _('Already Accepted')
-            message = _('Quotation %s has already been accepted.', order.name)
+            doc_label = _('Sales Order') if order.state == 'sale' else _('Quotation')
+            message = _('%s %s has already been accepted.', doc_label, order.name)
         else:
             title = _('Decision Already Recorded')
-            message = _('Quotation %s is no longer awaiting customer response.', order.name)
+            doc_label = _('Sales Order') if order.state == 'sale' else _('Quotation')
+            message = _('%s %s is no longer awaiting customer response.', doc_label, order.name)
         return request.render('automobile_sales.quotation_portal_response', {
             'valid': True,
-            'accepted': order.customer_approval_state == 'accepted' or order.state == 'sale',
+            'accepted': order.customer_approval_state == 'accepted',
             'order': order,
             'title': title,
             'message': message,
@@ -58,6 +74,7 @@ class AutomobileQuotationController(http.Controller):
         '/automobile/quotation/<int:order_id>/reject/<string:token>',
     ], type='http', auth='public', website=False, methods=['GET', 'POST'])
     def quotation_reject(self, order_id, token=None, **kwargs):
+        """Handle quotation reject."""
         order = self._resolve_order(order_id, token)
         if not order:
             return request.render('automobile_sales.quotation_portal_response', {
@@ -69,18 +86,19 @@ class AutomobileQuotationController(http.Controller):
             })
 
         awaiting = (
-            order.state in ('draft', 'sent')
+            order.state in ('draft', 'sent', 'sale')
             and order.manager_approval_state == 'approved'
             and order.customer_approval_state == 'pending'
         )
+        doc_label = _('Revised Sales Order') if order.state == 'sale' else _('Quotation')
         if request.httprequest.method == 'POST':
             if not awaiting:
                 return request.render('automobile_sales.quotation_portal_response', {
                     'valid': True,
-                    'accepted': order.customer_approval_state == 'accepted' or order.state == 'sale',
+                    'accepted': order.customer_approval_state == 'accepted',
                     'order': order,
                     'title': _('Decision Already Recorded'),
-                    'message': _('Quotation %s is no longer awaiting customer response.', order.name),
+                    'message': _('%s %s is no longer awaiting customer response.', doc_label, order.name),
                     'rejection_reason': order.customer_rejection_reason,
                 })
             reason = (kwargs.get('reason') or '').strip()
@@ -88,16 +106,17 @@ class AutomobileQuotationController(http.Controller):
                 return request.render('automobile_sales.quotation_portal_reject_form', {
                     'order': order,
                     'token': token,
-                    'error': _('Please enter a reason for rejecting this quotation.'),
+                    'error': _('Please enter a reason for rejecting this order.'),
                 })
-            order.action_customer_reject_quotation(reason=reason)
+            order.with_context(from_customer_portal=True).action_customer_reject_quotation(reason=reason)
             return request.render('automobile_sales.quotation_portal_response', {
                 'valid': True,
                 'accepted': False,
                 'order': order,
-                'title': _('Quotation Rejected'),
+                'title': _('Revised Sales Order Rejected') if order.state == 'sale' else _('Quotation Rejected'),
                 'message': _(
-                    'Your rejection for Quotation %s has been recorded. Our sales advisor will review your feedback and follow up with a revised quotation.',
+                    'Your rejection for %s %s has been recorded. Our sales advisor will review your feedback and follow up with you.',
+                    doc_label,
                     order.name,
                 ),
                 'rejection_reason': reason,
@@ -112,13 +131,13 @@ class AutomobileQuotationController(http.Controller):
 
         if order.customer_approval_state == 'rejected':
             title = _('Already Rejected')
-            message = _('Your rejection for Quotation %s has already been recorded.', order.name)
+            message = _('Your rejection for %s %s has already been recorded.', doc_label, order.name)
         else:
             title = _('Decision Already Recorded')
-            message = _('Quotation %s is no longer awaiting customer response.', order.name)
+            message = _('%s %s is no longer awaiting customer response.', doc_label, order.name)
         return request.render('automobile_sales.quotation_portal_response', {
             'valid': True,
-            'accepted': order.customer_approval_state == 'accepted' or order.state == 'sale',
+            'accepted': order.customer_approval_state == 'accepted',
             'order': order,
             'title': title,
             'message': message,

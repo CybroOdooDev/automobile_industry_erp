@@ -15,18 +15,35 @@ class AutomobileTradeInReportWizard(models.TransientModel):
     _report_xmlid = 'automobile_sales.action_report_automobile_trade_in'
     _report_file_prefix = 'trade_in_report'
 
-    partner_id = fields.Many2one('res.partner', string='Customer')
-    trade_in_brand = fields.Char(string='Trade-In Brand')
+    partner_id = fields.Many2one(
+        'res.partner',
+        string='Customer',
+        domain=lambda self: self._get_existing_record_domain('automobile_trade_in', 'partner_id'),
+    )
+    brand_id = fields.Many2one(
+        'fleet.vehicle.model.brand',
+        string='Manufacturer',
+        domain=lambda self: self._get_existing_record_domain('automobile_trade_in', 'brand_id'),
+    )
+    trade_in_brand = fields.Char(string='Manufacturer Name')
     trade_in_model = fields.Char(string='Trade-In Model')
     trade_employee_id = fields.Many2one(
         'res.users',
         string='Appraiser (Trade Employee)',
-        domain="[('share', '=', False)]",
+        domain=lambda self: self._get_group_user_domain(
+            'automobile_sales.group_trade_employee',
+            table_sql='automobile_trade_in',
+            col_sql='trade_employee_id',
+        ),
     )
     inspector_id = fields.Many2one(
         'res.users',
         string='Trade-In Inspector',
-        domain="[('share', '=', False)]",
+        domain=lambda self: self._get_group_user_domain(
+            'automobile_sales.group_trade_in_inspector',
+            table_sql='automobile_trade_in',
+            col_sql='inspector_id',
+        ),
     )
     state = fields.Selection(
         selection=[
@@ -44,10 +61,13 @@ class AutomobileTradeInReportWizard(models.TransientModel):
     )
 
     def _get_specific_filename_parts(self):
+        """Return specific filename parts."""
         parts = []
         if self.partner_id:
             parts.append(self.partner_id.name)
-        if self.trade_in_brand:
+        if self.brand_id:
+            parts.append(self.brand_id.name)
+        elif self.trade_in_brand:
             parts.append(self.trade_in_brand)
         if self.trade_in_model:
             parts.append(self.trade_in_model)
@@ -60,6 +80,7 @@ class AutomobileTradeInReportWizard(models.TransientModel):
         return parts
 
     def _get_sql_parts(self):
+        """Return sql parts."""
         select_sql = """
             SELECT
                 ti.id,
@@ -102,11 +123,15 @@ class AutomobileTradeInReportWizard(models.TransientModel):
             where_clauses.append('ti.partner_id = %s')
             params.append(self.partner_id.id)
             filters.append([_('Customer'), self.partner_id.display_name])
-        if self.trade_in_brand:
+        if self.brand_id:
+            where_clauses.append('(ti.brand_id = %s OR ti.trade_in_brand ILIKE %s)')
+            params.extend([self.brand_id.id, f'%{self.brand_id.name}%'])
+            filters.append([_('Manufacturer'), self.brand_id.name])
+        elif self.trade_in_brand:
             brand = self.trade_in_brand.strip()
             where_clauses.append('ti.trade_in_brand ILIKE %s')
             params.append(f'%{brand}%')
-            filters.append([_('Brand'), brand])
+            filters.append([_('Manufacturer'), brand])
         if self.trade_in_model:
             model = self.trade_in_model.strip()
             where_clauses.append('ti.trade_in_model ILIKE %s')
@@ -128,6 +153,7 @@ class AutomobileTradeInReportWizard(models.TransientModel):
         return select_sql, from_sql, where_clauses, params, 'COALESCE(ti.inspection_datetime, ti.create_date) DESC, ti.id DESC', filters
 
     def _get_columns(self):
+        """Return columns."""
         return [
             {'label': _('Reference'), 'type': 'text', 'align': 'left'},
             {'label': _('Inspection Date'), 'type': 'date', 'align': 'center'},
@@ -144,12 +170,14 @@ class AutomobileTradeInReportWizard(models.TransientModel):
 
     @staticmethod
     def _format_trade_vehicle(brand, model, year):
+        """Internal helper to format trade vehicle."""
         name = ' '.join(part for part in (brand, model) if part)
         if year and name:
             return f'{name} ({year})'
         return name or year or '-'
 
     def _build_rows_from_sql(self, sql_rows, currency):
+        """Internal helper to build rows from sql."""
         raw_rows = []
         display_rows = []
         tot_expected = 0.0

@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="automobile_service_job_card_credit_release_view_form" model="ir.ui.view">
+        <field name="name">automobile.service.job.card.credit.release.view.form</field>
+        <field name="model">automobile.service.job.card.credit.release</field>
+        <field name="arch" type="xml">
+            <form string="Authorize Credit Release">
+                <group>
+                    <field name="job_card_id" readonly="1"/>
+                    <field name="reason" placeholder="Provide credit approval reference or payment commitment..."/>
+                </group>
+                <footer>
+                    <button name="action_confirm" string="Authorize Credit Release" type="object" class="btn-primary"/>
+                    <button string="Cancel" class="btn-secondary" special="cancel"/>
+                </footer>
+            </form>
+        </field>
+    </record>
+</odoo>

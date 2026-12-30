@@ -4,6 +4,8 @@ from odoo.exceptions import ValidationError
 
 
 class FleetVehicleModelCategory(models.Model):
+    """Automobile dealership extensions for fleet.vehicle.model.category."""
+
     _inherit = 'fleet.vehicle.model.category'
 
     seats = fields.Integer(
@@ -25,6 +27,7 @@ class FleetVehicleModelCategory(models.Model):
 
     @api.constrains('seats', 'doors')
     def _check_non_negative_capacity(self):
+        """Validate constraints on non negative capacity."""
         for category in self:
             if category.seats < 0:
                 raise ValidationError(_('Seating Capacity cannot be negative.'))

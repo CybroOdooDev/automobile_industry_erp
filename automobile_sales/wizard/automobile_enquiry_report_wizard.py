@@ -1,13 +1,13 @@
 # -*- coding: utf-8 -*-
 
-from odoo import fields, models, _
+from odoo import api, fields, models, _
 
 
 class AutomobileEnquiryReportWizard(models.TransientModel):
     """Wizard for generating Customer Enquiry PDF and Excel reports via SQL."""
 
     _name = 'automobile.enquiry.report.wizard'
-    _inherit = ['automobile.report.wizard.mixin']
+    _inherit = ['automobile.report.wizard.mixin', 'automobile.vehicle.report.filter.mixin']
     _description = 'Customer Enquiry Report Wizard'
 
     _target_model_name = 'crm.lead'
@@ -15,15 +15,48 @@ class AutomobileEnquiryReportWizard(models.TransientModel):
     _report_xmlid = 'automobile_sales.action_report_automobile_enquiry'
     _report_file_prefix = 'customer_enquiry_report'
 
-    partner_id = fields.Many2one('res.partner', string='Customer')
+    partner_id = fields.Many2one(
+        'res.partner',
+        string='Customer',
+        domain=lambda self: self._get_existing_record_domain(
+            'crm_lead', 'partner_id', extra_where='active IS TRUE', allow_false_company=True,
+        ),
+    )
     user_id = fields.Many2one(
         'res.users',
         string='Salesperson',
-        domain="[('share', '=', False)]",
+        domain=lambda self: self._get_group_user_domain(
+            'automobile_sales.group_automobile_salesperson',
+            table_sql='crm_lead',
+            col_sql='user_id',
+            extra_where='active IS TRUE',
+            allow_false_company=True,
+        ),
     )
-    stage_id = fields.Many2one('crm.stage', string='Stage')
+    stage_id = fields.Many2one(
+        'crm.stage',
+        string='Stage',
+        domain=lambda self: self._get_existing_record_domain(
+            'crm_lead', 'stage_id', extra_where='active IS TRUE', allow_false_company=True,
+        ),
+    )
+
+    @api.model
+    def _get_vehicle_filter_source(self):
+        return (
+            "crm_lead l "
+            "LEFT JOIN fleet_vehicle_model fvm ON fvm.id = l.fleet_model_id "
+            "LEFT JOIN product_product pp ON pp.id = l.vehicle_product_id "
+            "LEFT JOIN fleet_vehicle_model fvm_p ON fvm_p.id = pp.fleet_model_id",
+            ('l.parent_fleet_model_id', 'fvm.parent_model', 'l.fleet_model_id', 'fvm_p.parent_model'),
+            ('l.fleet_model_id', 'pp.fleet_model_id'),
+            'l.active IS TRUE',
+            'l.company_id',
+            True,
+        )
 
     def _get_specific_filename_parts(self):
+        """Return specific filename parts."""
         parts = []
         if self.partner_id:
             parts.append(self.partner_id.name)
@@ -34,6 +67,7 @@ class AutomobileEnquiryReportWizard(models.TransientModel):
         return parts
 
     def _get_sql_parts(self):
+        """Return sql parts."""
         lang = self._sql_lang()
         select_sql = """
             SELECT
@@ -82,10 +116,18 @@ class AutomobileEnquiryReportWizard(models.TransientModel):
             where_clauses.append('l.stage_id = %s')
             params.append(self.stage_id.id)
             filters.append([_('Stage'), self.stage_id.name])
+        self._add_sql_vehicle_filter(
+            where_clauses,
+            params,
+            filters,
+            model_cols=('l.parent_fleet_model_id', 'fvm.parent_model', 'l.fleet_model_id'),
+            variant_cols=('l.fleet_model_id', 'pp.fleet_model_id'),
+        )
         self._add_sql_company_filter(where_clauses, params, filters, 'l.company_id', allow_false=True)
         return select_sql, from_sql, where_clauses, params, 'l.create_date DESC, l.id DESC', filters
 
     def _get_columns(self):
+        """Return columns."""
         return [
             {'label': _('Enquiry'), 'type': 'text', 'align': 'left'},
             {'label': _('Date'), 'type': 'date', 'align': 'center'},
@@ -100,6 +142,7 @@ class AutomobileEnquiryReportWizard(models.TransientModel):
         ]
 
     def _build_rows_from_sql(self, sql_rows, currency):
+        """Internal helper to build rows from sql."""
         raw_rows = []
         display_rows = []
         tot_price = 0.0

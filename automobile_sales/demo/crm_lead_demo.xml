@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <data noupdate="1">
+        <!-- Demo CRM Opportunities -->
+        <record id="demo_lead_arjun" model="crm.lead">
+            <field name="name">Arjun Mehta - Honda City ZX e:HEV</field>
+            <field name="type">opportunity</field>
+            <field name="partner_id" ref="demo_customer_arjun"/>
+            <field name="email_from">arjun.mehta@customer.example.com</field>
+            <field name="phone">+91-9811122334</field>
+            <field name="user_id" ref="demo_user_salesperson"/>
+            <field name="parent_fleet_model_id" ref="demo_model_city_parent"/>
+            <field name="fleet_model_id" ref="demo_model_city_zx"/>
+            <field name="customer_budget">1800000.0</field>
+            <field name="expected_revenue">1750000.0</field>
+        </record>
+
+        <record id="demo_lead_priya" model="crm.lead">
+            <field name="name">Priya Nair - Hyundai Creta SX(O)</field>
+            <field name="type">opportunity</field>
+            <field name="partner_id" ref="demo_customer_priya"/>
+            <field name="email_from">priya.nair@customer.example.com</field>
+            <field name="phone">+91-9822233445</field>
+            <field name="user_id" ref="demo_user_salesperson"/>
+            <field name="parent_fleet_model_id" ref="demo_model_creta_parent"/>
+            <field name="fleet_model_id" ref="demo_model_creta_sx"/>
+            <field name="customer_budget">1950000.0</field>
+            <field name="expected_revenue">1890000.0</field>
+        </record>
+
+        <record id="demo_lead_rahul" model="crm.lead">
+            <field name="name">Rahul Sharma - Honda City VX CVT</field>
+            <field name="type">opportunity</field>
+            <field name="partner_id" ref="demo_customer_rahul"/>
+            <field name="email_from">rahul.sharma@customer.example.com</field>
+            <field name="phone">+91-9833344556</field>
+            <field name="user_id" ref="demo_user_salesperson"/>
+            <field name="parent_fleet_model_id" ref="demo_model_city_parent"/>
+            <field name="fleet_model_id" ref="demo_model_city_vx"/>
+            <field name="customer_budget">1500000.0</field>
+            <field name="expected_revenue">1450000.0</field>
+        </record>
+    </data>
+</odoo>

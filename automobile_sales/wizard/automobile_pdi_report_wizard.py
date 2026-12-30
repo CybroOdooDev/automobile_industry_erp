@@ -1,13 +1,13 @@
 # -*- coding: utf-8 -*-
 
-from odoo import fields, models, _
+from odoo import api, fields, models, _
 
 
 class AutomobilePdiReportWizard(models.TransientModel):
     """Wizard for generating Pre-Delivery Inspection (PDI) PDF and Excel reports via SQL."""
 
     _name = 'automobile.pdi.report.wizard'
-    _inherit = ['automobile.report.wizard.mixin']
+    _inherit = ['automobile.report.wizard.mixin', 'automobile.vehicle.report.filter.mixin']
     _description = 'PDI Report Wizard'
 
     _target_model_name = 'automobile.pdi'
@@ -15,20 +15,33 @@ class AutomobilePdiReportWizard(models.TransientModel):
     _report_xmlid = 'automobile_sales.action_report_automobile_pdi'
     _report_file_prefix = 'pdi_report'
 
-    partner_id = fields.Many2one('res.partner', string='Customer')
+    partner_id = fields.Many2one(
+        'res.partner',
+        string='Customer',
+        domain=lambda self: self._get_existing_record_domain('automobile_pdi', 'partner_id'),
+    )
     quality_user_id = fields.Many2one(
         'res.users',
         string='Assigned Inspection Employee',
-        domain="[('share', '=', False)]",
+        domain=lambda self: self._get_group_user_domain(
+            'automobile_sales.group_quality_team',
+            table_sql='automobile_pdi',
+            col_sql='quality_user_id',
+        ),
     )
     inspector_id = fields.Many2one(
         'res.users',
         string='Quality Inspector',
-        domain="[('share', '=', False)]",
+        domain=lambda self: self._get_group_user_domain(
+            'automobile_sales.group_quality_inspector',
+            table_sql='automobile_pdi',
+            col_sql='inspector_id',
+        ),
     )
     state = fields.Selection(
         selection=[
             ('draft', 'Draft'),
+            ('assigned', 'Assigned'),
             ('in_progress', 'In Progress'),
             ('submitted', 'Submitted to Quality Inspector'),
             ('passed', 'PDI Passed'),
@@ -37,7 +50,23 @@ class AutomobilePdiReportWizard(models.TransientModel):
         string='PDI Status',
     )
 
+    @api.model
+    def _get_vehicle_filter_source(self):
+        return (
+            "automobile_pdi pdi "
+            "LEFT JOIN sale_order so ON so.id = pdi.sale_order_id "
+            "LEFT JOIN fleet_vehicle fv ON fv.id = pdi.fleet_vehicle_id "
+            "LEFT JOIN product_product pp ON pp.id = pdi.vehicle_product_id "
+            "LEFT JOIN fleet_vehicle_model fvm ON fvm.id = COALESCE(pdi.fleet_model_id, fv.model_id, so.fleet_model_id, pp.fleet_model_id)",
+            ('so.parent_fleet_model_id', 'fv.parent_model_id', 'fvm.parent_model', 'fvm.id'),
+            ('fvm.id', 'pp.fleet_model_id'),
+            None,
+            'pdi.company_id',
+            False,
+        )
+
     def _get_specific_filename_parts(self):
+        """Return specific filename parts."""
         parts = []
         if self.partner_id:
             parts.append(self.partner_id.name)
@@ -50,6 +79,7 @@ class AutomobilePdiReportWizard(models.TransientModel):
         return parts
 
     def _get_sql_parts(self):
+        """Return sql parts."""
         lang = self._sql_lang()
         select_sql = """
             SELECT
@@ -74,6 +104,7 @@ class AutomobilePdiReportWizard(models.TransientModel):
             LEFT JOIN product_template pt ON pt.id = pp.product_tmpl_id
             {self._variant_join_sql('pp')}
             LEFT JOIN fleet_vehicle fv ON fv.id = pdi.fleet_vehicle_id
+            LEFT JOIN fleet_vehicle_model fvm ON fvm.id = COALESCE(pdi.fleet_model_id, fv.model_id, so.fleet_model_id)
             LEFT JOIN res_users emp ON emp.id = pdi.quality_user_id
             LEFT JOIN res_partner emp_p ON emp_p.id = emp.partner_id
             LEFT JOIN res_users insp ON insp.id = pdi.inspector_id
@@ -106,10 +137,18 @@ class AutomobilePdiReportWizard(models.TransientModel):
             where_clauses.append('pdi.state = %s')
             params.append(self.state)
             filters.append([_('Status'), self._selection_label('automobile.pdi', 'state', self.state)])
+        self._add_sql_vehicle_filter(
+            where_clauses,
+            params,
+            filters,
+            model_cols=('so.parent_fleet_model_id', 'fv.parent_model_id', 'fvm.parent_model', 'fvm.id'),
+            variant_cols=('fvm.id', 'pp.fleet_model_id'),
+        )
         self._add_sql_company_filter(where_clauses, params, filters, 'pdi.company_id')
         return select_sql, from_sql, where_clauses, params, 'COALESCE(pdi.inspection_date, pdi.create_date) DESC, pdi.id DESC', filters
 
     def _get_columns(self):
+        """Return columns."""
         return [
             {'label': _('PDI Ref'), 'type': 'text', 'align': 'left'},
             {'label': _('Inspection Date'), 'type': 'date', 'align': 'center'},
@@ -124,6 +163,7 @@ class AutomobilePdiReportWizard(models.TransientModel):
         ]
 
     def _build_rows_from_sql(self, sql_rows, currency):
+        """Internal helper to build rows from sql."""
         raw_rows = []
         display_rows = []
         passed_count = 0
