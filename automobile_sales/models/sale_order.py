@@ -1866,9 +1866,12 @@ class SaleOrder(models.Model):
         return vals
 
     def _ensure_post_confirmation_records(self, picking=None):
-        """Ensure PDI, Insurance Policy, RTO Registration, and Delivery cross-links exist once a Fleet Vehicle is allotted."""
+        """Ensure PDI Checklist and Delivery cross-links exist once a Fleet Vehicle is allotted.
+
+        Insurance Policy, RTO Registration, and Customisation Repair Order are only created
+        after PDI is marked PASSED, taking the Fleet Vehicle from the passed PDI.
+        """
         Pdi = self.env['automobile.pdi'].sudo()
-        Rto = self.env['automobile.rto.registration'].sudo()
         for order in self:
             if not order.is_automobile_order or order.state != 'sale':
                 continue
@@ -1876,13 +1879,14 @@ class SaleOrder(models.Model):
             if not vehicle:
                 # Wait until Inventory Manager allots a Showroom Stock vehicle
                 continue
-            out_picking = picking or order.picking_ids.filtered(
+            out_pickings = order.picking_ids.filtered(
                 lambda p: p.picking_type_code == 'outgoing' and p.state != 'cancel'
-            )[:1]
+            )
+            out_picking = picking or out_pickings[:1]
 
             created_items = []
 
-            # 1. PDI Checklist
+            # 1. PDI Checklist (always initialized first after vehicle allotment)
             pdi = order.pdi_id
             if not pdi:
                 default_insp = Pdi._resolve_default_inspector()
@@ -1895,25 +1899,83 @@ class SaleOrder(models.Model):
                 })
                 order.sudo().write({'pdi_id': pdi.id})
                 created_items.append(_('PDI Checklist (%s)', pdi.name))
-            else:
+            elif pdi.state not in ('failed', 'passed'):
                 updates = {}
-                if out_picking and not pdi.picking_id:
+                if out_picking and pdi.picking_id != out_picking:
                     updates['picking_id'] = out_picking.id
                 if vehicle and pdi.fleet_vehicle_id != vehicle:
                     updates['fleet_vehicle_id'] = vehicle.id
                 if updates:
                     pdi.with_context(skip_state_lock=True).write(updates)
 
-            # 2. Insurance Policy
-            had_policy = bool(order.insurance_policy_id)
+            # 2. Cross-link Delivery Order(s) to the allotted Fleet Vehicle & PDI
+            open_out_pickings = (out_pickings | (out_picking if out_picking else self.env['stock.picking'])).filtered(
+                lambda p: p.state not in ('done', 'cancel')
+            )
+            for pk in open_out_pickings:
+                if pk.fleet_vehicle_id != vehicle:
+                    pk.sudo().write({'fleet_vehicle_id': vehicle.id})
+            if out_picking and created_items:
+                created_items.append(_('Delivery Order (%s)', out_picking.name))
+
+            if created_items:
+                order.sudo().message_post(body=_(
+                    'Post-allotment records initialized for Fleet Vehicle %s (Chassis/VIN: %s): %s. '
+                    'Pass the PDI Checklist to automatically create Insurance Policy, RTO Registration, and Customisation Repair (if applicable).',
+                    vehicle.display_name,
+                    vehicle.vin_sn or '-',
+                    ', '.join(created_items),
+                ))
+
+            # 3. Only create Insurance, RTO & Customisation once PDI is Passed
+            if pdi and pdi.state == 'passed':
+                order.sudo()._ensure_post_pdi_passed_records(
+                    pdi=pdi,
+                    vehicle=pdi.fleet_vehicle_id or vehicle,
+                    picking=out_picking,
+                )
+        return True
+
+    def _ensure_post_pdi_passed_records(self, pdi=None, vehicle=None, picking=None):
+        """Create/sync Insurance Policy, RTO Registration, and Customisation Repair using the passed PDI's Fleet Vehicle."""
+        Rto = self.env['automobile.rto.registration'].sudo()
+        for order in self:
+            if not order.is_automobile_order or order.state != 'sale':
+                continue
+            passed_pdi = pdi or order.pdi_id
+            if not passed_pdi or passed_pdi.state != 'passed':
+                continue
+            passed_vehicle = passed_pdi.fleet_vehicle_id or vehicle or order.fleet_vehicle_id
+            if not passed_vehicle:
+                continue
+
+            # Ensure Sales Order, Delivery Order(s), and Fleet Vehicle all reference the passed PDI's vehicle
+            if order.fleet_vehicle_id != passed_vehicle:
+                order.sudo().write({'fleet_vehicle_id': passed_vehicle.id})
+            order.sudo()._assign_or_create_fleet_unit()
+
+            out_pickings = order.picking_ids.filtered(
+                lambda p: p.picking_type_code == 'outgoing' and p.state != 'cancel'
+            )
+            out_picking = picking or passed_pdi.picking_id or out_pickings[:1]
+            for pk in (out_pickings | (out_picking if out_picking else self.env['stock.picking'])).filtered(
+                lambda p: p.state not in ('done', 'cancel')
+            ):
+                if pk.fleet_vehicle_id != passed_vehicle:
+                    pk.sudo().write({'fleet_vehicle_id': passed_vehicle.id})
+
+            created_items = []
+
+            # 1. Insurance Policy (created from passed PDI's Fleet Vehicle)
+            had_policy = bool(order.insurance_policy_id and order.insurance_policy_id.state != 'cancelled')
             if order.insurance_line_id:
-                order.sudo()._ensure_insurance_policy_request()
-                if order.insurance_policy_id and order.insurance_policy_id.fleet_vehicle_id != vehicle:
-                    order.insurance_policy_id.sudo().write({'fleet_vehicle_id': vehicle.id})
+                order.sudo()._ensure_insurance_policy_request(vehicle=passed_vehicle)
+                if order.insurance_policy_id and order.insurance_policy_id.fleet_vehicle_id != passed_vehicle:
+                    order.insurance_policy_id.sudo().write({'fleet_vehicle_id': passed_vehicle.id})
                 if not had_policy and order.insurance_policy_id:
                     created_items.append(_('Insurance Policy (%s)', order.insurance_policy_id.name))
 
-            # 3. RTO Registration (created in Draft immediately after allotment)
+            # 2. RTO Registration (created from passed PDI's Fleet Vehicle)
             rto = order.rto_id
             if not rto or rto.state == 'cancelled':
                 existing_active_rto = Rto.search([
@@ -1922,45 +1984,60 @@ class SaleOrder(models.Model):
                 ], limit=1)
                 if existing_active_rto:
                     rto = existing_active_rto
+                    if rto.fleet_vehicle_id != passed_vehicle:
+                        rto.with_context(skip_state_lock=True).write({'fleet_vehicle_id': passed_vehicle.id})
+                        rto._sync_fleet_vehicle_rto()
                 else:
-                    rto = Rto.create(order._prepare_rto_vals(vehicle=vehicle))
+                    rto = Rto.create(order._prepare_rto_vals(vehicle=passed_vehicle))
                     created_items.append(_('RTO Registration (%s)', rto.name))
                 order.sudo().write({'rto_id': rto.id})
                 rto.sudo()._notify_assigned_rto_member()
-            elif vehicle and rto.fleet_vehicle_id != vehicle:
-                rto.with_context(skip_state_lock=True).write({'fleet_vehicle_id': vehicle.id})
+            elif rto.fleet_vehicle_id != passed_vehicle:
+                rto.with_context(skip_state_lock=True).write({'fleet_vehicle_id': passed_vehicle.id})
+                rto._sync_fleet_vehicle_rto()
 
-            # 4. Vehicle Customisation Repair Order (if customisation accessories exist on the order)
-            had_custom_repair = bool(order.customisation_repair_id and order.customisation_repair_id.state != 'cancel')
+            # 3. Vehicle Customisation Repair Order (created from passed PDI's Fleet Vehicle)
+            had_custom_repair = bool(
+                order.customisation_repair_id
+                and order.customisation_repair_id.state != 'cancel'
+                and order.customisation_repair_id.fleet_vehicle_id == passed_vehicle
+            )
             custom_repair = order.sudo()._ensure_customisation_repair_order(
-                vehicle=vehicle,
+                vehicle=passed_vehicle,
                 picking=out_picking,
                 allotment=order.allotment_id,
+                force_new_for_replacement=True,
             )
             if not had_custom_repair and custom_repair:
                 created_items.append(_('Customisation Repair (%s)', custom_repair.name))
 
-            # 5. Cross-link Delivery Order (stock.picking)
-            if out_picking:
-                picking_updates = {}
-                if out_picking.fleet_vehicle_id != vehicle:
-                    picking_updates['fleet_vehicle_id'] = vehicle.id
-                if pdi and not out_picking.automobile_pdi_id:
-                    picking_updates['automobile_pdi_id'] = pdi.id
-                if rto and not out_picking.automobile_rto_id:
-                    picking_updates['automobile_rto_id'] = rto.id
-                if picking_updates:
-                    out_picking.sudo().write(picking_updates)
-                if created_items:
-                    created_items.append(_('Delivery Order (%s)', out_picking.name))
+            # 4. Sync links back to the active Vehicle Allotment so all smart buttons stay up-to-date
+            active_allotment = order.allotment_id or order.allotment_ids.filtered(lambda a: a.state == 'allotted')[:1]
+            if active_allotment:
+                allot_updates = {
+                    'pdi_id': passed_pdi.id,
+                    'insurance_policy_id': order.insurance_policy_id.id if order.insurance_policy_id else False,
+                    'rto_id': order.rto_id.id if order.rto_id else False,
+                    'customisation_repair_id': order.customisation_repair_id.id if order.customisation_repair_id else False,
+                }
+                if out_picking and active_allotment.picking_id != out_picking:
+                    allot_updates['picking_id'] = out_picking.id
+                if active_allotment.fleet_vehicle_id != passed_vehicle:
+                    allot_updates['fleet_vehicle_id'] = passed_vehicle.id
+                active_allotment.sudo().write(allot_updates)
 
             if created_items:
-                order.sudo().message_post(body=_(
-                    'Post-allotment records initialized for Fleet Vehicle %s (Chassis/VIN: %s): %s. Down Payment invoicing is enabled; complete PDI, Insurance, and RTO before Final Invoice / Full Payment and Vehicle Delivery.',
-                    vehicle.display_name,
-                    vehicle.vin_sn or '-',
+                msg = _(
+                    'PDI %s PASSED for Fleet Vehicle %s (Chassis/VIN: %s). Created: %s.',
+                    passed_pdi.name,
+                    passed_vehicle.display_name,
+                    passed_vehicle.vin_sn or '-',
                     ', '.join(created_items),
-                ))
+                )
+                order.sudo().message_post(body=msg)
+                passed_pdi.sudo().message_post(body=msg)
+                if active_allotment:
+                    active_allotment.sudo().message_post(body=msg)
         return True
 
     def _ensure_pdi_and_rto_records(self, picking=None):
@@ -1973,16 +2050,19 @@ class SaleOrder(models.Model):
         """Ensure rto record after insurance exists and is synchronized."""
         return self._ensure_post_confirmation_records()
 
-    def _ensure_insurance_policy_request(self):
+    def _ensure_insurance_policy_request(self, vehicle=False):
         """Ensure insurance policy request exists and is synchronized."""
         Policy = self.env['automobile.insurance.policy'].sudo()
         for order in self:
             if not order.is_automobile_order or order.state != 'sale' or not order.insurance_line_id:
                 continue
+            target_vehicle = vehicle or order.fleet_vehicle_id or order.sudo()._assign_or_create_fleet_unit()
             active_policy = order.insurance_policy_ids.filtered(lambda p: p.state != 'cancelled')[:1]
             if active_policy:
                 if order.insurance_policy_id != active_policy:
                     order.sudo().write({'insurance_policy_id': active_policy.id})
+                if target_vehicle and active_policy.fleet_vehicle_id != target_vehicle:
+                    active_policy.sudo().write({'fleet_vehicle_id': target_vehicle.id})
                 continue
             vehicle_line = order.order_line.filtered(lambda l: l.automobile_line_type == 'vehicle' or l.product_id.is_vehicle)[:1]
             ex_showroom_price = (
@@ -1992,13 +2072,12 @@ class SaleOrder(models.Model):
             )
             ins_line = order.order_line.filtered(lambda l: l.automobile_line_type == 'insurance')[:1]
             customer_amount = order.insurance_amount or (ins_line.price_unit if ins_line else 0.0)
-            vehicle = order.fleet_vehicle_id or order.sudo()._assign_or_create_fleet_unit()
             policy = Policy.create({
                 'company_id': order.company_id.id,
                 'sale_order_id': order.id,
                 'partner_id': order.partner_id.id,
                 'user_id': (order.user_id or (order.job_card_id.user_id if order.job_card_id else False) or self.env.user).id,
-                'fleet_vehicle_id': vehicle.id if vehicle else False,
+                'fleet_vehicle_id': target_vehicle.id if target_vehicle else False,
                 'ex_showroom_price': ex_showroom_price,
                 'insurance_line_id': order.insurance_line_id.id,
                 'duration_years': order.customer_insurance_years or '1',
@@ -2022,8 +2101,10 @@ class SaleOrder(models.Model):
         out_picking = out_pickings[:1]
         if not out_picking:
             return self.env['stock.picking']
-        if vehicle and out_picking.fleet_vehicle_id != vehicle:
-            out_picking.sudo().write({'fleet_vehicle_id': vehicle.id})
+        if vehicle:
+            for pk in out_pickings.filtered(lambda p: p.state not in ('done', 'cancel')):
+                if pk.fleet_vehicle_id != vehicle:
+                    pk.sudo().write({'fleet_vehicle_id': vehicle.id})
         if out_picking.state == 'draft':
             out_picking.sudo().action_confirm()
         if out_picking.state not in ('done', 'cancel'):
@@ -2108,30 +2189,45 @@ class SaleOrder(models.Model):
         return repair
 
     def _sync_replacement_vehicle_records(self, vehicle, picking, source_pdi):
-        """Synchronize Delivery, Insurance, RTO, Customisation Repair, and create a fresh follow-up PDI for a replacement vehicle."""
+        """Link replacement Fleet Vehicle across Sales Order & Delivery and create a fresh follow-up PDI.
+
+        Insurance Policy, RTO Registration, and Customisation Repair Order will be created
+        automatically once this replacement vehicle's PDI is marked PASSED.
+        """
         self.ensure_one()
-        if picking and picking.fleet_vehicle_id != vehicle:
-            picking.sudo().write({'fleet_vehicle_id': vehicle.id})
-        if self.insurance_policy_id and self.insurance_policy_id.state != 'cancelled':
-            self.insurance_policy_id.sudo().write({'fleet_vehicle_id': vehicle.id})
-        elif self.insurance_line_id:
-            self.sudo()._ensure_insurance_policy_request()
-        if self.rto_id and self.rto_id.state != 'cancelled':
-            self.rto_id.sudo().with_context(skip_state_lock=True).write({'fleet_vehicle_id': vehicle.id})
-        else:
-            rto = self.env['automobile.rto.registration'].sudo().create(self._prepare_rto_vals(vehicle=vehicle))
-            self.sudo().write({'rto_id': rto.id})
-            rto.sudo()._notify_assigned_rto_member()
-        self.sudo()._ensure_customisation_repair_order(
-            vehicle=vehicle,
-            picking=picking,
-            allotment=self.allotment_id,
-            force_new_for_replacement=True,
+        if vehicle and self.fleet_vehicle_id != vehicle:
+            self.sudo().write({'fleet_vehicle_id': vehicle.id})
+        open_out_pickings = self.picking_ids.filtered(
+            lambda p: p.picking_type_code == 'outgoing' and p.state not in ('done', 'cancel')
         )
+        if picking:
+            open_out_pickings |= picking.filtered(lambda p: p.state not in ('done', 'cancel'))
+        for pk in open_out_pickings:
+            if vehicle and pk.fleet_vehicle_id != vehicle:
+                pk.sudo().write({'fleet_vehicle_id': vehicle.id})
+
+        # Sync any pre-existing non-cancelled downstream records if they already existed on the order
+        if self.insurance_policy_id and self.insurance_policy_id.state != 'cancelled' and vehicle:
+            if self.insurance_policy_id.fleet_vehicle_id != vehicle:
+                self.insurance_policy_id.sudo().write({'fleet_vehicle_id': vehicle.id})
+        if self.rto_id and self.rto_id.state != 'cancelled' and vehicle:
+            if self.rto_id.fleet_vehicle_id != vehicle:
+                self.rto_id.sudo().with_context(skip_state_lock=True).write({'fleet_vehicle_id': vehicle.id})
+                self.rto_id.sudo()._sync_fleet_vehicle_rto()
+        if (
+            self.customisation_repair_id
+            and self.customisation_repair_id.state in ('draft', 'confirmed', 'under_repair')
+            and vehicle
+            and self.customisation_repair_id.fleet_vehicle_id != vehicle
+        ):
+            self.customisation_repair_id.sudo().action_repair_cancel()
+            self.sudo().write({'customisation_repair_id': False})
+
         if source_pdi and source_pdi.exists():
             source_pdi.sudo()._create_followup_pdi(
                 reason='stock_replacement_reserved',
                 source_label=_('Replacement Vehicle Allotted (%s)', vehicle.vin_sn or vehicle.display_name),
+                picking=picking,
             )
         else:
             self.sudo()._ensure_post_confirmation_records(picking=picking)

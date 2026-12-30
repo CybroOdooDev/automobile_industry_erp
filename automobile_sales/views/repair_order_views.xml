@@ -57,6 +57,7 @@
             </xpath>
             <xpath expr="//field[@name='user_id']" position="attributes">
                 <attribute name="string">Assigned Service Employee</attribute>
+                <attribute name="domain"/>
                 <attribute name="readonly">not is_service_manager or state in ('done', 'cancel')</attribute>
                 <attribute name="options">{'no_create': True, 'no_create_edit': True}</attribute>
             </xpath>

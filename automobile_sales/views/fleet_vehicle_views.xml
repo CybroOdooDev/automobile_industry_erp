@@ -401,16 +401,7 @@
         <field name="model">fleet.vehicle.model</field>
         <field name="inherit_id" ref="fleet.fleet_vehicle_model_view_form"/>
         <field name="arch" type="xml">
-            <xpath expr="//sheet" position="before">
-                <header>
-                    <button name="action_create_purchase_order"
-                            string="Create Purchase Order"
-                            type="object"
-                            class="btn-primary"
-                            groups="automobile_sales.group_automobile_inventory_manager,purchase.group_purchase_user,automobile_sales.group_automobile_admin,base.group_system"
-                            invisible="not parent_model"/>
-                </header>
-            </xpath>
+
             <!-- Show Vehicles Kanban smart button on both Parent and Child Models -->
             <xpath expr="//div[@name='button_box']/button[@name='action_model_vehicle']" position="replace">
                 <button name="action_model_vehicle"
@@ -586,7 +577,7 @@
                             <field name="delay" optional="show"/>
                             <field name="company_id" groups="base.group_multi_company" optional="hide"/>
                             <button name="action_create_purchase_order"
-                                    string="Create PO"
+                                    string="Create Purchase Order"
                                     type="object"
                                     class="btn-link"
                                     icon="fa-shopping-cart"

@@ -192,12 +192,12 @@
                             <field name="is_fancy_number" widget="boolean_toggle" readonly="not is_editable"/>
                             <field name="fancy_requested_no"
                                    invisible="not is_fancy_number"
-                                   readonly="1"/>
+                                   readonly="not is_editable or fancy_status in ('allotted', 'fallback_regular')"/>
                             <field name="fancy_number_fee"
                                    widget="monetary"
                                    options="{'currency_field': 'currency_id'}"
                                    invisible="not is_fancy_number"
-                                   readonly="1"/>
+                                   readonly="not is_editable or fancy_status in ('allotted', 'fallback_regular')"/>
                             <field name="sale_order_id"
                                    readonly="not is_editable"
                                    domain="[('is_automobile_order', '=', True), ('state', '=', 'sale'), ('partner_id', '=?', partner_id), '|', ('rto_id', '=', False), ('rto_state', '=', 'cancelled')]"

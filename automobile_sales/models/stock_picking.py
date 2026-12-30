@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 
 from odoo import api, fields, models, _
-from odoo.exceptions import UserError, ValidationError
+from odoo.exceptions import AccessError, UserError, ValidationError
 
 
 class StockLot(models.Model):
@@ -877,13 +877,26 @@ class StockPicking(models.Model):
             else:
                 picking.can_process_delivery = True
 
-    @api.depends('is_automobile_delivery', 'can_process_delivery')
+    @api.model
+    def _is_inventory_manager_user(self):
+        """Return True if the current user is an Inventory Manager, Dealership Administrator, or System."""
+        return bool(
+            self.env.su
+            or self.env.user.has_group('automobile_sales.group_automobile_inventory_manager')
+            or self.env.user.has_group('automobile_sales.group_automobile_admin')
+            or self.env.user.has_group('base.group_system')
+        )
+
+    @api.depends('is_automobile_delivery', 'is_vendor_vehicle_return', 'can_process_delivery')
     @api.depends_context('uid')
     def _compute_can_see_validate_button(self):
-        """Show Validate button to stock users on regular pickings, and to delivery-authorized users on automobile deliveries."""
+        """Show Validate button to Inventory Manager on vendor vehicle returns, delivery-authorized users on auto deliveries, and stock users on regular pickings."""
         is_stock_user = self.env.su or self.env.user.has_group('stock.group_stock_user')
+        is_inv_mgr = self._is_inventory_manager_user()
         for picking in self:
-            if picking.is_automobile_delivery:
+            if picking.is_vendor_vehicle_return:
+                picking.can_see_validate_button = bool(is_inv_mgr)
+            elif picking.is_automobile_delivery:
                 picking.can_see_validate_button = bool(picking.can_process_delivery)
             else:
                 picking.can_see_validate_button = bool(is_stock_user)
@@ -1056,6 +1069,49 @@ class StockPicking(models.Model):
         return linked_pdi, expected_veh, expected_lot
 
     @api.model
+    def _force_unreserve_moves(self, moves):
+        """Unreserve open stock moves even if they (or their move lines) were marked picked=True."""
+        open_moves = moves.sudo().filtered(lambda m: m.state not in ('done', 'cancel'))
+        if not open_moves:
+            return
+        picked_lines = open_moves.move_line_ids.filtered(lambda ml: ml.picked and ml.state not in ('done', 'cancel'))
+        if picked_lines:
+            picked_lines.write({'picked': False})
+        picked_moves = open_moves.filtered('picked')
+        if picked_moves:
+            picked_moves.write({'picked': False})
+        open_moves._do_unreserve()
+
+    @api.model
+    def _release_lot_reservations(self, product, target_lot, exclude_picking=False, company_id=False):
+        """Release all open reservations (including picked=True lines) holding target_lot so it can be re-reserved."""
+        if not target_lot:
+            return
+        MoveLine = self.env['stock.move.line'].sudo()
+        domain = [
+            ('lot_id', '=', target_lot.id),
+            ('state', 'not in', ('done', 'cancel')),
+        ]
+        if exclude_picking:
+            domain.append(('picking_id', '!=', exclude_picking.id))
+        holding_lines = MoveLine.search(domain)
+        if holding_lines:
+            moves = holding_lines.mapped('move_id').filtered(lambda m: m.state not in ('done', 'cancel'))
+            if moves:
+                self._force_unreserve_moves(moves)
+            remaining = holding_lines.exists().filtered(lambda ml: ml.state not in ('done', 'cancel'))
+            if remaining:
+                picked_rem = remaining.filtered('picked')
+                if picked_rem:
+                    picked_rem.write({'picked': False})
+                remaining.unlink()
+        self._reconcile_lot_quant_reservations(
+            product or target_lot.product_id,
+            target_lot,
+            company_id=company_id,
+        )
+
+    @api.model
     def _reconcile_lot_quant_reservations(self, product, target_lot, company_id=False):
         """Reconcile stale reserved_quantity on internal quants for a specific lot against active move lines."""
         Quant = self.env['stock.quant'].sudo()
@@ -1102,8 +1158,8 @@ class StockPicking(models.Model):
         ):
             return True
         Quant = self.env['stock.quant'].sudo()
-        # Unreserve this move first so any reservation it already holds is released cleanly
-        move.sudo()._do_unreserve()
+        # Unreserve this move first (clearing picked=True if set) so any reservation it already holds is released cleanly
+        self._force_unreserve_moves(move)
         # Self-heal any stale/double reservation on this specific lot before gathering available quants
         self._reconcile_lot_quant_reservations(
             move.product_id,
@@ -1130,6 +1186,7 @@ class StockPicking(models.Model):
             move.sudo().write({'location_id': source_loc.id})
         # Note: Odoo's stock.move.line.create() automatically updates reserved_quantity on the quant,
         # so we must NOT call Quant._update_reserved_quantity() manually beforehand (which would double-reserve).
+        # Keep picked=False (standard reservation) so Odoo's unreserve works cleanly if the vehicle is later returned.
         self.env['stock.move.line'].sudo().create({
             'move_id': move.id,
             'picking_id': self.id,
@@ -1143,7 +1200,7 @@ class StockPicking(models.Model):
             'chassis_number': target_lot.chassis_number,
             'engine_number': target_lot.engine_number,
             'quantity': 1.0,
-            'picked': True,
+            'picked': False,
             'company_id': self.company_id.id,
         })
         return True
@@ -1677,13 +1734,12 @@ class StockPicking(models.Model):
             if expected_lot and veh_move and (
                 not veh_lines or all(not ml.lot_id for ml in veh_lines)
             ):
-                holding_lines = self.env['stock.move.line'].sudo().search([
-                    ('lot_id', '=', expected_lot.id),
-                    ('picking_id', '!=', picking.id),
-                    ('state', 'not in', ('done', 'cancel')),
-                ])
-                if holding_lines:
-                    holding_lines.mapped('move_id').sudo()._do_unreserve()
+                picking.sudo()._release_lot_reservations(
+                    expected_lot.product_id,
+                    expected_lot,
+                    exclude_picking=picking,
+                    company_id=picking.company_id.id if picking.company_id else False,
+                )
                 reserved = picking.sudo()._reserve_exact_lot_on_move(veh_move, expected_lot)
                 if not reserved:
                     raise UserError(_(
@@ -1779,11 +1835,17 @@ class StockPicking(models.Model):
                 ))
 
         if other_pickings:
+            vendor_returns = other_pickings.filtered('is_vendor_vehicle_return')
+            if vendor_returns and not self._is_inventory_manager_user():
+                raise AccessError(_(
+                    'Only an Inventory Manager or Dealership Administrator can validate a Vendor Return transfer (%s).',
+                    ', '.join(vendor_returns.mapped('name')),
+                ))
             other_pickings._validate_pdi_vendor_return_vehicle()
             other_pickings._validate_incoming_vehicle_serials()
         res = True
         if auto_pickings:
-            res = super(StockPicking, auto_pickings.sudo()).button_validate()
+            res = super(StockPicking, auto_pickings.sudo().with_context(skip_sms=True)).button_validate()
         if other_pickings:
             other_res = super(StockPicking, other_pickings).button_validate()
             if not auto_pickings:
