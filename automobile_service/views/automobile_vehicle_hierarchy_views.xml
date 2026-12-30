@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="action_automobile_vehicle_hierarchy" model="ir.actions.client">
+        <field name="name">Vehicle Lifecycle Hierarchy</field>
+        <field name="tag">automobile_service.vehicle_hierarchy</field>
+    </record>
+
+    <!-- Place under Automobile Dealership -> Fleet (Vehicle menu), restricted to Fleet Officer & Admin -->
+    <menuitem id="automobile_vehicle_hierarchy_menu"
+              name="Vehicle Lifecycle Hierarchy"
+              parent="automobile_sales.menu_auto_catalog"
+              action="action_automobile_vehicle_hierarchy"
+              groups="automobile_sales.group_automobile_inventory_manager,automobile_sales.group_automobile_admin"
+              sequence="15"/>
+</odoo>

@@ -1,0 +1,365 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<templates xml:space="preserve">
+
+    <t t-name="automobile_service.HierarchyNodeCard">
+        <div class="o_vh_node_wrapper">
+            <div class="o_vh_node_card"
+                 t-att-class="{
+                     'o_vh_node_selected': this.isSelected,
+                     'o_vh_node_clickable': !!((this.props.node.res_model &amp;&amp; this.props.node.res_id) || this.props.node.download_url),
+                     'o_vh_node_expanded': this.isExpanded
+                 }"
+                 t-on-click="this.onCardClick"
+                 t-on-dblclick="this.onCardDblClick"
+                 title="Click to inspect · Double-click or click ↗ to open record">
+                <div class="o_vh_org_bar" t-att-class="'o_vh_cat_' + (this.props.node.category || 'vehicle')"/>
+
+                <div class="o_vh_node_head">
+                    <span class="o_vh_model_tag" t-esc="this.props.node.model_label"/>
+                    <div class="o_vh_node_head_actions">
+                        <span t-if="this.props.node.status"
+                              class="o_vh_pill"
+                              t-att-class="this.toneClass"
+                              t-esc="this.props.node.status"/>
+                        <button t-if="(this.props.node.res_model &amp;&amp; this.props.node.res_id) || this.props.node.download_url"
+                                type="button"
+                                class="btn btn-link btn-sm o_vh_open_icon"
+                                t-att-title="this.props.node.download_url ? 'Download Document' : 'Open Record in Form View'"
+                                t-on-click="this.onOpenBtnClick">
+                            <i class="fa" t-att-class="this.props.node.download_url ? 'fa-download' : 'fa-external-link'"/>
+                        </button>
+                    </div>
+                </div>
+
+                <div class="o_vh_node_title" t-esc="this.props.node.title"/>
+                <div t-if="this.props.node.subtitle" class="o_vh_node_subtitle" t-esc="this.props.node.subtitle"/>
+
+                <div t-if="this.props.node.date || this.props.node.amount" class="o_vh_node_meta_row">
+                    <span t-if="this.props.node.date" class="o_vh_meta_date">
+                        <i class="fa fa-calendar-o me-1"/>
+                        <t t-esc="this.props.node.date"/>
+                    </span>
+                    <span t-if="this.props.node.amount" class="o_vh_meta_amount" t-esc="this.props.node.amount"/>
+                </div>
+
+                <div t-if="this.props.node.employees &amp;&amp; this.props.node.employees.length" class="o_vh_emp_row">
+                    <t t-foreach="this.props.node.employees.slice(0, 3)" t-as="emp" t-key="emp_index">
+                        <span class="o_vh_emp_chip" t-att-title="emp.role + ': ' + emp.name">
+                            <span class="o_vh_emp_avatar" t-esc="emp.initials"/>
+                            <span class="o_vh_emp_name" t-esc="emp.name"/>
+                        </span>
+                    </t>
+                    <span t-if="this.props.node.employees.length > 3" class="o_vh_emp_more">
+                        +<t t-esc="this.props.node.employees.length - 3"/>
+                    </span>
+                </div>
+
+                <button t-if="this.hasChildren"
+                        type="button"
+                        class="o_vh_children_toggle"
+                        t-att-class="{ 'active': this.isExpanded }"
+                        t-on-click="this.onToggleClick">
+                    <i class="fa" t-att-class="this.isExpanded ? 'fa-caret-down' : 'fa-caret-right'"/>
+                    <span t-esc="this.childCountLabel"/>
+                </button>
+            </div>
+        </div>
+    </t>
+
+    <t t-name="automobile_service.VehicleHierarchyAction">
+        <div class="o_vehicle_hierarchy d-flex flex-column h-100">
+            <!-- Top Control Bar -->
+            <header class="o_vh_topbar">
+                <div class="o_vh_title_group">
+                    <h4 class="o_vh_title mb-0">Vehicle Lifecycle Hierarchy</h4>
+                    <span class="o_vh_role_badge">Fleet Officer · Admin</span>
+                </div>
+
+                <div class="o_vh_filters">
+                    <!-- Filter 1: Customer -->
+                    <div class="o_vh_filter_box o_vh_filter_customer">
+                        <label class="o_vh_filter_label">Customer</label>
+                        <div class="o_vh_input_wrap">
+                            <i class="fa fa-user o_vh_input_icon"/>
+                            <input type="text"
+                                   class="form-control form-control-sm o_vh_input"
+                                   placeholder="Filter by customer..."
+                                   t-att-value="this.state.customerQuery"
+                                   t-on-focus="this.onCustomerFocus"
+                                   t-on-input="this.onCustomerInput"/>
+                            <button t-if="this.state.selectedCustomer || this.state.customerQuery"
+                                    type="button"
+                                    class="btn btn-link btn-sm o_vh_clear_btn"
+                                    title="Clear customer filter"
+                                    t-on-click="this.clearCustomer">
+                                <i class="fa fa-times"/>
+                            </button>
+                        </div>
+                        <div t-if="this.state.showCustomerMenu" class="o_vh_dropdown">
+                            <t t-if="!this.state.customerOptions.length">
+                                <div class="o_vh_dropdown_empty">No matching customers</div>
+                            </t>
+                            <t t-foreach="this.state.customerOptions" t-as="cust" t-key="cust.id">
+                                <div class="o_vh_dropdown_item" t-on-click="() => this.selectCustomer(cust)">
+                                    <div class="d-flex justify-content-between align-items-center">
+                                        <strong t-esc="cust.name"/>
+                                        <span class="badge text-bg-secondary" t-esc="cust.vehicle_count + ' veh'"/>
+                                    </div>
+                                    <div class="o_vh_dropdown_sub">
+                                        <span t-if="cust.phone" t-esc="cust.phone"/>
+                                        <span t-if="cust.email" class="ms-2" t-esc="cust.email"/>
+                                    </div>
+                                </div>
+                            </t>
+                        </div>
+                    </div>
+
+                    <!-- Filter 2: Vehicle -->
+                    <div class="o_vh_filter_box o_vh_filter_vehicle">
+                        <label class="o_vh_filter_label">
+                            Vehicle
+                            <span t-if="this.state.selectedCustomer" class="text-muted ms-1">(Customer Scoped)</span>
+                            <span t-else="" class="text-muted ms-1">(All Vehicles)</span>
+                        </label>
+                        <div class="o_vh_input_wrap">
+                            <i class="fa fa-car o_vh_input_icon"/>
+                            <input type="text"
+                                   class="form-control form-control-sm o_vh_input"
+                                   placeholder="Search VIN, plate, model..."
+                                   t-att-value="this.state.vehicleQuery"
+                                   t-on-focus="this.onVehicleFocus"
+                                   t-on-input="this.onVehicleInput"/>
+                            <button t-if="this.state.selectedVehicle || this.state.vehicleQuery"
+                                    type="button"
+                                    class="btn btn-link btn-sm o_vh_clear_btn"
+                                    title="Clear vehicle filter"
+                                    t-on-click="this.clearVehicle">
+                                <i class="fa fa-times"/>
+                            </button>
+                        </div>
+                        <div t-if="this.state.showVehicleMenu" class="o_vh_dropdown">
+                            <div t-if="this.state.selectedCustomer"
+                                 class="o_vh_dropdown_item o_vh_dropdown_all"
+                                 t-on-click="() => this.selectVehicle(null)">
+                                <strong>All Customer Vehicles</strong>
+                                <span class="o_vh_dropdown_sub ms-2">Show lifecycles for all vehicles</span>
+                            </div>
+                            <t t-if="!this.state.vehicleOptions.length">
+                                <div class="o_vh_dropdown_empty">No matching vehicles</div>
+                            </t>
+                            <t t-foreach="this.state.vehicleOptions" t-as="veh" t-key="veh.id">
+                                <div class="o_vh_dropdown_item" t-on-click="() => this.selectVehicle(veh)">
+                                    <div class="d-flex justify-content-between align-items-center">
+                                        <strong t-esc="veh.name"/>
+                                        <span t-if="veh.license_plate" class="badge text-bg-light" t-esc="veh.license_plate"/>
+                                    </div>
+                                    <div class="o_vh_dropdown_sub">
+                                        <span t-if="veh.vin_sn" t-esc="'VIN: ' + veh.vin_sn"/>
+                                        <span t-if="veh.role" class="ms-2" t-esc="veh.role"/>
+                                    </div>
+                                </div>
+                            </t>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="o_vh_toolbar_actions">
+                    <div class="btn-group btn-group-sm">
+                        <button type="button" class="btn btn-secondary" t-on-click="this.expandAll">Expand All</button>
+                        <button type="button" class="btn btn-secondary" t-on-click="this.collapseAll">Collapse</button>
+                    </div>
+                    <div class="btn-group btn-group-sm ms-2">
+                        <button type="button" class="btn btn-secondary" t-on-click="this.zoomOut" title="Zoom Out">-</button>
+                        <button type="button" class="btn btn-secondary" t-on-click="this.resetZoom" title="Reset Zoom">
+                            <t t-esc="this.zoomPercent"/>
+                        </button>
+                        <button type="button" class="btn btn-secondary" t-on-click="this.zoomIn" title="Zoom In">+</button>
+                    </div>
+                    <button type="button"
+                            class="btn btn-primary btn-sm ms-2"
+                            t-att-disabled="!this.printableVehicleIds.length"
+                            t-on-click="this.printLifecycleReport"
+                            title="Print Vehicle Lifecycle PDF Report">
+                        <i class="fa fa-print me-1"/>Print Lifecycle Report
+                    </button>
+                </div>
+            </header>
+
+            <!-- Customer Fleet Switcher Bar (when customer has vehicles) -->
+            <div t-if="this.state.selectedCustomer &amp;&amp; this.state.filterVehicles.length" class="o_vh_fleet_bar">
+                <span class="o_vh_fleet_label">
+                    Fleet (<t t-esc="this.state.filterVehicles.length"/>):
+                </span>
+                <button type="button"
+                        class="btn btn-sm o_vh_fleet_pill"
+                        t-att-class="{ 'active': !this.state.selectedVehicle }"
+                        t-on-click="() => this.onSelectFleetPill(null)">
+                    All Vehicles
+                </button>
+                <t t-foreach="this.state.filterVehicles" t-as="fv" t-key="fv.id">
+                    <button type="button"
+                            class="btn btn-sm o_vh_fleet_pill"
+                            t-att-class="{ 'active': this.state.selectedVehicle &amp;&amp; this.state.selectedVehicle.id === fv.id }"
+                            t-on-click="() => this.onSelectFleetPill(fv)">
+                        <t t-esc="fv.name"/>
+                        <span t-if="fv.license_plate" class="ms-1 opacity-75">(<t t-esc="fv.license_plate"/>)</span>
+                    </button>
+                </t>
+            </div>
+
+            <!-- Legend Bar -->
+            <div class="o_vh_legend_bar">
+                <span class="o_vh_legend_item"><span class="o_vh_dot o_vh_dot_purchase"/> A. Purchase</span>
+                <span class="o_vh_legend_item"><span class="o_vh_dot o_vh_dot_stock"/> B. Stock</span>
+                <span class="o_vh_legend_item"><span class="o_vh_dot o_vh_dot_crm"/> C. CRM, Job Card &amp; Sales Procedures</span>
+                <span class="o_vh_legend_item"><span class="o_vh_dot o_vh_dot_service"/> D. After-Sales Service</span>
+                <span class="o_vh_legend_item"><span class="o_vh_dot o_vh_dot_documents"/> E. Documents</span>
+                <span class="ms-auto text-muted small">Click any card to inspect · Double-click or ↗ to open record</span>
+            </div>
+
+            <!-- Main Workspace -->
+            <div class="o_vh_workspace flex-grow-1 d-flex overflow-hidden position-relative">
+                <div class="o_vh_canvas_scroll flex-grow-1 overflow-auto">
+                    <div t-if="this.state.loading" class="o_vh_empty_state">
+                        <i class="fa fa-spinner fa-spin fa-2x mb-2"/>
+                        <div>Loading vehicle lifecycle hierarchy...</div>
+                    </div>
+
+                    <div t-elif="!this.state.trees.length" class="o_vh_empty_state">
+                        <i class="fa fa-sitemap fa-3x mb-3 opacity-50"/>
+                        <h5>Select a Customer or Vehicle</h5>
+                        <p class="text-muted mb-0">
+                            Choose a <strong>Customer</strong> to view all their vehicles (or pick one specific vehicle),
+                            or search any <strong>Vehicle</strong> directly without selecting a customer.
+                        </p>
+                    </div>
+
+                    <div t-else="" class="o_vh_canvas" t-att-style="this.canvasStyle">
+                        <!-- Customer Root Card (centered top) -->
+                        <div t-if="this.state.customerNode" class="o_vh_org_customer_stage">
+                            <div class="o_vh_org_row o_vh_org_row_single">
+                                <HierarchyNodeCard
+                                    node="this.state.customerNode"
+                                    selectedId="this.state.selectedNode ? this.state.selectedNode.id : false"
+                                    isExpanded="false"
+                                    onSelect="(n) => this.onSelectNode(n)"
+                                    onOpenRecord="(n) => this.openRecord(n)"/>
+                            </div>
+                            <div t-if="this.state.trees.length" class="o_vh_org_stem_down"/>
+                        </div>
+
+                        <!-- Top-Down Org-Chart Tree Per Vehicle -->
+                        <t t-foreach="this.state.trees" t-as="tree" t-key="tree.vehicle_id">
+                            <section class="o_vh_tree_section o_vh_org_section">
+                                <div class="o_vh_tree_banners justify-content-center mb-3">
+                                    <span t-if="tree.has_trade_in" class="o_vh_trade_badge o_vh_trade_active">
+                                        <i class="fa fa-exchange me-1"/>
+                                        Trade-In Active: <t t-esc="tree.trade_in_summary"/>
+                                    </span>
+                                    <span t-else="" class="o_vh_trade_badge">
+                                        No Trade-In Linked
+                                    </span>
+                                </div>
+
+                                <div class="o_vh_org_tree">
+                                    <t t-foreach="this.getTreeLevels(tree)" t-as="level" t-key="level.depth">
+                                        <div class="o_vh_org_level">
+                                            <t t-if="level.depth > 0">
+                                                <div t-if="level.parentLabel" class="o_vh_org_parent_label">
+                                                    <span class="o_vh_org_parent_chip" t-esc="level.parentLabel"/>
+                                                </div>
+                                                <div class="o_vh_org_connector">
+                                                    <span class="o_vh_org_connector_stem"/>
+                                                </div>
+                                            </t>
+
+                                            <div class="o_vh_org_row" t-att-class="{ 'o_vh_org_row_single': level.nodes.length === 1 }">
+                                                <t t-foreach="level.nodes" t-as="node" t-key="node.id">
+                                                    <div class="o_vh_org_cell">
+                                                        <div t-if="level.depth > 0 &amp;&amp; level.nodes.length > 1" class="o_vh_org_cell_tick"/>
+                                                        <HierarchyNodeCard
+                                                            node="node"
+                                                            selectedId="this.state.selectedNode ? this.state.selectedNode.id : false"
+                                                            isExpanded="this.isNodeExpanded(tree.vehicle_id, level.depth, node.id)"
+                                                            onSelect="(n) => this.onSelectNode(n)"
+                                                            onOpenRecord="(n) => this.openRecord(n)"
+                                                            onToggleExpand="(n) => this.toggleLevelNode(tree.vehicle_id, level.depth, n)"
+                                                            depth="level.depth"/>
+                                                    </div>
+                                                </t>
+                                            </div>
+                                        </div>
+                                    </t>
+                                </div>
+                            </section>
+                        </t>
+                    </div>
+                </div>
+
+                <!-- Right-Side Inspector Drawer -->
+                <aside t-if="this.state.selectedNode" class="o_vh_drawer">
+                    <div class="o_vh_drawer_head">
+                        <div>
+                            <div class="o_vh_drawer_model">
+                                <t t-esc="this.state.selectedNode.model_label"/>
+                                <span t-if="this.state.selectedNode.res_id" class="ms-1">
+                                    #<t t-esc="this.state.selectedNode.res_id"/>
+                                </span>
+                            </div>
+                            <h5 class="mb-0 mt-1" t-esc="this.state.selectedNode.title"/>
+                        </div>
+                        <button type="button" class="btn-close" aria-label="Close" t-on-click="this.closeDrawer"/>
+                    </div>
+
+                    <div class="o_vh_drawer_body">
+                        <div t-if="this.state.selectedNode.status" class="mb-3">
+                            <span class="o_vh_pill"
+                                  t-att-class="'o_vh_pill_' + (this.state.selectedNode.status_tone || 'secondary')"
+                                  t-esc="this.state.selectedNode.status"/>
+                        </div>
+
+                        <div t-if="this.state.selectedNode.metadata &amp;&amp; this.state.selectedNode.metadata.length" class="o_vh_drawer_section">
+                            <div class="o_vh_drawer_section_title">Record Metadata</div>
+                            <div class="o_vh_meta_grid">
+                                <t t-foreach="this.state.selectedNode.metadata" t-as="m" t-key="m_index">
+                                    <div class="o_vh_meta_item">
+                                        <span class="o_vh_meta_lbl" t-esc="m.label"/>
+                                        <span class="o_vh_meta_val" t-esc="m.value"/>
+                                    </div>
+                                </t>
+                            </div>
+                        </div>
+
+                        <div t-if="this.state.selectedNode.employees &amp;&amp; this.state.selectedNode.employees.length" class="o_vh_drawer_section">
+                            <div class="o_vh_drawer_section_title">Assigned Employees / Users</div>
+                            <div class="d-flex flex-column gap-2">
+                                <t t-foreach="this.state.selectedNode.employees" t-as="emp" t-key="emp_index">
+                                    <div class="o_vh_drawer_emp"
+                                         t-att-class="{ 'o_vh_drawer_emp_clickable': !!(emp.employee_id || emp.user_id) }"
+                                         t-on-click="() => this.openPersonRecord(emp)">
+                                        <span class="o_vh_emp_avatar" t-esc="emp.initials"/>
+                                        <div class="flex-grow-1 min-w-0">
+                                            <div class="fw-semibold text-truncate" t-esc="emp.name"/>
+                                            <div class="small text-muted" t-esc="emp.role"/>
+                                        </div>
+                                        <i t-if="emp.employee_id || emp.user_id" class="fa fa-external-link text-muted"/>
+                                    </div>
+                                </t>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div t-if="(this.state.selectedNode.res_model &amp;&amp; this.state.selectedNode.res_id) || this.state.selectedNode.download_url" class="o_vh_drawer_footer">
+                        <button type="button"
+                                class="btn btn-primary w-100"
+                                t-on-click="() => this.openRecord(this.state.selectedNode)">
+                            <i class="fa me-2" t-att-class="this.state.selectedNode.download_url ? 'fa-download' : 'fa-external-link'"/>
+                            <t t-esc="this.state.selectedNode.download_url ? 'Download Document' : 'Open in Odoo Form View'"/>
+                        </button>
+                    </div>
+                </aside>
+            </div>
+        </div>
+    </t>
+
+</templates>

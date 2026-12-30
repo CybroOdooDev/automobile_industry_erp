@@ -1,0 +1,96 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="automobile_sales_report_view_pivot" model="ir.ui.view">
+        <field name="name">automobile.sales.report.view.pivot</field>
+        <field name="model">automobile.sales.report</field>
+        <field name="arch" type="xml">
+            <pivot string="Vehicle Sales Analysis" sample="1">
+                <field name="automobile_stage" type="col"/>
+                <field name="date" interval="month" type="row"/>
+                <field name="price_subtotal" type="measure"/>
+            </pivot>
+        </field>
+    </record>
+
+    <record id="automobile_sales_report_view_graph" model="ir.ui.view">
+        <field name="name">automobile.sales.report.view.graph</field>
+        <field name="model">automobile.sales.report</field>
+        <field name="arch" type="xml">
+            <graph string="Vehicle Sales Analysis" type="bar" sample="1">
+                <field name="date" interval="month"/>
+                <field name="price_subtotal" type="measure"/>
+            </graph>
+        </field>
+    </record>
+
+    <record id="automobile_sales_report_view_list" model="ir.ui.view">
+        <field name="name">automobile.sales.report.view.list</field>
+        <field name="model">automobile.sales.report</field>
+        <field name="arch" type="xml">
+            <list string="Vehicle Sales Analysis" action="action_open_order" type="object">
+                <field name="date"/>
+                <field name="order_id"/>
+                <field name="partner_id"/>
+                <field name="parent_fleet_model_id" optional="show"/>
+                <field name="fleet_model_id" optional="show"/>
+                <field name="fleet_vehicle_id" optional="hide"/>
+                <field name="product_id" optional="show"/>
+                <field name="line_name" invisible="product_id"/>
+                <field name="user_id" widget="many2one_avatar_user" optional="show"/>
+                <field name="product_uom_qty" sum="Total Qty"/>
+                <field name="qty_delivered" sum="Delivered Qty" optional="hide"/>
+                <field name="price_subtotal" sum="Untaxed Total" optional="show"/>
+                <field name="price_total" sum="Total" optional="show"/>
+                <field name="automobile_stage" widget="badge" optional="show"/>
+                <field name="currency_id" column_invisible="1"/>
+                <field name="company_id" groups="base.group_multi_company" optional="hide"/>
+            </list>
+        </field>
+    </record>
+
+    <record id="automobile_sales_report_view_search" model="ir.ui.view">
+        <field name="name">automobile.sales.report.view.search</field>
+        <field name="model">automobile.sales.report</field>
+        <field name="arch" type="xml">
+            <search string="Vehicle Sales Analysis">
+                <field name="order_id"/>
+                <field name="partner_id"/>
+                <field name="parent_fleet_model_id"/>
+                <field name="fleet_model_id"/>
+                <field name="fleet_vehicle_id"/>
+                <field name="product_id"/>
+                <field name="user_id"/>
+                <filter name="filter_quotations" string="Quotations" domain="[('state', 'in', ('draft', 'sent'))]"/>
+                <filter name="filter_sales" string="Sales Orders" domain="[('state', '=', 'sale')]"/>
+                <filter name="filter_not_cancelled" string="Not Cancelled" domain="[('state', '!=', 'cancel')]"/>
+                <filter name="filter_has_trade_in" string="Has Trade-In" domain="[('has_trade_in', '=', True)]"/>
+                <separator/>
+                <filter name="filter_date" date="date" default_period="month"/>
+                <group>
+                    <filter name="group_parent_model" string="Parent Model" context="{'group_by': 'parent_fleet_model_id'}"/>
+                    <filter name="group_model" string="Vehicle Model" context="{'group_by': 'fleet_model_id'}"/>
+                    <filter name="group_stage" string="Quotation Stage" context="{'group_by': 'automobile_stage'}"/>
+                    <filter name="group_salesperson" string="Salesperson" context="{'group_by': 'user_id'}"/>
+                    <filter name="group_team" string="Sales Team" context="{'group_by': 'team_id'}"/>
+                    <filter name="group_customer" string="Customer" context="{'group_by': 'partner_id'}"/>
+                    <filter name="group_date_month" string="Month" context="{'group_by': 'date:month'}"/>
+                </group>
+            </search>
+        </field>
+    </record>
+
+    <record id="automobile_sales_report_action" model="ir.actions.act_window">
+        <field name="name">Vehicle Sales Analysis</field>
+        <field name="res_model">automobile.sales.report</field>
+        <field name="view_mode">pivot,graph,list</field>
+        <field name="context">{'search_default_filter_not_cancelled': 1}</field>
+        <field name="help" type="html">
+            <p class="o_view_nocontent_smiling_face">
+                No Vehicle Sales Analysis data yet
+            </p>
+            <p>
+                Analyze dealership vehicle quotations, confirmed orders, vehicle models, trade-ins, and salesperson performance.
+            </p>
+        </field>
+    </record>
+</odoo>

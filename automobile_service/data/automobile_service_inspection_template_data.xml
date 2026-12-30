@@ -1,0 +1,56 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo noupdate="1">
+    <!-- Check-In Reception Checklist Items -->
+    <record id="automobile_service_template_checkin_exterior" model="automobile.service.inspection.template">
+        <field name="name">Exterior Body Panels, Scratches &amp; Dents</field>
+        <field name="inspection_type">check_in</field>
+        <field name="sequence">10</field>
+    </record>
+    <record id="automobile_service_template_checkin_glass" model="automobile.service.inspection.template">
+        <field name="name">Windshield, Mirrors &amp; Lighting Lenses</field>
+        <field name="inspection_type">check_in</field>
+        <field name="sequence">20</field>
+    </record>
+    <record id="automobile_service_template_checkin_tyres" model="automobile.service.inspection.template">
+        <field name="name">Tyres, Spare Wheel, Jack &amp; Tool Kit</field>
+        <field name="inspection_type">check_in</field>
+        <field name="sequence">30</field>
+    </record>
+    <record id="automobile_service_template_checkin_interior" model="automobile.service.inspection.template">
+        <field name="name">Interior Upholstery, Mats &amp; Infotainment</field>
+        <field name="inspection_type">check_in</field>
+        <field name="sequence">40</field>
+    </record>
+    <record id="automobile_service_template_checkin_warning" model="automobile.service.inspection.template">
+        <field name="name">Dashboard Warning Lamps &amp; Battery Health</field>
+        <field name="inspection_type">check_in</field>
+        <field name="sequence">50</field>
+    </record>
+
+    <!-- Final Service Quality Check (QC) Checklist Items -->
+    <record id="automobile_service_template_qc_complaints" model="automobile.service.inspection.template">
+        <field name="name">All Customer Complaints Resolved &amp; Verified</field>
+        <field name="inspection_type">final_qc</field>
+        <field name="sequence">10</field>
+    </record>
+    <record id="automobile_service_template_qc_fluids" model="automobile.service.inspection.template">
+        <field name="name">Fluid Levels, Leaks &amp; Underbody Torque Check</field>
+        <field name="inspection_type">final_qc</field>
+        <field name="sequence">20</field>
+    </record>
+    <record id="automobile_service_template_qc_brakes" model="automobile.service.inspection.template">
+        <field name="name">Brakes, Steering &amp; Suspension Road Test</field>
+        <field name="inspection_type">final_qc</field>
+        <field name="sequence">30</field>
+    </record>
+    <record id="automobile_service_template_qc_electrical" model="automobile.service.inspection.template">
+        <field name="name">Lights, AC, Wipers &amp; Diagnostic Scan Clean</field>
+        <field name="inspection_type">final_qc</field>
+        <field name="sequence">40</field>
+    </record>
+    <record id="automobile_service_template_qc_cleanliness" model="automobile.service.inspection.template">
+        <field name="name">Wash, Interior Cleanliness &amp; Protective Covers Removed</field>
+        <field name="inspection_type">final_qc</field>
+        <field name="sequence">50</field>
+    </record>
+</odoo>

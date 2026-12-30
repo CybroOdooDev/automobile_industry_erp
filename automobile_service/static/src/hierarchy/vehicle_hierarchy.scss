@@ -1,0 +1,715 @@
+.o_vehicle_hierarchy {
+    background-color: $o-webclient-background-color;
+    color: $o-main-text-color;
+
+    .o_vh_topbar {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: flex-end;
+        gap: 12px;
+        padding: 12px 16px;
+        background-color: $o-view-background-color;
+        border-bottom: 1px solid $o-border-color;
+    }
+
+    .o_vh_title_group {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        margin-right: 8px;
+        align-self: center;
+    }
+
+    .o_vh_title {
+        font-weight: 700;
+        font-size: 1.05rem;
+    }
+
+    .o_vh_role_badge {
+        font-size: 0.72rem;
+        font-weight: 600;
+        padding: 2px 8px;
+        border-radius: 999px;
+        background-color: rgba($o-brand-primary, 0.12);
+        color: $o-brand-primary;
+    }
+
+    .o_vh_filters {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 10px;
+        flex: 1 1 480px;
+    }
+
+    .o_vh_filter_box {
+        position: relative;
+        min-width: 240px;
+        flex: 1 1 260px;
+        max-width: 360px;
+    }
+
+    .o_vh_filter_label {
+        display: block;
+        font-size: 0.72rem;
+        font-weight: 600;
+        color: $o-gray-600;
+        margin-bottom: 3px;
+    }
+
+    .o_vh_input_wrap {
+        position: relative;
+        display: flex;
+        align-items: center;
+    }
+
+    .o_vh_input_icon {
+        position: absolute;
+        left: 9px;
+        color: $o-gray-600;
+        pointer-events: none;
+        font-size: 0.8rem;
+    }
+
+    .o_vh_input {
+        padding-left: 28px;
+        padding-right: 26px;
+        background-color: $o-view-background-color;
+        border-color: $o-border-color;
+        color: $o-main-text-color;
+    }
+
+    .o_vh_clear_btn {
+        position: absolute;
+        right: 2px;
+        color: $o-gray-600;
+        padding: 2px 6px;
+    }
+
+    .o_vh_dropdown {
+        position: absolute;
+        top: 100%;
+        left: 0;
+        right: 0;
+        z-index: 1050;
+        max-height: 280px;
+        overflow-y: auto;
+        margin-top: 4px;
+        background-color: $o-view-background-color;
+        border: 1px solid $o-border-color;
+        border-radius: 6px;
+        box-shadow: 0 8px 24px rgba(0, 0, 0, 0.14);
+    }
+
+    .o_vh_dropdown_item {
+        padding: 8px 10px;
+        cursor: pointer;
+        border-bottom: 1px solid rgba($o-border-color, 0.5);
+
+        &:hover {
+            background-color: rgba($o-brand-primary, 0.08);
+        }
+    }
+
+    .o_vh_dropdown_all {
+        background-color: rgba($o-brand-primary, 0.05);
+    }
+
+    .o_vh_dropdown_sub {
+        font-size: 0.75rem;
+        color: $o-gray-600;
+    }
+
+    .o_vh_dropdown_empty {
+        padding: 12px;
+        text-align: center;
+        color: $o-gray-600;
+        font-size: 0.82rem;
+    }
+
+    .o_vh_toolbar_actions {
+        display: flex;
+        align-items: center;
+        align-self: center;
+    }
+
+    .o_vh_fleet_bar,
+    .o_vh_legend_bar {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 8px;
+        padding: 8px 16px;
+        background-color: $o-view-background-color;
+        border-bottom: 1px solid $o-border-color;
+        font-size: 0.8rem;
+    }
+
+    .o_vh_fleet_label {
+        font-weight: 600;
+        color: $o-gray-700;
+    }
+
+    .o_vh_fleet_pill {
+        border: 1px solid $o-border-color;
+        background-color: transparent;
+        color: $o-main-text-color;
+        border-radius: 999px;
+        padding: 2px 10px;
+
+        &.active {
+            background-color: $o-brand-primary;
+            border-color: $o-brand-primary;
+            color: #fff;
+        }
+    }
+
+    .o_vh_legend_item {
+        display: inline-flex;
+        align-items: center;
+        gap: 5px;
+        color: $o-gray-700;
+    }
+
+    .o_vh_dot {
+        width: 9px;
+        height: 9px;
+        border-radius: 50%;
+        display: inline-block;
+    }
+
+    .o_vh_dot_purchase { background-color: $info; }
+    .o_vh_dot_stock { background-color: $secondary; }
+    .o_vh_dot_crm { background-color: $warning; }
+    .o_vh_dot_sales { background-color: $o-brand-primary; }
+    .o_vh_dot_service { background-color: $success; }
+    .o_vh_dot_documents { background-color: #0d9488; }
+
+    .o_vh_empty_state {
+        height: 100%;
+        min-height: 360px;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        text-align: center;
+        padding: 32px;
+        color: $o-gray-600;
+    }
+
+    .o_vh_canvas {
+        padding: 16px;
+        min-width: max-content;
+    }
+
+    .o_vh_customer_row {
+        margin-bottom: 16px;
+    }
+
+    .o_vh_customer_wrap,
+    .o_vh_root_vehicle_wrap {
+        width: 340px;
+        max-width: 100%;
+    }
+
+    .o_vh_tree_section {
+        border: 1px solid $o-border-color;
+        border-radius: 8px;
+        background-color: rgba($o-view-background-color, 0.55);
+        padding: 14px;
+        margin-bottom: 18px;
+    }
+
+    .o_vh_tree_header {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: flex-start;
+        justify-content: space-between;
+        gap: 12px;
+        margin-bottom: 14px;
+    }
+
+    .o_vh_tree_banners {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        flex-wrap: wrap;
+    }
+
+    .o_vh_trade_badge {
+        font-size: 0.76rem;
+        font-weight: 600;
+        padding: 4px 10px;
+        border-radius: 999px;
+        background-color: rgba($secondary, 0.12);
+        color: $o-gray-700;
+
+        &.o_vh_trade_active {
+            background-color: rgba($warning, 0.16);
+            color: $warning;
+        }
+    }
+
+    .o_vh_branches_grid {
+        display: flex;
+        align-items: flex-start;
+        gap: 12px;
+    }
+
+    .o_vh_branch_col {
+        width: 305px;
+        min-width: 290px;
+        background-color: $o-view-background-color;
+        border: 1px solid $o-border-color;
+        border-top-width: 3px;
+        border-radius: 8px;
+        overflow: hidden;
+    }
+
+    .o_vh_branch_purchase { border-top-color: $info; }
+    .o_vh_branch_stock { border-top-color: $secondary; }
+    .o_vh_branch_crm { border-top-color: $warning; }
+    .o_vh_branch_sales { border-top-color: $o-brand-primary; }
+    .o_vh_branch_service { border-top-color: $success; }
+    .o_vh_branch_documents { border-top-color: #0d9488; }
+
+    .o_vh_branch_header {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        padding: 9px 11px;
+        background-color: rgba($o-brand-primary, 0.05);
+        border-bottom: 1px solid $o-border-color;
+        cursor: pointer;
+        user-select: none;
+    }
+
+    .o_vh_branch_code {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        width: 20px;
+        height: 20px;
+        border-radius: 4px;
+        font-size: 0.72rem;
+        font-weight: 700;
+        background-color: rgba($o-brand-primary, 0.14);
+        color: $o-brand-primary;
+    }
+
+    .o_vh_branch_title {
+        font-weight: 700;
+        font-size: 0.84rem;
+    }
+
+    .o_vh_branch_body {
+        padding: 10px;
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+    }
+
+    .o_vh_branch_empty {
+        padding: 14px 8px;
+        text-align: center;
+        font-size: 0.78rem;
+        color: $o-gray-600;
+    }
+
+    .o_vh_node_wrapper {
+        min-width: 0;
+    }
+
+    .o_vh_node_nested {
+        margin-left: 12px;
+        padding-left: 10px;
+        border-left: 2px solid $o-border-color;
+        margin-top: 6px;
+    }
+
+    .o_vh_node_card {
+        min-width: 0;
+        background-color: $o-view-background-color;
+        border: 1px solid $o-border-color;
+        border-radius: 6px;
+        padding: 9px 10px;
+        transition: border-color 0.15s ease, box-shadow 0.15s ease;
+
+        &.o_vh_node_clickable {
+            cursor: pointer;
+
+            &:hover {
+                border-color: $o-brand-primary;
+                box-shadow: 0 2px 8px rgba(0, 0, 0, 0.08);
+            }
+        }
+
+        &.o_vh_node_selected {
+            border-color: $o-brand-primary;
+            box-shadow: 0 0 0 2px rgba($o-brand-primary, 0.22);
+        }
+    }
+
+    .o_vh_node_head {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 6px;
+        margin-bottom: 4px;
+    }
+
+    .o_vh_model_tag {
+        font-size: 0.68rem;
+        font-family: monospace;
+        color: $o-gray-600;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+        min-width: 0;
+    }
+
+    .o_vh_node_head_actions {
+        display: flex;
+        align-items: center;
+        gap: 4px;
+        flex-shrink: 0;
+    }
+
+    .o_vh_open_icon {
+        padding: 0 3px;
+        font-size: 0.75rem;
+        color: $o-gray-600;
+
+        &:hover {
+            color: $o-brand-primary;
+        }
+    }
+
+    .o_vh_node_title {
+        font-weight: 700;
+        font-size: 0.86rem;
+        overflow-wrap: anywhere;
+    }
+
+    .o_vh_node_subtitle {
+        font-size: 0.76rem;
+        color: $o-gray-600;
+        margin-top: 2px;
+        overflow-wrap: anywhere;
+    }
+
+    .o_vh_node_meta_row {
+        display: flex;
+        flex-wrap: wrap;
+        justify-content: space-between;
+        gap: 6px;
+        margin-top: 6px;
+        font-size: 0.74rem;
+        color: $o-gray-700;
+    }
+
+    .o_vh_meta_amount {
+        font-weight: 700;
+    }
+
+    .o_vh_pill {
+        font-size: 0.68rem;
+        font-weight: 600;
+        padding: 1px 7px;
+        border-radius: 999px;
+        white-space: nowrap;
+    }
+
+    .o_vh_pill_success { background-color: rgba($success, 0.15); color: $success; }
+    .o_vh_pill_info { background-color: rgba($info, 0.15); color: $info; }
+    .o_vh_pill_warning { background-color: rgba($warning, 0.18); color: $warning; }
+    .o_vh_pill_danger { background-color: rgba($danger, 0.15); color: $danger; }
+    .o_vh_pill_secondary { background-color: rgba($secondary, 0.15); color: $o-gray-700; }
+
+    .o_vh_emp_row {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 4px;
+        margin-top: 7px;
+    }
+
+    .o_vh_emp_chip {
+        display: inline-flex;
+        align-items: center;
+        gap: 4px;
+        padding: 1px 6px 1px 2px;
+        border-radius: 999px;
+        background-color: rgba($o-brand-primary, 0.08);
+        font-size: 0.7rem;
+        max-width: 100%;
+    }
+
+    .o_vh_emp_avatar {
+        width: 18px;
+        height: 18px;
+        border-radius: 50%;
+        background-color: $o-brand-primary;
+        color: #fff;
+        font-size: 0.62rem;
+        font-weight: 700;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        flex-shrink: 0;
+    }
+
+    .o_vh_emp_name {
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    }
+
+    .o_vh_emp_more {
+        font-size: 0.7rem;
+        color: $o-gray-600;
+        align-self: center;
+    }
+
+    .o_vh_org_customer_stage {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+    }
+
+    .o_vh_org_stem_down {
+        width: 2px;
+        height: 20px;
+        background-color: $o-border-color;
+    }
+
+    .o_vh_org_section {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+    }
+
+    .o_vh_org_tree {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        width: 100%;
+    }
+
+    .o_vh_org_level {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        width: 100%;
+    }
+
+    .o_vh_org_parent_label {
+        margin-top: 14px;
+        margin-bottom: 4px;
+        text-align: center;
+    }
+
+    .o_vh_org_parent_chip {
+        display: inline-block;
+        font-size: 0.78rem;
+        font-weight: 600;
+        color: $o-main-text-color;
+        padding: 2px 10px;
+        border-radius: 6px;
+        background-color: rgba($o-gray-600, 0.12);
+    }
+
+    .o_vh_org_connector {
+        position: relative;
+        width: 100%;
+        max-width: 960px;
+        height: 18px;
+        display: flex;
+        justify-content: center;
+
+        &::before {
+            content: "";
+            position: absolute;
+            top: 8px;
+            left: 12%;
+            right: 12%;
+            height: 2px;
+            background-color: $o-border-color;
+        }
+    }
+
+    .o_vh_org_connector_stem {
+        width: 2px;
+        height: 10px;
+        background-color: $o-border-color;
+    }
+
+    .o_vh_org_row {
+        display: flex;
+        flex-wrap: wrap;
+        justify-content: center;
+        align-items: stretch;
+        gap: 14px;
+        width: 100%;
+
+        &.o_vh_org_row_single {
+            justify-content: center;
+        }
+    }
+
+    .o_vh_org_cell {
+        position: relative;
+        width: 250px;
+        max-width: 100%;
+        display: flex;
+        flex-direction: column;
+    }
+
+    .o_vh_org_cell_tick {
+        width: 2px;
+        height: 10px;
+        background-color: $o-border-color;
+        margin: -10px auto 0 auto;
+    }
+
+    .o_vh_org_row_single .o_vh_node_wrapper {
+        width: 270px;
+        max-width: 100%;
+    }
+
+    .o_vh_org_bar {
+        height: 10px;
+        border-radius: 4px;
+        margin-bottom: 8px;
+        background-color: rgba($o-brand-primary, 0.35);
+
+        &.o_vh_cat_customer { background-color: rgba($o-brand-primary, 0.45); }
+        &.o_vh_cat_vehicle { background-color: rgba(#8b5cf6, 0.45); }
+        &.o_vh_cat_purchase { background-color: rgba($info, 0.45); }
+        &.o_vh_cat_stock { background-color: rgba($secondary, 0.45); }
+        &.o_vh_cat_crm { background-color: rgba($warning, 0.45); }
+        &.o_vh_cat_sales { background-color: rgba($o-brand-primary, 0.45); }
+        &.o_vh_cat_service { background-color: rgba($success, 0.45); }
+        &.o_vh_cat_documents { background-color: rgba(#0d9488, 0.45); }
+    }
+
+    .o_vh_node_expanded {
+        border-color: rgba($o-brand-primary, 0.55);
+    }
+
+    .o_vh_children_toggle {
+        margin-top: 9px;
+        padding: 4px 10px;
+        width: 100%;
+        border: 1px solid $o-border-color;
+        border-radius: 5px;
+        background-color: rgba($o-gray-600, 0.06);
+        font-size: 0.74rem;
+        font-weight: 600;
+        color: $o-main-text-color;
+        cursor: pointer;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        gap: 6px;
+        transition: background-color 0.15s ease, border-color 0.15s ease;
+
+        &:hover,
+        &.active {
+            border-color: $o-brand-primary;
+            background-color: rgba($o-brand-primary, 0.12);
+            color: $o-brand-primary;
+        }
+    }
+
+    .o_vh_drawer {
+        width: 340px;
+        min-width: 320px;
+        max-width: 90vw;
+        background-color: $o-view-background-color;
+        border-left: 1px solid $o-border-color;
+        display: flex;
+        flex-direction: column;
+        z-index: 20;
+    }
+
+    .o_vh_drawer_head {
+        display: flex;
+        align-items: flex-start;
+        justify-content: space-between;
+        gap: 8px;
+        padding: 14px 16px;
+        border-bottom: 1px solid $o-border-color;
+    }
+
+    .o_vh_drawer_model {
+        font-size: 0.74rem;
+        font-family: monospace;
+        color: $o-gray-600;
+    }
+
+    .o_vh_drawer_body {
+        flex: 1 1 auto;
+        overflow-y: auto;
+        padding: 14px 16px;
+    }
+
+    .o_vh_drawer_section {
+        margin-bottom: 16px;
+    }
+
+    .o_vh_drawer_section_title {
+        font-size: 0.72rem;
+        font-weight: 700;
+        text-transform: uppercase;
+        letter-spacing: 0.04em;
+        color: $o-gray-600;
+        margin-bottom: 8px;
+    }
+
+    .o_vh_meta_grid {
+        display: grid;
+        grid-template-columns: 1fr;
+        gap: 8px;
+    }
+
+    .o_vh_meta_item {
+        display: flex;
+        justify-content: space-between;
+        gap: 10px;
+        padding-bottom: 5px;
+        border-bottom: 1px solid rgba($o-border-color, 0.5);
+        font-size: 0.8rem;
+    }
+
+    .o_vh_meta_lbl {
+        color: $o-gray-600;
+        flex-shrink: 0;
+    }
+
+    .o_vh_meta_val {
+        font-weight: 600;
+        text-align: right;
+        overflow-wrap: anywhere;
+    }
+
+    .o_vh_drawer_emp {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        padding: 6px 8px;
+        border: 1px solid $o-border-color;
+        border-radius: 6px;
+
+        &.o_vh_drawer_emp_clickable {
+            cursor: pointer;
+
+            &:hover {
+                border-color: $o-brand-primary;
+            }
+        }
+    }
+
+    .o_vh_drawer_footer {
+        padding: 12px 16px;
+        border-top: 1px solid $o-border-color;
+    }
+}

@@ -106,4 +106,19 @@
             </p>
         </field>
     </record>
+
+    <record id="action_automobile_all_products" model="ir.actions.act_window">
+        <field name="name">All Products</field>
+        <field name="res_model">product.product</field>
+        <field name="view_mode">kanban,list,form</field>
+        <field name="search_view_id" ref="product.product_search_form_view"/>
+        <field name="help" type="html">
+            <p class="o_view_nocontent_smiling_face">
+                Create a Product
+            </p>
+            <p>
+                View and manage all dealership products, including vehicles, accessories, and statutory/service products (RTO, Road Tax, Insurance, HSRP).
+            </p>
+        </field>
+    </record>
 </odoo>

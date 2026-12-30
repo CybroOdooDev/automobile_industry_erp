@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="view_repair_order_form" model="ir.ui.view">
+        <field name="name">repair.form.inherit.automobile_service</field>
+        <field name="model">repair.order</field>
+        <field name="inherit_id" ref="repair.view_repair_order_form"/>
+        <field name="arch" type="xml">
+            <xpath expr="//header/button[@name='action_create_sale_order']" position="attributes">
+                <attribute name="invisible">not can_create_sale_or_invoice or is_service_repair</attribute>
+            </xpath>
+            <xpath expr="//header/button[@name='action_repair_cancel']" position="before">
+                <button name="action_return_unused_parts"
+                        string="Return Unused Parts"
+                        type="object"
+                        class="btn-secondary"
+                        invisible="not is_service_repair or state in ('done', 'cancel')"/>
+            </xpath>
+            <xpath expr="//field[@name='partner_id']" position="after">
+                <field name="is_service_repair" invisible="1"/>
+                <field name="automobile_service_job_card_id" readonly="1" invisible="not automobile_service_job_card_id"/>
+                <field name="service_work_scope" readonly="1" invisible="not automobile_service_job_card_id"/>
+                <field name="repair_employee_id" invisible="not is_service_repair" readonly="state in ('done', 'cancel')"/>
+            </xpath>
+            <xpath expr="//notebook" position="inside">
+                <page string="Service Plan Jobs" name="page_service_plan_jobs" invisible="not service_job_line_ids">
+                    <field name="service_job_line_ids" readonly="state in ('done', 'cancel')">
+                        <list editable="bottom">
+                            <field name="sequence" widget="handle"/>
+                            <field name="name"/>
+                            <field name="instructions"/>
+                            <field name="assigned_employee_id"/>
+                            <field name="status"/>
+                            <field name="is_completed" widget="boolean_toggle"/>
+                            <field name="notes"/>
+                            <field name="completed_by_id" readonly="1" optional="show"/>
+                            <field name="completed_date" readonly="1" optional="hide"/>
+                        </list>
+                    </field>
+                </page>
+            </xpath>
+        </field>
+    </record>
+</odoo>

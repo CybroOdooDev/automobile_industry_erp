@@ -13,5 +13,9 @@
         <record id="demo_brand_royal_enfield" model="fleet.vehicle.model.brand">
             <field name="name">Royal Enfield</field>
         </record>
+
+        <record id="demo_brand_maruti" model="fleet.vehicle.model.brand">
+            <field name="name">Maruti Suzuki</field>
+        </record>
     </data>
 </odoo>
