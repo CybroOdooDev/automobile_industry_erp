@@ -40,7 +40,7 @@
                             string="Create Vendor Return"
                             type="object"
                             class="btn-primary"
-                            groups="automobile_sales.group_quality_inspector,automobile_sales.group_automobile_inventory_manager,stock.group_stock_user,automobile_sales.group_automobile_admin,base.group_system"
+                            groups="automobile_sales.group_automobile_inventory_manager,automobile_sales.group_automobile_admin,base.group_system"
                             invisible="not can_create_vendor_return"/>
                     <field name="state" widget="statusbar"/>
                 </header>

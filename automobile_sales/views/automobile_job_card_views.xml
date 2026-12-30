@@ -234,7 +234,7 @@
                                            placeholder="e.g. KL-07-AB-1234"
                                            force_save="1"/>
                                 </group>
-                                <group string="Valuation &amp; Inspection Schedule">
+                                <group string="Valuation &amp; Inspection Schedule" invisible="not has_trade_in">
                                     <field name="trade_in_expected_value" invisible="not has_trade_in" readonly="trade_in_id or context.get('from_trade_in_record', False) or not is_editable" force_save="1"/>
                                     <field name="trade_in_assessed_value" readonly="1" invisible="trade_in_count == 0"/>
                                     <field name="trade_in_inspection_location" invisible="not has_trade_in" readonly="trade_in_id or context.get('from_trade_in_record', False) or not is_editable" force_save="1"/>

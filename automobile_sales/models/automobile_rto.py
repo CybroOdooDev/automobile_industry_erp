@@ -448,10 +448,11 @@ class AutomobileRtoRegistration(models.Model):
     )
     fancy_requested_no = fields.Char(
         string='Requested Fancy / Choice No.',
-        compute='_compute_fancy_details',
+        compute='_compute_fancy_requested_no',
+        inverse='_inverse_fancy_requested_no',
         compute_sudo=True,
-        readonly=True,
-        help='Requested fancy/choice registration number carried over from the Job Card / Sales Order and Fancy Number Request.',
+        readonly=False,
+        help='Requested fancy/choice registration number carried over from the Job Card / Sales Order and synced with the Fancy Number Request.',
     )
     fancy_allotted_no = fields.Char(
         related='fancy_number_id.allotted_number',
@@ -480,10 +481,11 @@ class AutomobileRtoRegistration(models.Model):
     fancy_number_fee = fields.Monetary(
         string='Fancy Number Fee',
         currency_field='currency_id',
-        compute='_compute_fancy_details',
+        compute='_compute_fancy_number_fee',
+        inverse='_inverse_fancy_number_fee',
         compute_sudo=True,
-        readonly=True,
-        help='Estimated or actual fancy number fee carried over from the Job Card / Sales Order and Fancy Number Request.',
+        readonly=False,
+        help='Estimated or actual fancy number fee carried over from the Job Card / Sales Order and synced with the Fancy Number Request.',
     )
     fancy_allotment_doc = fields.Binary(
         related='fancy_number_id.fancy_allotment_doc',
@@ -956,35 +958,71 @@ class AutomobileRtoRegistration(models.Model):
         'fancy_number_id',
         'fancy_number_id.state',
         'fancy_number_id.fancy_requested_no',
-        'fancy_number_id.fancy_number_fee',
         'sale_order_id',
         'sale_order_id.is_fancy_number',
         'sale_order_id.fancy_requested_no',
-        'sale_order_id.fancy_number_fee',
         'sale_order_id.job_card_id',
         'sale_order_id.job_card_id.is_fancy_number',
         'sale_order_id.job_card_id.fancy_requested_no',
-        'sale_order_id.job_card_id.fancy_number_fee',
     )
-    def _compute_fancy_details(self):
-        """Display Fancy Number details from the linked Fancy Number Request, falling back to Sales Order / Job Card."""
+    def _compute_fancy_requested_no(self):
+        """Display Requested Fancy Number from the linked Fancy Number Request, falling back to Sales Order / Job Card."""
         for rec in self:
             if not rec.is_fancy_number and not rec.fancy_number_id:
                 rec.fancy_requested_no = False
+                continue
+            fancy = rec.sudo().fancy_number_id
+            _is_fancy, jc_req_no, _jc_fee = rec._get_job_card_fancy_defaults()
+            if fancy:
+                rec.fancy_requested_no = fancy.fancy_requested_no or jc_req_no or False
+            else:
+                rec.fancy_requested_no = jc_req_no
+
+    def _inverse_fancy_requested_no(self):
+        """Copy Requested Fancy Number from RTO Registration to the linked Fancy Number Request."""
+        for rec in self:
+            if not rec.is_fancy_number:
+                continue
+            req_no = (rec.fancy_requested_no or '').strip().upper() or False
+            rec.sudo()._ensure_fancy_number_record(initial_vals={'fancy_requested_no': req_no})
+
+    @api.depends(
+        'is_fancy_number',
+        'fancy_number_id',
+        'fancy_number_id.state',
+        'fancy_number_id.fancy_number_fee',
+        'sale_order_id',
+        'sale_order_id.is_fancy_number',
+        'sale_order_id.fancy_number_fee',
+        'sale_order_id.job_card_id',
+        'sale_order_id.job_card_id.is_fancy_number',
+        'sale_order_id.job_card_id.fancy_number_fee',
+    )
+    def _compute_fancy_number_fee(self):
+        """Display Fancy Number Fee from the linked Fancy Number Request, falling back to Sales Order / Job Card."""
+        for rec in self:
+            if not rec.is_fancy_number and not rec.fancy_number_id:
                 rec.fancy_number_fee = 0.0
                 continue
             fancy = rec.sudo().fancy_number_id
-            _is_fancy, jc_req_no, jc_fee = rec._get_job_card_fancy_defaults()
+            _is_fancy, _jc_req_no, jc_fee = rec._get_job_card_fancy_defaults()
             if fancy:
                 if fancy.state == 'fallback_regular':
-                    rec.fancy_requested_no = fancy.fancy_requested_no or jc_req_no or False
                     rec.fancy_number_fee = 0.0
                 else:
-                    rec.fancy_requested_no = fancy.fancy_requested_no or jc_req_no or False
                     rec.fancy_number_fee = fancy.fancy_number_fee if fancy.fancy_number_fee else jc_fee
             else:
-                rec.fancy_requested_no = jc_req_no
                 rec.fancy_number_fee = jc_fee
+
+    def _inverse_fancy_number_fee(self):
+        """Copy Fancy Number Fee from RTO Registration to the linked Fancy Number Request."""
+        for rec in self:
+            if not rec.is_fancy_number:
+                continue
+            fee = rec.fancy_number_fee or 0.0
+            if fee < 0:
+                raise ValidationError(_('Fancy Number Fee cannot be negative.'))
+            rec.sudo()._ensure_fancy_number_record(initial_vals={'fancy_number_fee': fee})
 
     @api.onchange('sale_order_id')
     def _onchange_sale_order_id(self):
@@ -1230,7 +1268,7 @@ class AutomobileRtoRegistration(models.Model):
     @staticmethod
     def _normalize_vals(vals):
         """Internal helper to normalize vals."""
-        for fname in ('perm_reg_no', 'application_no', 'rc_number'):
+        for fname in ('perm_reg_no', 'application_no', 'rc_number', 'fancy_requested_no'):
             if fname in vals and isinstance(vals[fname], str):
                 vals[fname] = vals[fname].strip().upper() or False
         if 'rto_office' in vals and isinstance(vals['rto_office'], str):
@@ -1596,9 +1634,14 @@ class AutomobileRtoRegistration(models.Model):
                 fancy = FancyNumber.create(vals)
             elif fancy.state != 'fallback_regular':
                 backfill = {}
-                if not fancy.fancy_requested_no and defaults.get('fancy_requested_no'):
+                if initial_vals and fancy.state in ('requested', 'auction_pending'):
+                    if 'fancy_requested_no' in initial_vals and (fancy.fancy_requested_no or False) != (initial_vals['fancy_requested_no'] or False):
+                        backfill['fancy_requested_no'] = initial_vals['fancy_requested_no']
+                    if 'fancy_number_fee' in initial_vals and (fancy.fancy_number_fee or 0.0) != (initial_vals['fancy_number_fee'] or 0.0):
+                        backfill['fancy_number_fee'] = initial_vals['fancy_number_fee']
+                if not fancy.fancy_requested_no and defaults.get('fancy_requested_no') and 'fancy_requested_no' not in backfill:
                     backfill['fancy_requested_no'] = defaults['fancy_requested_no']
-                if not fancy.fancy_number_fee and defaults.get('fancy_number_fee'):
+                if not fancy.fancy_number_fee and defaults.get('fancy_number_fee') and 'fancy_number_fee' not in backfill:
                     backfill['fancy_number_fee'] = defaults['fancy_number_fee']
                 if backfill:
                     fancy.with_context(skip_state_lock=True).write(backfill)
@@ -1901,9 +1944,19 @@ class AutomobileRtoRegistration(models.Model):
                         'Cannot disable Fancy / Choice Number on %s after it has already been allotted.',
                         rec.name,
                     ))
+        fancy_write_vals = {}
+        if 'fancy_requested_no' in vals:
+            fancy_write_vals['fancy_requested_no'] = vals.pop('fancy_requested_no')
+        if 'fancy_number_fee' in vals:
+            fee_val = vals.pop('fancy_number_fee') or 0.0
+            if fee_val < 0:
+                raise ValidationError(_('Fancy Number Fee cannot be negative.'))
+            fancy_write_vals['fancy_number_fee'] = fee_val
         res = super().write(vals)
-        if vals.get('is_fancy_number'):
-            self.filtered('is_fancy_number')._ensure_fancy_number_record()
+        if vals.get('is_fancy_number') or fancy_write_vals:
+            self.filtered('is_fancy_number')._ensure_fancy_number_record(
+                initial_vals=fancy_write_vals or None,
+            )
         if 'is_fancy_number' in vals and not vals['is_fancy_number']:
             to_unlink = self.mapped('fancy_number_id').filtered(lambda f: f.state != 'allotted')
             if to_unlink:
@@ -2708,10 +2761,23 @@ class AutomobileRtoRegistration(models.Model):
     def action_open_fancy_number(self):
         """Open window action for fancy number."""
         self.ensure_one()
+        init_vals = {}
+        if self.fancy_requested_no:
+            init_vals['fancy_requested_no'] = self.fancy_requested_no
+        if self.fancy_number_fee:
+            init_vals['fancy_number_fee'] = self.fancy_number_fee
         if not self.fancy_number_id:
             if not self.is_fancy_number:
                 raise UserError(_('Fancy / Choice Number is not requested for %s.', self.name))
-            self.sudo()._ensure_fancy_number_record()
+            self.sudo()._ensure_fancy_number_record(initial_vals=init_vals or None)
+        elif init_vals and self.fancy_number_id.state in ('requested', 'auction_pending'):
+            updates = {}
+            if not self.fancy_number_id.fancy_requested_no and init_vals.get('fancy_requested_no'):
+                updates['fancy_requested_no'] = init_vals['fancy_requested_no']
+            if not self.fancy_number_id.fancy_number_fee and init_vals.get('fancy_number_fee'):
+                updates['fancy_number_fee'] = init_vals['fancy_number_fee']
+            if updates:
+                self.fancy_number_id.sudo().with_context(skip_state_lock=True).write(updates)
         return {
             'name': _('Fancy / Choice Number Request'),
             'type': 'ir.actions.act_window',

@@ -1659,6 +1659,19 @@ class AutomobileInsurancePolicy(models.Model):
             'view_mode': 'form',
         }
 
+    def action_view_fleet_vehicle(self):
+        """Open window action for the Fleet Vehicle covered by this insurance policy."""
+        self.ensure_one()
+        if not self.fleet_vehicle_id:
+            return False
+        return {
+            'name': _('Fleet Vehicle'),
+            'type': 'ir.actions.act_window',
+            'res_model': 'fleet.vehicle',
+            'res_id': self.fleet_vehicle_id.id,
+            'view_mode': 'form',
+        }
+
     def action_view_previous_policy(self):
         """Open all related insurance policy attempts as a list view."""
         self.ensure_one()

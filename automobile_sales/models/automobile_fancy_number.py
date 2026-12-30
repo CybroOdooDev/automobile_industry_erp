@@ -176,10 +176,8 @@ class AutomobileFancyNumber(models.Model):
                 rec.fancy_allotment_doc = False
                 rec.fancy_allotment_filename = False
                 continue
-            if rec.rto_id.fancy_requested_no and not rec.fancy_requested_no:
-                rec.fancy_requested_no = rec.rto_id.fancy_requested_no
-            if rec.rto_id.fancy_number_fee and not rec.fancy_number_fee:
-                rec.fancy_number_fee = rec.rto_id.fancy_number_fee
+            rec.fancy_requested_no = rec.rto_id.fancy_requested_no or False
+            rec.fancy_number_fee = rec.rto_id.fancy_number_fee or 0.0
 
     def _is_rto_officer_user(self):
         """Return True if current user is an RTO Registration Officer (not Sales Manager, unless Admin/System)."""
@@ -328,6 +326,10 @@ class AutomobileFancyNumber(models.Model):
                         rto.name,
                         rto.state,
                     ))
+                if not vals.get('fancy_requested_no') and rto.fancy_requested_no:
+                    vals['fancy_requested_no'] = rto.fancy_requested_no
+                if not vals.get('fancy_number_fee') and rto.fancy_number_fee:
+                    vals['fancy_number_fee'] = rto.fancy_number_fee
                 if rto.sale_order_id:
                     if rto.sale_order_id.id in seen_orders:
                         raise ValidationError(_(

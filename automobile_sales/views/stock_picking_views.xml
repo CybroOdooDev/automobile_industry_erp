@@ -106,6 +106,10 @@
                     Waiting for on-hand vehicle stock on this Delivery Order before <strong>PDI Inspection</strong> and <strong>RTO Registration</strong> actions can proceed.
                 </div>
                 <div class="alert alert-danger mb-2" role="alert"
+                     invisible="not is_vendor_vehicle_return or can_see_validate_button or state in ('done', 'cancel')">
+                    Only an <strong>Inventory Manager</strong> or <strong>Dealership Administrator</strong> can validate this Vendor Return transfer.
+                </div>
+                <div class="alert alert-danger mb-2" role="alert"
                      invisible="not is_automobile_delivery or can_process_delivery or state in ('done', 'cancel')">
                     Only an <strong>Administrator</strong>, <strong>Sales Manager</strong>, or the <strong>Responsible Person</strong> for this Sales Order can validate vehicle delivery.
                 </div>

@@ -3,7 +3,7 @@
 from lxml import etree
 
 from odoo import api, fields, models, _
-from odoo.exceptions import AccessError, UserError
+from odoo.exceptions import AccessError, UserError, ValidationError
 
 
 _REPAIR_SYSTEM_WRITE_FIELDS = frozenset({
@@ -29,19 +29,34 @@ class RepairOrder(models.Model):
 
     @api.model
     def _get_service_employee_domain(self):
-        """Return domain restricting users to dedicated Service Employees (assigned by Service Manager)."""
-        emp_group = self.env.ref('automobile_sales.group_service_employee', raise_if_not_found=False)
-        mgr_group = self.env.ref('automobile_sales.group_service_manager', raise_if_not_found=False)
-        if emp_group:
-            domain = [('share', '=', False), ('all_group_ids', 'in', [emp_group.id])]
-            if mgr_group:
-                dedicated = self.env['res.users'].sudo().search(
-                    domain + [('all_group_ids', 'not in', [mgr_group.id])], limit=1
-                )
-                if dedicated:
-                    domain.append(('all_group_ids', 'not in', [mgr_group.id]))
-            return domain
+        """Return domain restricting assignable users to Service Employee, Service Manager, or Admin groups."""
+        group_xmlids = (
+            'automobile_sales.group_service_employee',
+            'automobile_sales.group_service_manager',
+            'automobile_sales.group_automobile_admin',
+            'base.group_system',
+        )
+        group_ids = [
+            group.id
+            for xmlid in group_xmlids
+            if (group := self.env.ref(xmlid, raise_if_not_found=False))
+        ]
+        if group_ids:
+            return [('share', '=', False), ('all_group_ids', 'in', group_ids)]
         return [('share', '=', False)]
+
+    @api.model
+    def _is_assignable_service_user(self, user):
+        """Return True if the user belongs to Service Employee, Service Manager, or Admin group."""
+        if not user:
+            return False
+        user_sudo = user.sudo()
+        return bool(
+            user_sudo.has_group('automobile_sales.group_service_employee')
+            or user_sudo.has_group('automobile_sales.group_service_manager')
+            or user_sudo.has_group('automobile_sales.group_automobile_admin')
+            or user_sudo.has_group('base.group_system')
+        )
 
     user_id = fields.Many2one(
         'res.users',
@@ -124,6 +139,20 @@ class RepairOrder(models.Model):
         string='Engine No.',
         readonly=True,
     )
+
+    @api.constrains('user_id')
+    def _check_service_employee_group(self):
+        """Ensure Assigned Service Employee belongs to the Service Employee, Service Manager, or Admin group."""
+        emp_group = self.env.ref('automobile_sales.group_service_employee', raise_if_not_found=False)
+        if not emp_group:
+            return
+        for rec in self.filtered('user_id'):
+            if not self._is_assignable_service_user(rec.user_id):
+                raise ValidationError(_(
+                    'User %s must belong to the Service Employee, Service Manager, or Admin group to be assigned on Repair Order %s.',
+                    rec.user_id.display_name,
+                    rec.name,
+                ))
 
     @api.depends_context('uid')
     def _compute_is_service_manager(self):
@@ -258,6 +287,12 @@ class RepairOrder(models.Model):
                 raise UserError(_('Cannot assign a Service Employee on a Done or Cancelled Repair Order (%s).', rec.name))
             if not rec.user_id:
                 raise UserError(_('Please select an Assigned Service Employee on Repair Order %s first.', rec.name))
+            if not self._is_assignable_service_user(rec.user_id):
+                raise UserError(_(
+                    'User %s must belong to the Service Employee, Service Manager, or Admin group to be assigned on Repair Order %s.',
+                    rec.user_id.display_name,
+                    rec.name,
+                ))
             rec.sudo()._send_service_employee_assigned_email(force_notify=True)
         return True
 
@@ -618,7 +653,7 @@ class RepairOrder(models.Model):
                 )
             )
             if picking and picking.state == 'assigned':
-                picking.sudo().do_unreserve()
+                picking.sudo()._force_unreserve_moves(picking.move_ids)
                 temporarily_unreserved |= picking
                 if repair_sudo.fleet_vehicle_id:
                     picking_vehicle_map[picking.id] = repair_sudo.fleet_vehicle_id

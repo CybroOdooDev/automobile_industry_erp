@@ -1010,23 +1010,15 @@ class AutomobileVehicleAllotment(models.Model):
             rec.sudo().activity_feedback(['mail.mail_activity_data_todo'])
 
             if order:
-                custom_repair_note = (
-                    _(', and Customisation Repair (%s)', order.customisation_repair_id.name)
-                    if order.customisation_repair_id
-                    else ''
-                )
                 summary_msg = _(
                     'Fleet Vehicle %s (Chassis/VIN: %s) allotted to Sales Order %s by %s. '
-                    'Linked across Delivery (%s), PDI (%s), Insurance (%s), RTO (%s)%s.',
+                    'Delivery (%s) and PDI (%s) initialized — Insurance, RTO, and Customisation Repair will be created automatically once PDI is Passed.',
                     vehicle.display_name,
                     vehicle.vin_sn or '-',
                     order.name,
                     self.env.user.name,
                     out_picking.name if out_picking else '-',
                     order.pdi_id.name if order.pdi_id else '-',
-                    order.insurance_policy_id.name if order.insurance_policy_id else '-',
-                    order.rto_id.name if order.rto_id else '-',
-                    custom_repair_note,
                 )
                 rec.sudo().message_post(body=summary_msg)
                 order.sudo().message_post(body=summary_msg)
