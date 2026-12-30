@@ -23,9 +23,11 @@
             <field name="customer_budget">1950000.0</field>
             <field name="discount_requested_pct">2.0</field>
             <field name="has_trade_in" eval="True"/>
+            <field name="trade_in_brand_id" ref="demo_brand_maruti"/>
             <field name="trade_in_brand">Maruti Suzuki</field>
             <field name="trade_in_model">Baleno Alpha</field>
             <field name="trade_in_year">2021</field>
+            <field name="trade_in_registration_number">KL-07-BV-3210</field>
             <field name="trade_in_expected_value">520000.0</field>
             <field name="trade_in_inspection_location">Dealership Trade-In Bay</field>
             <field name="customer_insurance_years">1</field>

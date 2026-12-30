@@ -146,13 +146,40 @@
                       sequence="50"/>
         </menuitem>
 
+        <!-- 2b. PURCHASE -->
+        <menuitem id="menu_auto_purchase"
+                  name="Purchase"
+                  groups="automobile_sales.group_automobile_inventory_manager,automobile_sales.group_automobile_admin,base.group_system"
+                  sequence="25">
+            <menuitem id="menu_auto_purchase_rfq"
+                      name="Requests for Quotation"
+                      action="purchase.purchase_rfq"
+                      groups="automobile_sales.group_automobile_inventory_manager,automobile_sales.group_automobile_admin,base.group_system"
+                      sequence="10"/>
+            <menuitem id="menu_auto_purchase_orders"
+                      name="Purchase Orders"
+                      action="purchase.purchase_form_action"
+                      groups="automobile_sales.group_automobile_inventory_manager,automobile_sales.group_automobile_admin,base.group_system"
+                      sequence="20"/>
+            <menuitem id="menu_auto_vendor_returns"
+                      name="Vendor Returns"
+                      action="action_automobile_vendor_returns"
+                      groups="automobile_sales.group_automobile_inventory_manager,automobile_sales.group_automobile_admin,base.group_system"
+                      sequence="30"/>
+            <menuitem id="menu_auto_vendors"
+                      name="Vendors"
+                      action="account.res_partner_action_supplier"
+                      groups="automobile_sales.group_automobile_inventory_manager,automobile_sales.group_automobile_admin,base.group_system"
+                      sequence="40"/>
+        </menuitem>
+
         <!-- 3. OPERATIONS -->
         <menuitem id="menu_auto_operations"
                   name="Operations"
                   groups="automobile_sales.group_automobile_salesperson,automobile_sales.group_quality_team,automobile_sales.group_rto_registration,automobile_sales.group_service_employee,automobile_sales.group_automobile_inventory_manager"
                   sequence="30">
             <menuitem id="menu_auto_ops_inventory_purchase"
-                      name="Inventory &amp; Purchase"
+                      name="Inventory"
                       groups="automobile_sales.group_automobile_inventory_manager,automobile_sales.group_automobile_salesperson,automobile_sales.group_automobile_sales_manager,automobile_sales.group_automobile_admin,base.group_system"
                       sequence="5">
                 <menuitem id="menu_auto_vehicle_allotments"
@@ -160,26 +187,6 @@
                           action="action_automobile_vehicle_allotment"
                           groups="automobile_sales.group_automobile_inventory_manager,automobile_sales.group_automobile_salesperson,automobile_sales.group_automobile_sales_manager,automobile_sales.group_automobile_admin,base.group_system"
                           sequence="10"/>
-                <menuitem id="menu_auto_vendor_returns"
-                          name="Vendor Returns"
-                          action="action_automobile_vendor_returns"
-                          groups="automobile_sales.group_automobile_inventory_manager,automobile_sales.group_automobile_admin,base.group_system"
-                          sequence="15"/>
-                <menuitem id="menu_auto_purchase_rfq"
-                          name="Requests for Quotation"
-                          action="purchase.purchase_rfq"
-                          groups="automobile_sales.group_automobile_inventory_manager,automobile_sales.group_automobile_admin,base.group_system"
-                          sequence="20"/>
-                <menuitem id="menu_auto_purchase_orders"
-                          name="Purchase Orders"
-                          action="purchase.purchase_form_action"
-                          groups="automobile_sales.group_automobile_inventory_manager,automobile_sales.group_automobile_admin,base.group_system"
-                          sequence="30"/>
-                <menuitem id="menu_auto_vendors"
-                          name="Vendors"
-                          action="account.res_partner_action_supplier"
-                          groups="automobile_sales.group_automobile_inventory_manager,automobile_sales.group_automobile_admin,base.group_system"
-                          sequence="40"/>
             </menuitem>
             <menuitem id="menu_auto_ops_quality_insurance"
                       name="Quality &amp; Insurance"
@@ -257,6 +264,11 @@
                       action="action_automobile_accessories"
                       groups="automobile_sales.group_automobile_sales_manager,automobile_sales.group_automobile_salesperson,automobile_sales.group_automobile_inventory_manager"
                       sequence="30"/>
+            <menuitem id="menu_auto_all_products"
+                      name="All Products"
+                      action="action_automobile_all_products"
+                      groups="automobile_sales.group_automobile_inventory_manager,automobile_sales.group_automobile_salesperson,automobile_sales.group_automobile_sales_manager,automobile_sales.group_automobile_admin,base.group_system"
+                      sequence="35"/>
             <menuitem id="menu_auto_vehicles"
                       name="Vehicle Products"
                       action="action_automobile_vehicles"

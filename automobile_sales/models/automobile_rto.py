@@ -156,9 +156,10 @@ class AutomobileRtoRegistration(models.Model):
     rto_fee_paid = fields.Monetary(
         string='RTO Fee Paid',
         currency_field='currency_id',
+        default=lambda self: self.env.company.automobile_rto_registration_fee or 0.0,
         copy=False,
         tracking=True,
-        help='Official registration charges paid to the RTO.',
+        help='Official registration charges paid to the RTO (defaults to the RTO Registration Fee in Dealership Settings).',
     )
     registration_date = fields.Date(
         string='Registration Date',

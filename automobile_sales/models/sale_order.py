@@ -1513,10 +1513,13 @@ class SaleOrder(models.Model):
             else:
                 ins_price = 0.0
 
+        rto_product = company._get_automobile_service_product('rto_charge')
+        rto_price = company.automobile_rto_registration_fee
+
         statutory = [
             (20, 'road_tax', company._get_automobile_service_product('road_tax'), road_tax_label, road_tax_price),
             (30, 'insurance', company._get_automobile_service_product('insurance'), ins_label, ins_price),
-            (40, 'rto_charge', company._get_automobile_service_product('rto_charge'), _('RTO Registration Charges'), None),
+            (40, 'rto_charge', rto_product, _('RTO Registration Charges'), rto_price),
         ]
         cmds = []
         for seq, ltype, product, label, computed_price in statutory:
@@ -1526,6 +1529,7 @@ class SaleOrder(models.Model):
             if existing:
                 if computed_price is not None:
                     cmds.append(Command.update(existing.id, {
+                        'product_id': product.id,
                         'name': label,
                         'price_unit': computed_price,
                     }))
@@ -1845,12 +1849,21 @@ class SaleOrder(models.Model):
         road_tax_line = self.sudo().order_line.filtered(
             lambda l: not l.display_type and l.automobile_line_type == 'road_tax'
         )[:1]
+        rto_charge_line = self.sudo().order_line.filtered(
+            lambda l: not l.display_type and l.automobile_line_type == 'rto_charge'
+        )[:1]
+        default_rto_fee = (
+            rto_charge_line.price_subtotal
+            if rto_charge_line
+            else (self.company_id.automobile_rto_registration_fee or 0.0)
+        )
         vals = {
             'sale_order_id': self.id,
             'company_id': self.company_id.id,
             'fleet_vehicle_id': vehicle.id if vehicle else False,
             'rto_user_id': self.rto_user_id.id if self.rto_user_id else False,
             'road_tax_amount': road_tax_line.price_subtotal if road_tax_line else 0.0,
+            'rto_fee_paid': default_rto_fee,
         }
         is_fancy = self.is_fancy_number or (self.job_card_id.is_fancy_number if self.job_card_id else False)
         if is_fancy:

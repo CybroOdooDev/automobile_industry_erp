@@ -8,6 +8,7 @@
         <field name="arch" type="xml">
             <xpath expr="//form" position="inside">
                 <app data-string="Automobile Dealership" string="Automobile Dealership" name="automobile_sales" groups="automobile_sales.group_automobile_sales_manager">
+                    <field name="automobile_currency_id" invisible="1"/>
                     <block title="Test Drive Limits" name="automobile_dealership_limits">
                         <setting id="automobile_test_drive_limit"
                                  string="Default Test Drive KM Limit"
@@ -15,6 +16,37 @@
                             <div class="content-group mt-2 d-flex align-items-baseline gap-1">
                                 <field name="test_drive_km_limit" class="oe_inline"/>
                                 <span class="text-muted">km</span>
+                            </div>
+                        </setting>
+                    </block>
+
+                    <block title="Statutory &amp; Registration Products" name="automobile_statutory_products">
+                        <setting id="automobile_rto_fee_defaults"
+                                 string="RTO Registration Service &amp; Fee"
+                                 help="Default service product and registration fee automatically added on Vehicle Quotations and RTO Registrations.">
+                            <div class="content-group mt-2">
+                                <div class="row align-items-baseline">
+                                    <label for="automobile_rto_charge_product_id" string="RTO Service Product" class="col-lg-5 o_light_label"/>
+                                    <field name="automobile_rto_charge_product_id" class="col-lg-7"/>
+                                </div>
+                                <div class="row align-items-baseline mt-2">
+                                    <label for="automobile_rto_registration_fee" string="RTO Registration Fee" class="col-lg-5 o_light_label"/>
+                                    <field name="automobile_rto_registration_fee" widget="monetary" options="{'currency_field': 'automobile_currency_id'}" class="col-lg-7"/>
+                                </div>
+                            </div>
+                        </setting>
+                        <setting id="automobile_road_tax_insurance_products"
+                                 string="Road Tax &amp; Insurance Products"
+                                 help="Default service products used on Quotations. Road Tax and Insurance amounts are calculated automatically from Vehicle Type and Insurance Plan.">
+                            <div class="content-group mt-2">
+                                <div class="row align-items-baseline">
+                                    <label for="automobile_road_tax_product_id" string="Road Tax Product" class="col-lg-5 o_light_label"/>
+                                    <field name="automobile_road_tax_product_id" class="col-lg-7"/>
+                                </div>
+                                <div class="row align-items-baseline mt-2">
+                                    <label for="automobile_insurance_product_id" string="Insurance Product" class="col-lg-5 o_light_label"/>
+                                    <field name="automobile_insurance_product_id" class="col-lg-7"/>
+                                </div>
                             </div>
                         </setting>
                     </block>

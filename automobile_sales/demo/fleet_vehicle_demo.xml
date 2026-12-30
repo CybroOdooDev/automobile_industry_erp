@@ -8,6 +8,7 @@
             <field name="vehicle_role">demo_test_drive</field>
             <field name="state_id" ref="automobile_sales.fleet_vehicle_state_demo"/>
             <field name="vin_sn">MHRGM6850DEMO0001</field>
+            <field name="engine_number">L15Z1DEMO0001</field>
             <field name="license_plate">KL-07-TD-0001</field>
             <field name="odometer">1250.0</field>
             <field name="color">Radiant Red</field>
@@ -19,6 +20,7 @@
             <field name="vehicle_role">demo_test_drive</field>
             <field name="state_id" ref="automobile_sales.fleet_vehicle_state_demo"/>
             <field name="vin_sn">MALBM51BLDEMO0002</field>
+            <field name="engine_number">G4FUDEMO0002</field>
             <field name="license_plate">KL-07-TD-0002</field>
             <field name="odometer">890.0</field>
             <field name="color">Abyss Black</field>
@@ -30,6 +32,7 @@
             <field name="vehicle_role">demo_test_drive</field>
             <field name="state_id" ref="automobile_sales.fleet_vehicle_state_demo"/>
             <field name="vin_sn">ME3U3S5F0DEMO0003</field>
+            <field name="engine_number">U3S5FDEMO0003</field>
             <field name="license_plate">KL-07-TD-0003</field>
             <field name="odometer">420.0</field>
             <field name="color">Marsh Grey</field>
@@ -39,36 +42,44 @@
         <record id="demo_fleet_stock_city_vx" model="fleet.vehicle">
             <field name="parent_model_id" ref="demo_model_city_parent"/>
             <field name="model_id" ref="demo_model_city_vx"/>
+            <field name="vendor_id" ref="demo_vendor_oem"/>
             <field name="vehicle_role">showroom_stock</field>
             <field name="state_id" ref="automobile_sales.fleet_vehicle_state_showroom_stock"/>
             <field name="vin_sn">MHRGM6850STK00001</field>
+            <field name="engine_number">L15Z1STK00001</field>
             <field name="color">Radiant Red</field>
         </record>
 
         <record id="demo_fleet_stock_city_zx" model="fleet.vehicle">
             <field name="parent_model_id" ref="demo_model_city_parent"/>
             <field name="model_id" ref="demo_model_city_zx"/>
+            <field name="vendor_id" ref="demo_vendor_oem"/>
             <field name="vehicle_role">showroom_stock</field>
             <field name="state_id" ref="automobile_sales.fleet_vehicle_state_showroom_stock"/>
             <field name="vin_sn">MHRGM6850STK00002</field>
+            <field name="engine_number">LEB8STK00002</field>
             <field name="color">Platinum White</field>
         </record>
 
         <record id="demo_fleet_stock_creta_sx" model="fleet.vehicle">
             <field name="parent_model_id" ref="demo_model_creta_parent"/>
             <field name="model_id" ref="demo_model_creta_sx"/>
+            <field name="vendor_id" ref="demo_vendor_oem"/>
             <field name="vehicle_role">showroom_stock</field>
             <field name="state_id" ref="automobile_sales.fleet_vehicle_state_showroom_stock"/>
             <field name="vin_sn">MALBM51BLSTK00003</field>
+            <field name="engine_number">G4FUSTK00003</field>
             <field name="color">Abyss Black</field>
         </record>
 
         <record id="demo_fleet_stock_classic" model="fleet.vehicle">
             <field name="parent_model_id" ref="demo_model_classic_parent"/>
             <field name="model_id" ref="demo_model_classic_signals"/>
+            <field name="vendor_id" ref="demo_vendor_oem_west"/>
             <field name="vehicle_role">showroom_stock</field>
             <field name="state_id" ref="automobile_sales.fleet_vehicle_state_showroom_stock"/>
             <field name="vin_sn">ME3U3S5F0STK00004</field>
+            <field name="engine_number">U3S5FSTK00004</field>
             <field name="color">Marsh Grey</field>
         </record>
 
@@ -80,11 +91,12 @@
             <field name="state_id" ref="automobile_sales.fleet_vehicle_state_delivered"/>
             <field name="customer_id" ref="demo_customer_sneha"/>
             <field name="vin_sn">MHRGM6850SOLD0001</field>
+            <field name="engine_number">L15Z1SOLD0001</field>
             <field name="license_plate">KL-07-CD-4545</field>
             <field name="color">Radiant Red</field>
         </record>
 
-        <!-- Seed initial warehouse stock for demo vehicle models so full SO->PDI->Delivery flow works out of the box -->
+        <!-- Seed initial warehouse stock for demo vehicle models (each stored with Chassis & Engine No., qty=1) -->
         <function model="fleet.vehicle.model" name="_demo_seed_stock_quantities" eval="[[ref('demo_model_city_vx'), ref('demo_model_city_zx'), ref('demo_model_creta_sx'), ref('demo_model_classic_signals')]]"/>
     </data>
 </odoo>

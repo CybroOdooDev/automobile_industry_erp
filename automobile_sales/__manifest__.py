@@ -95,18 +95,18 @@
         'views/automobile_pdi_line_views.xml',
         'views/automobile_dashboard_views.xml',
         'views/automobile_sales_menus.xml',
-        # demo data for test need to move back to demo
+    ],
+    'demo': [
         'demo/res_users_demo.xml',
         'demo/hr_employee_demo.xml',
         'demo/res_partner_demo.xml',
         'demo/res_company_demo.xml',
         'demo/automobile_vehicle_insurance_demo.xml',
-        'demo/automobile_vehicle_insurance_line_demo.xml',
+            'demo/automobile_vehicle_insurance_line_demo.xml',
         'demo/fleet_vehicle_model_brand_demo.xml',
-
-
-    ],
-    'demo': [
+        'demo/product_product_demo.xml',
+        'demo/fleet_vehicle_model_demo.xml',
+        'demo/fleet_vehicle_demo.xml',
         'demo/crm_lead_demo.xml',
         'demo/automobile_test_drive_demo.xml',
         'demo/automobile_job_card_demo.xml',
