@@ -200,12 +200,12 @@ class AutomobileVehicleHierarchy(models.AbstractModel):
         for so in self.env['sale.order'].sudo().search(so_dom):
             vehicle_ids.add(so.fleet_vehicle_id.id)
 
-        # Service Job Cards
-        sjc_dom = self._company_domain('automobile.service.job.card') + [
+        # Service Cards
+        sjc_dom = self._company_domain('service.card') + [
             ('partner_id', '=', partner.id),
             ('fleet_vehicle_id', '!=', False),
         ]
-        for sjc in self.env['automobile.service.job.card'].sudo().search(sjc_dom):
+        for sjc in self.env['service.card'].sudo().search(sjc_dom):
             vehicle_ids.add(sjc.fleet_vehicle_id.id)
 
         # RTO Registrations
@@ -249,8 +249,8 @@ class AutomobileVehicleHierarchy(models.AbstractModel):
         )
         if so and so.partner_id:
             return so.partner_id
-        sjc = self.env['automobile.service.job.card'].sudo().search(
-            self._company_domain('automobile.service.job.card') + [
+        sjc = self.env['service.card'].sudo().search(
+            self._company_domain('service.card') + [
                 ('fleet_vehicle_id', '=', vehicle.id),
             ],
             order='id desc',
@@ -1203,9 +1203,9 @@ class AutomobileVehicleHierarchy(models.AbstractModel):
                 employees=self._collect_employees([emp]),
             ))
 
-        # 3. Service Job Cards (grouped per visit)
-        sjcs = self.env['automobile.service.job.card'].sudo().search(
-            self._company_domain('automobile.service.job.card') + [('fleet_vehicle_id', '=', vehicle.id)],
+        # 3. Service Cards (grouped per visit)
+        sjcs = self.env['service.card'].sudo().search(
+            self._company_domain('service.card') + [('fleet_vehicle_id', '=', vehicle.id)],
             order='id asc',
         )
         for sjc in sjcs:
@@ -1234,27 +1234,6 @@ class AutomobileVehicleHierarchy(models.AbstractModel):
                     res_model='automobile.service.inspection',
                     res_id=insp.id,
                     employees=insp_emps,
-                ))
-
-            # Approvals
-            for appr in sjc.approval_ids.sorted(key=lambda a: a.id):
-                appr_emps = self._collect_employees([
-                    self._emp(appr.requested_by_id, 'Requested By'),
-                    self._emp(appr.approver_user_id, 'Approver'),
-                ])
-                sjc_children.append(self._make_node(
-                    node_id=f'{sjc_node_id}_appr_{appr.id}',
-                    parent_id=sjc_node_id,
-                    category='service',
-                    model_label='automobile.service.approval',
-                    title=self._sel_label(appr, 'approval_scope') or appr.display_name or f'Approval #{appr.id}',
-                    subtitle=f'Service Approval (Rev #{appr.revision_number})' if 'revision_number' in appr._fields and appr.revision_number else 'Service Approval',
-                    status=self._sel_label(appr, 'state'),
-                    status_tone=self._tone_from_state(appr.state),
-                    date=self._fmt_date(appr.create_date),
-                    res_model='automobile.service.approval',
-                    res_id=appr.id,
-                    employees=appr_emps,
                 ))
 
             # Repair Orders & Invoices / Payments
@@ -1294,28 +1273,43 @@ class AutomobileVehicleHierarchy(models.AbstractModel):
                     )
                 )
 
+            # Repeat Repairs / Comebacks
+            for rep in sjc.repeat_repair_ids.sorted(key=lambda r: r.id):
+                sjc_children.append(self._make_node(
+                    node_id=f'{sjc_node_id}_rep_{rep.id}',
+                    parent_id=sjc_node_id,
+                    category='service',
+                    model_label='service.card',
+                    title=f'{rep.name} (Repeat Repair)',
+                    subtitle=rep.comeback_reason or 'Repeat Repair / Comeback',
+                    status=self._sel_label(rep, 'state'),
+                    status_tone=self._tone_from_state(rep.state),
+                    date=self._fmt_date(rep.create_date),
+                    res_model='service.card',
+                    res_id=rep.id,
+                ))
+
             sjc_emps = self._collect_employees([
                 self._emp(sjc.advisor_id, 'Service Advisor'),
                 self._emp(sjc.technician_id, 'Technician'),
-                self._emp(sjc.repair_employee_id, 'Repair Employee'),
                 self._emp(sjc.supervisor_id, 'Supervisor'),
                 self._emp(sjc.credit_approved_by_id, 'Credit Approved By'),
             ])
             nodes.append(self._make_node(
                 node_id=sjc_node_id,
                 category='service',
-                model_label='automobile.service.job.card',
-                title=sjc.name or f'Service Job Card #{sjc.id}',
+                model_label='service.card',
+                title=sjc.name or f'Service Card #{sjc.id}',
                 subtitle=sjc.partner_id.name if sjc.partner_id else 'Service Visit',
                 status=self._sel_label(sjc, 'state'),
                 status_tone=self._tone_from_state(sjc.state),
                 date=self._fmt_date(sjc.create_date),
                 amount=self._fmt_money(sjc.amount_total, sjc.currency_id) if 'amount_total' in sjc._fields and sjc.amount_total else '',
-                res_model='automobile.service.job.card',
+                res_model='service.card',
                 res_id=sjc.id,
                 employees=sjc_emps,
                 metadata=[
-                    {'label': 'Service Job Card', 'value': sjc.name},
+                    {'label': 'Service Card', 'value': sjc.name},
                     {'label': 'Customer', 'value': sjc.partner_id.name if sjc.partner_id else ''},
                     {'label': 'Status', 'value': self._sel_label(sjc, 'state')},
                 ],

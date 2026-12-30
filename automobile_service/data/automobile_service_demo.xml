@@ -155,23 +155,22 @@
         <field name="severity">normal</field>
     </record>
 
-    <!-- 7. Job Card in Quality Check Stage for Final QC Demo (Rahul's City ZX) -->
-    <record id="demo_service_job_card_rahul" model="automobile.service.job.card">
+    <!-- 7. Service Card in In-Service Stage for Final QC Demo (Rahul's City ZX) -->
+    <record id="demo_service_job_card_rahul" model="service.card">
         <field name="partner_id" ref="automobile_sales.demo_customer_rahul"/>
         <field name="fleet_vehicle_id" ref="demo_fleet_sold_rahul_city"/>
         <field name="request_mode">repair</field>
         <field name="service_type">periodic</field>
         <field name="advisor_id" ref="demo_user_service_advisor"/>
         <field name="technician_id" ref="automobile_sales.demo_user_service_employee"/>
-        <field name="repair_employee_id" ref="demo_emp_service_employee"/>
         <field name="odometer_in">9850.0</field>
         <field name="fuel_level">full</field>
         <field name="internal_approval_state">not_required</field>
         <field name="customer_approval_state">approved</field>
-        <field name="state">quality_check</field>
+        <field name="state">in_service</field>
     </record>
 
-    <record id="demo_service_line_rahul_labour" model="automobile.service.line">
+    <record id="demo_service_line_rahul_labour" model="service.card.line">
         <field name="job_card_id" ref="demo_service_job_card_rahul"/>
         <field name="line_type">labour</field>
         <field name="product_id" ref="demo_product_service_ac_check"/>
@@ -179,11 +178,10 @@
         <field name="product_uom_qty">1.0</field>
         <field name="price_unit">1200.0</field>
         <field name="technician_id" ref="demo_emp_service_employee"/>
-        <field name="task_status">done</field>
         <field name="customer_approval_state">approved</field>
     </record>
 
-    <record id="demo_service_line_rahul_part" model="automobile.service.line">
+    <record id="demo_service_line_rahul_part" model="service.card.line">
         <field name="job_card_id" ref="demo_service_job_card_rahul"/>
         <field name="line_type">part</field>
         <field name="product_id" ref="demo_product_part_engine_oil"/>
@@ -191,7 +189,6 @@
         <field name="product_uom_qty">1.0</field>
         <field name="price_unit">2400.0</field>
         <field name="technician_id" ref="demo_emp_service_employee"/>
-        <field name="task_status">done</field>
         <field name="customer_approval_state">approved</field>
     </record>
 

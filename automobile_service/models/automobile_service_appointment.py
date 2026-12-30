@@ -104,9 +104,9 @@ class AutomobileServiceAppointment(models.Model):
     partner_id = fields.Many2one(
         'res.partner',
         string='Customer',
-        required=True,
+        required=False,
         tracking=True,
-        help='Customer bringing the vehicle in for service.',
+        help='Customer bringing the vehicle in for service (required when scheduling).',
     )
     customer_email = fields.Char(
         related='partner_id.email',
@@ -237,7 +237,7 @@ class AutomobileServiceAppointment(models.Model):
         copy=False,
     )
     job_card_id = fields.Many2one(
-        'automobile.service.job.card',
+        'service.card',
         string='Service Job Card',
         readonly=True,
         copy=False,
@@ -422,6 +422,7 @@ class AutomobileServiceAppointment(models.Model):
         if self.state != 'draft':
             raise UserError(self.env._('Only Draft appointments can be scheduled.'))
         self._validate_request_details()
+        self._check_schedule_overlap(self.scheduled_start, self.scheduled_end)
         self.with_context(automobile_service_skip_lock=True).write({'state': 'booked'})
         self._sync_calendar_event()
         self._send_confirmation_email()
@@ -512,6 +513,7 @@ class AutomobileServiceAppointment(models.Model):
             new_end = self._compute_end_datetime(new_start)
         if not new_end or new_end <= new_start:
             raise ValidationError(self.env._('Appointment End must be later than Appointment Start.'))
+        self._check_schedule_overlap(new_start, new_end)
 
         old_start = self.scheduled_start
         old_end = self.scheduled_end
@@ -566,9 +568,13 @@ class AutomobileServiceAppointment(models.Model):
             if recipient and recipient.email:
                 template.sudo().with_context(reschedule_reason=reason_text).send_mail(
                     appointment.id,
-                    force_send=False,
+                    force_send=True,
                     email_values={'email_to': recipient.email},
                 )
+                appointment.sudo().message_post(body=self.env._(
+                    'Portal reschedule notification email sent to %s.',
+                    recipient.name,
+                ))
 
     def action_manager_create_job_card(self):
         """Service Manager creates Job Card after Check-In is Received and a Technician is assigned."""
@@ -628,14 +634,42 @@ class AutomobileServiceAppointment(models.Model):
         return {
             'name': self.env._('Service Job Card'),
             'type': 'ir.actions.act_window',
-            'res_model': 'automobile.service.job.card',
+            'res_model': 'service.card',
             'res_id': self.job_card_id.id,
             'view_mode': 'form',
         }
 
     # 10. Other business methods
+    def _check_schedule_overlap(self, start_dt, end_dt):
+        """Prevent duplicate/overlapping booked appointments for the same vehicle or advisor."""
+        self.ensure_one()
+        if not start_dt or not end_dt:
+            return
+        domain = [
+            ('id', '!=', self.id),
+            ('state', 'in', ('booked', 'reached')),
+            ('scheduled_start', '<', end_dt),
+            ('scheduled_end', '>', start_dt),
+        ]
+        if self.fleet_vehicle_id and self.advisor_id:
+            domain = domain + ['|', ('fleet_vehicle_id', '=', self.fleet_vehicle_id.id), ('advisor_id', '=', self.advisor_id.id)]
+        elif self.fleet_vehicle_id:
+            domain.append(('fleet_vehicle_id', '=', self.fleet_vehicle_id.id))
+        elif self.advisor_id:
+            domain.append(('advisor_id', '=', self.advisor_id.id))
+        conflict = self.sudo().search(domain, limit=1)
+        if conflict:
+            raise ValidationError(self.env._(
+                'Schedule conflict with existing appointment %(name)s (%(start)s to %(end)s). Please choose another time slot.',
+                name=conflict.name,
+                start=conflict.scheduled_start,
+                end=conflict.scheduled_end,
+            ))
+
     def _validate_request_details(self):
         self.ensure_one()
+        if not self.partner_id:
+            raise UserError(self.env._('Please select a Customer before scheduling this appointment.'))
         if self.request_mode == 'service' and not self.service_plan_id:
             raise UserError(self.env._('Please select a Service Plan before submitting a Service request.'))
         if self.request_mode == 'repair' and not (self.complaint_line_ids or self.complaint_summary):
@@ -648,7 +682,7 @@ class AutomobileServiceAppointment(models.Model):
         self._validate_request_details()
         if not self.calendar_event_id:
             self._sync_calendar_event()
-        job_card = self.env['automobile.service.job.card'].sudo().create(self._prepare_job_card_vals())
+        job_card = self.env['service.card'].sudo().create(self._prepare_job_card_vals())
         self.checkin_inspection_id.with_context(automobile_service_skip_lock=True).sudo().write({
             'job_card_id': job_card.id,
         })
@@ -676,44 +710,18 @@ class AutomobileServiceAppointment(models.Model):
                     'planned_hours': plan.estimated_duration or 0.0,
                     'customer_approval_state': 'approved',
                 }))
-            for pline in plan.line_ids.sorted(key=lambda l: (l.sequence, l.id)):
-                derived_type = 'part' if pline.product_id and pline.product_id.type != 'service' else 'labour'
-                line_commands.append(Command.create({
-                    'sequence': pline.sequence,
-                    'line_type': derived_type,
-                    'product_id': pline.product_id.id if pline.product_id else False,
-                    'name': pline.name,
-                    'instructions': pline.instructions or '',
-                    'product_uom_qty': pline.quantity or 1.0,
-                    'uom_id': pline.product_id.uom_id.id if pline.product_id else False,
-                    'price_unit': 0.0,
-                    'charge_type': 'free_service' if self.service_type == 'free_service' else 'customer',
-                    'planned_hours': pline.planned_hours,
-                    'customer_approval_state': 'approved',
-                }))
         else:
             for cline in self.complaint_line_ids.sorted(key=lambda l: (l.sequence, l.id)):
                 desc = f'{cline.name} ({cline.notes})' if cline.notes else cline.name
                 line_commands.append(Command.create({
                     'sequence': cline.sequence,
-                    'line_type': 'complaint',
-                    'name': desc,
-                    'customer_approval_state': 'approved',
-                }))
-                line_commands.append(Command.create({
-                    'sequence': cline.sequence + 1000,
                     'display_type': 'line_section',
                     'line_type': 'labour',
                     'name': desc,
                 }))
             if not line_commands and self.complaint_summary:
                 line_commands.append(Command.create({
-                    'line_type': 'complaint',
-                    'name': self.complaint_summary,
-                    'customer_approval_state': 'approved',
-                }))
-                line_commands.append(Command.create({
-                    'sequence': 1000,
+                    'sequence': 10,
                     'display_type': 'line_section',
                     'line_type': 'labour',
                     'name': self.complaint_summary,
@@ -734,7 +742,7 @@ class AutomobileServiceAppointment(models.Model):
             'odometer_in': checkin.odometer_reading if checkin and checkin.odometer_reading else (self.fleet_vehicle_id.odometer or 0.0),
             'fuel_level': checkin.fuel_level if checkin and checkin.fuel_level else 'half',
             'previous_fleet_state_id': checkin.previous_fleet_state_id.id if checkin and checkin.previous_fleet_state_id else False,
-            'state': 'received',
+            'state': 'assigned' if self.technician_id else 'draft',
             'received_date': fields.Datetime.now(),
         }
         if line_commands:
@@ -775,4 +783,8 @@ class AutomobileServiceAppointment(models.Model):
         self.ensure_one()
         template = self.env.ref('automobile_service.mail_template_service_appointment_confirm', raise_if_not_found=False)
         if template and self.partner_id.email:
-            template.sudo().send_mail(self.id, force_send=False)
+            template.sudo().send_mail(self.id, force_send=True)
+            self.sudo().message_post(body=self.env._(
+                'Appointment confirmation email sent to %s.',
+                self.partner_id.email,
+            ))

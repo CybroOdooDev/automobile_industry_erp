@@ -10,7 +10,7 @@ class AutomobileServiceController(http.Controller):
     """Public token-verified portal routes for estimate approval and free-service self-scheduling."""
 
     def _resolve_job_card(self, job_card_id, token):
-        job_card = request.env['automobile.service.job.card'].sudo().browse(job_card_id)
+        job_card = request.env['service.card'].sudo().browse(job_card_id)
         if not job_card.exists() or not token or not job_card.portal_access_token:
             return None
         if not consteq(job_card.portal_access_token, token):
@@ -54,23 +54,25 @@ class AutomobileServiceController(http.Controller):
                 'title': request.env._('Invalid or Expired Link'),
                 'message': request.env._('We could not verify this service estimate link. Please contact the service advisor.'),
             })
-        work_lines = job_card.line_ids.filtered(lambda l: l.line_type in ('labour', 'part') and not l.repair_order_id)
+        work_lines = job_card.line_ids.filtered(lambda l: not l.display_type and l.line_type in ('labour', 'part') and not l.repair_order_id)
         can_decide = (
-            job_card.state in ('waiting_approval', 'in_progress')
+            job_card.state in ('sent', 'in_service')
             and job_card.internal_approval_state == 'approved'
         )
         return request.render('automobile_service.automobile_service_job_card_portal_estimate', {
             'job_card': job_card,
             'work_lines': work_lines,
+            'estimate_rows': job_card._get_sectioned_estimate_rows(),
             'token': token,
             'can_decide': can_decide,
+            'error': False,
         })
 
     @http.route([
         '/automobile/service/estimate/<int:job_card_id>/<string:token>/submit',
     ], type='http', auth='public', website=True, sitemap=False, methods=['POST'], csrf=True)
     def service_estimate_submit(self, job_card_id, token, **kwargs):
-        """Record per-line approve/reject customer selections on the Service Job Card."""
+        """Record Accept Service or Reject Service (with reason) on the Service Job Card."""
         job_card = self._resolve_job_card(job_card_id, token)
         if not job_card:
             return request.render('automobile_service.automobile_service_job_card_portal_response', {
@@ -79,21 +81,38 @@ class AutomobileServiceController(http.Controller):
                 'title': request.env._('Invalid or Expired Link'),
                 'message': request.env._('We could not verify this service estimate link. Please contact the service advisor.'),
             })
-        if job_card.state not in ('waiting_approval', 'in_progress') or job_card.internal_approval_state != 'approved':
+        if job_card.state not in ('sent', 'in_service') or job_card.internal_approval_state != 'approved':
             return request.render('automobile_service.automobile_service_job_card_portal_response', {
                 'valid': True,
                 'job_card': job_card,
                 'title': request.env._('Estimate No Longer Awaiting Approval'),
-                'message': request.env._('Service Job Card %s is already in %s stage.', job_card.name, job_card.state),
+                'message': request.env._('Service Card %s is already in %s stage.', job_card.name, job_card.state),
             })
 
-        work_lines = job_card.line_ids.filtered(lambda l: l.line_type in ('labour', 'part') and not l.repair_order_id)
-        decisions = {}
-        for line in work_lines:
-            val = kwargs.get(f'line_{line.id}')
-            decisions[line.id] = 'approved' if val == 'approved' else 'rejected'
-
+        work_lines = job_card.line_ids.filtered(lambda l: not l.display_type and l.line_type in ('labour', 'part') and not l.repair_order_id)
+        decision = (kwargs.get('decision') or '').strip()
         note = (kwargs.get('customer_note') or '').strip()
+
+        if decision == 'reject' and not note:
+            return request.render('automobile_service.automobile_service_job_card_portal_estimate', {
+                'job_card': job_card,
+                'work_lines': work_lines,
+                'estimate_rows': job_card._get_sectioned_estimate_rows(),
+                'token': token,
+                'can_decide': True,
+                'error': request.env._('Please provide a reason before rejecting the service estimate.'),
+            })
+
+        decisions = {}
+        if decision in ('accept', 'reject'):
+            target_state = 'approved' if decision == 'accept' else 'rejected'
+            for line in work_lines:
+                decisions[line.id] = target_state
+        else:
+            for line in work_lines:
+                val = kwargs.get(f'line_{line.id}')
+                decisions[line.id] = 'approved' if val == 'approved' else 'rejected'
+
         job_card.with_context(automobile_service_from_portal=True)._apply_customer_decisions(
             decisions,
             source='portal',

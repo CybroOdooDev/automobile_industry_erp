@@ -13,9 +13,9 @@ class AutomobileServiceReport(models.Model):
     _rec_name = 'date'
     _order = 'date desc'
 
-    # Job Card dimensions
-    job_card_id = fields.Many2one('automobile.service.job.card', string='Service Job Card', readonly=True)
-    name = fields.Char(string='Job Card Reference', readonly=True)
+    # Service Card dimensions
+    job_card_id = fields.Many2one('service.card', string='Service Card', readonly=True)
+    name = fields.Char(string='Service Card Reference', readonly=True)
     date = fields.Datetime(string='Received / Created Date', readonly=True)
     promised_delivery_date = fields.Datetime(string='Promised Delivery', readonly=True)
     actual_delivery_date = fields.Datetime(string='Delivered On', readonly=True)
@@ -24,13 +24,14 @@ class AutomobileServiceReport(models.Model):
     state = fields.Selection(
         selection=[
             ('draft', 'Draft'),
-            ('received', 'Received'),
-            ('waiting_approval', 'Waiting Approval'),
-            ('in_progress', 'In Progress'),
-            ('quality_check', 'Quality Check'),
-            ('ready', 'Ready'),
-            ('delivered', 'Delivered'),
-            ('cancelled', 'Cancelled'),
+            ('assigned', 'Assigned'),
+            ('submitted', 'Submitted to Manager'),
+            ('sent', 'Sent'),
+            ('accepted', 'Accepted'),
+            ('rejected', 'Rejected'),
+            ('in_service', 'In Service'),
+            ('complete', 'Complete'),
+            ('cancelled', 'Cancel'),
         ],
         string='Status',
         readonly=True,
@@ -56,6 +57,7 @@ class AutomobileServiceReport(models.Model):
     )
     service_plan_id = fields.Many2one('automobile.service.plan', string='Service Plan', readonly=True)
     is_rework = fields.Boolean(string='Rework Required', readonly=True)
+    is_repeat_repair = fields.Boolean(string='Repeat Repair / Comeback', readonly=True)
 
     # Customer & Vehicle dimensions
     partner_id = fields.Many2one('res.partner', string='Customer', readonly=True)
@@ -116,7 +118,6 @@ class AutomobileServiceReport(models.Model):
     approved_amount = fields.Monetary(string='Approved Amount', currency_field='currency_id', readonly=True)
     discount_amount = fields.Monetary(string='Discount Amount', currency_field='currency_id', readonly=True)
     planned_hours = fields.Float(string='Planned Hours', readonly=True)
-    actual_hours = fields.Float(string='Actual Hours', readonly=True)
     turnaround_hours = fields.Float(string='Turnaround Hours', readonly=True, aggregator='avg')
 
     def _select(self):
@@ -135,6 +136,7 @@ class AutomobileServiceReport(models.Model):
                 jc.service_type AS service_type,
                 jc.service_plan_id AS service_plan_id,
                 jc.is_rework AS is_rework,
+                jc.is_repeat_repair AS is_repeat_repair,
                 jc.partner_id AS partner_id,
                 jc.fleet_vehicle_id AS fleet_vehicle_id,
                 fv.model_id AS model_id,
@@ -162,7 +164,6 @@ class AutomobileServiceReport(models.Model):
                     ELSE 0.0
                 END AS discount_amount,
                 COALESCE(l.planned_hours, 0.0) AS planned_hours,
-                COALESCE(l.actual_hours, 0.0) AS actual_hours,
                 CASE
                     WHEN jc.actual_delivery_date IS NOT NULL AND jc.received_date IS NOT NULL
                     THEN EXTRACT(EPOCH FROM (jc.actual_delivery_date - jc.received_date)) / 3600.0
@@ -172,8 +173,8 @@ class AutomobileServiceReport(models.Model):
 
     def _from(self):
         return """
-            FROM automobile_service_line l
-            JOIN automobile_service_job_card jc ON jc.id = l.job_card_id
+            FROM service_card_line l
+            JOIN service_card jc ON jc.id = l.job_card_id
             JOIN res_company comp ON comp.id = jc.company_id
             LEFT JOIN fleet_vehicle fv ON fv.id = jc.fleet_vehicle_id
             LEFT JOIN fleet_vehicle_model fvm ON fvm.id = fv.model_id
@@ -200,5 +201,5 @@ class AutomobileServiceReport(models.Model):
     def action_open_job_card(self):
         """Open the originating Service Job Card from a report row."""
         self.ensure_one()
-        line = self.env['automobile.service.line'].browse(self.id)
+        line = self.env['service.card.line'].browse(self.id)
         return line.job_card_id._get_records_action(context=clean_context(self.env.context))

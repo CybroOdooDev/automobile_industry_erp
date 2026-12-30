@@ -1,10 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <odoo>
     <record id="automobile_service_job_card_view_list" model="ir.ui.view">
-        <field name="name">automobile.service.job.card.view.list</field>
-        <field name="model">automobile.service.job.card</field>
+        <field name="name">service.card.view.list</field>
+        <field name="model">service.card</field>
         <field name="arch" type="xml">
-            <list string="Service Job Cards" sample="1" decoration-muted="state == 'cancelled'">
+            <list string="Service Cards" sample="1" decoration-muted="state == 'cancelled'">
                 <field name="name"/>
                 <field name="partner_id"/>
                 <field name="fleet_vehicle_id"/>
@@ -19,20 +19,21 @@
                 <field name="currency_id" column_invisible="1"/>
                 <field name="is_waiting_parts" widget="boolean_toggle" optional="hide"/>
                 <field name="is_rework" optional="hide"/>
+                <field name="is_repeat_repair" optional="hide"/>
                 <field name="payment_status" widget="badge" optional="hide"/>
                 <field name="state" widget="badge"
-                       decoration-info="state in ('draft', 'received')"
-                       decoration-warning="state in ('waiting_approval', 'quality_check')"
-                       decoration-primary="state == 'in_progress'"
-                       decoration-success="state in ('ready', 'delivered')"
-                       decoration-danger="state == 'cancelled'"/>
+                       decoration-info="state in ('draft', 'assigned')"
+                       decoration-warning="state in ('submitted', 'sent')"
+                       decoration-primary="state in ('accepted', 'in_service')"
+                       decoration-success="state == 'complete'"
+                       decoration-danger="state in ('rejected', 'cancelled')"/>
             </list>
         </field>
     </record>
 
     <record id="automobile_service_job_card_view_kanban" model="ir.ui.view">
-        <field name="name">automobile.service.job.card.view.kanban</field>
-        <field name="model">automobile.service.job.card</field>
+        <field name="name">service.card.view.kanban</field>
+        <field name="model">service.card</field>
         <field name="arch" type="xml">
             <kanban default_group_by="state" sample="1">
                 <field name="name"/>
@@ -64,10 +65,10 @@
     </record>
 
     <record id="automobile_service_job_card_view_search" model="ir.ui.view">
-        <field name="name">automobile.service.job.card.view.search</field>
-        <field name="model">automobile.service.job.card</field>
+        <field name="name">service.card.view.search</field>
+        <field name="model">service.card</field>
         <field name="arch" type="xml">
-            <search string="Search Service Job Cards">
+            <search string="Search Service Cards">
                 <field name="name"/>
                 <field name="partner_id"/>
                 <field name="fleet_vehicle_id"/>
@@ -76,9 +77,10 @@
                 <field name="service_plan_id"/>
                 <field name="advisor_id"/>
                 <field name="technician_id"/>
-                <filter name="my_job_cards" string="My Job Cards" domain="[('advisor_id', '=', uid)]"/>
-                <filter name="active_workshop" string="Active in Workshop" domain="[('state', 'in', ('received', 'waiting_approval', 'in_progress', 'quality_check', 'ready'))]"/>
-                <filter name="pending_internal_approval" string="Pending Manager Approval" domain="[('internal_approval_state', '=', 'pending')]"/>
+                <filter name="my_job_cards" string="My Service Cards" domain="[('advisor_id', '=', uid)]"/>
+                <filter name="active_workshop" string="Active in Workshop" domain="[('state', 'in', ('assigned', 'submitted', 'sent', 'accepted', 'in_service'))]"/>
+                <filter name="pending_internal_approval" string="Submitted to Manager" domain="[('state', '=', 'submitted')]"/>
+                <filter name="repeat_repairs" string="Repeat Repairs" domain="[('is_repeat_repair', '=', True)]"/>
                 <group>
                     <filter name="group_by_state" string="Status" context="{'group_by': 'state'}"/>
                     <filter name="group_by_mode" string="Request Category" context="{'group_by': 'request_mode'}"/>
@@ -90,33 +92,42 @@
     </record>
 
     <record id="automobile_service_job_card_view_form" model="ir.ui.view">
-        <field name="name">automobile.service.job.card.view.form</field>
-        <field name="model">automobile.service.job.card</field>
+        <field name="name">service.card.view.form</field>
+        <field name="model">service.card</field>
         <field name="arch" type="xml">
-            <form string="Service Job Card">
+            <form string="Service Card">
                 <header>
+                    <button name="action_create_checkin_inspection" string="Send for Check-In" type="object" class="btn-primary" invisible="state != 'draft' or appointment_id or inspection_count &gt; 0"/>
                     <button name="action_mark_received" string="Mark Received" type="object" class="btn-primary" invisible="state != 'draft'"/>
-                    <button name="action_submit_estimate" string="Submit Report to Manager" type="object" class="btn-primary" invisible="state not in ('received', 'waiting_approval') or internal_approval_state == 'pending'"/>
-                    <button name="action_submit_additional_work" string="Submit Extra Faults" type="object" class="btn-warning" invisible="state != 'in_progress' or internal_approval_state == 'pending'"/>
-                    <button name="action_internal_approve" string="Approve &amp; Send to Customer" type="object" class="btn-success" groups="automobile_sales.group_service_manager" invisible="internal_approval_state != 'pending'"/>
-                    <button name="action_internal_reject" string="Reject Report" type="object" class="btn-danger" groups="automobile_sales.group_service_manager" invisible="internal_approval_state != 'pending'"/>
-                    <button name="action_assign_repair_employee_and_start" string="Assign Repair Employee &amp; Start" type="object" class="btn-primary" invisible="state not in ('waiting_approval', 'in_progress') or internal_approval_state != 'approved' or customer_approval_state not in ('approved', 'partially_approved')"/>
-                    <button name="action_send_to_qc" string="Final Quality Check" type="object" class="btn-primary" invisible="state != 'in_progress'"/>
-                    <button name="action_create_invoice" string="Create Invoice" type="object" class="btn-primary" groups="automobile_service.automobile_service_group_advisor,automobile_sales.group_service_manager,account.group_account_invoice" invisible="state != 'ready' or invoice_count &gt; 0"/>
-                    <button name="action_authorize_credit_release" string="Authorize Credit Release" type="object" class="btn-secondary" groups="automobile_sales.group_service_manager" invisible="state != 'ready' or payment_status in ('paid', 'credit_authorized')"/>
-                    <button name="action_deliver_vehicle" string="Deliver Vehicle" type="object" class="btn-success" groups="automobile_service.automobile_service_group_advisor,automobile_sales.group_service_manager" invisible="state != 'ready'"/>
-                    <button name="action_cancel" string="Cancel" type="object" class="btn-secondary" invisible="state in ('delivered', 'cancelled')"/>
-                    <field name="state" widget="statusbar" statusbar_visible="draft,received,waiting_approval,in_progress,quality_check,ready,delivered"/>
+                    <button name="action_assign_technician" string="Assign Technician" type="object" class="btn-secondary" groups="automobile_sales.group_service_manager" invisible="state not in ('draft', 'assigned')"/>
+                    <button name="action_submit_estimate" string="Submit to Manager" type="object" class="btn-primary" invisible="state not in ('draft', 'assigned', 'rejected')"/>
+                    <button name="action_submit_additional_work" string="Submit Extra Faults" type="object" class="btn-warning" invisible="state != 'in_service'"/>
+                    <button name="action_internal_approve" string="Approve &amp; Send to Customer" type="object" class="btn-success" groups="automobile_sales.group_service_manager" invisible="state != 'submitted'"/>
+                    <button name="action_internal_reject" string="Reject Report" type="object" class="btn-danger" groups="automobile_sales.group_service_manager" invisible="state != 'submitted'"/>
+                    <button name="action_approve_all_lines_backend" string="Accept Service" type="object" class="btn-success" groups="automobile_service.automobile_service_group_advisor,automobile_sales.group_service_manager" invisible="state != 'sent'"/>
+                    <button name="action_internal_reject" string="Reject Service" type="object" class="btn-danger" groups="automobile_service.automobile_service_group_advisor,automobile_sales.group_service_manager" invisible="state != 'sent'"/>
+                    <button name="action_start_repair" string="Start Service" type="object" class="btn-primary" invisible="state != 'accepted'"/>
+                    <button name="action_send_to_qc" string="Final Quality Check" type="object" class="btn-primary" invisible="state != 'in_service'"/>
+                    <button name="action_create_invoice" string="Create Invoice" type="object" class="btn-primary" groups="automobile_service.automobile_service_group_advisor,automobile_sales.group_service_manager,account.group_account_invoice" invisible="state != 'in_service' or invoice_count &gt; 0"/>
+                    <button name="action_authorize_credit_release" string="Authorize Credit Release" type="object" class="btn-secondary" groups="automobile_sales.group_service_manager" invisible="state != 'in_service' or payment_status in ('paid', 'credit_authorized')"/>
+                    <button name="action_deliver_vehicle" string="Complete &amp; Deliver" type="object" class="btn-success" groups="automobile_service.automobile_service_group_advisor,automobile_sales.group_service_manager" invisible="state != 'in_service'"/>
+                    <button name="action_open_comeback_wizard" string="Report Comeback / Repeat Repair" type="object" class="btn-warning" groups="automobile_service.automobile_service_group_advisor,automobile_sales.group_service_manager" invisible="state != 'complete'"/>
+                    <button name="action_cancel" string="Cancel" type="object" class="btn-secondary" invisible="state in ('complete', 'cancelled')"/>
+                    <field name="state" widget="statusbar" statusbar_visible="draft,submitted,sent,in_service,complete"/>
                 </header>
                 <sheet>
                     <field name="needs_internal_approval" invisible="1"/>
                     <field name="currency_id" invisible="1"/>
                     <field name="estimate_submitted" invisible="1"/>
+                    <field name="is_repeat_repair" invisible="1"/>
                     <div class="alert alert-warning mb-2" role="alert" invisible="not is_waiting_parts">
                         <strong>Waiting for Parts:</strong> One or more linked Repair Orders are waiting for spare part stock availability.
                     </div>
                     <div class="alert alert-danger mb-2" role="alert" invisible="not is_rework">
                         <strong>Rework Required:</strong> Final Quality Check failed; please address rework items and re-submit for QC.
+                    </div>
+                    <div class="alert alert-info mb-2" role="alert" invisible="not is_repeat_repair">
+                        <strong>Repeat Repair / Comeback:</strong> Linked to original Service Card <field name="origin_job_card_id" readonly="1" class="oe_inline"/>.
                     </div>
                     <div class="oe_button_box" name="button_box">
                         <button name="action_view_inspections" type="object" class="oe_stat_button" icon="fact_check" invisible="inspection_count == 0">
@@ -128,68 +139,72 @@
                         <button name="action_view_invoices" type="object" class="oe_stat_button" icon="receipt_long" groups="automobile_service.automobile_service_group_advisor,automobile_sales.group_service_manager,account.group_account_invoice" invisible="invoice_count == 0">
                             <field name="invoice_count" widget="statinfo" string="Invoices"/>
                         </button>
+                        <button name="action_view_repeat_repairs" type="object" class="oe_stat_button" icon="refresh" invisible="repeat_repair_count == 0">
+                            <field name="repeat_repair_count" widget="statinfo" string="Repeat Repairs"/>
+                        </button>
                     </div>
                     <div class="oe_title">
                         <h1><field name="name" readonly="1"/></h1>
                     </div>
                     <group>
                         <group string="Customer &amp; Vehicle">
-                            <field name="fleet_vehicle_id" readonly="state in ('delivered', 'cancelled')"/>
-                            <field name="partner_id" readonly="state in ('delivered', 'cancelled')"/>
+                            <field name="fleet_vehicle_id" readonly="state in ('complete', 'cancelled')"/>
+                            <field name="partner_id" readonly="state in ('complete', 'cancelled')"/>
                             <field name="appointment_id" readonly="1" invisible="not appointment_id"/>
+                            <field name="origin_job_card_id" readonly="1" invisible="not origin_job_card_id"/>
                         </group>
                         <group string="Service &amp; Schedule">
                             <field name="request_mode" readonly="state != 'draft'"/>
-                            <field name="service_type" readonly="state in ('delivered', 'cancelled')"/>
+                            <field name="service_type" readonly="state in ('complete', 'cancelled')"/>
                             <field name="service_plan_id" invisible="request_mode != 'service'" readonly="state != 'draft'"/>
-                            <field name="advisor_id" readonly="state in ('delivered', 'cancelled')"/>
-                            <field name="technician_id" readonly="state in ('delivered', 'cancelled')"/>
-                            <field name="odometer_in" readonly="state in ('delivered', 'cancelled')"/>
-                            <field name="fuel_level" readonly="state in ('delivered', 'cancelled')"/>
-                            <field name="promised_delivery_date" readonly="state in ('delivered', 'cancelled')"/>
+                            <field name="advisor_id" readonly="state in ('complete', 'cancelled')"/>
+                            <field name="technician_id" readonly="state in ('complete', 'cancelled')"/>
+                            <field name="odometer_in" readonly="state in ('complete', 'cancelled')"/>
+                            <field name="fuel_level" readonly="state in ('complete', 'cancelled')"/>
+                            <field name="promised_delivery_date" readonly="state in ('complete', 'cancelled')"/>
                         </group>
                     </group>
                     <notebook>
                         <page string="Service Lines" name="page_lines">
-                            <field name="service_line_ids" widget="section_and_note_list" readonly="state in ('delivered', 'cancelled')">
-                                <list editable="bottom">
+                            <field name="service_line_ids"
+                                   widget="product_label_section_and_note_field_o2m"
+                                   aggregated_fields="price_subtotal"
+                                   readonly="state in ('complete', 'cancelled')">
+                                <list editable="bottom" default_order="sequence, id">
                                     <control>
-                                        <create name="add_line_control" string="Add a line"/>
-                                        <create name="add_section_control" string="Add a section" context="{'default_display_type': 'line_section'}"/>
+                                        <create name="add_line_control" string="Add Line"/>
+                                        <create name="add_section_control" string="Add Section" context="{'default_display_type': 'line_section'}"/>
+                                        <create name="add_note_control" string="Add Note" context="{'default_display_type': 'line_note'}"/>
                                     </control>
                                     <field name="display_type" column_invisible="1"/>
                                     <field name="currency_id" column_invisible="1"/>
                                     <field name="sequence" widget="handle"/>
                                     <field name="line_type" invisible="display_type"/>
-                                    <field name="product_id"
-                                           required="not display_type"
-                                           invisible="display_type"
-                                           domain="line_type == 'labour' and [('type', '=', 'service')] or [('type', '=', 'consu')]"/>
-                                    <field name="name" widget="section_and_note_text" optional="hide"/>
+                                    <column name="product_and_description" string="Description">
+                                        <field name="product_id"
+                                               required="not display_type"
+                                               invisible="display_type"
+                                               placeholder="Type to find a product or service..."
+                                               domain="line_type == 'labour' and [('type', '=', 'service')] or [('type', '=', 'consu')]"/>
+                                        <field name="name"
+                                               widget="section_and_note_text"
+                                               placeholder="Enter a description..."/>
+                                    </column>
                                     <field name="product_uom_qty" invisible="display_type"/>
                                     <field name="uom_id" invisible="display_type" optional="hide"/>
                                     <field name="price_unit" invisible="display_type"/>
                                     <field name="discount" invisible="display_type"/>
-                                    <field name="price_subtotal" widget="monetary" invisible="display_type"/>
+                                    <field name="price_subtotal" widget="monetary"/>
                                     <field name="work_scope" invisible="display_type" optional="hide"/>
                                     <field name="charge_type" invisible="display_type" optional="hide"/>
                                     <field name="instructions" invisible="display_type" optional="hide"/>
                                     <field name="technician_id" invisible="display_type" optional="hide"/>
-                                    <field name="task_status" invisible="display_type" optional="hide"
-                                           decoration-info="task_status == 'pending'"
-                                           decoration-primary="task_status in ('assigned', 'in_progress')"
-                                           decoration-warning="task_status == 'paused'"
-                                           decoration-success="task_status == 'done'"
-                                           decoration-muted="task_status == 'cancelled'"/>
                                     <field name="planned_hours" invisible="display_type or line_type != 'labour'" optional="hide"/>
-                                    <field name="actual_hours" invisible="display_type or line_type != 'labour'" optional="hide"/>
                                     <field name="customer_approval_state" invisible="display_type" optional="hide"
                                            decoration-info="customer_approval_state == 'pending'"
                                            decoration-success="customer_approval_state == 'approved'"
                                            decoration-danger="customer_approval_state == 'rejected'"/>
                                     <field name="repair_order_id" readonly="1" invisible="display_type" optional="hide"/>
-                                    <button name="action_start_task" string="Start" type="object" icon="fa-play" invisible="display_type or task_status in ('in_progress', 'done', 'cancelled')"/>
-                                    <button name="action_done_task" string="Done" type="object" icon="fa-check" invisible="display_type or task_status in ('done', 'cancelled')"/>
                                 </list>
                             </field>
                             <group class="oe_subtotal_footer" colspan="2" name="job_card_total">
@@ -200,6 +215,9 @@
                             <div class="clearfix"/>
                         </page>
                         <page string="Customer Complaints" name="page_complaints">
+                            <group string="Comeback / Repeat Repair Reason" invisible="not is_repeat_repair">
+                                <field name="comeback_reason" nolabel="1" readonly="1"/>
+                            </group>
                             <group string="Overall Complaint Summary" invisible="not complaint_summary">
                                 <field name="complaint_summary" nolabel="1" readonly="1"/>
                             </group>
@@ -224,9 +242,8 @@
                                     <field name="previous_fleet_state_id" readonly="1" invisible="not previous_fleet_state_id"/>
                                 </group>
                                 <group string="Workshop &amp; Delivery">
-                                    <field name="repair_employee_id" readonly="state in ('delivered', 'cancelled')"/>
-                                    <field name="supervisor_id" readonly="state in ('delivered', 'cancelled')"/>
-                                    <field name="odometer_out" readonly="state == 'delivered'"/>
+                                    <field name="supervisor_id" readonly="state in ('complete', 'cancelled')"/>
+                                    <field name="odometer_out" readonly="state == 'complete'"/>
                                     <field name="received_date" readonly="1" invisible="not received_date"/>
                                     <field name="actual_delivery_date" readonly="1" invisible="not actual_delivery_date"/>
                                     <field name="company_id" groups="base.group_multi_company" readonly="state != 'draft'"/>
@@ -248,7 +265,7 @@
                                 </group>
                             </group>
                             <group string="Workshop Notes &amp; Credit Release">
-                                <field name="notes" readonly="state in ('delivered', 'cancelled')"/>
+                                <field name="notes" readonly="state in ('complete', 'cancelled')"/>
                                 <field name="credit_release_approved" readonly="1"/>
                                 <field name="credit_approved_by_id" readonly="1" invisible="not credit_release_approved"/>
                                 <field name="credit_release_reason" readonly="1" invisible="not credit_release_approved"/>
@@ -262,10 +279,10 @@
     </record>
 
     <record id="automobile_service_job_card_view_pivot" model="ir.ui.view">
-        <field name="name">automobile.service.job.card.view.pivot</field>
-        <field name="model">automobile.service.job.card</field>
+        <field name="name">service.card.view.pivot</field>
+        <field name="model">service.card</field>
         <field name="arch" type="xml">
-            <pivot string="Service Job Cards" sample="1">
+            <pivot string="Service Cards" sample="1">
                 <field name="service_type" type="col"/>
                 <field name="received_date" interval="month" type="row"/>
                 <field name="approved_total" type="measure"/>
@@ -274,10 +291,10 @@
     </record>
 
     <record id="automobile_service_job_card_view_graph" model="ir.ui.view">
-        <field name="name">automobile.service.job.card.view.graph</field>
-        <field name="model">automobile.service.job.card</field>
+        <field name="name">service.card.view.graph</field>
+        <field name="model">service.card</field>
         <field name="arch" type="xml">
-            <graph string="Service Job Cards" type="bar" sample="1">
+            <graph string="Service Cards" type="bar" sample="1">
                 <field name="received_date" interval="month"/>
                 <field name="approved_total" type="measure"/>
             </graph>
@@ -285,19 +302,12 @@
     </record>
 
     <record id="automobile_service_job_card_action" model="ir.actions.act_window">
-        <field name="name">Service Job Cards</field>
-        <field name="res_model">automobile.service.job.card</field>
+        <field name="name">Service Cards</field>
+        <field name="res_model">service.card</field>
         <field name="view_mode">kanban,list,pivot,graph,form</field>
         <field name="help" type="html">
-            <p class="o_view_nocontent_smiling_face">Create a Service Job Card</p>
+            <p class="o_view_nocontent_smiling_face">Create a Service Card</p>
             <p>Manage vehicle check-in, Service Plans or Repair complaints, estimates, Repair Orders, QC, and handover.</p>
         </field>
-    </record>
-
-    <record id="automobile_service_job_card_action_pending_approval" model="ir.actions.act_window">
-        <field name="name">Estimates Pending Approval</field>
-        <field name="res_model">automobile.service.job.card</field>
-        <field name="view_mode">list,form</field>
-        <field name="domain">[('state', '=', 'waiting_approval')]</field>
     </record>
 </odoo>

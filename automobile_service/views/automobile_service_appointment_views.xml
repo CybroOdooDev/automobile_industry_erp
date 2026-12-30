@@ -110,7 +110,7 @@
                             <field name="fleet_vehicle_id" context="{'default_vehicle_role': 'customer_external', 'default_customer_id': partner_id}" readonly="(state in ('booked', 'reached', 'cancelled') and not is_service_manager) or job_card_id"/>
                             <field name="vin_sn"/>
                             <field name="license_plate"/>
-                            <field name="partner_id" readonly="(state in ('booked', 'reached', 'cancelled') and not is_service_manager) or job_card_id"/>
+                            <field name="partner_id" required="state != 'draft'" readonly="(state in ('booked', 'reached', 'cancelled') and not is_service_manager) or job_card_id"/>
                             <field name="customer_phone"/>
                             <field name="customer_email"/>
                             <field name="free_service_line_id" readonly="1" invisible="not free_service_line_id"/>
@@ -118,7 +118,7 @@
                         <group string="Service Request &amp; Schedule">
                             <field name="request_mode" widget="radio" readonly="(state in ('booked', 'reached', 'cancelled') and not is_service_manager) or job_card_id"/>
                             <field name="service_type" readonly="(state in ('booked', 'reached', 'cancelled') and not is_service_manager) or job_card_id"/>
-                            <field name="service_plan_id" invisible="request_mode != 'service'" required="request_mode == 'service'" readonly="(state in ('booked', 'reached', 'cancelled') and not is_service_manager) or job_card_id"/>
+                            <field name="service_plan_id" invisible="request_mode != 'service'" required="request_mode == 'service' and state != 'draft'" readonly="(state in ('booked', 'reached', 'cancelled') and not is_service_manager) or job_card_id"/>
                             <field name="scheduled_start" readonly="state != 'draft' or job_card_id"/>
                             <field name="scheduled_end" readonly="state != 'draft' or job_card_id"/>
                             <field name="advisor_id" readonly="(state in ('booked', 'reached', 'cancelled') and not is_service_manager) or job_card_id"/>

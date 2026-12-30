@@ -10,11 +10,11 @@ class AutomobileServiceJobCardReject(models.TransientModel):
     _description = 'Reject Service Estimate'
 
     job_card_id = fields.Many2one(
-        'automobile.service.job.card',
-        string='Service Job Card',
+        'service.card',
+        string='Service Card',
         required=True,
         readonly=True,
-        help='Service Job Card whose estimate is being rejected.',
+        help='Service Card whose estimate is being rejected.',
     )
     rejection_scope = fields.Selection(
         selection=[

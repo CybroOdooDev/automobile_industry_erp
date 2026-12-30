@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="automobile_service_comeback_wizard_view_form" model="ir.ui.view">
+        <field name="name">automobile.service.comeback.wizard.view.form</field>
+        <field name="model">automobile.service.comeback.wizard</field>
+        <field name="arch" type="xml">
+            <form string="Report Comeback / Repeat Repair">
+                <group>
+                    <field name="origin_job_card_id"/>
+                    <field name="technician_id"/>
+                    <field name="is_goodwill_warranty"/>
+                    <field name="reason" placeholder="Describe the post-service quality issue or comeback complaint..."/>
+                </group>
+                <footer>
+                    <button name="action_create_repeat_repair" string="Create Repeat Repair" type="object" class="btn-primary"/>
+                    <button string="Cancel" class="btn-secondary" special="cancel"/>
+                </footer>
+            </form>
+        </field>
+    </record>
+</odoo>

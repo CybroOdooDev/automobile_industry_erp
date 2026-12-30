@@ -79,7 +79,7 @@ class AutomobileVehicleFreeService(models.Model):
         help='Service Appointment automatically created when the customer schedules this free service.',
     )
     job_card_id = fields.Many2one(
-        'automobile.service.job.card',
+        'service.card',
         string='Service Job Card',
         readonly=True,
         copy=False,
@@ -221,8 +221,13 @@ class AutomobileVehicleFreeService(models.Model):
             days_before = max(company.service_reminder_days_before or 0, 0)
             trigger_date = line.planned_date - timedelta(days=days_before)
             if today >= trigger_date:
-                template.sudo().send_mail(line.id, force_send=False)
+                template.sudo().send_mail(line.id, force_send=True)
                 line.with_context(automobile_service_skip_free_roll=True).write({'reminder_sent': True})
+                line.vehicle_id.sudo().message_post(body=self.env._(
+                    'Free service reminder email sent to %s for %s.',
+                    line.vehicle_id.customer_id.name,
+                    line.name or '-',
+                ))
 
 
 class FleetVehicle(models.Model):
@@ -235,7 +240,7 @@ class FleetVehicle(models.Model):
         ondelete={'customer_external': 'set default'},
     )
     service_job_card_ids = fields.One2many(
-        'automobile.service.job.card',
+        'service.card',
         'fleet_vehicle_id',
         string='Service Job Cards',
         help='After-sales workshop Service Job Cards recorded for this vehicle.',
@@ -310,7 +315,7 @@ class FleetVehicle(models.Model):
         return {
             'name': self.env._('Service History'),
             'type': 'ir.actions.act_window',
-            'res_model': 'automobile.service.job.card',
+            'res_model': 'service.card',
             'view_mode': 'list,kanban,form',
             'domain': [('fleet_vehicle_id', '=', self.id)],
             'context': {

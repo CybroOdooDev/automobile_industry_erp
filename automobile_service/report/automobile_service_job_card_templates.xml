@@ -62,4 +62,90 @@
             </t>
         </t>
     </template>
+
+    <template id="automobile_service_estimate_report_document">
+        <t t-call="web.html_container">
+            <t t-foreach="docs" t-as="doc">
+                <t t-call="web.external_layout">
+                    <div class="page" style="font-size: 11px;">
+                        <div style="border-bottom: 2px solid #714B67; padding-bottom: 8px; margin-bottom: 14px;">
+                            <h2 style="margin: 0; color: #714B67; font-weight: 700;">Service Estimate — <span t-out="doc.name"/></h2>
+                            <div class="text-muted">Revision #<span t-out="doc.revision_number"/></div>
+                        </div>
+                        <div class="row mb-3">
+                            <div class="col-6">
+                                <strong>Customer:</strong> <span t-out="doc.partner_id.name or '-'"/><br/>
+                                <strong>Phone:</strong> <span t-out="doc.customer_phone or '-'"/><br/>
+                                <strong>Service Advisor:</strong> <span t-out="doc.advisor_id.name or '-'"/>
+                            </div>
+                            <div class="col-6">
+                                <strong>Vehicle:</strong> <span t-out="doc.fleet_vehicle_id.display_name or '-'"/><br/>
+                                <strong>License Plate:</strong> <span t-out="doc.license_plate or '-'"/><br/>
+                                <strong>Odometer In:</strong> <span t-out="'{:,.0f}'.format(doc.odometer_in or 0)"/> km
+                            </div>
+                        </div>
+
+                        <t t-set="estimate_rows" t-value="doc._get_sectioned_estimate_rows()"/>
+                        <table class="table table-sm table-bordered">
+                            <thead class="table-light">
+                                <tr>
+                                    <th style="width: 15%;">Type</th>
+                                    <th>Product / Description</th>
+                                    <th class="text-end" style="width: 9%;">Qty</th>
+                                    <th class="text-end" style="width: 13%;">Unit Price</th>
+                                    <th class="text-end" style="width: 10%;">Disc %</th>
+                                    <th class="text-end" style="width: 15%;">Subtotal</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                <t t-foreach="estimate_rows" t-as="row">
+                                    <tr t-if="row['display_type'] == 'line_section'" style="background-color: #F3F4F6; font-weight: 700;">
+                                        <td colspan="5" t-out="row['name']"/>
+                                        <td class="text-end">
+                                            <span t-out="'{:,.2f}'.format(row['section_subtotal'])"/> <span t-out="doc.currency_id.name"/>
+                                        </td>
+                                    </tr>
+                                    <tr t-elif="row['display_type'] == 'line_note'" style="font-style: italic; color: #4B5563;">
+                                        <td colspan="6" t-out="row['name']"/>
+                                    </tr>
+                                    <tr t-else="">
+                                        <td t-out="row['line_type_label']"/>
+                                        <td>
+                                            <strong t-if="row['product_name']" t-out="row['product_name']"/>
+                                            <div t-if="row['name'] and row['name'] != row['product_name']" class="text-muted" style="font-size: 10px;" t-out="row['name']"/>
+                                        </td>
+                                        <td class="text-end" t-out="'{:,.2f}'.format(row['qty'])"/>
+                                        <td class="text-end" t-out="'{:,.2f}'.format(row['price_unit'])"/>
+                                        <td class="text-end" t-out="'{:,.2f}'.format(row['discount'])"/>
+                                        <td class="text-end">
+                                            <span t-out="'{:,.2f}'.format(row['price_subtotal'])"/> <span t-out="doc.currency_id.name"/>
+                                        </td>
+                                    </tr>
+                                </t>
+                            </tbody>
+                        </table>
+
+                        <div class="row justify-content-end mt-3">
+                            <div class="col-5">
+                                <table class="table table-sm">
+                                    <tr>
+                                        <td>Estimated Labour</td>
+                                        <td class="text-end"><span t-out="'{:,.2f}'.format(doc.estimated_labour_total)"/> <span t-out="doc.currency_id.name"/></td>
+                                    </tr>
+                                    <tr>
+                                        <td>Estimated Parts</td>
+                                        <td class="text-end"><span t-out="'{:,.2f}'.format(doc.estimated_parts_total)"/> <span t-out="doc.currency_id.name"/></td>
+                                    </tr>
+                                    <tr style="border-top: 2px solid #714B67; font-weight: 700;">
+                                        <td>Total Estimated Amount</td>
+                                        <td class="text-end"><span t-out="'{:,.2f}'.format(doc.estimated_total)"/> <span t-out="doc.currency_id.name"/></td>
+                                    </tr>
+                                </table>
+                            </div>
+                        </div>
+                    </div>
+                </t>
+            </t>
+        </t>
+    </template>
 </odoo>

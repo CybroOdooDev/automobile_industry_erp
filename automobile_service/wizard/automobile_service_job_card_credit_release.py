@@ -11,11 +11,11 @@ class AutomobileServiceJobCardCreditRelease(models.TransientModel):
     _description = 'Authorize Service Handover on Credit'
 
     job_card_id = fields.Many2one(
-        'automobile.service.job.card',
-        string='Service Job Card',
+        'service.card',
+        string='Service Card',
         required=True,
         readonly=True,
-        help='Service Job Card being authorized for vehicle handover before full invoice payment.',
+        help='Service Card being authorized for vehicle handover before full invoice payment.',
     )
     reason = fields.Text(
         string='Credit Authorization Note',
@@ -33,16 +33,6 @@ class AutomobileServiceJobCardCreditRelease(models.TransientModel):
             'credit_release_approved': True,
             'credit_approved_by_id': self.env.user.id,
             'credit_release_reason': self.reason,
-        })
-        self.env['automobile.service.approval'].create({
-            'job_card_id': job.id,
-            'approval_scope': 'credit_release',
-            'state': 'approved',
-            'approver_user_id': self.env.user.id,
-            'decision_date': fields.Datetime.now(),
-            'decision_source': 'backend',
-            'amount_snapshot': job.amount_residual,
-            'reason': self.reason,
         })
         job.message_post(body=self.env._('Credit release authorized by %s: %s', self.env.user.name, self.reason))
         return {'type': 'ir.actions.act_window_close'}

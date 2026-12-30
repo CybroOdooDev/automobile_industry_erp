@@ -6,7 +6,7 @@
         <field name="inherit_id" ref="automobile_sales.res_config_settings_view_form_automobile"/>
         <field name="arch" type="xml">
             <xpath expr="//app[@name='automobile_sales']" position="inside">
-                <block title="Service Workshop &amp; Schedule" name="automobile_service_settings" groups="automobile_sales.group_service_manager,base.group_system">
+                <block title="Service Workshop &amp; Schedule" name="automobile_service_settings" groups="automobile_sales.group_service_manager,automobile_sales.group_automobile_admin,base.group_system">
                     <setting id="automobile_service_policies"
                              string="Workshop Policies &amp; Free Service Schedule"
                              help="Configure external vehicle acceptance, credit handover release, free service interval days, and pre-due reminder lead days.">

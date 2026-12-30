@@ -107,7 +107,7 @@ class TestAutomobileVehicleHierarchy(TransactionCase):
             'state': 'requested',
         })
 
-        cls.sjc_a1 = cls.env['automobile.service.job.card'].create({
+        cls.sjc_a1 = cls.env['service.card'].create({
             'partner_id': cls.customer_a.id,
             'fleet_vehicle_id': cls.veh_a1.id,
         })
@@ -174,9 +174,9 @@ class TestAutomobileVehicleHierarchy(TransactionCase):
         rto_child_models = {c['res_model'] for c in rto_node['children']}
         self.assertIn('automobile.fancy.number', rto_child_models)
 
-        # Branch E: Service Job Card
+        # Branch E: Service Card
         e_models = {n['res_model'] for n in branches['E']['nodes']}
-        self.assertIn('automobile.service.job.card', e_models)
+        self.assertIn('service.card', e_models)
 
         # Every node in D and E has res_model and res_id
         for branch in tree['branches']:

@@ -24,10 +24,10 @@ class AutomobileServiceRepairJob(models.Model):
         store=True,
     )
     service_line_id = fields.Many2one(
-        'automobile.service.line',
-        string='Job Card Line',
+        'service.card.line',
+        string='Service Card Line',
         ondelete='set null',
-        help='Originating Service Job Card line.',
+        help='Originating Service Card line.',
     )
     sequence = fields.Integer(
         default=10,
@@ -102,7 +102,7 @@ class RepairOrder(models.Model):
     _inherit = 'repair.order'
 
     automobile_service_job_card_id = fields.Many2one(
-        'automobile.service.job.card',
+        'service.card',
         string='Service Job Card',
         copy=False,
         index=True,
@@ -190,17 +190,6 @@ class RepairOrder(models.Model):
         return res
 
     def _sync_service_job_card_after_done(self):
-        """Mark linked technician task lines done and notify the owning Service Job Card."""
-        ServiceLine = self.env['automobile.service.line'].sudo()
-        linked_lines = ServiceLine.search([
-            ('repair_order_id', 'in', self.ids),
-            ('task_status', 'not in', ('done', 'cancelled')),
-        ])
-        now = fields.Datetime.now()
-        for line in linked_lines:
-            vals = {'task_status': 'done', 'completed_at': now}
-            if line.started_at and not line.actual_hours:
-                vals['actual_hours'] = round((now - line.started_at).total_seconds() / 3600.0, 2)
-            line.with_context(automobile_service_skip_lock=True).write(vals)
+        """Notify the owning Service Job Card when its workshop Repair Order is done."""
         for job_card in self.mapped('automobile_service_job_card_id'):
             job_card.sudo()._on_repair_order_done()

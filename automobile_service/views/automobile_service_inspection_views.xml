@@ -96,37 +96,59 @@
                             class="btn-primary"
                             groups="automobile_sales.group_quality_team,automobile_sales.group_quality_inspector,automobile_sales.group_automobile_admin,base.group_system"
                             invisible="inspection_type != 'check_in' or state != 'in_progress'"/>
+                    <button name="action_customer_verify"
+                            string="Customer Verify"
+                            type="object"
+                            class="btn-success"
+                            groups="automobile_service.automobile_service_group_advisor,automobile_sales.group_quality_team,automobile_sales.group_quality_inspector,automobile_sales.group_service_manager,automobile_sales.group_automobile_admin,base.group_system"
+                            invisible="state != 'submitted'"/>
+                    <button name="action_customer_raise_issue"
+                            string="Raise an Issue"
+                            type="object"
+                            class="btn-warning"
+                            groups="automobile_service.automobile_service_group_advisor,automobile_sales.group_quality_team,automobile_sales.group_quality_inspector,automobile_sales.group_service_manager,automobile_sales.group_automobile_admin,base.group_system"
+                            invisible="state != 'submitted'"/>
                     <button name="action_mark_received"
                             string="Mark as Received"
                             type="object"
                             class="btn-success"
                             groups="automobile_sales.group_quality_inspector,automobile_sales.group_automobile_admin,base.group_system"
-                            invisible="inspection_type != 'check_in' or state not in ('submitted', 'customer_verified')"/>
+                            invisible="inspection_type != 'check_in' or state != 'customer_verified'"/>
                     <button name="action_open_reinspect_wizard"
                             string="Re-Inspect"
                             type="object"
                             class="btn-warning"
-                            groups="automobile_sales.group_quality_inspector,automobile_sales.group_automobile_admin,base.group_system"
-                            invisible="inspection_type != 'check_in' or state not in ('submitted', 'customer_verified', 'issue_raised')"/>
+                            groups="automobile_sales.group_quality_inspector,automobile_sales.group_service_manager,automobile_sales.group_automobile_admin,base.group_system"
+                            invisible="state != 'issue_raised'"/>
                     <button name="action_submit_qc"
-                            string="Submit to Quality Inspector"
+                            string="Submit"
                             type="object"
                             class="btn-primary"
-                            groups="automobile_sales.group_quality_team,automobile_sales.group_service_manager"
+                            groups="automobile_sales.group_quality_team,automobile_sales.group_quality_inspector,automobile_sales.group_service_manager"
                             invisible="inspection_type != 'final_qc' or state != 'in_progress'"/>
                     <button name="action_pass_qc"
-                            string="Pass Final QC"
+                            string="Mark as Delivered"
                             type="object"
                             class="btn-success"
-                            groups="automobile_sales.group_quality_inspector,automobile_sales.group_service_manager"
-                            invisible="inspection_type != 'final_qc' or state != 'submitted'"/>
+                            groups="automobile_sales.group_quality_inspector,automobile_sales.group_service_manager,automobile_sales.group_automobile_admin,base.group_system"
+                            invisible="inspection_type != 'final_qc' or state != 'customer_verified'"/>
                     <button name="action_fail_qc"
                             string="Fail / Rework"
                             type="object"
                             class="btn-danger"
                             groups="automobile_sales.group_quality_inspector,automobile_sales.group_service_manager"
                             invisible="inspection_type != 'final_qc' or state != 'submitted'"/>
-                    <field name="state" widget="statusbar" statusbar_visible="draft,assigned,in_progress,submitted,customer_verified,received,passed"/>
+                    <button name="action_cancel"
+                            string="Cancel"
+                            type="object"
+                            groups="automobile_sales.group_quality_inspector,automobile_sales.group_service_manager,automobile_sales.group_automobile_admin,base.group_system"
+                            invisible="state in ('received', 'delivered', 'cancelled')"/>
+                    <field name="state" widget="statusbar"
+                           invisible="inspection_type != 'check_in'"
+                           statusbar_visible="draft,assigned,in_progress,submitted,issue_raised,customer_verified,received,cancelled"/>
+                    <field name="state" widget="statusbar"
+                           invisible="inspection_type != 'final_qc'"
+                           statusbar_visible="draft,assigned,in_progress,submitted,issue_raised,customer_verified,delivered,cancelled"/>
                 </header>
                 <sheet>
                     <field name="all_lines_checked" invisible="1"/>
@@ -168,15 +190,15 @@
                                 <list editable="bottom">
                                     <field name="sequence" widget="handle"/>
                                     <field name="name"/>
-                                    <field name="status"
+                                    <field name="state"
                                            readonly="parent.state != 'in_progress'"
-                                           decoration-info="status == 'pending'"
-                                           decoration-success="status == 'passed'"
-                                           decoration-danger="status == 'failed'"
-                                           decoration-muted="status == 'na'"/>
+                                           decoration-info="state == 'pending'"
+                                           decoration-primary="state == 'verified'"
+                                           decoration-danger="state == 'damaged'"
+                                           decoration-success="state == 'complete'"/>
                                     <field name="remarks"/>
                                     <field name="photo_filename" column_invisible="1"/>
-                                    <field name="photo" filename="photo_filename" string="Photo" optional="show"/>
+                                    <field name="photo" filename="photo_filename" string="Photo" required="1"/>
                                     <field name="verified_by_id" readonly="1" optional="show"/>
                                     <field name="checked_date" readonly="1" optional="hide"/>
                                 </list>
@@ -184,17 +206,13 @@
                         </page>
                         <page string="Condition &amp; Acknowledgement" name="page_checkin_notes" invisible="inspection_type != 'check_in'">
                             <group>
-                                <field name="valuables_notes" readonly="state in ('received', 'complete', 'passed', 'failed')"/>
-                                <field name="damage_diagram_notes" readonly="state in ('received', 'complete', 'passed', 'failed')"/>
+                                <field name="valuables_notes" readonly="state in ('received', 'delivered', 'cancelled')"/>
+                                <field name="damage_diagram_notes" readonly="state in ('received', 'delivered', 'cancelled')"/>
                                 <field name="customer_verification_state" readonly="1"/>
-                                <field name="customer_acknowledged" widget="boolean_toggle" readonly="state in ('received', 'complete', 'passed', 'failed')"/>
-                                <field name="customer_signature" widget="signature" readonly="state in ('received', 'complete', 'passed', 'failed')"/>
-                                <field name="customer_issue_summary" readonly="state in ('received', 'complete', 'passed', 'failed')" placeholder="Enter customer issue summary if raising an issue..."/>
+                                <field name="customer_acknowledged" widget="boolean_toggle" readonly="state in ('received', 'delivered', 'cancelled')"/>
+                                <field name="customer_signature" widget="signature" readonly="state in ('received', 'delivered', 'cancelled')"/>
+                                <field name="customer_issue_summary" readonly="state in ('received', 'delivered', 'cancelled')" placeholder="Enter customer issue summary if raising an issue..."/>
                             </group>
-                            <div class="mt-2" invisible="state != 'submitted'">
-                                <button name="action_customer_verify" string="Customer Verify &amp; Inform QI" type="object" class="btn-success me-2"/>
-                                <button name="action_customer_raise_issue" string="Raise Issue &amp; Inform QI" type="object" class="btn-warning"/>
-                            </div>
                         </page>
                         <page string="Failure / Override Audit" name="page_failure_audit" invisible="not failure_disposition">
                             <group>
