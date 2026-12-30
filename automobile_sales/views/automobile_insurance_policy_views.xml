@@ -120,11 +120,11 @@
                     <strong>Insurance Rejected by Agent:</strong>
                     <field name="rejection_reason" readonly="1" nolabel="1" class="d-inline ms-1"/>
                     <div class="mt-1" invisible="has_reapplied_policy">An immediate Call activity has been scheduled with the customer. Call the
-                        customer, record needed changes, and click <strong>Choose Another Plan / Re-Request</strong>.
+                        customer, record needed changes, and click <strong>Choose Another Plan / Re-Request</strong>
                     </div>
                 </div>
                 <div class="alert alert-info mb-0" role="alert" invisible="state != 'requested'">
-                    <strong>Awaiting Insurance Agent Decision:</strong>Email sent on<field name="request_sent_date" readonly="1" nolabel="1" class="d-inline"/>.
+                    <strong>Awaiting Insurance Agent Decision:</strong>Email sent on<field name="request_sent_date" readonly="1" nolabel="1" class="d-inline"/>
                 </div>
                 <div class="alert alert-warning mb-0" role="alert"
                      invisible="state != 'issued' or not so_needs_revision_approval">

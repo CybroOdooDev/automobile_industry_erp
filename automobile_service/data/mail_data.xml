@@ -1,0 +1,274 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo noupdate="1">
+    <record id="mail_template_service_appointment_submitted_manager" model="mail.template">
+        <field name="name">Automobile Service: New Appointment Submitted to Manager</field>
+        <field name="model_id" ref="automobile_service.model_automobile_service_appointment"/>
+        <field name="subject">{{ object.company_id.name }}: Service Request Submitted ({{ object.name }})</field>
+        <field name="email_from">{{ object.company_id.email_formatted or user.email_formatted or 'noreply@localhost.localdomain' }}</field>
+        <field name="body_html" type="html">
+            <div style="margin: 0px; padding: 0px; font-size: 13px;">
+                <p>Hello Service Manager,</p>
+                <p>A new service appointment <strong t-out="object.name">SA/00001</strong> has been submitted for your review:</p>
+                <ul>
+                    <li><strong>Customer:</strong> <t t-out="object.partner_id.name or '-'"/></li>
+                    <li><strong>Vehicle:</strong> <t t-out="object.fleet_vehicle_id.display_name or '-'"/></li>
+                    <li><strong>Category:</strong> <t t-out="dict(object._fields['request_mode'].selection).get(object.request_mode, '-')"/></li>
+                    <li><strong>Service Plan:</strong> <t t-out="object.service_plan_id.name or 'N/A (Repair Complaints)'"/></li>
+                    <li><strong>Schedule:</strong> <t t-out="object.scheduled_start"/> to <t t-out="object.scheduled_end"/></li>
+                    <li><strong>Submitted By:</strong> <t t-out="object.advisor_id.name or user.name"/></li>
+                </ul>
+                <p>Please review the appointment, assign a Technician, and create the Service Job Card &amp; Check-In.</p>
+            </div>
+        </field>
+    </record>
+
+    <record id="mail_template_service_checkin_inspector" model="mail.template">
+        <field name="name">Automobile Service: Check-In Inspection Assigned for Quality Employee Allocation</field>
+        <field name="model_id" ref="automobile_service.model_automobile_service_inspection"/>
+        <field name="subject">{{ object.company_id.name }}: Assign Quality Employee for Check-In {{ object.name }}</field>
+        <field name="email_from">{{ object.company_id.email_formatted or user.email_formatted or 'noreply@localhost.localdomain' }}</field>
+        <field name="body_html" type="html">
+            <div style="margin: 0px; padding: 0px; font-size: 13px;">
+                <p>Hello Quality Inspector,</p>
+                <p>A new Check-In Inspection <strong t-out="object.name">SI/00001</strong> has been created and requires a Quality Employee assignment:</p>
+                <ul>
+                    <li><strong>Appointment:</strong> <t t-out="object.appointment_id.name or '-'"/></li>
+                    <li><strong>Service Job Card:</strong> <t t-out="object.job_card_id.name or '-'"/></li>
+                    <li><strong>Customer:</strong> <t t-out="object.partner_id.name or '-'"/></li>
+                    <li><strong>Vehicle:</strong> <t t-out="object.fleet_vehicle_id.display_name or '-'"/> (<t t-out="object.vin_sn or '-'"/>)</li>
+                </ul>
+                <p>Please open <strong>Service → Check-In Inspections</strong>, select a Quality Employee, and click <strong>Assign</strong>.</p>
+            </div>
+        </field>
+    </record>
+
+    <record id="mail_template_service_checkin_assigned" model="mail.template">
+        <field name="name">Automobile Service: Check-In Inspection Assigned to Quality Employee</field>
+        <field name="model_id" ref="automobile_service.model_automobile_service_inspection"/>
+        <field name="subject">{{ object.company_id.name }}: Check-In Inspection Assigned ({{ object.name }})</field>
+        <field name="email_from">{{ object.company_id.email_formatted or user.email_formatted or 'noreply@localhost.localdomain' }}</field>
+        <field name="body_html" type="html">
+            <div style="margin: 0px; padding: 0px; font-size: 13px;">
+                <p>Hello <strong t-out="object.quality_user_id.name or 'Quality Employee'">Quality Employee</strong>,</p>
+                <p>You have been assigned Check-In Inspection <strong t-out="object.name">SI/00001</strong>:</p>
+                <ul>
+                    <li><strong>Appointment:</strong> <t t-out="object.appointment_id.name or '-'"/></li>
+                    <li><strong>Customer:</strong> <t t-out="object.partner_id.name or '-'"/></li>
+                    <li><strong>Vehicle:</strong> <t t-out="object.fleet_vehicle_id.display_name or '-'"/> (<t t-out="object.vin_sn or '-'"/>)</li>
+                </ul>
+                <p>Please open <strong>Service → Check-In Inspections</strong>, click <strong>Start Inspection</strong>, complete the checklist and customer acknowledgement, and submit to the Quality Inspector.</p>
+            </div>
+        </field>
+    </record>
+
+    <record id="mail_template_service_report_rejected" model="mail.template">
+        <field name="name">Automobile Service: Technician Report Rejected by Manager</field>
+        <field name="model_id" ref="automobile_service.model_automobile_service_job_card"/>
+        <field name="subject">{{ object.company_id.name }}: Report Revision Requested ({{ object.name }})</field>
+        <field name="email_from">{{ object.company_id.email_formatted or user.email_formatted or 'noreply@localhost.localdomain' }}</field>
+        <field name="body_html" type="html">
+            <div style="margin: 0px; padding: 0px; font-size: 13px;">
+                <p>Hello <strong t-out="object.technician_id.name or 'Technician'">Technician</strong>,</p>
+                <p>Your report for Service Job Card <strong t-out="object.name">SJC/00001</strong> has been returned by the Service Manager for revision.</p>
+                <p>Please review the chatter notes on the Job Card, update the issues/parts/services, and resubmit.</p>
+            </div>
+        </field>
+    </record>
+
+    <record id="mail_template_service_customer_rejected_all" model="mail.template">
+        <field name="name">Automobile Service: Customer Rejected All Estimate Lines</field>
+        <field name="model_id" ref="automobile_service.model_automobile_service_job_card"/>
+        <field name="subject">{{ object.company_id.name }}: Customer Rejected All Lines ({{ object.name }})</field>
+        <field name="email_from">{{ object.company_id.email_formatted or user.email_formatted or 'noreply@localhost.localdomain' }}</field>
+        <field name="body_html" type="html">
+            <div style="margin: 0px; padding: 0px; font-size: 13px;">
+                <p>Hello Service Manager,</p>
+                <p>Customer <strong t-out="object.partner_id.name or '-'">Customer</strong> rejected all estimate lines on Service Job Card <strong t-out="object.name">SJC/00001</strong> (<t t-out="object.fleet_vehicle_id.display_name or '-'"/>).</p>
+                <p>Please review the Job Card to revise the estimate or cancel/close the job.</p>
+            </div>
+        </field>
+    </record>
+
+    <record id="mail_template_service_appointment_confirm" model="mail.template">
+        <field name="name">Automobile Service: Appointment Confirmation</field>
+        <field name="model_id" ref="automobile_service.model_automobile_service_appointment"/>
+        <field name="subject">{{ object.company_id.name }}: Service Appointment Confirmed ({{ object.name }})</field>
+        <field name="email_from">{{ object.company_id.email_formatted or user.email_formatted or 'noreply@localhost.localdomain' }}</field>
+        <field name="partner_to">{{ object.partner_id.id }}</field>
+        <field name="body_html" type="html">
+            <div style="margin: 0px; padding: 0px; font-size: 13px;">
+                <p>Dear <strong t-out="object.partner_id.name or 'Customer'">Customer</strong>,</p>
+                <p>Your service appointment <strong t-out="object.name">SA/00001</strong> is confirmed.</p>
+                <ul>
+                    <li><strong>Vehicle:</strong> <t t-out="object.fleet_vehicle_id.display_name"/></li>
+                    <li><strong>Scheduled Start:</strong> <t t-out="object.scheduled_start"/></li>
+                    <li><strong>Service Advisor:</strong> <t t-out="object.advisor_id.name or '-'"/></li>
+                </ul>
+                <p>
+                    <a t-att-href="object._get_portal_reschedule_url()"
+                       style="background-color: #875A7B; color: #FFFFFF; padding: 8px 14px; text-decoration: none; border-radius: 4px; display: inline-block;">
+                        Change Appointment Date &amp; Time
+                    </a>
+                </p>
+                <p>Thank you for choosing <t t-out="object.company_id.name"/>.</p>
+            </div>
+        </field>
+    </record>
+
+    <record id="mail_template_service_estimate_approval" model="mail.template">
+        <field name="name">Automobile Service: Estimate Approval Request</field>
+        <field name="model_id" ref="automobile_service.model_automobile_service_job_card"/>
+        <field name="subject">{{ object.company_id.name }}: Service Estimate for {{ object.fleet_vehicle_id.display_name }} ({{ object.name }})</field>
+        <field name="email_from">{{ object.company_id.email_formatted or user.email_formatted or 'noreply@localhost.localdomain' }}</field>
+        <field name="partner_to">{{ object.partner_id.id }}</field>
+        <field name="body_html" type="html">
+            <div style="margin: 0px; padding: 0px; font-size: 13px;">
+                <p>Dear <strong t-out="object.partner_id.name or 'Customer'">Customer</strong>,</p>
+                <p>Please review the service estimate for Service Job Card <strong t-out="object.name">SJC/00001</strong>
+                    (Vehicle: <strong t-out="object.fleet_vehicle_id.display_name"/>).</p>
+                <p><strong>Estimated Total:</strong>
+                    <t t-out="'{:,.2f}'.format(object.estimated_total)"/> <t t-out="object.currency_id.name"/></p>
+                <p>
+                    <a t-att-href="object._get_portal_estimate_url()"
+                       style="background-color: #875A7B; color: #FFFFFF; padding: 10px 18px; text-decoration: none; border-radius: 4px; display: inline-block;">
+                        Review &amp; Approve Estimate Lines
+                    </a>
+                </p>
+                <p>Thank you,<br/><t t-out="object.company_id.name"/></p>
+            </div>
+        </field>
+    </record>
+
+    <record id="mail_template_service_ready_delivery" model="mail.template">
+        <field name="name">Automobile Service: Vehicle Ready for Delivery</field>
+        <field name="model_id" ref="automobile_service.model_automobile_service_job_card"/>
+        <field name="subject">{{ object.company_id.name }}: Your Vehicle Is Ready ({{ object.name }})</field>
+        <field name="email_from">{{ object.company_id.email_formatted or user.email_formatted or 'noreply@localhost.localdomain' }}</field>
+        <field name="partner_to">{{ object.partner_id.id }}</field>
+        <field name="body_html" type="html">
+            <div style="margin: 0px; padding: 0px; font-size: 13px;">
+                <p>Dear <strong t-out="object.partner_id.name or 'Customer'">Customer</strong>,</p>
+                <p>Your vehicle <strong t-out="object.fleet_vehicle_id.display_name"/> under Service Job Card
+                    <strong t-out="object.name">SJC/00001</strong> has passed Final Quality Check and is ready for handover.</p>
+                <p>Thank you,<br/><t t-out="object.company_id.name"/></p>
+            </div>
+        </field>
+    </record>
+
+    <record id="mail_template_free_service_reminder" model="mail.template">
+        <field name="name">Automobile Service: Free Service Reminder &amp; Self-Scheduling</field>
+        <field name="model_id" ref="automobile_service.model_automobile_vehicle_free_service"/>
+        <field name="subject">{{ object.vehicle_id.company_id.name or user.company_id.name }}: Upcoming Free Service Due on {{ object.planned_date }}</field>
+        <field name="email_from">{{ (object.vehicle_id.company_id or user.company_id).email_formatted or user.email_formatted or 'noreply@localhost.localdomain' }}</field>
+        <field name="partner_to">{{ object.vehicle_id.customer_id.id }}</field>
+        <field name="body_html" type="html">
+            <div style="margin: 0px; padding: 0px; font-size: 13px;">
+                <p>Dear <strong t-out="object.vehicle_id.customer_id.name or 'Customer'">Customer</strong>,</p>
+                <p>Your vehicle <strong t-out="object.vehicle_id.display_name"/> is due for its upcoming
+                    <strong t-out="object.service_plan_id.name"/> on <strong t-out="object.planned_date"/>.</p>
+                <p>Click below to pick your preferred date (on or after <t t-out="object.planned_date"/>) and automatically book your service appointment:</p>
+                <p>
+                    <a t-att-href="object._get_portal_schedule_url()"
+                       style="background-color: #875A7B; color: #FFFFFF; padding: 10px 18px; text-decoration: none; border-radius: 4px; display: inline-block;">
+                        Schedule Free Service Appointment
+                    </a>
+                </p>
+                <p>Thank you,<br/><t t-out="(object.vehicle_id.company_id or user.company_id).name"/></p>
+            </div>
+        </field>
+    </record>
+
+    <record id="mail_template_service_checkin_customer" model="mail.template">
+        <field name="name">Automobile Service: Check-In Inspection Report for Customer Verification</field>
+        <field name="model_id" ref="automobile_service.model_automobile_service_inspection"/>
+        <field name="subject">{{ object.company_id.name }}: Vehicle Check-In Report ({{ object.name }})</field>
+        <field name="email_from">{{ object.company_id.email_formatted or user.email_formatted or 'noreply@localhost.localdomain' }}</field>
+        <field name="partner_to">{{ object.partner_id.id }}</field>
+        <field name="body_html" type="html">
+            <div style="margin: 0px; padding: 0px; font-size: 13px;">
+                <p>Dear <strong t-out="object.partner_id.name or 'Customer'">Customer</strong>,</p>
+                <p>Your vehicle <strong t-out="object.fleet_vehicle_id.display_name"/> has completed its Check-In Inspection (<strong t-out="object.name"/>). Please find the inspection report and attached photos.</p>
+                <p>You may review the report and either <strong>Verify &amp; Sign</strong> or <strong>Raise an Issue</strong>:</p>
+                <p>
+                    <a t-att-href="object._get_portal_inspection_url()"
+                       style="background-color: #875A7B; color: #FFFFFF; padding: 10px 18px; text-decoration: none; border-radius: 4px; display: inline-block;">
+                        Verify Check-In / Raise an Issue
+                    </a>
+                </p>
+                <p>Thank you,<br/><t t-out="object.company_id.name"/></p>
+            </div>
+        </field>
+    </record>
+
+    <record id="mail_template_service_checkin_verified_manager" model="mail.template">
+        <field name="name">Automobile Service: Check-In Verified — Assign Technician</field>
+        <field name="model_id" ref="automobile_service.model_automobile_service_inspection"/>
+        <field name="subject">{{ object.company_id.name }}: Check-In Verified ({{ object.name }}) — Assign Technician</field>
+        <field name="email_from">{{ object.company_id.email_formatted or user.email_formatted or 'noreply@localhost.localdomain' }}</field>
+        <field name="body_html" type="html">
+            <div style="margin: 0px; padding: 0px; font-size: 13px;">
+                <p>Hello Service Manager,</p>
+                <p>Check-In Inspection <strong t-out="object.name">SI/00001</strong> for appointment <strong t-out="object.appointment_id.name or '-'"/> (<t t-out="object.fleet_vehicle_id.display_name or '-'"/>) has been verified by the Quality Inspector.</p>
+                <p>Please assign a Technician, create the Service Job Card, and proceed with the estimation.</p>
+            </div>
+        </field>
+    </record>
+
+    <record id="mail_template_service_job_card_technician_assigned" model="mail.template">
+        <field name="name">Automobile Service: Technician Assigned to Job Card</field>
+        <field name="model_id" ref="automobile_service.model_automobile_service_job_card"/>
+        <field name="subject">{{ object.company_id.name }}: Job Card Assigned ({{ object.name }}) — Submit Estimate ASAP</field>
+        <field name="email_from">{{ object.company_id.email_formatted or user.email_formatted or 'noreply@localhost.localdomain' }}</field>
+        <field name="body_html" type="html">
+            <div style="margin: 0px; padding: 0px; font-size: 13px;">
+                <p>Hello <strong t-out="object.technician_id.name or 'Technician'">Technician</strong>,</p>
+                <p>You have been assigned Service Job Card <strong t-out="object.name">SJC/00001</strong> for vehicle <strong t-out="object.fleet_vehicle_id.display_name or '-'"/>.</p>
+                <p>Please complete the inspection/diagnosis and submit the estimate as soon as possible.</p>
+            </div>
+        </field>
+    </record>
+
+    <record id="mail_template_service_appointment_rescheduled_advisor" model="mail.template">
+        <field name="name">Automobile Service: Customer Requested Appointment Reschedule</field>
+        <field name="model_id" ref="automobile_service.model_automobile_service_appointment"/>
+        <field name="subject">{{ object.company_id.name }}: Customer Reschedule Request ({{ object.name }})</field>
+        <field name="email_from">{{ object.company_id.email_formatted or user.email_formatted or 'noreply@localhost.localdomain' }}</field>
+        <field name="body_html" type="html">
+            <div style="margin: 0px; padding: 0px; font-size: 13px;">
+                <p>Hello <strong t-out="object.advisor_id.name or 'Service Advisor'">Service Advisor</strong>,</p>
+                <p>Customer <strong t-out="object.partner_id.name or '-'"/> has requested a reschedule for appointment <strong t-out="object.name"/> (<t t-out="object.fleet_vehicle_id.display_name or '-'"/>).</p>
+                <p><strong>New Schedule:</strong> <t t-out="object.scheduled_start"/> to <t t-out="object.scheduled_end"/></p>
+                <p t-if="ctx.get('reschedule_reason')"><strong>Reason:</strong> <t t-out="ctx.get('reschedule_reason')"/></p>
+            </div>
+        </field>
+    </record>
+
+    <record id="mail_template_service_checkin_customer_verified_qi" model="mail.template">
+        <field name="name">Automobile Service: Check-In Verified by Customer — Review</field>
+        <field name="model_id" ref="automobile_service.model_automobile_service_inspection"/>
+        <field name="subject">{{ object.company_id.name }}: Customer Verified Check-In ({{ object.name }}) — Please Review</field>
+        <field name="email_from">{{ object.company_id.email_formatted or user.email_formatted or 'noreply@localhost.localdomain' }}</field>
+        <field name="body_html" type="html">
+            <div style="margin: 0px; padding: 0px; font-size: 13px;">
+                <p>Hello Quality Inspector,</p>
+                <p>Customer <strong t-out="object.partner_id.name or '-'"/> has verified and signed Check-In Inspection <strong t-out="object.name"/> for vehicle <strong t-out="object.fleet_vehicle_id.display_name or '-'"/>.</p>
+                <p>Please review the inspection and mark it as Received to proceed.</p>
+            </div>
+        </field>
+    </record>
+
+    <record id="mail_template_service_checkin_customer_issue_qi" model="mail.template">
+        <field name="name">Automobile Service: Customer Raised Issue on Check-In</field>
+        <field name="model_id" ref="automobile_service.model_automobile_service_inspection"/>
+        <field name="subject">{{ object.company_id.name }}: Customer Raised Issue on Check-In ({{ object.name }})</field>
+        <field name="email_from">{{ object.company_id.email_formatted or user.email_formatted or 'noreply@localhost.localdomain' }}</field>
+        <field name="body_html" type="html">
+            <div style="margin: 0px; padding: 0px; font-size: 13px;">
+                <p>Hello Quality Inspector,</p>
+                <p>Customer <strong t-out="object.partner_id.name or '-'"/> raised an issue on Check-In Inspection <strong t-out="object.name"/> for vehicle <strong t-out="object.fleet_vehicle_id.display_name or '-'"/>.</p>
+                <p><strong>Issue Summary:</strong> <t t-out="object.customer_issue_summary or '-'"/></p>
+                <p>Please review the issue and initiate a Re-Inspection if needed.</p>
+            </div>
+        </field>
+    </record>
+</odoo>
