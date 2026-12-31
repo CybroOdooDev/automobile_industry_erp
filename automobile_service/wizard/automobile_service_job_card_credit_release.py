@@ -15,7 +15,7 @@ class AutomobileServiceJobCardCreditRelease(models.TransientModel):
         string='Service Card',
         required=True,
         readonly=True,
-        help='Service Card being authorized for vehicle handover before full invoice payment.',
+        help='Service Job Card being authorized for vehicle handover before full invoice payment.',
     )
     reason = fields.Text(
         string='Credit Authorization Note',

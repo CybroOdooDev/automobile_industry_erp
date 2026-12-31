@@ -14,7 +14,7 @@ class AutomobileServiceJobCardReject(models.TransientModel):
         string='Service Card',
         required=True,
         readonly=True,
-        help='Service Card whose estimate is being rejected.',
+        help='Service Job Card whose estimate is being rejected.',
     )
     rejection_scope = fields.Selection(
         selection=[

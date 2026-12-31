@@ -72,7 +72,7 @@ class AutomobileServiceInspection(models.Model):
     )
     job_card_id = fields.Many2one(
         'service.card',
-        string='Service Job Card',
+        string='Service Card',
         required=False,
         ondelete='cascade',
         index=True,
@@ -147,7 +147,7 @@ class AutomobileServiceInspection(models.Model):
         required=True,
         copy=False,
         tracking=True,
-        help='Check-In uses Draft -> Assigned -> In-Process -> Submitted -> Raise Issue / Verified -> Received -> Cancel; Final QC uses Draft -> Assigned -> In-Process -> Submitted -> Raise Issue / Verified -> Delivered -> Cancel.',
+        help='Check-In uses Draft -> Assigned -> In-Process -> Submitted -> Raise Issue/Verified -> Received; Final QC uses Draft -> Assigned -> In-Process -> Submitted -> Raise Issue/Verified -> Delivered.',
     )
     quality_user_id = fields.Many2one(
         'res.users',
@@ -391,8 +391,8 @@ class AutomobileServiceInspection(models.Model):
     def write(self, vals):
         if not self.env.context.get('automobile_service_skip_lock'):
             if set(vals) - _INSPECTION_SYSTEM_FIELDS:
-                if any(rec.state in ('received', 'complete', 'passed', 'failed') for rec in self):
-                    raise AccessError(self.env._('Received, Completed, or Failed inspections are locked for audit history.'))
+                if any(rec.state in ('received', 'delivered', 'cancelled') for rec in self):
+                    raise AccessError(self.env._('Received, Delivered, or Cancelled inspections are locked for audit history.'))
         return super().write(vals)
 
     @api.ondelete(at_uninstall=False)
@@ -468,8 +468,7 @@ class AutomobileServiceInspection(models.Model):
             raise UserError(self.env._('Start the Check-In inspection before submitting.'))
         if self.line_ids and not self.all_lines_checked:
             raise UserError(self.env._('Please complete all Check-In checklist items before submitting.'))
-        if any(not line.photo for line in self.line_ids):
-            raise UserError(self.env._('An image/photo is mandatory for all Check-In checklist lines before submitting.'))
+        self._check_checklist_photos()
         self.write({
             'state': 'submitted',
             'technician_id': self.env.user.id,
@@ -479,18 +478,28 @@ class AutomobileServiceInspection(models.Model):
         self._notify_inspector_checkin_submitted()
         return True
 
+    def _check_checklist_photos(self):
+        """Ensure every inspection checklist item has an uploaded photo before submitting."""
+        self.ensure_one()
+        missing = self.line_ids.filtered(lambda l: not l.photo)
+        if missing:
+            raise UserError(self.env._(
+                'Please upload a photo for all checklist items before submitting:\n- %s',
+                '\n- '.join(missing.mapped('name')),
+            ))
+
     def action_customer_verify(self):
         """Record customer verification & signature (from form or portal) and notify Quality Inspector."""
         self.ensure_one()
         if self.state not in ('submitted', 'issue_raised'):
-            raise UserError(self.env._('Only Submitted inspections can be verified.'))
+            raise UserError(self.env._('Only Submitted inspections can be verified by the customer.'))
         self.with_context(automobile_service_skip_lock=True).write({
             'state': 'customer_verified',
             'customer_acknowledged': True,
             'customer_verification_state': 'verified',
         })
         self.sudo().message_post(body=self.env._(
-            'Inspection %s verified by customer (%s). Quality Inspector can now complete it.',
+            'Inspection %s verified and signed by customer (%s). Quality Inspector can now finalize it.',
             self.name,
             self.partner_id.name or '-',
         ))
@@ -498,7 +507,7 @@ class AutomobileServiceInspection(models.Model):
         return True
 
     def action_customer_raise_issue(self):
-        """Record customer-raised issue on Inspection and notify Quality Inspector for Re-Inspection."""
+        """Record customer-raised issue on inspection and notify Quality Inspector for Re-Inspection."""
         self.ensure_one()
         if self.state != 'submitted':
             raise UserError(self.env._('Issues can only be raised on Submitted inspections.'))
@@ -517,12 +526,12 @@ class AutomobileServiceInspection(models.Model):
         return True
 
     def action_open_reinspect_wizard(self):
-        """Quality Inspector opens Re-Inspection wizard for an Issue-Raised Inspection."""
+        """Quality Inspector opens Re-Inspection wizard for a Submitted/Issue-Raised inspection."""
         self.ensure_one()
         if not self._is_quality_or_service_manager():
             raise AccessError(self.env._('Only a Quality Inspector or Service Manager can create a Re-Inspection.'))
-        if self.state != 'issue_raised':
-            raise UserError(self.env._('Only Issue Raised inspections can be re-inspected.'))
+        if self.state not in ('submitted', 'customer_verified', 'issue_raised'):
+            raise UserError(self.env._('Only Submitted, Verified, or Raise Issue inspections can be re-inspected.'))
         return {
             'name': self.env._('Create Check-In Re-Inspection'),
             'type': 'ir.actions.act_window',
@@ -591,8 +600,7 @@ class AutomobileServiceInspection(models.Model):
             raise UserError(self.env._('Start the Final QC inspection before submitting.'))
         if not self.all_lines_checked:
             raise UserError(self.env._('All Final QC checklist items must be checked before submission.'))
-        if any(not line.photo for line in self.line_ids):
-            raise UserError(self.env._('An image/photo is mandatory for all Final QC checklist lines before submission.'))
+        self._check_checklist_photos()
         self.write({
             'state': 'submitted',
             'inspection_date': fields.Datetime.now(),
@@ -600,16 +608,16 @@ class AutomobileServiceInspection(models.Model):
         return True
 
     def action_pass_qc(self):
-        """Mark Final Service QC as Delivered and mark Service Card Ready / Complete."""
+        """Mark Final Service QC as Delivered and mark Service Job Card Ready for Delivery."""
         self.ensure_one()
         if not self._is_quality_or_service_manager():
-            raise AccessError(self.env._('Only a Quality Inspector or Service Manager can complete Final QC.'))
+            raise AccessError(self.env._('Only a Quality Inspector or Service Manager can mark Final QC as Delivered.'))
         if self.inspection_type != 'final_qc':
             raise UserError(self.env._('Only Final QC inspections can be marked Delivered.'))
         if self.state not in ('submitted', 'customer_verified'):
             raise UserError(self.env._('Only Submitted or Verified Final QC inspections can be marked Delivered.'))
         if self.has_failed_lines:
-            raise UserError(self.env._('Cannot mark Delivered while checklist items are Damaged. Use Fail / Rework or Manager Override.'))
+            raise UserError(self.env._('Cannot mark Final QC Delivered while checklist items are Damaged. Use Fail / Rework or Manager Override.'))
         self.with_context(automobile_service_skip_lock=True).write({
             'state': 'delivered',
             'inspector_id': self.env.user.id,
@@ -619,13 +627,17 @@ class AutomobileServiceInspection(models.Model):
         return True
 
     def action_cancel(self):
-        """Cancel an open inspection."""
-        self.ensure_one()
-        if not self._is_quality_or_service_manager():
-            raise AccessError(self.env._('Only a Quality Inspector or Service Manager can cancel an inspection.'))
-        if self.state in ('received', 'delivered'):
-            raise UserError(self.env._('Completed inspections cannot be cancelled.'))
-        self.with_context(automobile_service_skip_lock=True).write({'state': 'cancelled'})
+        """Cancel an open Check-In or Final QC inspection."""
+        if not (
+            self._is_quality_or_service_manager()
+            or self.env.user.has_group('automobile_sales.group_automobile_admin')
+            or self.env.user.has_group('base.group_system')
+        ):
+            raise AccessError(self.env._('Only a Quality Inspector, Service Manager, or Administrator can cancel an inspection.'))
+        for rec in self:
+            if rec.state in ('received', 'delivered', 'cancelled'):
+                raise UserError(self.env._('Received, Delivered, or Cancelled inspections cannot be cancelled.'))
+            rec.with_context(automobile_service_skip_lock=True).write({'state': 'cancelled'})
         return True
 
     def action_fail_qc(self):
@@ -700,17 +712,11 @@ class AutomobileServiceInspection(models.Model):
         """Send Check-In report PDF, attachments, and portal Verify/Raise Issue link to customer."""
         template = self.env.ref('automobile_service.mail_template_service_checkin_customer', raise_if_not_found=False)
         for rec in self:
-            if not template:
-                continue
-            if not rec.partner_id.email:
-                rec.sudo().message_post(body=rec.env._(
-                    'Check-In Inspection email was not sent because customer %s has no email address.',
-                    rec.partner_id.name or '-',
-                ))
+            if not template or not rec.partner_id.email:
                 continue
             attachment_ids = rec._collect_checkin_attachments()
             email_values = {'attachment_ids': [(6, 0, attachment_ids)]} if attachment_ids else {}
-            template.sudo().send_mail(rec.id, force_send=True, email_values=email_values)
+            template.sudo().send_mail(rec.id, force_send=False, email_values=email_values)
             rec.sudo().message_post(body=rec.env._(
                 'Check-In Inspection report sent to customer %s (%s).',
                 rec.partner_id.name,
@@ -735,7 +741,14 @@ class AutomobileServiceInspection(models.Model):
             for inspector in recipients:
                 target_email = inspector.email or inspector.partner_id.email
                 if template and target_email:
-                    template.sudo().send_mail(rec.id, force_send=True, email_values={'email_to': target_email})
+                    rec.company_id._send_automobile_mail(
+                        template,
+                        rec.id,
+                        recipient_partner=inspector.partner_id if inspector.partner_id.email else None,
+                        email_to=None if inspector.partner_id.email else target_email,
+                        sender_user=self.env.user,
+                        force_send=False,
+                    )
                 if outcome == 'verified':
                     summary = self.env._('Customer Verified Check-In %s — Review & Mark Received', rec.name)
                     note = self.env._(
@@ -758,13 +771,6 @@ class AutomobileServiceInspection(models.Model):
                     note=note,
                     user_id=inspector.id,
                 )
-            if recipients:
-                rec.sudo().message_post(body=self.env._(
-                    'Quality Inspector (%s) notified by email regarding customer %s on Check-In %s.',
-                    ', '.join(recipients.mapped('name')),
-                    'verification' if outcome == 'verified' else 'issue',
-                    rec.name,
-                ))
 
     def _notify_inspector_checkin_created(self):
         """Notify Quality Inspector(s) via email and To-Do activity to assign a Quality Employee."""
@@ -781,7 +787,14 @@ class AutomobileServiceInspection(models.Model):
             for inspector in recipients:
                 target_email = inspector.email or inspector.partner_id.email
                 if template and target_email:
-                    template.sudo().send_mail(rec.id, force_send=True, email_values={'email_to': target_email})
+                    rec.company_id._send_automobile_mail(
+                        template,
+                        rec.id,
+                        recipient_partner=inspector.partner_id if inspector.partner_id.email else None,
+                        email_to=None if inspector.partner_id.email else target_email,
+                        sender_user=self.env.user,
+                        force_send=False,
+                    )
                 rec.sudo().activity_schedule(
                     act_type_xmlid='mail.mail_activity_data_todo',
                     date_deadline=fields.Date.context_today(rec),
@@ -810,7 +823,14 @@ class AutomobileServiceInspection(models.Model):
                 continue
             target_email = employee.email or employee.partner_id.email
             if template and target_email:
-                template.sudo().send_mail(rec.id, force_send=True, email_values={'email_to': target_email})
+                rec.company_id._send_automobile_mail(
+                    template,
+                    rec.id,
+                    recipient_partner=employee.partner_id if employee.partner_id.email else None,
+                    email_to=None if employee.partner_id.email else target_email,
+                    sender_user=self.env.user,
+                    force_send=False,
+                )
             rec.sudo().activity_schedule(
                 act_type_xmlid='mail.mail_activity_data_todo',
                 date_deadline=fields.Date.context_today(rec),
@@ -823,11 +843,6 @@ class AutomobileServiceInspection(models.Model):
                 ),
                 user_id=employee.id,
             )
-            rec.sudo().message_post(body=self.env._(
-                'Check-In Inspection %s assigned to %s; notification email sent.',
-                rec.name,
-                employee.name,
-            ))
 
     def _notify_inspector_checkin_submitted(self):
         """Notify Quality Inspector that Check-In is submitted and ready to be Marked as Received."""
@@ -868,7 +883,14 @@ class AutomobileServiceInspection(models.Model):
             for manager in managers:
                 target_email = manager.email or manager.partner_id.email
                 if template and target_email:
-                    template.sudo().send_mail(rec.id, force_send=True, email_values={'email_to': target_email})
+                    rec.company_id._send_automobile_mail(
+                        template,
+                        rec.id,
+                        recipient_partner=manager.partner_id if manager.partner_id.email else None,
+                        email_to=None if manager.partner_id.email else target_email,
+                        sender_user=self.env.user,
+                        force_send=False,
+                    )
                 rec.appointment_id.sudo().activity_schedule(
                     act_type_xmlid='mail.mail_activity_data_todo',
                     date_deadline=fields.Date.context_today(rec),
@@ -881,12 +903,6 @@ class AutomobileServiceInspection(models.Model):
                     ),
                     user_id=manager.id,
                 )
-            if managers:
-                rec.sudo().message_post(body=self.env._(
-                    'Check-In %s marked Received; Service Manager (%s) notified by email to assign a Technician and create the Service Card.',
-                    rec.name,
-                    ', '.join(managers.mapped('name')),
-                ))
 
     def _apply_qc_failure(self, disposition, reason):
         self.ensure_one()
@@ -894,7 +910,7 @@ class AutomobileServiceInspection(models.Model):
             raise AccessError(self.env._('Only a Quality Inspector or Service Manager can apply Final QC failure dispositions.'))
         if disposition == 'override':
             self.with_context(automobile_service_skip_lock=True).write({
-                'state': 'passed',
+                'state': 'delivered',
                 'inspector_id': self.env.user.id,
                 'failure_disposition': 'override',
                 'failure_reason': reason,
@@ -904,7 +920,7 @@ class AutomobileServiceInspection(models.Model):
             return self
 
         self.with_context(automobile_service_skip_lock=True).write({
-            'state': 'failed',
+            'state': 'cancelled',
             'inspector_id': self.env.user.id,
             'failure_disposition': 'rework',
             'failure_reason': reason,
@@ -943,12 +959,12 @@ class AutomobileServiceInspectionLine(models.Model):
         string='State',
         default='pending',
         required=True,
-        help='Mark each check item as Verified, Damaged, or Complete before submitting inspection.',
+        help='Mark each check item as Verified, Damaged, or Complete before submitting the inspection.',
     )
     photo = fields.Binary(
         string='Photo',
         attachment=True,
-        help='Mandatory photo evidence for this inspection checklist line.',
+        help='Upload photo evidence of vehicle condition or defects found during inspection.',
     )
     photo_filename = fields.Char(string='Photo File Name')
     remarks = fields.Char(

@@ -10,7 +10,7 @@
     </record>
 
     <record id="automobile_service_job_card_sequence" model="ir.sequence">
-        <field name="name">Automobile Service Card</field>
+        <field name="name">Service Card</field>
         <field name="code">service.card</field>
         <field name="prefix">SC/%(year)s/</field>
         <field name="padding">5</field>

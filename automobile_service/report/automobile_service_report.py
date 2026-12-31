@@ -13,9 +13,9 @@ class AutomobileServiceReport(models.Model):
     _rec_name = 'date'
     _order = 'date desc'
 
-    # Service Card dimensions
+    # Job Card dimensions
     job_card_id = fields.Many2one('service.card', string='Service Card', readonly=True)
-    name = fields.Char(string='Service Card Reference', readonly=True)
+    name = fields.Char(string='Job Card Reference', readonly=True)
     date = fields.Datetime(string='Received / Created Date', readonly=True)
     promised_delivery_date = fields.Datetime(string='Promised Delivery', readonly=True)
     actual_delivery_date = fields.Datetime(string='Delivered On', readonly=True)
@@ -57,7 +57,6 @@ class AutomobileServiceReport(models.Model):
     )
     service_plan_id = fields.Many2one('automobile.service.plan', string='Service Plan', readonly=True)
     is_rework = fields.Boolean(string='Rework Required', readonly=True)
-    is_repeat_repair = fields.Boolean(string='Repeat Repair / Comeback', readonly=True)
 
     # Customer & Vehicle dimensions
     partner_id = fields.Many2one('res.partner', string='Customer', readonly=True)
@@ -74,7 +73,6 @@ class AutomobileServiceReport(models.Model):
     line_name = fields.Char(string='Line Description', readonly=True)
     line_type = fields.Selection(
         selection=[
-            ('complaint', 'Customer Complaint'),
             ('labour', 'Labour / Service'),
             ('part', 'Spare Part'),
         ],
@@ -136,7 +134,6 @@ class AutomobileServiceReport(models.Model):
                 jc.service_type AS service_type,
                 jc.service_plan_id AS service_plan_id,
                 jc.is_rework AS is_rework,
-                jc.is_repeat_repair AS is_repeat_repair,
                 jc.partner_id AS partner_id,
                 jc.fleet_vehicle_id AS fleet_vehicle_id,
                 fv.model_id AS model_id,
@@ -159,7 +156,7 @@ class AutomobileServiceReport(models.Model):
                     ELSE 0.0
                 END AS approved_amount,
                 CASE
-                    WHEN l.line_type != 'complaint' AND l.charge_type = 'customer'
+                    WHEN l.charge_type = 'customer'
                     THEN COALESCE(l.product_uom_qty, 0.0) * COALESCE(l.price_unit, 0.0) * COALESCE(l.discount, 0.0) / 100.0
                     ELSE 0.0
                 END AS discount_amount,

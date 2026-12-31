@@ -56,7 +56,7 @@ class AutomobileServiceController(http.Controller):
             })
         work_lines = job_card.line_ids.filtered(lambda l: not l.display_type and l.line_type in ('labour', 'part') and not l.repair_order_id)
         can_decide = (
-            job_card.state in ('sent', 'in_service')
+            job_card.state in ('sent', 'accepted', 'in_service')
             and job_card.internal_approval_state == 'approved'
         )
         return request.render('automobile_service.automobile_service_job_card_portal_estimate', {
@@ -81,12 +81,12 @@ class AutomobileServiceController(http.Controller):
                 'title': request.env._('Invalid or Expired Link'),
                 'message': request.env._('We could not verify this service estimate link. Please contact the service advisor.'),
             })
-        if job_card.state not in ('sent', 'in_service') or job_card.internal_approval_state != 'approved':
+        if job_card.state not in ('sent', 'accepted', 'in_service') or job_card.internal_approval_state != 'approved':
             return request.render('automobile_service.automobile_service_job_card_portal_response', {
                 'valid': True,
                 'job_card': job_card,
                 'title': request.env._('Estimate No Longer Awaiting Approval'),
-                'message': request.env._('Service Card %s is already in %s stage.', job_card.name, job_card.state),
+                'message': request.env._('Service Job Card %s is already in %s stage.', job_card.name, job_card.state),
             })
 
         work_lines = job_card.line_ids.filtered(lambda l: not l.display_type and l.line_type in ('labour', 'part') and not l.repair_order_id)

@@ -80,7 +80,7 @@ class AutomobileVehicleFreeService(models.Model):
     )
     job_card_id = fields.Many2one(
         'service.card',
-        string='Service Job Card',
+        string='Service Card',
         readonly=True,
         copy=False,
         help='Service Job Card that fulfilled this free service milestone.',
@@ -221,13 +221,8 @@ class AutomobileVehicleFreeService(models.Model):
             days_before = max(company.service_reminder_days_before or 0, 0)
             trigger_date = line.planned_date - timedelta(days=days_before)
             if today >= trigger_date:
-                template.sudo().send_mail(line.id, force_send=True)
+                template.sudo().send_mail(line.id, force_send=False)
                 line.with_context(automobile_service_skip_free_roll=True).write({'reminder_sent': True})
-                line.vehicle_id.sudo().message_post(body=self.env._(
-                    'Free service reminder email sent to %s for %s.',
-                    line.vehicle_id.customer_id.name,
-                    line.name or '-',
-                ))
 
 
 class FleetVehicle(models.Model):
@@ -242,7 +237,7 @@ class FleetVehicle(models.Model):
     service_job_card_ids = fields.One2many(
         'service.card',
         'fleet_vehicle_id',
-        string='Service Job Cards',
+        string='Service Cards',
         help='After-sales workshop Service Job Cards recorded for this vehicle.',
     )
     service_job_card_count = fields.Integer(

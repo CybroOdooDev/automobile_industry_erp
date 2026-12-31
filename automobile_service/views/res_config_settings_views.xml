@@ -35,6 +35,10 @@
                                 <label for="service_default_reminder_km" string="Next Service (km)" class="col-lg-6 o_light_label"/>
                                 <field name="service_default_reminder_km" class="col-lg-4"/>
                             </div>
+                            <div class="row align-items-baseline mt-2">
+                                <label for="service_max_concurrent_cars" string="Max Concurrent Cars at a Time" class="col-lg-6 o_light_label"/>
+                                <field name="service_max_concurrent_cars" class="col-lg-4"/>
+                            </div>
                         </div>
                     </setting>
                 </block>

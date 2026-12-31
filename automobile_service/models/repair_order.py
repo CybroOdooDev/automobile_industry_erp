@@ -27,7 +27,7 @@ class AutomobileServiceRepairJob(models.Model):
         'service.card.line',
         string='Service Card Line',
         ondelete='set null',
-        help='Originating Service Card line.',
+        help='Originating Service Job Card line.',
     )
     sequence = fields.Integer(
         default=10,
@@ -103,7 +103,7 @@ class RepairOrder(models.Model):
 
     automobile_service_job_card_id = fields.Many2one(
         'service.card',
-        string='Service Job Card',
+        string='Service Card',
         copy=False,
         index=True,
         tracking=True,

@@ -174,7 +174,7 @@ class TestAutomobileVehicleHierarchy(TransactionCase):
         rto_child_models = {c['res_model'] for c in rto_node['children']}
         self.assertIn('automobile.fancy.number', rto_child_models)
 
-        # Branch E: Service Card
+        # Branch E: Service Job Card
         e_models = {n['res_model'] for n in branches['E']['nodes']}
         self.assertIn('service.card', e_models)
 

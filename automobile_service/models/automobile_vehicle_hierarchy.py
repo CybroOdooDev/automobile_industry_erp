@@ -200,7 +200,7 @@ class AutomobileVehicleHierarchy(models.AbstractModel):
         for so in self.env['sale.order'].sudo().search(so_dom):
             vehicle_ids.add(so.fleet_vehicle_id.id)
 
-        # Service Cards
+        # Service Job Cards
         sjc_dom = self._company_domain('service.card') + [
             ('partner_id', '=', partner.id),
             ('fleet_vehicle_id', '!=', False),
@@ -1203,7 +1203,7 @@ class AutomobileVehicleHierarchy(models.AbstractModel):
                 employees=self._collect_employees([emp]),
             ))
 
-        # 3. Service Cards (grouped per visit)
+        # 3. Service Job Cards (grouped per visit)
         sjcs = self.env['service.card'].sudo().search(
             self._company_domain('service.card') + [('fleet_vehicle_id', '=', vehicle.id)],
             order='id asc',
@@ -1273,22 +1273,6 @@ class AutomobileVehicleHierarchy(models.AbstractModel):
                     )
                 )
 
-            # Repeat Repairs / Comebacks
-            for rep in sjc.repeat_repair_ids.sorted(key=lambda r: r.id):
-                sjc_children.append(self._make_node(
-                    node_id=f'{sjc_node_id}_rep_{rep.id}',
-                    parent_id=sjc_node_id,
-                    category='service',
-                    model_label='service.card',
-                    title=f'{rep.name} (Repeat Repair)',
-                    subtitle=rep.comeback_reason or 'Repeat Repair / Comeback',
-                    status=self._sel_label(rep, 'state'),
-                    status_tone=self._tone_from_state(rep.state),
-                    date=self._fmt_date(rep.create_date),
-                    res_model='service.card',
-                    res_id=rep.id,
-                ))
-
             sjc_emps = self._collect_employees([
                 self._emp(sjc.advisor_id, 'Service Advisor'),
                 self._emp(sjc.technician_id, 'Technician'),
@@ -1299,7 +1283,7 @@ class AutomobileVehicleHierarchy(models.AbstractModel):
                 node_id=sjc_node_id,
                 category='service',
                 model_label='service.card',
-                title=sjc.name or f'Service Card #{sjc.id}',
+                title=sjc.name or f'Service Job Card #{sjc.id}',
                 subtitle=sjc.partner_id.name if sjc.partner_id else 'Service Visit',
                 status=self._sel_label(sjc, 'state'),
                 status_tone=self._tone_from_state(sjc.state),
@@ -1309,7 +1293,7 @@ class AutomobileVehicleHierarchy(models.AbstractModel):
                 res_id=sjc.id,
                 employees=sjc_emps,
                 metadata=[
-                    {'label': 'Service Card', 'value': sjc.name},
+                    {'label': 'Service Job Card', 'value': sjc.name},
                     {'label': 'Customer', 'value': sjc.partner_id.name if sjc.partner_id else ''},
                     {'label': 'Status', 'value': self._sel_label(sjc, 'state')},
                 ],

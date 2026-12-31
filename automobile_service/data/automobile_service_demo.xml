@@ -155,7 +155,7 @@
         <field name="severity">normal</field>
     </record>
 
-    <!-- 7. Service Card in In-Service Stage for Final QC Demo (Rahul's City ZX) -->
+    <!-- 7. Job Card in Quality Check Stage for Final QC Demo (Rahul's City ZX) -->
     <record id="demo_service_job_card_rahul" model="service.card">
         <field name="partner_id" ref="automobile_sales.demo_customer_rahul"/>
         <field name="fleet_vehicle_id" ref="demo_fleet_sold_rahul_city"/>

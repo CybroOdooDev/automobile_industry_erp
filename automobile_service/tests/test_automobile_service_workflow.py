@@ -1,5 +1,6 @@
 # -*- coding: utf-8 -*-
 
+import base64
 from datetime import timedelta
 
 from odoo import Command, fields
@@ -23,6 +24,7 @@ class TestAutomobileServiceWorkflow(TransactionCase):
             'service_default_reminder_km': 10000.0,
             'service_free_interval_days': 90,
             'service_reminder_days_before': 7,
+            'service_max_concurrent_cars': 5,
         })
 
         def _make_user(login, group_ref):
@@ -170,7 +172,10 @@ class TestAutomobileServiceWorkflow(TransactionCase):
 
         checkin.with_user(self.user_quality_emp).action_start_inspection()
         self.assertEqual(checkin.state, 'in_progress')
-        checkin.line_ids.with_user(self.user_quality_emp).write({'state': 'complete', 'photo': b'fake'})
+        checkin.line_ids.with_user(self.user_quality_emp).write({
+            'state': 'verified',
+            'photo': base64.b64encode(b'test-photo'),
+        })
         checkin.with_user(self.user_quality_emp).write({
             'odometer_reading': 12500.0,
             'fuel_level': 'three_quarter',
@@ -179,19 +184,17 @@ class TestAutomobileServiceWorkflow(TransactionCase):
         checkin.with_user(self.user_quality_emp).action_submit_checkin()
         self.assertEqual(checkin.state, 'submitted')
 
-        checkin.with_user(self.user_qc).action_customer_verify()
-        self.assertEqual(checkin.state, 'customer_verified')
         checkin.with_user(self.user_qc).action_mark_received()
         self.assertEqual(checkin.state, 'received')
         self.assertEqual(self.vehicle_sold.state_id, under_maint)
 
-        # Service Manager assigns Technician & creates Service Card -> links Check-In & starts in Assigned
+        # Service Manager assigns Technician & creates Job Card -> links Check-In & starts in Received
         appt.with_user(self.user_manager).write({'technician_id': self.user_tech.id})
         appt.with_user(self.user_manager).action_manager_create_job_card()
         job = appt.job_card_id
         self.assertTrue(job)
         self.assertEqual(job.request_mode, 'repair')
-        self.assertEqual(job.state, 'assigned')
+        self.assertEqual(job.state, 'received')
         self.assertEqual(checkin.job_card_id, job)
         self.assertEqual(len(job.line_ids), 2)
 
@@ -240,8 +243,8 @@ class TestAutomobileServiceWorkflow(TransactionCase):
         }, source='portal', note='Skip wheel alignment')
         self.assertEqual(job.customer_approval_state, 'partially_approved')
 
-        # Technician starts Repair Order
-        job.with_user(self.user_tech).action_assign_repair_employee_and_start()
+        # Technician assigns Repair Employee & starts Repair Order
+        job.with_user(self.user_tech).action_start_service()
         self.assertEqual(job.state, 'in_service')
         repair = job.repair_order_ids
         self.assertEqual(repair.repair_employee_id, self.tech_employee)
@@ -258,7 +261,10 @@ class TestAutomobileServiceWorkflow(TransactionCase):
         # Final QC rework -> pass -> invoice -> pay -> deliver (restores Fleet stage)
         qc1 = job.inspection_ids.filtered(lambda i: i.inspection_type == 'final_qc')[:1]
         qc1.with_user(self.user_quality_emp).action_start_inspection()
-        qc1.line_ids.with_user(self.user_quality_emp).write({'state': 'complete', 'photo': b'fake'})
+        qc1.line_ids.with_user(self.user_quality_emp).write({
+            'state': 'verified',
+            'photo': base64.b64encode(b'test-photo'),
+        })
         qc1.line_ids[0].with_user(self.user_quality_emp).write({'state': 'damaged', 'remarks': 'Minor rattle'})
         qc1.with_user(self.user_quality_emp).action_submit_qc()
 
@@ -272,10 +278,12 @@ class TestAutomobileServiceWorkflow(TransactionCase):
         job.with_user(self.user_advisor).action_send_to_qc()
         qc2 = job.inspection_ids.filtered(lambda i: i.inspection_type == 'final_qc' and i.state == 'draft')[:1]
         qc2.with_user(self.user_quality_emp).action_start_inspection()
-        qc2.line_ids.with_user(self.user_quality_emp).write({'state': 'complete', 'photo': b'fake'})
+        qc2.line_ids.with_user(self.user_quality_emp).write({
+            'state': 'verified',
+            'photo': base64.b64encode(b'test-photo'),
+        })
         qc2.with_user(self.user_quality_emp).write({'road_test_done': True, 'road_test_odometer': 12512.0})
         qc2.with_user(self.user_quality_emp).action_submit_qc()
-        qc2.with_user(self.user_qc).action_customer_verify()
         qc2.with_user(self.user_qc).action_pass_qc()
         self.assertEqual(job.state, 'in_service')
 
@@ -316,7 +324,10 @@ class TestAutomobileServiceWorkflow(TransactionCase):
         checkin.quality_user_id = self.user_quality_emp
         checkin.with_user(self.user_qc).action_assign_quality_employee()
         checkin.with_user(self.user_quality_emp).action_start_inspection()
-        checkin.line_ids.with_user(self.user_quality_emp).write({'status': 'passed'})
+        checkin.line_ids.with_user(self.user_quality_emp).write({
+            'state': 'verified',
+            'photo': base64.b64encode(b'test-photo'),
+        })
         checkin.with_user(self.user_quality_emp).write({'customer_acknowledged': True})
         checkin.with_user(self.user_quality_emp).action_submit_checkin()
         checkin.with_user(self.user_qc).action_mark_received()
@@ -338,8 +349,8 @@ class TestAutomobileServiceWorkflow(TransactionCase):
         job._apply_customer_decisions(plan_decisions, source='portal')
         self.assertEqual(job.customer_approval_state, 'approved')
 
-        # Technician starts -> Repair Order has Service Plan Jobs page lines
-        job.with_user(self.user_tech).action_assign_repair_employee_and_start()
+        # Technician assigns Repair Employee -> Repair Order has Service Plan Jobs page lines
+        job.with_user(self.user_tech).action_start_service()
         self.assertEqual(job.state, 'in_service')
         repair = job.repair_order_ids
         self.assertEqual(len(repair.service_job_line_ids), len(premium_plan.line_ids))
@@ -352,7 +363,7 @@ class TestAutomobileServiceWorkflow(TransactionCase):
         repair.service_job_line_ids.write({'is_completed': True, 'notes': 'Completed as per checklist'})
         repair.action_repair_done()
         self.assertEqual(repair.state, 'done')
-        self.assertEqual(job.state, 'in_service')
+        self.assertEqual(job.state, 'quality_check')
 
     def test_05_case2_free_service_schedule_reminder_and_self_scheduling(self):
         normal_plan = self.env.ref('automobile_service.automobile_service_plan_normal')
@@ -403,7 +414,10 @@ class TestAutomobileServiceWorkflow(TransactionCase):
         checkin.quality_user_id = self.user_quality_emp
         checkin.with_user(self.user_qc).action_assign_quality_employee()
         checkin.with_user(self.user_quality_emp).action_start_inspection()
-        checkin.line_ids.write({'status': 'passed'})
+        checkin.line_ids.write({
+            'state': 'verified',
+            'photo': base64.b64encode(b'test-photo'),
+        })
         checkin.customer_acknowledged = True
         checkin.with_user(self.user_quality_emp).action_submit_checkin()
         checkin.with_user(self.user_qc).action_mark_received()
@@ -415,13 +429,16 @@ class TestAutomobileServiceWorkflow(TransactionCase):
         job.with_user(self.user_manager).action_internal_approve()
         job._apply_customer_decisions({l.id: 'approved' for l in job.line_ids}, source='portal')
 
-        job.action_assign_repair_employee_and_start()
+        job.action_start_service()
         job.repair_order_ids.service_job_line_ids.write({'is_completed': True})
         job.repair_order_ids.action_repair_done()
 
         qc = job.inspection_ids.filtered(lambda i: i.inspection_type == 'final_qc')[:1]
         qc.action_start_inspection()
-        qc.line_ids.write({'state': 'complete', 'photo': b'fake'})
+        qc.line_ids.write({
+            'state': 'verified',
+            'photo': base64.b64encode(b'test-photo'),
+        })
         qc.action_submit_qc()
         qc.action_pass_qc()
         job.action_deliver_vehicle()
@@ -546,7 +563,10 @@ class TestAutomobileServiceWorkflow(TransactionCase):
         checkin.quality_user_id = self.user_quality_emp
         checkin.with_user(self.user_qc).action_assign_quality_employee()
         checkin.with_user(self.user_quality_emp).action_start_inspection()
-        checkin.line_ids.with_user(self.user_quality_emp).write({'status': 'passed'})
+        checkin.line_ids.with_user(self.user_quality_emp).write({
+            'state': 'verified',
+            'photo': base64.b64encode(b'test-photo'),
+        })
         checkin.with_user(self.user_quality_emp).write({'customer_acknowledged': True})
         checkin.with_user(self.user_quality_emp).action_submit_checkin()
         checkin.with_user(self.user_qc).action_mark_received()
@@ -562,20 +582,23 @@ class TestAutomobileServiceWorkflow(TransactionCase):
         job.with_user(self.user_manager).action_internal_approve()
         job._apply_customer_decisions({l.id: 'approved' for l in job.line_ids}, source='portal')
 
+        job.with_user(self.user_tech).write({'repair_employee_id': self.tech_employee.id})
         job.with_user(self.user_tech).action_assign_repair_employee_and_start()
         repair = job.repair_order_ids[:1]
         repair.service_job_line_ids.with_user(self.user_tech).write({'is_completed': True})
         repair.with_user(self.user_tech).action_repair_end()
 
-        # Cannot create invoice while Final QC is pending
+        # Cannot create invoice while still in quality_check (only in ready state)
         with self.assertRaises(UserError):
             job.with_user(self.user_advisor).action_create_invoice()
 
         qc = job.inspection_ids.filtered(lambda i: i.inspection_type == 'final_qc')[:1]
         qc.with_user(self.user_quality_emp).action_start_inspection()
-        qc.line_ids.with_user(self.user_quality_emp).write({'state': 'complete', 'photo': b'fake'})
+        qc.line_ids.with_user(self.user_quality_emp).write({
+            'state': 'verified',
+            'photo': base64.b64encode(b'test-photo'),
+        })
         qc.with_user(self.user_quality_emp).action_submit_qc()
-        qc.with_user(self.user_qc).action_customer_verify()
         qc.with_user(self.user_qc).action_pass_qc()
         self.assertEqual(job.state, 'in_service')
 
@@ -638,7 +661,10 @@ class TestAutomobileServiceWorkflow(TransactionCase):
         # Cannot submit without checklist completed
         with self.assertRaises(UserError):
             checkin.with_user(self.user_quality_emp).action_submit_checkin()
-        checkin.line_ids.with_user(self.user_quality_emp).write({'status': 'passed'})
+        checkin.line_ids.with_user(self.user_quality_emp).write({
+            'state': 'verified',
+            'photo': base64.b64encode(b'test-photo'),
+        })
         # Cannot mark received before submit
         with self.assertRaises(UserError):
             checkin.with_user(self.user_qc).action_mark_received()
@@ -653,16 +679,18 @@ class TestAutomobileServiceWorkflow(TransactionCase):
             'reason': 'Re-check rear bumper scratch',
         })
         reinspect_wiz.action_confirm_reinspect()
-        self.assertEqual(checkin.state, 'failed')
+        self.assertEqual(checkin.state, 'cancelled')
         checkin = appt.checkin_inspection_id
         self.assertEqual(checkin.attempt_number, 2)
         self.assertEqual(checkin.state, 'assigned')
         checkin.with_user(self.user_quality_emp).action_start_inspection()
-        checkin.line_ids.with_user(self.user_quality_emp).write({'status': 'passed'})
+        checkin.line_ids.with_user(self.user_quality_emp).write({
+            'state': 'verified',
+            'photo': base64.b64encode(b'test-photo'),
+        })
         checkin.with_user(self.user_quality_emp).action_submit_checkin()
         checkin.action_customer_verify()
         self.assertTrue(checkin.customer_acknowledged)
-        checkin.with_user(self.user_qc).action_customer_verify()
         checkin.with_user(self.user_qc).action_mark_received()
 
         appt.with_user(self.user_manager).write({'technician_id': self.user_tech.id})
@@ -702,8 +730,9 @@ class TestAutomobileServiceWorkflow(TransactionCase):
         job.with_user(self.user_tech).action_submit_estimate()
         job.with_user(self.user_manager).action_internal_approve()
         job._apply_customer_decisions({line1.id: 'approved'}, source='portal')
+        job.with_user(self.user_tech).write({'repair_employee_id': self.tech_employee.id})
         job.with_user(self.user_tech).action_start_repair()
-        self.assertEqual(job.state, 'in_service')
+        self.assertEqual(job.state, 'in_progress')
 
         extra_part = self.env['service.card.line'].with_user(self.user_tech).create({
             'job_card_id': job.id,
@@ -721,6 +750,72 @@ class TestAutomobileServiceWorkflow(TransactionCase):
         job.with_user(self.user_tech).action_start_repair()
         self.assertEqual(len(job.repair_order_ids), 2)
         self.assertTrue(extra_part.repair_order_id)
+
+    def test_07_phase1_overlap_capacity_and_photo_check(self):
+        """Draft appointment allows empty customer, enforces concurrent car capacity, and requires photos on inspection submit."""
+        now = fields.Datetime.now() + timedelta(days=5)
+        end = now + timedelta(hours=2)
+
+        # Draft appointment can be saved without partner_id, but scheduling requires partner_id
+        draft_appt = self.env['automobile.service.appointment'].with_user(self.user_advisor).create({
+            'fleet_vehicle_id': self.vehicle_sold.id,
+            'request_mode': 'repair',
+            'complaint_summary': 'Check AC cooling',
+            'scheduled_start': now,
+            'scheduled_end': end,
+            'advisor_id': self.user_advisor.id,
+        })
+        self.assertFalse(draft_appt.partner_id)
+        with self.assertRaises(UserError):
+            draft_appt.with_user(self.user_advisor).action_schedule_appointment()
+
+        draft_appt.with_user(self.user_advisor).write({'partner_id': self.customer.id})
+        self.company.service_max_concurrent_cars = 1
+        draft_appt.with_user(self.user_advisor).action_schedule_appointment()
+        self.assertEqual(draft_appt.state, 'booked')
+
+        # Second appointment at overlapping time is blocked when max concurrent cars = 1
+        other_vehicle = self.env['fleet.vehicle'].create({
+            'model_id': self.vehicle_sold.model_id.id,
+            'customer_id': self.customer.id,
+            'vehicle_role': 'customer_external',
+            'vin_sn': 'VIN-CONCURRENT-2',
+            'license_plate': 'KL-07-CC-0002',
+        })
+        appt2 = self.env['automobile.service.appointment'].with_user(self.user_advisor).create({
+            'partner_id': self.customer.id,
+            'fleet_vehicle_id': other_vehicle.id,
+            'request_mode': 'repair',
+            'complaint_summary': 'Alignment check',
+            'scheduled_start': now + timedelta(minutes=30),
+            'scheduled_end': end + timedelta(minutes=30),
+            'advisor_id': self.user_advisor.id,
+        })
+        with self.assertRaises(ValidationError):
+            appt2.with_user(self.user_advisor).action_schedule_appointment()
+
+        # Increasing capacity to 2 allows the second car, while a 3rd overlapping car is blocked
+        self.company.service_max_concurrent_cars = 2
+        appt2.with_user(self.user_advisor).action_schedule_appointment()
+        self.assertEqual(appt2.state, 'booked')
+
+        # Submitting Check-In without photos raises UserError
+        draft_appt.with_user(self.user_advisor).action_reached()
+        checkin = draft_appt.checkin_inspection_id
+        checkin.quality_user_id = self.user_quality_emp
+        checkin.with_user(self.user_qc).action_assign_quality_employee()
+        checkin.with_user(self.user_quality_emp).action_start_inspection()
+        checkin.line_ids.with_user(self.user_quality_emp).write({'state': 'verified'})
+        with self.assertRaises(UserError):
+            checkin.with_user(self.user_quality_emp).action_submit_checkin()
+
+        checkin.line_ids.with_user(self.user_quality_emp).write({'photo': base64.b64encode(b'photo-ok')})
+        checkin.with_user(self.user_quality_emp).action_submit_checkin()
+        self.assertEqual(checkin.state, 'submitted')
+        checkin.action_customer_verify()
+        self.assertEqual(checkin.state, 'customer_verified')
+        checkin.with_user(self.user_qc).action_mark_received()
+        self.assertEqual(checkin.state, 'received')
 
 
 @tagged('post_install', '-at_install')

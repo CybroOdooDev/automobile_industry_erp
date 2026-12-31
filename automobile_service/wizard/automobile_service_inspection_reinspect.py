@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 
-from odoo import api, fields, models
+from odoo import Command, api, fields, models
 from odoo.exceptions import AccessError, UserError
 
 
@@ -44,11 +44,11 @@ class AutomobileServiceInspectionReinspect(models.TransientModel):
         insp = self.inspection_id
         if not insp._is_quality_or_service_manager():
             raise AccessError(self.env._('Only a Quality Inspector or Service Manager can create a Re-Inspection.'))
-        if insp.inspection_type != 'check_in' or insp.state not in ('submitted', 'customer_verified', 'issue_raised'):
-            raise UserError(self.env._('Only Submitted, Customer Verified, or Issue Raised Check-In inspections can be re-inspected.'))
+        if insp.state not in ('submitted', 'customer_verified', 'issue_raised'):
+            raise UserError(self.env._('Only Submitted, Verified, or Raise Issue inspections can be re-inspected.'))
 
         insp.with_context(automobile_service_skip_lock=True).write({
-            'state': 'failed',
+            'state': 'cancelled',
             'inspector_id': self.env.user.id,
             'failure_disposition': 'rework',
             'failure_reason': self.reason,
@@ -61,11 +61,11 @@ class AutomobileServiceInspectionReinspect(models.TransientModel):
             self.reason,
         ))
 
-        new_insp = self.env['automobile.service.inspection'].sudo().create({
+        new_vals = {
             'company_id': insp.company_id.id,
             'appointment_id': insp.appointment_id.id,
             'job_card_id': insp.job_card_id.id,
-            'inspection_type': 'check_in',
+            'inspection_type': insp.inspection_type,
             'previous_inspection_id': insp.id,
             'attempt_number': (insp.attempt_number or 1) + 1,
             'quality_user_id': self.quality_user_id.id,
@@ -75,8 +75,18 @@ class AutomobileServiceInspectionReinspect(models.TransientModel):
             'fuel_level': insp.fuel_level,
             'valuables_notes': insp.valuables_notes,
             'damage_diagram_notes': insp.damage_diagram_notes,
-        })
-        if insp.appointment_id:
+        }
+        if insp.line_ids:
+            new_vals['line_ids'] = [
+                Command.create({
+                    'sequence': line.sequence,
+                    'name': line.name,
+                    'state': 'pending',
+                })
+                for line in insp.line_ids.sorted(key=lambda l: (l.sequence, l.id))
+            ]
+        new_insp = self.env['automobile.service.inspection'].sudo().create(new_vals)
+        if insp.inspection_type == 'check_in' and insp.appointment_id:
             insp.appointment_id.sudo().with_context(automobile_service_skip_lock=True).write({
                 'checkin_inspection_id': new_insp.id,
             })

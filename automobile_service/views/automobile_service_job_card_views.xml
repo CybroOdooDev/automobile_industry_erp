@@ -19,7 +19,6 @@
                 <field name="currency_id" column_invisible="1"/>
                 <field name="is_waiting_parts" widget="boolean_toggle" optional="hide"/>
                 <field name="is_rework" optional="hide"/>
-                <field name="is_repeat_repair" optional="hide"/>
                 <field name="payment_status" widget="badge" optional="hide"/>
                 <field name="state" widget="badge"
                        decoration-info="state in ('draft', 'assigned')"
@@ -79,8 +78,7 @@
                 <field name="technician_id"/>
                 <filter name="my_job_cards" string="My Service Cards" domain="[('advisor_id', '=', uid)]"/>
                 <filter name="active_workshop" string="Active in Workshop" domain="[('state', 'in', ('assigned', 'submitted', 'sent', 'accepted', 'in_service'))]"/>
-                <filter name="pending_internal_approval" string="Submitted to Manager" domain="[('state', '=', 'submitted')]"/>
-                <filter name="repeat_repairs" string="Repeat Repairs" domain="[('is_repeat_repair', '=', True)]"/>
+                <filter name="pending_internal_approval" string="Pending Manager Approval" domain="[('internal_approval_state', '=', 'pending')]"/>
                 <group>
                     <filter name="group_by_state" string="Status" context="{'group_by': 'state'}"/>
                     <filter name="group_by_mode" string="Request Category" context="{'group_by': 'request_mode'}"/>
@@ -97,37 +95,31 @@
         <field name="arch" type="xml">
             <form string="Service Card">
                 <header>
-                    <button name="action_create_checkin_inspection" string="Send for Check-In" type="object" class="btn-primary" invisible="state != 'draft' or appointment_id or inspection_count &gt; 0"/>
-                    <button name="action_mark_received" string="Mark Received" type="object" class="btn-primary" invisible="state != 'draft'"/>
-                    <button name="action_assign_technician" string="Assign Technician" type="object" class="btn-secondary" groups="automobile_sales.group_service_manager" invisible="state not in ('draft', 'assigned')"/>
-                    <button name="action_submit_estimate" string="Submit to Manager" type="object" class="btn-primary" invisible="state not in ('draft', 'assigned', 'rejected')"/>
-                    <button name="action_submit_additional_work" string="Submit Extra Faults" type="object" class="btn-warning" invisible="state != 'in_service'"/>
-                    <button name="action_internal_approve" string="Approve &amp; Send to Customer" type="object" class="btn-success" groups="automobile_sales.group_service_manager" invisible="state != 'submitted'"/>
-                    <button name="action_internal_reject" string="Reject Report" type="object" class="btn-danger" groups="automobile_sales.group_service_manager" invisible="state != 'submitted'"/>
-                    <button name="action_approve_all_lines_backend" string="Accept Service" type="object" class="btn-success" groups="automobile_service.automobile_service_group_advisor,automobile_sales.group_service_manager" invisible="state != 'sent'"/>
-                    <button name="action_internal_reject" string="Reject Service" type="object" class="btn-danger" groups="automobile_service.automobile_service_group_advisor,automobile_sales.group_service_manager" invisible="state != 'sent'"/>
-                    <button name="action_start_repair" string="Start Service" type="object" class="btn-primary" invisible="state != 'accepted'"/>
+                    <button name="action_create_checkin_inspection" string="Check-In Inspection" type="object" class="btn-primary" invisible="state != 'draft' or checkin_received"/>
+                    <button name="action_assign_technician" string="Assign Technician" type="object" class="btn-primary" invisible="state != 'draft' or not checkin_received"/>
+                    <button name="action_submit_estimate" string="Submit to Manager" type="object" class="btn-primary" invisible="state not in ('assigned', 'rejected') or internal_approval_state == 'pending'"/>
+                    <button name="action_submit_additional_work" string="Submit Extra Faults" type="object" class="btn-warning" invisible="state != 'in_service' or internal_approval_state == 'pending'"/>
+                    <button name="action_internal_approve" string="Approve &amp; Send to Customer" type="object" class="btn-success" groups="automobile_sales.group_service_manager" invisible="state != 'submitted' and internal_approval_state != 'pending'"/>
+                    <button name="action_internal_reject" string="Reject Report" type="object" class="btn-danger" groups="automobile_sales.group_service_manager" invisible="state != 'submitted' and internal_approval_state != 'pending'"/>
+                    <button name="action_start_service" string="Start Service" type="object" class="btn-primary" invisible="state != 'accepted'"/>
                     <button name="action_send_to_qc" string="Final Quality Check" type="object" class="btn-primary" invisible="state != 'in_service'"/>
                     <button name="action_create_invoice" string="Create Invoice" type="object" class="btn-primary" groups="automobile_service.automobile_service_group_advisor,automobile_sales.group_service_manager,account.group_account_invoice" invisible="state != 'in_service' or invoice_count &gt; 0"/>
                     <button name="action_authorize_credit_release" string="Authorize Credit Release" type="object" class="btn-secondary" groups="automobile_sales.group_service_manager" invisible="state != 'in_service' or payment_status in ('paid', 'credit_authorized')"/>
-                    <button name="action_deliver_vehicle" string="Complete &amp; Deliver" type="object" class="btn-success" groups="automobile_service.automobile_service_group_advisor,automobile_sales.group_service_manager" invisible="state != 'in_service'"/>
-                    <button name="action_open_comeback_wizard" string="Report Comeback / Repeat Repair" type="object" class="btn-warning" groups="automobile_service.automobile_service_group_advisor,automobile_sales.group_service_manager" invisible="state != 'complete'"/>
+                    <button name="action_complete" string="Mark Complete" type="object" class="btn-success" groups="automobile_service.automobile_service_group_advisor,automobile_sales.group_service_manager" invisible="state != 'in_service'"/>
                     <button name="action_cancel" string="Cancel" type="object" class="btn-secondary" invisible="state in ('complete', 'cancelled')"/>
                     <field name="state" widget="statusbar" statusbar_visible="draft,submitted,sent,in_service,complete"/>
                 </header>
                 <sheet>
+                    <field name="is_service_manager" invisible="1"/>
+                    <field name="checkin_received" invisible="1"/>
                     <field name="needs_internal_approval" invisible="1"/>
                     <field name="currency_id" invisible="1"/>
                     <field name="estimate_submitted" invisible="1"/>
-                    <field name="is_repeat_repair" invisible="1"/>
                     <div class="alert alert-warning mb-2" role="alert" invisible="not is_waiting_parts">
                         <strong>Waiting for Parts:</strong> One or more linked Repair Orders are waiting for spare part stock availability.
                     </div>
                     <div class="alert alert-danger mb-2" role="alert" invisible="not is_rework">
                         <strong>Rework Required:</strong> Final Quality Check failed; please address rework items and re-submit for QC.
-                    </div>
-                    <div class="alert alert-info mb-2" role="alert" invisible="not is_repeat_repair">
-                        <strong>Repeat Repair / Comeback:</strong> Linked to original Service Card <field name="origin_job_card_id" readonly="1" class="oe_inline"/>.
                     </div>
                     <div class="oe_button_box" name="button_box">
                         <button name="action_view_inspections" type="object" class="oe_stat_button" icon="fact_check" invisible="inspection_count == 0">
@@ -139,9 +131,6 @@
                         <button name="action_view_invoices" type="object" class="oe_stat_button" icon="receipt_long" groups="automobile_service.automobile_service_group_advisor,automobile_sales.group_service_manager,account.group_account_invoice" invisible="invoice_count == 0">
                             <field name="invoice_count" widget="statinfo" string="Invoices"/>
                         </button>
-                        <button name="action_view_repeat_repairs" type="object" class="oe_stat_button" icon="refresh" invisible="repeat_repair_count == 0">
-                            <field name="repeat_repair_count" widget="statinfo" string="Repeat Repairs"/>
-                        </button>
                     </div>
                     <div class="oe_title">
                         <h1><field name="name" readonly="1"/></h1>
@@ -151,7 +140,6 @@
                             <field name="fleet_vehicle_id" readonly="state in ('complete', 'cancelled')"/>
                             <field name="partner_id" readonly="state in ('complete', 'cancelled')"/>
                             <field name="appointment_id" readonly="1" invisible="not appointment_id"/>
-                            <field name="origin_job_card_id" readonly="1" invisible="not origin_job_card_id"/>
                         </group>
                         <group string="Service &amp; Schedule">
                             <field name="request_mode" readonly="state != 'draft'"/>
@@ -193,7 +181,7 @@
                                     <field name="product_uom_qty" invisible="display_type"/>
                                     <field name="uom_id" invisible="display_type" optional="hide"/>
                                     <field name="price_unit" invisible="display_type"/>
-                                    <field name="discount" invisible="display_type"/>
+                                    <field name="discount" invisible="display_type" readonly="not parent.is_service_manager"/>
                                     <field name="price_subtotal" widget="monetary"/>
                                     <field name="work_scope" invisible="display_type" optional="hide"/>
                                     <field name="charge_type" invisible="display_type" optional="hide"/>
@@ -214,20 +202,18 @@
                             </group>
                             <div class="clearfix"/>
                         </page>
-                        <page string="Customer Complaints" name="page_complaints">
-                            <group string="Comeback / Repeat Repair Reason" invisible="not is_repeat_repair">
-                                <field name="comeback_reason" nolabel="1" readonly="1"/>
-                            </group>
-                            <group string="Overall Complaint Summary" invisible="not complaint_summary">
-                                <field name="complaint_summary" nolabel="1" readonly="1"/>
-                            </group>
-                            <field name="complaint_line_ids" readonly="1">
-                                <list>
+                        <page string="Customer Complaints" name="page_complaints" invisible="request_mode != 'repair'">
+                            <field name="complaint_line_ids" readonly="state != 'draft'">
+                                <list editable="bottom">
                                     <field name="sequence" widget="handle"/>
-                                    <field name="name" string="Complaint Description"/>
-                                    <field name="instructions" string="Notes" optional="show"/>
+                                    <field name="name"/>
+                                    <field name="severity"/>
+                                    <field name="notes"/>
                                 </list>
                             </field>
+                            <group string="Additional Summary">
+                                <field name="complaint_summary" nolabel="1" placeholder="Record overall customer complaint summary..." readonly="state != 'draft'"/>
+                            </group>
                         </page>
                         <page string="Other Info" name="page_other_info">
                             <group>
@@ -265,6 +251,7 @@
                                 </group>
                             </group>
                             <group string="Workshop Notes &amp; Credit Release">
+                                <field name="complaint_summary" readonly="1" invisible="not complaint_summary"/>
                                 <field name="notes" readonly="state in ('complete', 'cancelled')"/>
                                 <field name="credit_release_approved" readonly="1"/>
                                 <field name="credit_approved_by_id" readonly="1" invisible="not credit_release_approved"/>
@@ -307,7 +294,7 @@
         <field name="view_mode">kanban,list,pivot,graph,form</field>
         <field name="help" type="html">
             <p class="o_view_nocontent_smiling_face">Create a Service Card</p>
-            <p>Manage vehicle check-in, Service Plans or Repair complaints, estimates, Repair Orders, QC, and handover.</p>
+            <p>Manage vehicle check-in, Service Plans or Repair estimates, Repair Orders, QC, and handover.</p>
         </field>
     </record>
 </odoo>
