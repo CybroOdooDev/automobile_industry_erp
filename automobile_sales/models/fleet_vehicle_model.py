@@ -35,6 +35,7 @@ CHILD_DISPLAY_INFO_FIELDS = {
     'seats',
     'doors',
     'fuel_capacity',
+    'battery_capacity',
     'power',
     'horsepower',
     'power_unit',
@@ -203,7 +204,12 @@ class FleetVehicleModel(models.Model):
     fuel_capacity = fields.Float(
         string='Fuel Capacity (L)',
         tracking=True,
-        help='Fuel tank capacity in liters (or battery capacity in kWh for electric vehicles).',
+        help='Fuel tank capacity in liters for non-electric vehicles.',
+    )
+    battery_capacity = fields.Float(
+        string='Battery Capacity (kWh)',
+        tracking=True,
+        help='Battery pack capacity in kWh for electric vehicles.',
     )
     airbag_type_ids = fields.Many2many(
         'automobile.airbag.type',
@@ -247,11 +253,11 @@ class FleetVehicleModel(models.Model):
         tracking=True,
         help='Accessories and customisations available for this vehicle model.',
     )
-    vendor_line_ids = fields.One2many(
-        'fleet.vehicle.model.vendor',
-        'model_id',
+    seller_ids = fields.One2many(
+        related='product_id.product_tmpl_id.seller_ids',
+        readonly=False,
         string='Model Vendors',
-        help='Vendors and purchase cost prices synced to the linked vehicle product.',
+        help='Vendors and purchase cost prices managed directly on the linked vehicle product (product.supplierinfo).',
     )
     purchase_order_ids = fields.One2many(
         'purchase.order',
@@ -481,6 +487,12 @@ class FleetVehicleModel(models.Model):
                 model.vehicle_type_model_id = model.parent_model.vehicle_type_model_id
                 model.has_airbags = model.parent_model.has_airbags
                 model.category_id = model.parent_model.category_id
+                if model.category_id:
+                    model.seats = model.category_id.seats
+                    model.doors = model.category_id.doors
+                else:
+                    model.seats = model.parent_model.seats
+                    model.doors = model.parent_model.doors
 
     @api.depends('has_airbags', 'vehicle_type_model_id', 'vehicle_type_model_id.has_airbags')
     def _compute_supports_airbags(self):
@@ -563,10 +575,20 @@ class FleetVehicleModel(models.Model):
         """Update dependent fields when category changes."""
         for model in self:
             if model.category_id:
-                if model.category_id.seats:
-                    model.seats = model.category_id.seats
-                if model.category_id.doors:
-                    model.doors = model.category_id.doors
+                model.seats = model.category_id.seats
+                model.doors = model.category_id.doors
+            else:
+                model.seats = 0
+                model.doors = 0
+
+    @api.onchange('default_fuel_type')
+    def _onchange_default_fuel_type(self):
+        """Clear inapplicable capacity field when switching between electric and fuel types."""
+        for model in self:
+            if model.default_fuel_type == 'electric':
+                model.fuel_capacity = 0.0
+            else:
+                model.battery_capacity = 0.0
 
     @api.onchange('customization_possible')
     def _onchange_customization_possible(self):
@@ -594,14 +616,28 @@ class FleetVehicleModel(models.Model):
                     model.display_name,
                 ))
 
-    @api.constrains('fuel_capacity', 'airbag_count')
+    @api.constrains('fuel_capacity', 'battery_capacity', 'airbag_count')
     def _check_non_negative_specs(self):
         """Validate constraints on non negative specs."""
         for model in self:
             if model.fuel_capacity < 0:
                 raise ValidationError(_('Fuel Capacity cannot be negative.'))
+            if model.battery_capacity < 0:
+                raise ValidationError(_('Battery Capacity cannot be negative.'))
             if model.airbag_count < 0:
                 raise ValidationError(_('Number of Airbags cannot be negative.'))
+
+    @api.constrains('base_list_price', 'parent_model')
+    def _check_base_list_price(self):
+        """Ensure Child Vehicle Models have a Base Ex-Showroom Price strictly greater than 0."""
+        for model in self:
+            if model.parent_model and (model.base_list_price or 0.0) <= 0:
+                raise ValidationError(_(
+                    'Base Ex-Showroom Price must be greater than 0 for Child Model "%s".',
+                    model.display_name or model.name,
+                ))
+            if not model.parent_model and (model.base_list_price or 0.0) < 0:
+                raise ValidationError(_('Base Ex-Showroom Price cannot be negative.'))
 
     def _get_vehicle_product_name(self):
         """Return product name matching CRM naming: Parent Model + Variant Name + Year + (Fuel Type, Color)."""
@@ -623,31 +659,33 @@ class FleetVehicleModel(models.Model):
         return True
 
     @api.model
-    def _demo_seed_serial_engine_quant(self, product_id=False, model_id=False, chassis_no=False, engine_no=False):
-        """Seed a demo serial_engine stock.quant (product, chassis_number, engine_number, quantity=1)."""
-        company = self.env.company
-        warehouse = self.env['stock.warehouse'].sudo().search([('company_id', '=', company.id)], limit=1)
-        if not warehouse:
-            return False
-        product = self.env['product.product'].sudo().browse(product_id) if product_id else False
-        if (not product or not product.exists()) and model_id:
+    def _demo_seed_vendor_prices(self, entries):
+        """Seed demo product.supplierinfo vendor pricelist rows for demo Child Vehicle Models."""
+        SupplierInfo = self.env['product.supplierinfo'].sudo()
+        for model_id, partner_id, price, delay, min_qty in entries:
             model = self.sudo().browse(model_id)
-            product = model._ensure_vehicle_product() if model.exists() else False
-        if not product or not chassis_no or not engine_no:
-            return False
-        Quant = self.env['stock.quant'].sudo()
-        existing = Quant._gather(product, warehouse.lot_stock_id).filtered(
-            lambda q: q.chassis_number == chassis_no or q.engine_number == engine_no
-        )
-        if existing:
-            return True
-        Quant.with_context(inventory_mode=True).create({
-            'product_id': product.id,
-            'location_id': warehouse.lot_stock_id.id,
-            'chassis_number': chassis_no,
-            'engine_number': engine_no,
-            'inventory_quantity': 1.0,
-        }).action_apply_inventory()
+            if not model.exists() or not model.parent_model:
+                continue
+            product = model._ensure_vehicle_product()
+            if not product or not product.product_tmpl_id:
+                continue
+            existing = SupplierInfo.search([
+                ('product_tmpl_id', '=', product.product_tmpl_id.id),
+                ('partner_id', '=', partner_id),
+            ], limit=1)
+            vals = {
+                'partner_id': partner_id,
+                'product_tmpl_id': product.product_tmpl_id.id,
+                'product_id': product.id,
+                'price': price,
+                'delay': delay,
+                'min_qty': min_qty,
+                'company_id': model.company_id.id or self.env.company.id,
+            }
+            if existing:
+                existing.write(vals)
+            else:
+                SupplierInfo.create(vals)
         return True
 
     def _get_default_vehicle_product(self):
@@ -771,8 +809,18 @@ class FleetVehicleModel(models.Model):
                     vals['vehicle_type_model_id'] = parent.vehicle_type_model_id.id
                 if 'has_airbags' not in vals:
                     vals['has_airbags'] = parent.has_airbags
-                if not vals.get('category_id') and parent.category_id:
-                    vals['category_id'] = parent.category_id.id
+                vals['category_id'] = parent.category_id.id
+            if vals.get('category_id'):
+                category = self.env['fleet.vehicle.model.category'].browse(vals['category_id'])
+                if category.exists():
+                    if category.seats and not vals.get('seats'):
+                        vals['seats'] = category.seats
+                    if category.doors and not vals.get('doors'):
+                        vals['doors'] = category.doors
+            if vals.get('default_fuel_type') == 'electric':
+                vals['fuel_capacity'] = 0.0
+            elif 'default_fuel_type' in vals and vals.get('default_fuel_type') != 'electric':
+                vals['battery_capacity'] = 0.0
             if vals.get('vehicle_type_model_id'):
                 vtype = VehicleType.browse(vals['vehicle_type_model_id'])
                 if vtype.exists():
@@ -816,6 +864,21 @@ class FleetVehicleModel(models.Model):
                 vals['vehicle_type'] = parent.vehicle_type
             if parent.vehicle_type_model_id and 'vehicle_type_model_id' not in vals:
                 vals['vehicle_type_model_id'] = parent.vehicle_type_model_id.id
+            vals['category_id'] = parent.category_id.id
+        if 'category_id' in vals:
+            if vals['category_id']:
+                category = self.env['fleet.vehicle.model.category'].browse(vals['category_id'])
+                if category.exists():
+                    vals['seats'] = category.seats
+                    vals['doors'] = category.doors
+            else:
+                vals.setdefault('seats', 0)
+                vals.setdefault('doors', 0)
+        if 'default_fuel_type' in vals:
+            if vals['default_fuel_type'] == 'electric':
+                vals['fuel_capacity'] = 0.0
+            else:
+                vals['battery_capacity'] = 0.0
         if vals.get('vehicle_type_model_id'):
             vtype = self.env['fleet.vehicle.type'].browse(vals['vehicle_type_model_id'])
             if vtype.exists():
@@ -833,7 +896,7 @@ class FleetVehicleModel(models.Model):
                     'airbag_type_ids': [Command.clear()],
                 })
         if not self.env.context.get('skip_model_variant_sync'):
-            if {'brand_id', 'vehicle_type', 'vehicle_type_model_id', 'has_airbags'} & set(vals):
+            if {'brand_id', 'vehicle_type', 'vehicle_type_model_id', 'has_airbags', 'category_id'} & set(vals):
                 for model in self.filtered(lambda m: not m.parent_model and m.child_model_ids):
                     child_updates = {}
                     if 'brand_id' in vals:
@@ -844,6 +907,8 @@ class FleetVehicleModel(models.Model):
                         child_updates['vehicle_type_model_id'] = model.vehicle_type_model_id.id
                     if 'has_airbags' in vals:
                         child_updates['has_airbags'] = model.has_airbags
+                    if 'category_id' in vals:
+                        child_updates['category_id'] = model.category_id.id
                     if child_updates:
                         model.child_model_ids.with_context(skip_model_variant_sync=True).write(child_updates)
             child_models = self.filtered('parent_model')
@@ -894,11 +959,6 @@ class FleetVehicleModel(models.Model):
                 'default_category_id': self.category_id.id,
             },
         }
-
-    def action_sync_product_variants(self):
-        """Execute workflow action: sync product variants."""
-        self._sync_model_variants(sync_removals=True)
-        return True
 
     def action_view_product_quants(self):
         """Open window action for product quants."""
@@ -958,8 +1018,8 @@ class FleetVehicleModel(models.Model):
             'domain': [('id', 'in', orders.ids)],
         }
 
-    def action_create_purchase_order(self, vendor_line=False):
-        """Create a Draft Purchase Order (RFQ) for this Child Vehicle Model using its configured Vendor."""
+    def action_create_purchase_order(self, supplierinfo=False):
+        """Create a Draft Purchase Order (RFQ) for this Child Vehicle Model using its Product Vendor (product.supplierinfo)."""
         self.ensure_one()
         if not (
             self.env.su
@@ -979,27 +1039,16 @@ class FleetVehicleModel(models.Model):
         if not product:
             raise UserError(_('No Vehicle Product is configured for Child Model %s.', self.display_name))
 
-        if not vendor_line:
-            vendor_line = (
-                self.vendor_line_ids.filtered(lambda v: not v.company_id or v.company_id == company)[:1]
-                or self.vendor_line_ids[:1]
-            )
-        vendor = vendor_line.partner_id if vendor_line else (self.vendors[:1] or self.env['res.partner'])
-        cost_price = vendor_line.cost_price if vendor_line else 0.0
-        qty = max(vendor_line.min_qty or 1.0, 1.0) if vendor_line else 1.0
-        currency = vendor_line.currency_id if (vendor_line and vendor_line.currency_id) else company.currency_id
-
-        if not vendor and product.seller_ids:
+        sinfo = supplierinfo
+        if not sinfo and product.seller_ids:
             sinfo = (
                 product.seller_ids.filtered(lambda s: not s.company_id or s.company_id == company)[:1]
                 or product.seller_ids[:1]
             )
-            if sinfo:
-                vendor = sinfo.partner_id
-                cost_price = cost_price or sinfo.price or 0.0
-                qty = max(sinfo.min_qty or 1.0, 1.0)
-                if sinfo.currency_id:
-                    currency = sinfo.currency_id
+        vendor = sinfo.partner_id if sinfo else (self.vendors[:1] or self.env['res.partner'])
+        cost_price = sinfo.price if sinfo else 0.0
+        qty = max(sinfo.min_qty or 1.0, 1.0) if sinfo else 1.0
+        currency = sinfo.currency_id if (sinfo and sinfo.currency_id) else company.currency_id
 
         if not vendor:
             raise UserError(_(
@@ -1033,135 +1082,65 @@ class FleetVehicleModel(models.Model):
         }
 
 
-class FleetVehicleModelVendor(models.Model):
-    """Vehicle Model Vendor Pricing synced to product.supplierinfo."""
+class ProductSupplierinfo(models.Model):
+    """Automobile dealership extensions for product.supplierinfo."""
 
-    _name = 'fleet.vehicle.model.vendor'
-    _description = 'Vehicle Model Vendor Cost Line'
-    _order = 'sequence, id'
+    _inherit = 'product.supplierinfo'
 
-    sequence = fields.Integer(default=10)
-    model_id = fields.Many2one(
-        'fleet.vehicle.model',
-        string='Vehicle Model',
-        required=True,
-        ondelete='cascade',
-        index=True,
-    )
-    partner_id = fields.Many2one(
-        'res.partner',
-        string='Vendor',
-        required=True,
-        domain="[('is_company', '=', True)]",
-        help='Vehicle manufacturer or supplier from whom this model is procured.',
-    )
-    company_id = fields.Many2one(
-        'res.company',
-        string='Company',
-        default=lambda self: self.env.company,
-    )
-    currency_id = fields.Many2one(
-        'res.currency',
-        string='Currency',
-        required=True,
-        default=lambda self: self.env.company.currency_id,
-    )
-    cost_price = fields.Monetary(
-        string='Purchase Price',
-        currency_field='currency_id',
-        required=True,
-        default=0.0,
-        help="Negotiated vendor purchase price per unit; automatically synced to the linked Vehicle Product's vendor pricelist.",
-    )
-    delay = fields.Integer(
-        string='Delivery Lead Time (Days)',
-        default=1,
-        help='Expected number of days between confirming a Purchase Order and receiving the vehicle from this vendor.',
-    )
-    min_qty = fields.Float(
-        string='Min Quantity',
-        default=1.0,
-        help='Minimum order quantity required by the vendor to apply this purchase price.',
-    )
-    supplierinfo_id = fields.Many2one(
-        'product.supplierinfo',
-        string='Product Vendor Line',
-        copy=False,
-        ondelete='set null',
-        help='Synchronized Odoo vendor pricelist line (product.supplierinfo) on the linked Vehicle Product.',
-    )
-
-    def action_create_purchase_order(self):
-        """Create a Purchase Order directly for this Child Model vendor row."""
-        self.ensure_one()
-        return self.model_id.action_create_purchase_order(vendor_line=self)
-
-    @api.constrains('cost_price')
-    def _check_non_negative_cost_price(self):
+    @api.constrains('price')
+    def _check_non_negative_vehicle_supplier_price(self):
         for rec in self:
-            if rec.cost_price < 0:
+            is_vehicle = bool(
+                (rec.product_id and rec.product_id.is_vehicle)
+                or (rec.product_tmpl_id and any(rec.product_tmpl_id.sudo().product_variant_ids.mapped('is_vehicle')))
+            )
+            if is_vehicle and rec.price < 0:
                 raise ValidationError(_('Vendor Purchase Price cannot be negative.'))
 
-    def _sync_to_supplierinfo(self):
-        """Create or update linked product.supplierinfo and sync model.vendors."""
-        SupplierInfo = self.env['product.supplierinfo'].sudo()
-        for line in self:
-            model = line.model_id
-            if not model or not model.parent_model:
-                continue
-            product = model._ensure_vehicle_product()
-            if not product or not product.product_tmpl_id:
-                continue
-            sup_vals = {
-                'partner_id': line.partner_id.id,
-                'product_tmpl_id': product.product_tmpl_id.id,
-                'product_id': product.id,
-                'price': line.cost_price,
-                'currency_id': line.currency_id.id,
-                'delay': line.delay or 0,
-                'min_qty': line.min_qty or 1.0,
-                'company_id': line.company_id.id if line.company_id else False,
-            }
-            if line.supplierinfo_id and line.supplierinfo_id.exists():
-                line.supplierinfo_id.sudo().write(sup_vals)
-            else:
-                existing = SupplierInfo.search([
-                    ('product_tmpl_id', '=', product.product_tmpl_id.id),
-                    ('partner_id', '=', line.partner_id.id),
-                    ('company_id', 'in', [line.company_id.id if line.company_id else False, False]),
-                ], limit=1)
-                if existing:
-                    existing.write(sup_vals)
-                    line.sudo().with_context(skip_supplier_sync=True).write({'supplierinfo_id': existing.id})
-                else:
-                    sup = SupplierInfo.create(sup_vals)
-                    line.sudo().with_context(skip_supplier_sync=True).write({'supplierinfo_id': sup.id})
-        for model in self.mapped('model_id'):
+    def action_create_purchase_order(self):
+        """Create a Purchase Order directly from a Vehicle Model's Vendors tab row."""
+        self.ensure_one()
+        Model = self.env['fleet.vehicle.model']
+        fleet_model = False
+        if self.env.context.get('fleet_model_id'):
+            fleet_model = Model.browse(self.env.context['fleet_model_id']).exists()
+        if not fleet_model and self.product_id and self.product_id.fleet_model_id:
+            fleet_model = self.product_id.fleet_model_id
+        if not fleet_model and self.product_tmpl_id:
+            fleet_model = self.product_tmpl_id.sudo().product_variant_ids.mapped('fleet_model_id')[:1]
+        if not fleet_model:
+            raise UserError(_('No Child Vehicle Model is linked to this product vendor line.'))
+        return fleet_model.action_create_purchase_order(supplierinfo=self)
+
+    def _sync_fleet_model_vendors(self, templates=None):
+        """Keep fleet.vehicle.model.vendors synchronized with product.supplierinfo partners."""
+        templates = templates if templates is not None else self.mapped('product_tmpl_id')
+        if not templates:
+            return
+        variants = templates.sudo().mapped('product_variant_ids').filtered('fleet_model_id')
+        fleet_models = variants.mapped('fleet_model_id')
+        for model in fleet_models.filtered(lambda m: m.exists()):
+            tmpl = model.product_id.product_tmpl_id
+            partner_ids = tmpl.sudo().seller_ids.mapped('partner_id').ids if tmpl else []
             model.sudo().with_context(skip_model_variant_sync=True).write({
-                'vendors': [Command.set(model.vendor_line_ids.mapped('partner_id').ids)],
+                'vendors': [Command.set(partner_ids)],
             })
 
     @api.model_create_multi
     def create(self, vals_list):
         records = super().create(vals_list)
-        if not self.env.context.get('skip_supplier_sync'):
-            records._sync_to_supplierinfo()
+        records._sync_fleet_model_vendors()
         return records
 
     def write(self, vals):
+        old_templates = self.mapped('product_tmpl_id')
         res = super().write(vals)
-        if not self.env.context.get('skip_supplier_sync'):
-            self._sync_to_supplierinfo()
+        if {'partner_id', 'product_tmpl_id', 'product_id'} & set(vals):
+            self._sync_fleet_model_vendors(templates=old_templates | self.mapped('product_tmpl_id'))
         return res
 
     def unlink(self):
-        models_to_sync = self.mapped('model_id')
-        suppliers = self.mapped('supplierinfo_id').filtered(lambda s: s.exists())
+        templates = self.mapped('product_tmpl_id')
         res = super().unlink()
-        if suppliers:
-            suppliers.sudo().unlink()
-        for model in models_to_sync.filtered(lambda m: m.exists()):
-            model.sudo().with_context(skip_model_variant_sync=True).write({
-                'vendors': [Command.set(model.vendor_line_ids.mapped('partner_id').ids)],
-            })
+        self._sync_fleet_model_vendors(templates=templates)
         return res

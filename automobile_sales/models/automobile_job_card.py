@@ -247,12 +247,6 @@ class AutomobileJobCard(models.Model):
         copy=False,
         tracking=True,
     )
-    trade_in_state = fields.Selection(
-        related='trade_in_id.state',
-        string='Trade-In Status',
-        copy=False,
-        compute_sudo=True,
-    )
     can_create_another_trade_in = fields.Boolean(
         string='Can Trade In Another Vehicle',
         compute='_compute_can_create_another_trade_in',
@@ -368,12 +362,6 @@ class AutomobileJobCard(models.Model):
         related='insurance_line_id.coverage_type_id',
         string='Coverage Type',
         readonly=True,
-    )
-    insurance_type = fields.Selection(
-        related='insurance_line_id.insurance_type',
-        string='Coverage Type (Legacy)',
-        readonly=True,
-        help='Legacy selection key synchronized with Coverage Type.',
     )
     insurance_min_years = fields.Selection(
         related='insurance_line_id.min_years',

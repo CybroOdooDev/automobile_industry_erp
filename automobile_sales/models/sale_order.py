@@ -157,13 +157,6 @@ class SaleOrder(models.Model):
         copy=False,
         tracking=True,
     )
-    customer_followup_call_event_id = fields.Many2one(
-        'calendar.event',
-        string='Customer Follow-Up Call Event',
-        readonly=True,
-        copy=False,
-        tracking=True,
-    )
     quotation_decision_token = fields.Char(
         string='Customer Quotation Decision Token',
         copy=False,
@@ -212,10 +205,7 @@ class SaleOrder(models.Model):
         'sale_order_id',
         string='Vehicle Allotments',
     )
-    allotment_count = fields.Integer(
-        string='Allotments',
-        compute='_compute_allotment_count',
-    )
+
     allotment_state = fields.Selection(
         related='allotment_id.state',
         string='Allotment Status',
@@ -223,7 +213,6 @@ class SaleOrder(models.Model):
     )
     pdi_id = fields.Many2one('automobile.pdi', string='Active PDI Checklist', copy=False, tracking=True)
     pdi_ids = fields.One2many('automobile.pdi', 'sale_order_id', string='All PDI Inspections')
-    pdi_count = fields.Integer(string='PDI Inspections', compute='_compute_pdi_count')
     pdi_state = fields.Selection(related='pdi_id.state', string='PDI Status', store=True)
     rto_user_id = fields.Many2one(
         'res.users',
@@ -271,7 +260,6 @@ class SaleOrder(models.Model):
     )
     insurance_policy_id = fields.Many2one('automobile.insurance.policy', string='Active Insurance Policy', copy=False, tracking=True)
     insurance_policy_ids = fields.One2many('automobile.insurance.policy', 'sale_order_id', string='All Insurance Requests')
-    insurance_policy_count = fields.Integer(string='Insurance Policies', compute='_compute_insurance_policy_count')
     insurance_policy_state = fields.Selection(related='insurance_policy_id.state', string='Insurance Status', store=True)
     rto_plate_state = fields.Selection(related='rto_id.plate_state', string='License Plate Status', store=True)
     rto_rc_state = fields.Selection(related='rto_id.rc_state', string='RC Book Status', store=True)
@@ -295,11 +283,6 @@ class SaleOrder(models.Model):
         help='Estimated fee for the fancy number; updated if the dealership pays and bills the customer.',
     )
     delivery_ready_email_sent = fields.Boolean(string='Delivery Ready Email Sent', copy=False, tracking=True)
-    can_process_delivery = fields.Boolean(
-        string='Can Process Delivery',
-        compute='_compute_can_process_delivery',
-        help='True when operational clearance (PDI, Insurance, RTO, HSRP) and full customer payment are complete.',
-    )
     is_delivery_vehicle_in_stock = fields.Boolean(
         string='Delivery Vehicles On Hand',
         compute='_compute_is_delivery_vehicle_in_stock',
@@ -313,21 +296,6 @@ class SaleOrder(models.Model):
         if group:
             return [('share', '=', False), ('all_group_ids', 'in', [group.id])]
         return [('share', '=', False)]
-
-    def _compute_allotment_count(self):
-        """Compute vehicle allotment count."""
-        for order in self:
-            order.allotment_count = len(order.allotment_ids)
-
-    def _compute_pdi_count(self):
-        """Compute pdi count."""
-        for order in self:
-            order.pdi_count = len(order.pdi_ids)
-
-    def _compute_insurance_policy_count(self):
-        """Compute insurance policy count."""
-        for order in self:
-            order.insurance_policy_count = len(order.insurance_policy_ids)
 
     def _is_delivery_vehicle_in_stock(self):
         """Internal helper to is delivery vehicle in stock."""
@@ -572,13 +540,6 @@ class SaleOrder(models.Model):
             or user.has_group('automobile_sales.group_automobile_inventory_manager')
             or (self.user_id and self.user_id == user)
         )
-
-    @api.depends('user_id')
-    @api.depends_context('uid')
-    def _compute_can_process_delivery(self):
-        """Compute can process delivery."""
-        for order in self:
-            order.can_process_delivery = order._is_user_delivery_authorized()
 
     def _check_delivery_permission(self):
         """Validate constraints on delivery permission."""
@@ -1135,9 +1096,6 @@ class SaleOrder(models.Model):
                     order.name,
                     '\n- '.join(blockers),
                 ))
-
-    def _check_automobile_pdi_before_invoice(self):
-        return self._check_automobile_completion_before_final_invoice()
 
     def _create_invoices(self, *args, **kwargs):
         """Internal helper to create invoices."""
@@ -2056,13 +2014,6 @@ class SaleOrder(models.Model):
     def _ensure_pdi_and_rto_records(self, picking=None):
         return self._ensure_post_confirmation_records(picking=picking)
 
-    def _ensure_rto_record_after_payment(self):
-        return self._ensure_post_confirmation_records()
-
-    def _ensure_rto_record_after_insurance(self):
-        """Ensure rto record after insurance exists and is synchronized."""
-        return self._ensure_post_confirmation_records()
-
     def _ensure_insurance_policy_request(self, vehicle=False):
         """Ensure insurance policy request exists and is synchronized."""
         Policy = self.env['automobile.insurance.policy'].sudo()
@@ -2380,9 +2331,6 @@ class SaleOrder(models.Model):
                 )
                 order.sudo().write({'delivery_call_activity_scheduled': True})
         return True
-
-    def _create_automobile_delivery_order(self):
-        return self._sync_automobile_delivery_readiness()
 
     def _check_and_send_delivery_ready_email(self):
         """Validate constraints on and send delivery ready email."""

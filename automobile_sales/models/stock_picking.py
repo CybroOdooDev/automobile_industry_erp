@@ -693,6 +693,55 @@ class StockQuant(models.Model):
             'target': 'current',
         }
 
+    def _apply_inventory(self, date=None):
+        """Block zeroing vehicle stock directly; auto-create/link Showroom Stock Fleet Vehicle when added."""
+        if not self.env.context.get('allow_vehicle_stock_removal'):
+            for quant in self.filtered(
+                lambda q: q.product_id.is_vehicle
+                and q.location_id.usage == 'internal'
+                and q.quantity > 0.0
+                and q.uom_id.compare(q.inventory_quantity, 0.0) <= 0
+            ):
+                vehicle = quant.fleet_vehicle_id
+                if vehicle:
+                    raise UserError(_(
+                        'Cannot set stock quantity to 0 for vehicle "%s" (Serial: %s). '
+                        'Please delete the Fleet Vehicle (%s) to remove it from stock.',
+                        quant.product_id.display_name,
+                        quant.lot_id.name if quant.lot_id else '-',
+                        vehicle.display_name,
+                    ))
+                raise UserError(_(
+                    'Cannot set stock quantity to 0 for vehicle "%s" (Serial: %s). '
+                    'Please delete the Fleet Vehicle to remove it from stock.',
+                    quant.product_id.display_name,
+                    quant.lot_id.name if quant.lot_id else '-',
+                ))
+        added_vehicle_quants = self.filtered(
+            lambda q: q.product_id.is_vehicle
+            and q.location_id.usage == 'internal'
+            and q.lot_id
+            and q.uom_id.compare(q.inventory_quantity - q.quantity, 0.0) > 0
+        )
+        res = super()._apply_inventory(date=date)
+        if added_vehicle_quants and not self.env.context.get('skip_auto_fleet_create'):
+            Picking = self.env['stock.picking'].sudo()
+            Allotment = self.env['automobile.vehicle.allotment'].sudo()
+            created_vehicles = self.env['fleet.vehicle'].sudo()
+            for quant in added_vehicle_quants.filtered(lambda q: q.quantity > 0 and q.lot_id):
+                veh = Picking._ensure_showroom_vehicle_for_lot(
+                    lot=quant.lot_id,
+                    product=quant.product_id,
+                    company=quant.company_id or self.env.company,
+                    engine_number=quant.engine_number or quant.lot_id.engine_number,
+                )
+                if veh:
+                    created_vehicles |= veh
+            if created_vehicles:
+                added_vehicle_quants.invalidate_recordset(['fleet_vehicle_id', 'fleet_vehicle_state_id'])
+                Allotment._notify_waiting_allotments_on_stock_arrival(created_vehicles)
+        return res
+
 
 class StockMove(models.Model):
     """Automobile dealership extensions for stock.move."""
@@ -1332,11 +1381,6 @@ class StockPicking(models.Model):
                             'company_id': picking.company_id.id,
                         })
 
-    def action_prepare_serial_engine_lines(self):
-        """Button action to split incoming serial_engine moves into 1-unit lines for Chassis/Engine entry."""
-        self._prepare_serial_engine_move_lines()
-        return True
-
     def _action_confirm(self):
         """Internal helper to action confirm."""
         res = super()._action_confirm()
@@ -1460,7 +1504,7 @@ class StockPicking(models.Model):
             'vehicle_role': 'showroom_stock',
             'state_id': showroom_state.id if showroom_state else False,
             'company_id': company.id if company else False,
-            'car_value': product.fleet_catalog_price or product.list_price or 0.0,
+            'car_value': product.fleet_catalog_price or product.list_price or model.base_list_price or 0.0,
             'acquisition_date': fields.Date.context_today(self),
         }
         return FleetVehicle.with_context(
@@ -1793,10 +1837,6 @@ class StockPicking(models.Model):
                         line_chassis,
                     ))
 
-    def action_validate_automobile_delivery(self):
-        """Execute workflow action: validate automobile delivery."""
-        return self.button_validate()
-
     def button_validate(self):
         """Handle button validate."""
         auto_pickings = self.filtered('is_automobile_delivery')
@@ -1936,13 +1976,6 @@ class StockPicking(models.Model):
         if not self.sale_id:
             return False
         return self.sale_id.with_context(open_active_policy_form=True).action_open_insurance_policy()
-
-    def action_open_customisation_repair(self):
-        """Open the Customisation Repair Order linked to this Delivery Order's Sales Order."""
-        self.ensure_one()
-        if not self.sale_id or not self.sale_id.customisation_repair_id:
-            return False
-        return self.sale_id.action_open_customisation_repair()
 
     def action_open_fleet_vehicle(self):
         """Open the allotted or returned Fleet Vehicle linked to this picking."""

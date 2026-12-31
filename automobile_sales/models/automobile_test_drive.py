@@ -294,7 +294,6 @@ class AutomobileTestDrive(models.Model):
         copy=False,
         tracking=True,
     )
-    is_editable = fields.Boolean(compute='_compute_is_editable')
     has_schedule_conflict = fields.Boolean(
         string='Has Schedule Conflict',
         compute='_compute_schedule_conflict',
@@ -341,11 +340,6 @@ class AutomobileTestDrive(models.Model):
                        (SELECT id FROM res_users ORDER BY id LIMIT 1)
                    )
             """)
-
-    def _compute_is_editable(self):
-        """Compute is editable."""
-        for rec in self:
-            rec.is_editable = rec.state == 'draft'
 
     def _format_datetime_user_tz(self, dt):
         """Format a UTC datetime string/object in the current user's timezone."""

@@ -375,18 +375,15 @@ class AutomobileVehicleAllotment(models.Model):
 
     @api.model
     def _resolve_default_vendor_and_price(self, fleet_model=False, product=False, company=False):
-        """Return (vendor_partner, cost_price) from Model Vendors or Product Seller info."""
+        """Return (vendor_partner, cost_price) from Product Seller info (product.supplierinfo)."""
         company = company or self.env.company
-        if fleet_model and fleet_model.vendor_line_ids:
-            vline = fleet_model.vendor_line_ids.filtered(
-                lambda v: not v.company_id or v.company_id == company
-            )[:1] or fleet_model.vendor_line_ids[:1]
-            if vline and vline.partner_id:
-                return vline.partner_id, vline.cost_price or 0.0
-        if product and product.seller_ids:
-            sinfo = product.seller_ids.filtered(
+        sellers = (product.seller_ids if product else self.env['product.supplierinfo']) or (
+            fleet_model.seller_ids if fleet_model else self.env['product.supplierinfo']
+        )
+        if sellers:
+            sinfo = sellers.filtered(
                 lambda s: not s.company_id or s.company_id == company
-            )[:1] or product.seller_ids[:1]
+            )[:1] or sellers[:1]
             if sinfo and sinfo.partner_id:
                 return sinfo.partner_id, sinfo.price or 0.0
         return self.env['res.partner'], 0.0
@@ -869,12 +866,9 @@ class AutomobileVehicleAllotment(models.Model):
             if vendor:
                 self.vendor_id = vendor.id
         else:
-            if self.fleet_model_id and self.fleet_model_id.vendor_line_ids:
-                vline = self.fleet_model_id.vendor_line_ids.filtered(lambda v: v.partner_id == vendor)[:1]
-                if vline:
-                    cost_price = vline.cost_price or 0.0
-            if not cost_price and product.seller_ids:
-                sinfo = product.seller_ids.filtered(lambda s: s.partner_id == vendor)[:1]
+            sellers = product.seller_ids or (self.fleet_model_id.seller_ids if self.fleet_model_id else self.env['product.supplierinfo'])
+            if sellers:
+                sinfo = sellers.filtered(lambda s: s.partner_id == vendor)[:1]
                 if sinfo:
                     cost_price = sinfo.price or 0.0
         if not vendor:

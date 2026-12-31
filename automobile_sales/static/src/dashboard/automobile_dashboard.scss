@@ -84,6 +84,7 @@
     .o_span_4 { grid-column: span 4; }
     .o_span_5 { grid-column: span 5; }
     .o_span_6 { grid-column: span 6; }
+    .o_span_8 { grid-column: span 8; }
 
     .o_auto_kpi_card {
         background: $o-view-background-color;
@@ -258,8 +259,10 @@
         white-space: nowrap;
 
         &.o_pill_success { background-color: rgba(22, 163, 74, 0.16); color: #16a34a; }
+        &.o_pill_info { background-color: rgba(37, 99, 235, 0.16); color: #2563eb; }
         &.o_pill_warning { background-color: rgba(217, 119, 6, 0.18); color: #d97706; }
         &.o_pill_danger { background-color: rgba(220, 38, 38, 0.16); color: #dc2626; }
+        &.o_pill_neutral { background-color: rgba($o-main-text-color, 0.08); color: $o-gray-600; }
     }
 
     .o_auto_count_badge {
@@ -316,6 +319,7 @@
         .o_span_4,
         .o_span_5,
         .o_span_6 { grid-column: span 6; }
+        .o_span_8 { grid-column: span 12; }
     }
 }
 
@@ -325,7 +329,8 @@
         .o_span_3,
         .o_span_4,
         .o_span_5,
-        .o_span_6 { grid-column: span 12; }
+        .o_span_6,
+        .o_span_8 { grid-column: span 12; }
 
         .o_auto_doughnut_wrap {
             flex-direction: column;
