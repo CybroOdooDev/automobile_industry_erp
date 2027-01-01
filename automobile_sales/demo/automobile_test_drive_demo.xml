@@ -2,9 +2,10 @@
 <odoo>
     <data noupdate="1">
         <!-- Demo Test Drive Appointments -->
-        <record id="demo_td_arjun" model="automobile.test.drive">
-            <field name="lead_id" ref="demo_lead_arjun"/>
-            <field name="partner_id" ref="demo_customer_arjun"/>
+        <!-- 1. Scheduled (Rahul - Qualified Lead) -->
+        <record id="demo_td_rahul_scheduled" model="automobile.test.drive">
+            <field name="lead_id" ref="demo_lead_rahul"/>
+            <field name="partner_id" ref="demo_customer_rahul"/>
             <field name="fleet_vehicle_id" ref="demo_fleet_td_city_vx"/>
             <field name="employee_id" ref="demo_user_salesperson"/>
             <field name="location">Showroom Flagship Hub</field>
@@ -16,21 +17,142 @@
             <field name="notes">Customer requested city + highway test drive.</field>
         </record>
 
-        <record id="demo_td_rahul" model="automobile.test.drive">
-            <field name="lead_id" ref="demo_lead_rahul"/>
-            <field name="partner_id" ref="demo_customer_rahul"/>
-            <field name="fleet_vehicle_id" ref="demo_fleet_td_creta_sx"/>
+        <!-- 2. Done / Converted (S1 Arjun E2E, within 15km limit) -->
+        <record id="demo_td_s1_arjun_done" model="automobile.test.drive">
+            <field name="lead_id" ref="demo_lead_s1_arjun_won"/>
+            <field name="partner_id" ref="demo_customer_arjun"/>
+            <field name="fleet_vehicle_id" ref="demo_fleet_td_city_vx"/>
             <field name="employee_id" ref="demo_user_salesperson"/>
-            <field name="location">Customer Residence</field>
-            <field name="scheduled_start" eval="(DateTime.now() - relativedelta(days=1, hour=15, minute=0)).strftime('%Y-%m-%d %H:%M:%S')"/>
-            <field name="scheduled_end" eval="(DateTime.now() - relativedelta(days=1, hour=16, minute=0)).strftime('%Y-%m-%d %H:%M:%S')"/>
-            <field name="start_odometer">878.0</field>
-            <field name="end_odometer">890.0</field>
+            <field name="location">Showroom Flagship Hub</field>
+            <field name="scheduled_start" eval="(DateTime.now() - relativedelta(days=5, hour=11, minute=0)).strftime('%Y-%m-%d %H:%M:%S')"/>
+            <field name="scheduled_end" eval="(DateTime.now() - relativedelta(days=5, hour=12, minute=0)).strftime('%Y-%m-%d %H:%M:%S')"/>
+            <field name="start_odometer">1200.0</field>
+            <field name="end_odometer">1212.0</field>
             <field name="km_limit">15.0</field>
             <field name="state">done</field>
             <field name="conversion_status">converted</field>
             <field name="customer_experience_rating">excellent</field>
-            <field name="customer_feedback">Very smooth drive and comfortable suspension.</field>
+            <field name="customer_feedback">Smooth handling and great mileage; proceeding to booking.</field>
+        </record>
+
+        <!-- 3. Draft -->
+        <record id="demo_td_vikram_draft" model="automobile.test.drive">
+            <field name="lead_id" ref="demo_lead_s2_vikram_won"/>
+            <field name="partner_id" ref="demo_customer_vikram"/>
+            <field name="fleet_vehicle_id" ref="demo_fleet_td_creta_sx"/>
+            <field name="employee_id" ref="demo_user_salesperson"/>
+            <field name="location">Showroom Flagship Hub</field>
+            <field name="scheduled_start" eval="(DateTime.now() + relativedelta(days=3, hour=11, minute=0)).strftime('%Y-%m-%d %H:%M:%S')"/>
+            <field name="scheduled_end" eval="(DateTime.now() + relativedelta(days=3, hour=12, minute=0)).strftime('%Y-%m-%d %H:%M:%S')"/>
+            <field name="start_odometer">890.0</field>
+            <field name="km_limit">15.0</field>
+            <field name="state">draft</field>
+            <field name="notes">Draft appointment awaiting slot confirmation.</field>
+        </record>
+
+        <!-- 4. Cancelled -->
+        <record id="demo_td_ananya_cancelled" model="automobile.test.drive">
+            <field name="partner_id" ref="demo_customer_ananya"/>
+            <field name="fleet_vehicle_id" ref="demo_fleet_td_creta_sx"/>
+            <field name="employee_id" ref="demo_user_salesperson"/>
+            <field name="location">Showroom Flagship Hub</field>
+            <field name="scheduled_start" eval="(DateTime.now() - relativedelta(days=2, hour=10, minute=0)).strftime('%Y-%m-%d %H:%M:%S')"/>
+            <field name="scheduled_end" eval="(DateTime.now() - relativedelta(days=2, hour=11, minute=0)).strftime('%Y-%m-%d %H:%M:%S')"/>
+            <field name="start_odometer">890.0</field>
+            <field name="km_limit">15.0</field>
+            <field name="state">cancelled</field>
+            <field name="notes">Cancelled by customer due to travel.</field>
+        </record>
+
+        <!-- 5. Not Interested (Karthik Lost) -->
+        <record id="demo_td_karthik_not_interested" model="automobile.test.drive">
+            <field name="lead_id" ref="demo_lead_karthik_lost"/>
+            <field name="partner_id" ref="demo_customer_karthik"/>
+            <field name="fleet_vehicle_id" ref="demo_fleet_td_classic"/>
+            <field name="employee_id" ref="demo_user_salesperson"/>
+            <field name="location">Showroom Flagship Hub</field>
+            <field name="scheduled_start" eval="(DateTime.now() - relativedelta(days=3, hour=14, minute=0)).strftime('%Y-%m-%d %H:%M:%S')"/>
+            <field name="scheduled_end" eval="(DateTime.now() - relativedelta(days=3, hour=15, minute=0)).strftime('%Y-%m-%d %H:%M:%S')"/>
+            <field name="start_odometer">408.0</field>
+            <field name="end_odometer">420.0</field>
+            <field name="km_limit">15.0</field>
+            <field name="state">not_interested</field>
+            <field name="conversion_status">not_interested</field>
+            <field name="customer_experience_rating">average</field>
+            <field name="customer_feedback">Customer prefers automatic scooter instead of cruiser.</field>
+        </record>
+
+        <!-- 6. S16: Walk-in Test Drive (within limit, interested -> Lead created/linked) -->
+        <record id="demo_td_s16_kiran_walkin" model="automobile.test.drive">
+            <field name="lead_id" ref="demo_lead_s16_kiran_walkin"/>
+            <field name="partner_id" ref="demo_customer_kiran_walkin"/>
+            <field name="fleet_vehicle_id" ref="demo_fleet_td_city_vx"/>
+            <field name="employee_id" ref="demo_user_salesperson"/>
+            <field name="location">Showroom Flagship Hub</field>
+            <field name="scheduled_start" eval="(DateTime.now() - relativedelta(days=1, hour=14, minute=0)).strftime('%Y-%m-%d %H:%M:%S')"/>
+            <field name="scheduled_end" eval="(DateTime.now() - relativedelta(days=1, hour=15, minute=0)).strftime('%Y-%m-%d %H:%M:%S')"/>
+            <field name="start_odometer">1212.0</field>
+            <field name="end_odometer">1224.0</field>
+            <field name="km_limit">15.0</field>
+            <field name="state">done</field>
+            <field name="conversion_status">converted</field>
+            <field name="customer_experience_rating">excellent</field>
+            <field name="customer_feedback">Walk-in customer liked City VX CVT; opportunity created.</field>
+        </record>
+
+        <!-- 7. S17: Walk-in Drive over 15km limit, Not Interested, Extra Charge Due -->
+        <record id="demo_td_s17_kiran_over_limit" model="automobile.test.drive">
+            <field name="partner_id" ref="demo_customer_kiran_walkin"/>
+            <field name="fleet_vehicle_id" ref="demo_fleet_td_creta_sx"/>
+            <field name="employee_id" ref="demo_user_salesperson"/>
+            <field name="location">Highway Loop</field>
+            <field name="scheduled_start" eval="(DateTime.now() - relativedelta(days=2, hour=9, minute=0)).strftime('%Y-%m-%d %H:%M:%S')"/>
+            <field name="scheduled_end" eval="(DateTime.now() - relativedelta(days=2, hour=10, minute=30)).strftime('%Y-%m-%d %H:%M:%S')"/>
+            <field name="start_odometer">850.0</field>
+            <field name="end_odometer">882.0</field>
+            <field name="km_limit">15.0</field>
+            <field name="extra_charge_payment_mode">pending</field>
+            <field name="state">not_interested</field>
+            <field name="conversion_status">not_interested</field>
+            <field name="customer_experience_rating">average</field>
+            <field name="customer_feedback">Drove 32 km (17 km over limit); not interested, extra charge pending.</field>
+        </record>
+
+        <!-- 8. Extra Distance Paid Directly -->
+        <record id="demo_td_rohan_extra_paid" model="automobile.test.drive">
+            <field name="partner_id" ref="demo_customer_rohan"/>
+            <field name="fleet_vehicle_id" ref="demo_fleet_td_city_vx"/>
+            <field name="employee_id" ref="demo_user_salesperson"/>
+            <field name="location">Airport Expressway</field>
+            <field name="scheduled_start" eval="(DateTime.now() - relativedelta(days=3, hour=16, minute=0)).strftime('%Y-%m-%d %H:%M:%S')"/>
+            <field name="scheduled_end" eval="(DateTime.now() - relativedelta(days=3, hour=17, minute=0)).strftime('%Y-%m-%d %H:%M:%S')"/>
+            <field name="start_odometer">1224.0</field>
+            <field name="end_odometer">1250.0</field>
+            <field name="km_limit">15.0</field>
+            <field name="extra_charge_payment_mode">direct_payment</field>
+            <field name="state">done</field>
+            <field name="conversion_status">converted</field>
+            <field name="customer_experience_rating">excellent</field>
+            <field name="customer_feedback">Paid extra KM charge directly at showroom counter.</field>
+        </record>
+
+        <!-- 9. Extra Distance Added to Quotation -->
+        <record id="demo_td_divya_extra_quotation" model="automobile.test.drive">
+            <field name="lead_id" ref="demo_lead_s4_divya_won"/>
+            <field name="partner_id" ref="demo_customer_divya"/>
+            <field name="fleet_vehicle_id" ref="demo_fleet_td_city_vx"/>
+            <field name="employee_id" ref="demo_user_salesperson"/>
+            <field name="location">Coastal Highway</field>
+            <field name="scheduled_start" eval="(DateTime.now() - relativedelta(days=4, hour=10, minute=0)).strftime('%Y-%m-%d %H:%M:%S')"/>
+            <field name="scheduled_end" eval="(DateTime.now() - relativedelta(days=4, hour=11, minute=0)).strftime('%Y-%m-%d %H:%M:%S')"/>
+            <field name="start_odometer">1175.0</field>
+            <field name="end_odometer">1200.0</field>
+            <field name="km_limit">15.0</field>
+            <field name="extra_charge_payment_mode">quotation</field>
+            <field name="state">done</field>
+            <field name="conversion_status">converted</field>
+            <field name="customer_experience_rating">excellent</field>
+            <field name="customer_feedback">Extra 10 km charge added to quotation.</field>
         </record>
     </data>
 </odoo>

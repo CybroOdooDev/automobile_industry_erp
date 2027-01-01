@@ -34,7 +34,7 @@
         <field name="name">automobile.vehicle.allotment.kanban</field>
         <field name="model">automobile.vehicle.allotment</field>
         <field name="arch" type="xml">
-            <kanban default_group_by="state" class="o_kanban_small_column" quick_create="false">
+            <kanban default_group_by="state" records_draggable="0" class="o_kanban_small_column" quick_create="false">
                 <field name="name"/>
                 <field name="sale_order_id"/>
                 <field name="partner_id"/>
@@ -293,8 +293,8 @@
                         </page>
                         <page string="Purchase Orders" name="page_purchase_orders"
                               groups="automobile_sales.group_automobile_inventory_manager,automobile_sales.group_quality_inspector,automobile_sales.group_automobile_sales_manager,automobile_sales.group_automobile_admin,purchase.group_purchase_user,base.group_system"
-                              invisible="purchase_order_count == 0">
-                            <field name="purchase_order_ids" readonly="1" nolabel="1">
+                              invisible="1">
+                            <field name="purchase_order_ids" readonly="1" nolabel="1" invisible="1">
                                 <list create="false" edit="false" delete="false">
                                     <field name="name"/>
                                     <field name="partner_id"/>

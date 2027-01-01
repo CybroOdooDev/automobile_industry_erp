@@ -48,15 +48,37 @@
             <div class="o_auto_scroll_body">
             <!-- Header & Filters -->
             <div class="o_auto_dash_header">
-                <h1 class="o_auto_dash_title">Dealership Overview</h1>
+                <h1 class="o_auto_dash_title" t-out="this.dashboardTitle"/>
                 <div class="o_auto_dash_filters">
-                    <label t-if="this.state.data.role.can_crm_sales or this.state.data.role.can_deliveries" class="o_auto_filter_chip">
+                    <label t-if="this.state.data.role.can_crm_sales or this.state.data.role.can_deliveries or this.state.data.role.can_service" class="o_auto_filter_chip">
                         <span class="o_filter_prefix">Period:</span>
                         <select class="o_auto_select"
                                 t-att-value="this.state.filters.period"
                                 t-on-change="(ev) => this.onFilterChange('period', ev)">
                             <t t-foreach="this.periodOptions" t-as="opt" t-key="opt.value">
                                 <option t-att-value="opt.value" t-att-selected="this.state.filters.period === opt.value" t-out="opt.label"/>
+                            </t>
+                        </select>
+                    </label>
+                    <label t-if="this.state.data.role.service_only and this.state.data.role.can_service_manager and this.state.data.filter_options.service_employees and this.state.data.filter_options.service_employees.length" class="o_auto_filter_chip">
+                        <span class="o_filter_prefix">Technician:</span>
+                        <select class="o_auto_select"
+                                t-att-value="this.state.filters.service_employee_id"
+                                t-on-change="(ev) => this.onFilterChange('service_employee_id', ev)">
+                            <option value="">All</option>
+                            <option value="unassigned" t-att-selected="this.isFilterSelected('service_employee_id', 'unassigned')">Unassigned</option>
+                            <t t-foreach="this.state.data.filter_options.service_employees" t-as="emp" t-key="emp.id">
+                                <option t-att-value="emp.id" t-att-selected="this.isFilterSelected('service_employee_id', emp.id)" t-out="emp.name"/>
+                            </t>
+                        </select>
+                    </label>
+                    <label t-if="this.state.data.role.service_only" class="o_auto_filter_chip">
+                        <span class="o_filter_prefix">Job Type:</span>
+                        <select class="o_auto_select"
+                                t-att-value="this.state.filters.service_job_type"
+                                t-on-change="(ev) => this.onFilterChange('service_job_type', ev)">
+                            <t t-foreach="this.serviceJobTypeOptions" t-as="jt" t-key="jt.value">
+                                <option t-att-value="jt.value" t-att-selected="this.isFilterSelected('service_job_type', jt.value)" t-out="jt.label"/>
                             </t>
                         </select>
                     </label>
@@ -145,6 +167,77 @@
                                             chartType="'doughnut'"
                                             payload="this.state.data.charts.quotation_stages"
                                             onDrillDown="(act) => this.openAction(act)"/>
+                    </div>
+
+                    <!-- Service Row 2 (Service Manager / Service Employee): Trend (5), Job Type (4), Repair Status (3) -->
+                    <div t-if="this.state.data.role.service_only and this.state.data.charts.service_trend" class="o_span_5">
+                        <DashboardChartCard title="this.state.data.role.service_emp_restricted ? 'My repairs: assigned vs completed (6 months)' : 'Repairs created vs completed (6 months)'"
+                                            chartType="'grouped_bar'"
+                                            payload="this.state.data.charts.service_trend"
+                                            onDrillDown="(act) => this.openAction(act)"/>
+                    </div>
+                    <div t-if="this.state.data.role.service_only and this.state.data.charts.service_by_type" class="o_span_4">
+                        <DashboardChartCard title="this.state.data.role.service_emp_restricted ? 'My repairs by job type' : 'Repairs by job type'"
+                                            chartType="'hbar'"
+                                            payload="this.state.data.charts.service_by_type"
+                                            onDrillDown="(act) => this.openAction(act)"/>
+                    </div>
+                    <div t-if="this.state.data.role.service_only and this.state.data.charts.service_status" class="o_span_3">
+                        <DashboardChartCard title="this.state.data.role.service_emp_restricted ? 'My repair status' : 'Repair status'"
+                                            chartType="'doughnut'"
+                                            payload="this.state.data.charts.service_status"
+                                            onDrillDown="(act) => this.openAction(act)"/>
+                    </div>
+
+                    <!-- Service Row 3 (Service Manager / Service Employee): Active Repairs Table (8) -->
+                    <div t-if="this.state.data.role.service_only" class="o_span_8">
+                        <div class="o_auto_card">
+                            <div class="o_auto_card_title" t-out="this.state.data.role.service_emp_restricted ? 'My active repair orders' : 'Active repair orders'"/>
+                            <t t-if="this.state.data.service_repairs and this.state.data.service_repairs.length">
+                                <div class="table-responsive">
+                                    <table class="o_auto_table">
+                                        <thead>
+                                            <tr>
+                                                <th>Repair</th>
+                                                <th>Vehicle / Product</th>
+                                                <th>Job Type</th>
+                                                <th t-if="this.state.data.role.can_service_manager">Assigned To</th>
+                                                <th>Scheduled</th>
+                                                <th>Parts</th>
+                                                <th>Status</th>
+                                            </tr>
+                                        </thead>
+                                        <tbody>
+                                            <t t-foreach="this.state.data.service_repairs" t-as="ro" t-key="ro.id">
+                                                <tr t-on-click="() => this.openRepairForm(ro.id)" role="button" class="o_auto_row_link">
+                                                    <td class="fw-semibold text-nowrap">
+                                                        <span t-out="ro.name"/>
+                                                        <span t-if="ro.is_urgent" class="o_auto_pill o_pill_danger ms-1">Urgent</span>
+                                                    </td>
+                                                    <td>
+                                                        <div t-out="ro.vehicle_label"/>
+                                                        <div t-if="ro.vin" class="small text-muted" t-out="ro.vin"/>
+                                                    </td>
+                                                    <td><span t-attf-class="o_auto_pill o_pill_{{ro.job_type.tone}}" t-out="ro.job_type.label"/></td>
+                                                    <td t-if="this.state.data.role.can_service_manager">
+                                                        <span t-if="ro.assigned_name" t-out="ro.assigned_name"/>
+                                                        <span t-else="" class="o_auto_pill o_pill_danger">Unassigned</span>
+                                                    </td>
+                                                    <td class="text-nowrap">
+                                                        <span t-att-class="ro.is_overdue ? 'text-danger fw-semibold' : ''" t-out="ro.schedule_date"/>
+                                                    </td>
+                                                    <td><span t-attf-class="o_auto_pill o_pill_{{ro.parts.tone}}" t-out="ro.parts.label"/></td>
+                                                    <td><span t-attf-class="o_auto_pill o_pill_{{ro.state.tone}}" t-out="ro.state.label"/></td>
+                                                </tr>
+                                            </t>
+                                        </tbody>
+                                    </table>
+                                </div>
+                            </t>
+                            <div t-else="" class="o_auto_empty_state">
+                                <span>No active repair orders</span>
+                            </div>
+                        </div>
                     </div>
 
                     <!-- Row 3: Delivery Readiness (5), Action Queue (4), PDI Status (3) -->
@@ -251,6 +344,40 @@
                         <DashboardChartCard title="'Trade-In evaluations by stage'"
                                             chartType="'hbar'"
                                             payload="this.state.data.charts.trade_in_by_state"
+                                            onDrillDown="(act) => this.openAction(act)"/>
+                    </div>
+
+                    <!-- Service Manager Row 4: Open Workload (6) + Completed by Technician (6) -->
+                    <div t-if="this.state.data.role.service_only and this.state.data.charts.service_by_employee" class="o_span_6">
+                        <DashboardChartCard title="'Open workload by service employee'"
+                                            chartType="'hbar'"
+                                            payload="this.state.data.charts.service_by_employee"
+                                            onDrillDown="(act) => this.openAction(act)"/>
+                    </div>
+                    <div t-if="this.state.data.role.service_only and this.state.data.charts.service_completed_by_employee" class="o_span_6">
+                        <DashboardChartCard title="'Completed repairs by service employee'"
+                                            chartType="'hbar'"
+                                            payload="this.state.data.charts.service_completed_by_employee"
+                                            onDrillDown="(act) => this.openAction(act)"/>
+                    </div>
+
+                    <!-- Dealership Admin Service Summary Row: Job Type (4), Repair Status (4), Workload (4) -->
+                    <div t-if="!this.state.data.role.service_only and this.state.data.charts.service_by_type" class="o_span_4">
+                        <DashboardChartCard title="'Service repairs by job type'"
+                                            chartType="'hbar'"
+                                            payload="this.state.data.charts.service_by_type"
+                                            onDrillDown="(act) => this.openAction(act)"/>
+                    </div>
+                    <div t-if="!this.state.data.role.service_only and this.state.data.charts.service_status" class="o_span_4">
+                        <DashboardChartCard title="'Service repair status'"
+                                            chartType="'doughnut'"
+                                            payload="this.state.data.charts.service_status"
+                                            onDrillDown="(act) => this.openAction(act)"/>
+                    </div>
+                    <div t-if="!this.state.data.role.service_only and this.state.data.charts.service_by_employee" class="o_span_4">
+                        <DashboardChartCard title="'Open repairs by service employee'"
+                                            chartType="'hbar'"
+                                            payload="this.state.data.charts.service_by_employee"
                                             onDrillDown="(act) => this.openAction(act)"/>
                     </div>
                 </div>

@@ -106,25 +106,22 @@
                         </group>
                         <group string="Fancy Number &amp; Allotment Details">
                             <field name="fancy_requested_no"
-                                   readonly="not is_editable"
+                                   readonly="not is_editable or state == 'auction_pending'"
                                    required="state != 'fallback_regular'"
                                    placeholder="e.g. KL-07-CD-0007"/>
                             <field name="allotted_number"
                                    readonly="not is_editable"
-                                   invisible="state == 'fallback_regular'"
+                                   invisible="state not in ('auction_pending', 'allotted')"
                                    placeholder="Defaults to Requested No. on allotment"/>
                             <field name="fancy_booking_ref"
-                                   readonly="not is_editable"
-                                   invisible="state == 'fallback_regular'"/>
-                            <field name="fancy_allotment_expiry"
-                                   readonly="not is_editable"
+                                   readonly="not is_editable or state == 'auction_pending'"
                                    invisible="state == 'fallback_regular'"/>
                             <field name="fancy_fee_paid_by"
                                    readonly="not is_editable"
                                    invisible="state == 'fallback_regular'"/>
                             <field name="fancy_number_fee"
                                    readonly="not is_editable"
-                                   invisible="state == 'fallback_regular'"/>
+                                   invisible="state == 'fallback_regular' or fancy_fee_paid_by != 'dealership'"/>
                             <field name="fancy_allotment_doc"
                                    filename="fancy_allotment_filename"
                                    readonly="not is_editable"
@@ -199,7 +196,7 @@
         <field name="name">automobile.fancy.number.kanban</field>
         <field name="model">automobile.fancy.number</field>
         <field name="arch" type="xml">
-            <kanban default_group_by="state" sample="1">
+            <kanban default_group_by="state" records_draggable="0" sample="1">
                 <field name="currency_id"/>
                 <templates>
                     <t t-name="card">
@@ -217,19 +214,6 @@
                     </t>
                 </templates>
             </kanban>
-        </field>
-    </record>
-
-    <record id="view_automobile_fancy_number_calendar" model="ir.ui.view">
-        <field name="name">automobile.fancy.number.calendar</field>
-        <field name="model">automobile.fancy.number</field>
-        <field name="arch" type="xml">
-            <calendar string="Fancy Number Allotment Expiry" date_start="fancy_allotment_expiry" color="state"
-                      mode="month" quick_create="0">
-                <field name="partner_id"/>
-                <field name="fancy_requested_no"/>
-                <field name="state" filters="1"/>
-            </calendar>
         </field>
     </record>
 
@@ -276,7 +260,7 @@
     <record id="action_automobile_fancy_number" model="ir.actions.act_window">
         <field name="name">Fancy Number Requests</field>
         <field name="res_model">automobile.fancy.number</field>
-        <field name="view_mode">list,kanban,form,calendar,pivot,graph,activity</field>
+        <field name="view_mode">list,kanban,form,pivot,graph,activity</field>
         <field name="search_view_id" ref="view_automobile_fancy_number_search"/>
         <field name="help" type="html">
             <p class="o_view_nocontent_empty_folder">

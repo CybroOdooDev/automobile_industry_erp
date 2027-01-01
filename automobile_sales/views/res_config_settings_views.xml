@@ -51,7 +51,7 @@
                         </setting>
                     </block>
 
-                    <block title="RTO &amp; HSRP License Plate Procurement" name="automobile_hsrp_procurement">
+                    <block title="RTO &amp; HSRP License Plate Procurement" name="automobile_hsrp_procurement" groups="automobile_sales.group_automobile_sales_manager,automobile_sales.group_automobile_admin,base.group_system">
                         <setting id="automobile_hsrp_defaults"
                                  string="Default HSRP Vendor &amp; Product"
                                  help="When a default HSRP Vendor is set, a Purchase Order is automatically created and confirmed as soon as RTO Registration is marked Registered.">

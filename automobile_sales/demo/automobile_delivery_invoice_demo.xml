@@ -1,0 +1,155 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <data noupdate="1">
+        <!-- Demo Repair Orders (Failed PDI, Customisation, HSRP Fitment) -->
+        <record id="demo_repair_s9_pdi_fail" model="repair.order">
+            <field name="partner_id" ref="demo_customer_arjun"/>
+            <field name="automobile_sale_order_id" ref="demo_so_s9_dmax"/>
+            <field name="automobile_pdi_id" ref="demo_pdi_s9_fail_repair"/>
+            <field name="fleet_vehicle_id" ref="demo_fleet_res_s9_dmax"/>
+            <field name="user_id" ref="demo_user_service_employee"/>
+            <field name="state">done</field>
+        </record>
+
+        <record id="demo_repair_s3_customisation" model="repair.order">
+            <field name="partner_id" ref="demo_customer_apex_rohan"/>
+            <field name="automobile_sale_order_id" ref="demo_so_s3_innova"/>
+            <field name="fleet_vehicle_id" ref="demo_fleet_res_s3_innova"/>
+            <field name="is_automobile_customisation" eval="True"/>
+            <field name="user_id" ref="demo_user_service_employee"/>
+            <field name="state">done</field>
+        </record>
+
+        <record id="demo_repair_s1_hsrp" model="repair.order">
+            <field name="partner_id" ref="demo_customer_arjun"/>
+            <field name="automobile_sale_order_id" ref="demo_so_s1_delivered"/>
+            <field name="automobile_license_plate_id" ref="demo_plate_s1_affixed"/>
+            <field name="fleet_vehicle_id" ref="demo_fleet_sold_s1_swift"/>
+            <field name="user_id" ref="demo_user_service_employee"/>
+            <field name="state">done</field>
+        </record>
+
+        <!-- Finalize RTO States & License Plates -->
+        <record id="demo_rto_s1_registered" model="automobile.rto.registration">
+            <field name="license_plate_id" ref="demo_plate_s1_ordered"/>
+            <field name="state">registered</field>
+        </record>
+        <record id="demo_rto_s1_completed" model="automobile.rto.registration">
+            <field name="license_plate_id" ref="demo_plate_s1_received"/>
+            <field name="state">completed</field>
+        </record>
+        <record id="demo_rto_s1_delivered" model="automobile.rto.registration">
+            <field name="license_plate_id" ref="demo_plate_s1_affixed"/>
+            <field name="state">completed</field>
+        </record>
+        <record id="demo_rto_s4_delivered" model="automobile.rto.registration">
+            <field name="license_plate_id" ref="demo_plate_s4_affixed"/>
+            <field name="state">completed</field>
+        </record>
+        <record id="demo_rto_s10_delivered" model="automobile.rto.registration">
+            <field name="license_plate_id" ref="demo_plate_s10_affixed"/>
+            <field name="state">completed</field>
+        </record>
+
+        <!-- Cross-link Sales Orders to Downstream Records -->
+        <record id="demo_so_s1_delivered" model="sale.order">
+            <field name="allotment_id" ref="demo_allot_s1_delivered"/>
+            <field name="pdi_id" ref="demo_pdi_s1_delivered"/>
+            <field name="insurance_policy_id" ref="demo_policy_s1_delivered"/>
+            <field name="rto_id" ref="demo_rto_s1_delivered"/>
+        </record>
+        <record id="demo_so_s2_waiting_stock" model="sale.order">
+            <field name="allotment_id" ref="demo_allot_s2_waiting_stock"/>
+        </record>
+        <record id="demo_so_s3_innova" model="sale.order">
+            <field name="allotment_id" ref="demo_allot_s3_innova"/>
+            <field name="pdi_id" ref="demo_pdi_s3_innova"/>
+            <field name="insurance_policy_id" ref="demo_policy_s3_innova"/>
+            <field name="customisation_repair_id" ref="demo_repair_s3_customisation"/>
+        </record>
+        <record id="demo_so_s4_nexon_tradein" model="sale.order">
+            <field name="allotment_id" ref="demo_allot_s4_nexon"/>
+            <field name="pdi_id" ref="demo_pdi_s4_nexon"/>
+            <field name="insurance_policy_id" ref="demo_policy_s4_nexon"/>
+            <field name="rto_id" ref="demo_rto_s4_delivered"/>
+        </record>
+        <record id="demo_so_s9_dmax" model="sale.order">
+            <field name="allotment_id" ref="demo_allot_s9_dmax"/>
+            <field name="pdi_id" ref="demo_pdi_s9_reinspection_passed"/>
+        </record>
+        <record id="demo_so_s10_eeco" model="sale.order">
+            <field name="allotment_id" ref="demo_allot_s10_replacement"/>
+            <field name="pdi_id" ref="demo_pdi_s10_replacement_passed"/>
+            <field name="insurance_policy_id" ref="demo_policy_s10_eeco"/>
+            <field name="rto_id" ref="demo_rto_s10_delivered"/>
+        </record>
+        <record id="demo_so_s11_innova" model="sale.order">
+            <field name="allotment_id" ref="demo_allot_s11_innova"/>
+            <field name="pdi_id" ref="demo_pdi_s11_repdi_new_emp"/>
+        </record>
+        <record id="demo_so_s12_swift" model="sale.order">
+            <field name="allotment_id" ref="demo_allot_s12_swift"/>
+            <field name="pdi_id" ref="demo_pdi_s12_passed_override"/>
+            <field name="rto_id" ref="demo_rto_s12_draft"/>
+        </record>
+        <record id="demo_so_s13_classic" model="sale.order">
+            <field name="allotment_id" ref="demo_allot_s13_classic"/>
+            <field name="pdi_id" ref="demo_pdi_s13_classic"/>
+            <field name="insurance_policy_id" ref="demo_policy_s13_reapplied_issued"/>
+        </record>
+        <record id="demo_so_s14_ather" model="sale.order">
+            <field name="allotment_id" ref="demo_allot_s14_ather"/>
+            <field name="pdi_id" ref="demo_pdi_s14_ather"/>
+            <field name="insurance_policy_id" ref="demo_policy_s14_ather"/>
+            <field name="rto_id" ref="demo_rto_s14_registration"/>
+            <field name="is_fancy_number" eval="True"/>
+        </record>
+        <record id="demo_so_s15_bajaj" model="sale.order">
+            <field name="allotment_id" ref="demo_allot_s15_bajaj"/>
+            <field name="pdi_id" ref="demo_pdi_s15_bajaj"/>
+            <field name="insurance_policy_id" ref="demo_policy_s15_bajaj"/>
+            <field name="rto_id" ref="demo_rto_s15_registration"/>
+            <field name="is_fancy_number" eval="True"/>
+        </record>
+        <record id="demo_so_s18_live" model="sale.order">
+            <field name="allotment_id" ref="demo_allot_s18_live"/>
+            <field name="pdi_id" ref="demo_pdi_s18_live"/>
+            <field name="insurance_policy_id" ref="demo_policy_s18_live"/>
+            <field name="rto_id" ref="demo_rto_s18_live"/>
+        </record>
+        <record id="demo_so_s20_no_email" model="sale.order">
+            <field name="allotment_id" ref="demo_allot_s20_no_email"/>
+            <field name="pdi_id" ref="demo_pdi_s20_no_email"/>
+            <field name="insurance_policy_id" ref="demo_policy_s20_no_email"/>
+        </record>
+        <record id="demo_so_s1_rto_sub" model="sale.order">
+            <field name="allotment_id" ref="demo_allot_s1_rto_sub"/>
+            <field name="pdi_id" ref="demo_pdi_s1_rto_sub"/>
+            <field name="rto_id" ref="demo_rto_s1_submitted"/>
+        </record>
+        <record id="demo_so_s1_rto_pay_req" model="sale.order">
+            <field name="allotment_id" ref="demo_allot_s1_rto_pay_req"/>
+            <field name="pdi_id" ref="demo_pdi_s1_rto_pay_req"/>
+            <field name="insurance_policy_id" ref="demo_policy_s1_rto_pay_req"/>
+            <field name="rto_id" ref="demo_rto_s1_pay_req"/>
+        </record>
+        <record id="demo_so_s1_rto_pay_init" model="sale.order">
+            <field name="allotment_id" ref="demo_allot_s1_rto_pay_init"/>
+            <field name="pdi_id" ref="demo_pdi_s1_rto_pay_init"/>
+            <field name="insurance_policy_id" ref="demo_policy_s1_rto_pay_init"/>
+            <field name="rto_id" ref="demo_rto_s1_pay_init"/>
+        </record>
+        <record id="demo_so_s1_rto_reg" model="sale.order">
+            <field name="allotment_id" ref="demo_allot_s1_rto_reg"/>
+            <field name="pdi_id" ref="demo_pdi_s1_rto_reg"/>
+            <field name="insurance_policy_id" ref="demo_policy_s1_rto_reg"/>
+            <field name="rto_id" ref="demo_rto_s1_registered"/>
+        </record>
+        <record id="demo_so_s1_rto_comp" model="sale.order">
+            <field name="allotment_id" ref="demo_allot_s1_rto_comp"/>
+            <field name="pdi_id" ref="demo_pdi_s1_rto_comp"/>
+            <field name="insurance_policy_id" ref="demo_policy_s1_rto_comp"/>
+            <field name="rto_id" ref="demo_rto_s1_completed"/>
+        </record>
+    </data>
+</odoo>

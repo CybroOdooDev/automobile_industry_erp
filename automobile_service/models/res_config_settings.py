@@ -32,3 +32,7 @@ class ResConfigSettings(models.TransientModel):
         related='company_id.service_reminder_days_before',
         readonly=False,
     )
+    service_max_concurrent_cars = fields.Integer(
+        related='company_id.service_max_concurrent_cars',
+        readonly=False,
+    )

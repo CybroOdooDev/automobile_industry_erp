@@ -269,17 +269,10 @@
                                 <td><span t-out="doc.fancy_booking_ref or '-'"/></td>
                             </tr>
                             <tr>
-                                <td class="text-muted">Allotment Valid Upto</td>
-                                <td>
-                                    <span t-if="doc.fancy_allotment_expiry" t-field="doc.fancy_allotment_expiry" t-options='{"widget": "date"}'/>
-                                    <span t-else="">-</span>
-                                </td>
-                            </tr>
-                            <tr>
                                 <td class="text-muted">Fee Paid By</td>
                                 <td><span t-field="doc.fancy_fee_paid_by"/></td>
                             </tr>
-                            <tr>
+                            <tr t-if="doc.fancy_fee_paid_by == 'dealership'">
                                 <td class="text-muted">Fancy Number Fee</td>
                                 <td><strong><span t-field="doc.fancy_number_fee" t-options='{"widget": "monetary", "display_currency": doc.currency_id}'/></strong></td>
                             </tr>

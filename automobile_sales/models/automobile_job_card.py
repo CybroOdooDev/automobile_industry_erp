@@ -247,12 +247,6 @@ class AutomobileJobCard(models.Model):
         copy=False,
         tracking=True,
     )
-    trade_in_state = fields.Selection(
-        related='trade_in_id.state',
-        string='Trade-In Status',
-        copy=False,
-        compute_sudo=True,
-    )
     can_create_another_trade_in = fields.Boolean(
         string='Can Trade In Another Vehicle',
         compute='_compute_can_create_another_trade_in',
@@ -328,10 +322,23 @@ class AutomobileJobCard(models.Model):
         copy=False,
         help="Number of policy years requested by the customer; used to multiply annual premium and filter plans by their minimum tenure.",
     )
+    available_insurance_company_ids = fields.Many2many(
+        'res.partner',
+        string='Available Insurance Companies',
+        compute='_compute_applicable_insurance_lines',
+    )
     applicable_insurance_line_ids = fields.Many2many(
         'automobile.vehicle.insurance.line',
         string='Applicable Insurance Plans',
         compute='_compute_applicable_insurance_lines',
+    )
+    insurance_company_id = fields.Many2one(
+        'res.partner',
+        string='Insurance Company',
+        domain="[('id', 'in', available_insurance_company_ids)]",
+        tracking=True,
+        copy=False,
+        help='Select an Insurance Company to filter applicable Insurance Policies.',
     )
     insurance_line_id = fields.Many2one(
         'automobile.vehicle.insurance.line',
@@ -339,13 +346,7 @@ class AutomobileJobCard(models.Model):
         domain="[('id', 'in', applicable_insurance_line_ids)]",
         tracking=True,
         copy=False,
-        help='Choose an applicable insurance plan (filtered by Vehicle Type and minimum duration) to estimate insurance cost on the Quotation.',
-    )
-    insurance_company_id = fields.Many2one(
-        'res.partner',
-        related='insurance_line_id.insurance_company_id',
-        string='Insurance Company',
-        readonly=True,
+        help='Choose an applicable insurance plan (filtered by Insurance Company, Vehicle Type, and minimum duration) to estimate insurance cost on the Quotation.',
     )
     insurance_agent_id = fields.Many2one(
         'res.partner',
@@ -358,22 +359,12 @@ class AutomobileJobCard(models.Model):
         string='Branch Location',
         readonly=True,
     )
-    insurance_partnership_rate = fields.Float(
-        related='insurance_line_id.partnership_rate',
-        string='Partnership Rate (%)',
-        readonly=True,
-    )
+
     coverage_type_id = fields.Many2one(
         'automobile.insurance.coverage.type',
         related='insurance_line_id.coverage_type_id',
         string='Coverage Type',
         readonly=True,
-    )
-    insurance_type = fields.Selection(
-        related='insurance_line_id.insurance_type',
-        string='Coverage Type (Legacy)',
-        readonly=True,
-        help='Legacy selection key synchronized with Coverage Type.',
     )
     insurance_min_years = fields.Selection(
         related='insurance_line_id.min_years',
@@ -574,13 +565,15 @@ class AutomobileJobCard(models.Model):
                 or False
             )
 
-    @api.depends('vehicle_type_model_id', 'customer_insurance_years', 'company_id')
+    @api.depends('vehicle_type_model_id', 'customer_insurance_years', 'company_id', 'insurance_company_id')
     def _compute_applicable_insurance_lines(self):
-        """Compute applicable insurance lines."""
+        """Compute available insurance companies and applicable insurance plans filtered by selected company."""
         Line = self.env['automobile.vehicle.insurance.line']
+        Partner = self.env['res.partner']
         for rec in self:
             vtype = rec.vehicle_type_model_id
             if not vtype:
+                rec.available_insurance_company_ids = Partner
                 rec.applicable_insurance_line_ids = Line
                 continue
             years = int(rec.customer_insurance_years or '1')
@@ -591,6 +584,9 @@ class AutomobileJobCard(models.Model):
                 ('company_id', 'in', [(rec.company_id or self.env.company).id, False]),
             ]
             lines = Line.search(domain).filtered(lambda l: int(l.min_years or '1') <= years)
+            rec.available_insurance_company_ids = lines.mapped('insurance_company_id')
+            if rec.insurance_company_id:
+                lines = lines.filtered(lambda l: l.insurance_company_id == rec.insurance_company_id)
             rec.applicable_insurance_line_ids = lines
 
     @api.depends(
@@ -697,7 +693,10 @@ class AutomobileJobCard(models.Model):
                 rec.vehicle_product_id = False
             if not rec.fleet_model_id:
                 rec.vehicle_product_id = rec.parent_fleet_model_id.product_id if rec.parent_fleet_model_id else False
-            if rec.insurance_line_id and rec.insurance_line_id not in rec.applicable_insurance_line_ids:
+            if rec.insurance_company_id and rec.insurance_company_id not in rec.available_insurance_company_ids:
+                rec.insurance_company_id = False
+                rec.insurance_line_id = False
+            elif rec.insurance_line_id and rec.insurance_line_id not in rec.applicable_insurance_line_ids:
                 rec.insurance_line_id = False
 
     @api.onchange('fleet_model_id')
@@ -724,15 +723,38 @@ class AutomobileJobCard(models.Model):
             else:
                 rec.vehicle_product_id = False
                 rec.customisation_line_ids = [Command.clear()]
-            if rec.insurance_line_id and rec.insurance_line_id not in rec.applicable_insurance_line_ids:
+            if rec.insurance_company_id and rec.insurance_company_id not in rec.available_insurance_company_ids:
+                rec.insurance_company_id = False
+                rec.insurance_line_id = False
+            elif rec.insurance_line_id and rec.insurance_line_id not in rec.applicable_insurance_line_ids:
                 rec.insurance_line_id = False
 
     @api.onchange('customer_insurance_years')
     def _onchange_customer_insurance_years(self):
         """Update dependent fields when customer insurance years changes."""
         for rec in self:
-            if rec.insurance_line_id and rec.insurance_line_id not in rec.applicable_insurance_line_ids:
+            if rec.insurance_company_id and rec.insurance_company_id not in rec.available_insurance_company_ids:
+                rec.insurance_company_id = False
                 rec.insurance_line_id = False
+            elif rec.insurance_line_id and rec.insurance_line_id not in rec.applicable_insurance_line_ids:
+                rec.insurance_line_id = False
+
+    @api.onchange('insurance_company_id')
+    def _onchange_insurance_company_id(self):
+        """Clear selected policy when Insurance Company changes or is removed."""
+        for rec in self:
+            if rec.insurance_line_id and (
+                not rec.insurance_company_id
+                or rec.insurance_line_id.insurance_company_id != rec.insurance_company_id
+            ):
+                rec.insurance_line_id = False
+
+    @api.onchange('insurance_line_id')
+    def _onchange_insurance_line_id(self):
+        """Sync Insurance Company when an Insurance Policy is chosen directly."""
+        for rec in self:
+            if rec.insurance_line_id and rec.insurance_company_id != rec.insurance_line_id.insurance_company_id:
+                rec.insurance_company_id = rec.insurance_line_id.insurance_company_id
 
     @api.onchange('is_fancy_number')
     def _onchange_is_fancy_number(self):
@@ -765,14 +787,7 @@ class AutomobileJobCard(models.Model):
                 raise ValidationError(_(
                     'Trade-In Vehicle Registration Number is required when "Customer Has Trade-In" is enabled.'
                 ))
-            if (
-                not re.fullmatch(r'[A-Z0-9][A-Z0-9\-\s]{3,19}', reg)
-                or not (re.search(r'[A-Z]', reg) and re.search(r'[0-9]', reg))
-            ):
-                raise ValidationError(_(
-                    'Please enter a valid Trade-In Registration Number (e.g. KL-07-AB-1234 — 4 to 20 alphanumeric characters containing both letters and numbers). Got: "%s".',
-                    rec.trade_in_registration_number,
-                ))
+
 
     @api.constrains('discount_requested_pct')
     def _check_discount_requested_pct(self):
@@ -931,6 +946,10 @@ class AutomobileJobCard(models.Model):
                 product = parent._get_default_vehicle_product()
                 if product:
                     vals['vehicle_product_id'] = product.id
+            if vals.get('insurance_line_id') and not vals.get('insurance_company_id'):
+                ins_line = self.env['automobile.vehicle.insurance.line'].sudo().browse(vals['insurance_line_id'])
+                if ins_line.exists() and ins_line.insurance_company_id:
+                    vals['insurance_company_id'] = ins_line.insurance_company_id.id
             if vals.get('trade_in_id') and 'trade_in_ids' not in vals:
                 vals['trade_in_ids'] = [Command.link(vals['trade_in_id'])]
             if not vals.get('name') or vals.get('name') == _('New'):
@@ -952,6 +971,10 @@ class AutomobileJobCard(models.Model):
     def write(self, vals):
         """Update records while enforcing dealership workflow locks and syncs."""
         vals = dict(vals)
+        if vals.get('insurance_line_id') and 'insurance_company_id' not in vals:
+            ins_line = self.env['automobile.vehicle.insurance.line'].sudo().browse(vals['insurance_line_id'])
+            if ins_line.exists() and ins_line.insurance_company_id:
+                vals['insurance_company_id'] = ins_line.insurance_company_id.id
         if 'trade_in_registration_number' in vals and isinstance(vals['trade_in_registration_number'], str):
             vals['trade_in_registration_number'] = vals['trade_in_registration_number'].strip().upper() or False
         if not self.env.context.get('skip_state_lock'):

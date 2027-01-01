@@ -2051,4 +2051,78 @@
             </div>
         </field>
     </record>
+
+    <record id="mail_template_quotation_expired_customer_attempt" model="mail.template">
+        <field name="name">Automobile: Customer Tried to Approve Expired Quotation</field>
+        <field name="model_id" ref="sale.model_sale_order"/>
+        <field name="subject">Action Required: Customer Tried to Approve Expired Quotation {{ object.name }}</field>
+        <field name="email_from">{{ (object.company_id.email_formatted or user.email_formatted or '') }}</field>
+        <field name="partner_to">{{ object._get_automobile_salesperson().partner_id.id }}</field>
+        <field name="auto_delete" eval="True"/>
+        <field name="body_html" type="html">
+            <div style="margin: 0px; padding: 0px; font-family: Arial, Helvetica, sans-serif; font-size: 14px; color: #222;">
+                <p>Hello <t t-out="object._get_automobile_salesperson().name or 'Salesperson'"/>,</p>
+                <p>
+                    Customer <strong t-out="object.partner_id.display_name or '-'"/> tried to approve Sales Quotation
+                    <strong t-out="object.name"/>, which expired on
+                    <strong t-out="object.validity_date or '-'"/>.
+                </p>
+                <ul>
+                    <li><strong>Quotation:</strong> <t t-out="object.name"/></li>
+                    <li><strong>Customer:</strong> <t t-out="object.partner_id.display_name or '-'"/></li>
+                    <li t-if="object.partner_id.phone"><strong>Phone:</strong> <t t-out="object.partner_id.phone"/></li>
+                    <li t-if="object.partner_id.email"><strong>Email:</strong> <t t-out="object.partner_id.email"/></li>
+                    <li t-if="object.vehicle_product_id or object.fleet_model_id">
+                        <strong>Vehicle:</strong>
+                        <t t-out="object.vehicle_product_id.display_name or object.fleet_model_id.display_name"/>
+                    </li>
+                    <li><strong>Expired On:</strong> <t t-out="object.validity_date or '-'"/></li>
+                </ul>
+                <p>Please call the customer to create a new quotation. A Call activity has been scheduled on this record in Odoo.</p>
+                <p>Best regards,
+                    <br/>
+                    <t t-out="object.company_id.name or 'Dealership'"/>
+                </p>
+            </div>
+        </field>
+    </record>
+
+    <record id="mail_template_crm_lead_overdue_deadline_salesperson" model="mail.template">
+        <field name="name">Automobile: CRM Lead Overdue Deadline Follow-Up (Salesperson)</field>
+        <field name="model_id" ref="crm.model_crm_lead"/>
+        <field name="subject">Follow-Up Required: Call Customer for Overdue Opportunity {{ object.name }}</field>
+        <field name="email_from">{{ (object.company_id.email_formatted or user.email_formatted or '') }}</field>
+        <field name="partner_to">{{ object._get_responsible_salesperson().partner_id.id }}</field>
+        <field name="auto_delete" eval="True"/>
+        <field name="body_html" type="html">
+            <div style="margin: 0px; padding: 0px; font-family: Arial, Helvetica, sans-serif; font-size: 14px; color: #222;">
+                <p>Hello <t t-out="object._get_responsible_salesperson().name or 'Salesperson'"/>,</p>
+                <p>
+                    The Expected Closing Date (<strong t-out="object.date_deadline or '-'"/>) for opportunity
+                    <strong t-out="object.name"/> has passed, and it is still neither <strong>Won</strong> nor <strong>Lost</strong>.
+                    Please call the customer to follow up.
+                </p>
+                <ul>
+                    <li><strong>Opportunity:</strong> <t t-out="object.name"/></li>
+                    <li><strong>Customer:</strong> <t t-out="object.partner_id.display_name or object.contact_name or object.partner_name or '-'"/></li>
+                    <li t-if="object.phone or object.partner_id.phone">
+                        <strong>Phone:</strong> <t t-out="object.phone or object.partner_id.phone"/>
+                    </li>
+                    <li t-if="object.email_from or object.partner_id.email">
+                        <strong>Email:</strong> <t t-out="object.email_from or object.partner_id.email"/>
+                    </li>
+                    <li t-if="object.fleet_model_id or object.parent_fleet_model_id">
+                        <strong>Interested Vehicle:</strong>
+                        <t t-out="object.fleet_model_id.display_name or object.parent_fleet_model_id.display_name"/>
+                    </li>
+                    <li><strong>Expected Closing Date:</strong> <t t-out="object.date_deadline or '-'"/></li>
+                </ul>
+                <p>Please call the customer and update the opportunity status in Odoo.</p>
+                <p>Best regards,
+                    <br/>
+                    <t t-out="object.company_id.name or 'Dealership'"/>
+                </p>
+            </div>
+        </field>
+    </record>
 </odoo>

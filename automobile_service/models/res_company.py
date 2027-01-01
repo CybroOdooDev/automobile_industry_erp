@@ -38,3 +38,8 @@ class ResCompany(models.Model):
         default=7,
         help='Number of days before a free service Planned Date to send the reminder and self-scheduling email to the customer.',
     )
+    service_max_concurrent_cars = fields.Integer(
+        string='Max Concurrent Cars at a Time',
+        default=1,
+        help='Maximum number of overlapping scheduled/reached service appointments allowed at the same time per company.',
+    )

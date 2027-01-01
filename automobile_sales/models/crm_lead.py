@@ -14,15 +14,6 @@ _WON_LEAD_ALLOWED_WRITE_FIELDS = frozenset({
     'test_drive_ids',
 })
 
-_WON_LEAD_STAGE_CHANGE_FIELDS = frozenset({
-    'stage_id',
-    'probability',
-    'automated_probability',
-    'date_last_stage_update',
-    'date_closed',
-    'active',
-})
-
 
 class CrmLead(models.Model):
     """Automobile dealership extensions for crm.lead."""
@@ -91,6 +82,24 @@ class CrmLead(models.Model):
         compute='_compute_is_won_locked',
         help='True once the inquiry is Won with an active Job Card or Sales Order, preventing further vehicle/customer edits on the lead.',
     )
+    vehicle_stock_qty = fields.Float(
+        string='Available Showroom Stock',
+        compute='_compute_vehicle_stock_availability',
+        compute_sudo=True,
+        help='Unreserved on-hand showroom stock quantity for the selected Interested Vehicle Variant.',
+    )
+    is_vehicle_out_of_stock = fields.Boolean(
+        string='Vehicle Out of Stock',
+        compute='_compute_vehicle_stock_availability',
+        compute_sudo=True,
+        help='True when the selected Interested Vehicle Variant currently has no unreserved stock available.',
+    )
+    deadline_followup_email_sent = fields.Boolean(
+        string='Overdue Deadline Email Sent',
+        copy=False,
+        readonly=True,
+        help='True once the overdue Expected Closing Date follow-up email has been sent to the salesperson.',
+    )
 
     @api.model
     def _build_automobile_lead_name(self, partner=False, partner_name='', contact_name='', parent_model=False, child_model=False):
@@ -158,6 +167,16 @@ class CrmLead(models.Model):
         self._check_vehicle_required_before_won()
         return super().action_set_won()
 
+    def action_set_lost(self, **additional_values):
+        """Prevent Won opportunities from being marked as Lost."""
+        if not self.env.su and not self.env.context.get('skip_won_lock'):
+            won_leads = self.filtered(lambda l: l.won_status == 'won' or (l.stage_id and l.stage_id.is_won))
+            if won_leads:
+                raise UserError(_(
+                    'Won opportunities cannot be moved back to another stage or marked as Lost.'
+                ))
+        return super().action_set_lost(**additional_values)
+
     def _compute_test_drive_count(self):
         """Compute test drive count."""
         for lead in self:
@@ -183,9 +202,106 @@ class CrmLead(models.Model):
                 lead.fleet_model_id = False
                 lead.vehicle_product_id = False
 
+    def _get_interested_vehicle_stock_qty(self):
+        """Return available unreserved showroom stock quantity for this lead's Interested Vehicle Variant."""
+        self.ensure_one()
+        if not self.fleet_model_id and not self.vehicle_product_id:
+            return 0.0
+        comp = self.company_id or self.env.company
+        product = self.vehicle_product_id or (
+            self.fleet_model_id.product_id or self.fleet_model_id.product_variant_ids[:1]
+            if self.fleet_model_id
+            else False
+        )
+        FleetVehicle = self.env['fleet.vehicle'].sudo()
+        StockQuant = self.env['stock.quant'].sudo()
+        showroom_state = self.env.ref('automobile_sales.fleet_vehicle_state_showroom_stock', raise_if_not_found=False)
+
+        veh_domain = [
+            ('active', '=', True),
+            ('vehicle_role', '=', 'showroom_stock'),
+            ('sale_order_id', '=', False),
+            ('company_id', 'in', [comp.id, False]),
+        ]
+        if showroom_state:
+            veh_domain.append(('state_id', '=', showroom_state.id))
+        if self.fleet_model_id and product:
+            veh_domain.extend(['|', ('product_id', '=', product.id), ('model_id', '=', self.fleet_model_id.id)])
+        elif product:
+            veh_domain.append(('product_id', '=', product.id))
+        elif self.fleet_model_id:
+            veh_domain.append(('model_id', '=', self.fleet_model_id.id))
+
+        candidates = FleetVehicle.search(veh_domain)
+        if candidates:
+            failed_return_ids = set(
+                self.env['automobile.pdi'].sudo().search([
+                    ('state', '=', 'failed'),
+                    ('failure_disposition', '=', 'vendor_return'),
+                    ('fleet_vehicle_id', 'in', candidates.ids),
+                ]).mapped('fleet_vehicle_id').ids
+            )
+            eligible_count = 0.0
+            for veh in candidates:
+                if veh.id in failed_return_ids:
+                    continue
+                if veh.lot_id and veh.product_id and veh.product_id.tracking in ('serial', 'lot'):
+                    quants = StockQuant.search([
+                        ('product_id', '=', veh.product_id.id),
+                        ('lot_id', '=', veh.lot_id.id),
+                        ('location_id.usage', '=', 'internal'),
+                        ('company_id', 'in', [comp.id, False]),
+                    ])
+                    if sum(max(q.quantity - q.reserved_quantity, 0.0) for q in quants) < 1.0:
+                        continue
+                eligible_count += 1.0
+            return eligible_count
+
+        if product:
+            unavailable_lot_ids = set(
+                FleetVehicle.search([
+                    ('product_id', '=', product.id),
+                    ('lot_id', '!=', False),
+                    '|',
+                    ('sale_order_id', '!=', False),
+                    ('vehicle_role', '!=', 'showroom_stock'),
+                ]).mapped('lot_id').ids
+            )
+            failed_return_lot_ids = set(
+                self.env['automobile.pdi'].sudo().search([
+                    ('state', '=', 'failed'),
+                    ('failure_disposition', '=', 'vendor_return'),
+                    ('fleet_vehicle_id.product_id', '=', product.id),
+                    ('fleet_vehicle_id.lot_id', '!=', False),
+                ]).mapped('fleet_vehicle_id.lot_id').ids
+            )
+            blocked_lot_ids = unavailable_lot_ids | failed_return_lot_ids
+            quant_domain = [
+                ('product_id', '=', product.id),
+                ('location_id.usage', '=', 'internal'),
+                ('company_id', 'in', [comp.id, False]),
+            ]
+            if blocked_lot_ids:
+                quant_domain.append(('lot_id', 'not in', list(blocked_lot_ids)))
+            quants = StockQuant.search(quant_domain)
+            return sum(max(q.quantity - q.reserved_quantity, 0.0) for q in quants)
+        return 0.0
+
+    @api.depends('fleet_model_id', 'vehicle_product_id', 'company_id')
+    def _compute_vehicle_stock_availability(self):
+        """Compute available stock quantity and out-of-stock warning flag for the selected vehicle variant."""
+        for lead in self:
+            if not lead.fleet_model_id:
+                lead.vehicle_stock_qty = 0.0
+                lead.is_vehicle_out_of_stock = False
+                continue
+            qty = lead._get_interested_vehicle_stock_qty()
+            lead.vehicle_stock_qty = qty
+            lead.is_vehicle_out_of_stock = qty < 1.0
+
     @api.onchange('fleet_model_id')
     def _onchange_fleet_model_id_variant(self):
-        """Update dependent fields when fleet model id variant changes."""
+        """Update dependent fields and stock warning flag when Interested Vehicle Variant changes."""
         for lead in self:
             if lead.fleet_model_id:
                 if lead.fleet_model_id.parent_model:
@@ -196,8 +312,13 @@ class CrmLead(models.Model):
                     variants = lead.fleet_model_id.product_variant_ids
                     if lead.vehicle_product_id not in variants:
                         lead.vehicle_product_id = variants[:1] if len(variants) == 1 else False
+                avail_qty = lead._get_interested_vehicle_stock_qty()
+                lead.vehicle_stock_qty = avail_qty
+                lead.is_vehicle_out_of_stock = avail_qty < 1.0
             else:
                 lead.vehicle_product_id = False
+                lead.vehicle_stock_qty = 0.0
+                lead.is_vehicle_out_of_stock = False
 
     def _resolve_vehicle_product(self):
         """Internal helper to resolve vehicle product."""
@@ -286,16 +407,24 @@ class CrmLead(models.Model):
     def write(self, vals):
         """Update records while enforcing dealership workflow locks and syncs."""
         if not self.env.su and not self.env.context.get('skip_won_lock'):
-            allowed_fields = _WON_LEAD_ALLOWED_WRITE_FIELDS
-            if 'stage_id' in vals:
-                allowed_fields = allowed_fields | _WON_LEAD_STAGE_CHANGE_FIELDS
-            if set(vals) - allowed_fields:
-                won_leads = self.filtered(lambda l: l.won_status == 'won')
-                if won_leads:
+            won_leads = self.filtered(lambda l: l.won_status == 'won' or (l.stage_id and l.stage_id.is_won))
+            if won_leads:
+                if 'stage_id' in vals and any(l.stage_id.id != vals['stage_id'] for l in won_leads):
+                    raise UserError(_(
+                        'Won opportunities cannot be moved back to another stage.'
+                    ))
+                checked_fields = set(vals) - _WON_LEAD_ALLOWED_WRITE_FIELDS
+                if 'stage_id' in checked_fields and all(l.stage_id.id == vals['stage_id'] for l in won_leads):
+                    checked_fields.discard('stage_id')
+                if checked_fields:
                     raise UserError(_(
                         'Won inquiries are read-only and cannot be modified. Please manage further updates on the linked Job Card.'
                     ))
         vals = dict(vals)
+        if 'date_deadline' in vals and 'deadline_followup_email_sent' not in vals:
+            new_deadline = fields.Date.to_date(vals['date_deadline']) if vals['date_deadline'] else False
+            if not new_deadline or new_deadline >= fields.Date.context_today(self):
+                vals['deadline_followup_email_sent'] = False
         partial_product_leads = self.env['crm.lead']
         partial_product_id = False
         if 'fleet_model_id' in vals:
@@ -322,6 +451,57 @@ class CrmLead(models.Model):
         if vals.get('stage_id') and self.env['crm.stage'].browse(vals['stage_id']).is_won:
             self._check_vehicle_required_before_won()
         return res
+
+    def _get_responsible_salesperson(self):
+        """Return the assigned salesperson (or creator) responsible for following up on this lead."""
+        self.ensure_one()
+        return self.user_id or self.create_uid or self.env['res.users']
+
+    @api.model
+    def _cron_notify_overdue_deadline_leads(self):
+        """Daily cron: email salesperson to call the customer when Expected Closing Date passed and lead is still neither Won nor Lost."""
+        today = fields.Date.context_today(self)
+        template = self.env.ref(
+            'automobile_sales.mail_template_crm_lead_overdue_deadline_salesperson',
+            raise_if_not_found=False,
+        )
+        overdue_leads = self.sudo().search([
+            ('active', '=', True),
+            ('won_status', '=', 'pending'),
+            ('date_deadline', '!=', False),
+            ('date_deadline', '<', today),
+            ('deadline_followup_email_sent', '=', False),
+        ])
+        for lead in overdue_leads:
+            salesperson = lead._get_responsible_salesperson()
+            if not salesperson:
+                continue
+            recipient_partner = salesperson.partner_id
+            target_email = salesperson.email or (recipient_partner.email if recipient_partner else False)
+            if not target_email:
+                continue
+            company = lead.company_id or self.env.company
+            if template:
+                company._send_automobile_mail(
+                    template,
+                    lead.id,
+                    recipient_partner=recipient_partner if (recipient_partner and recipient_partner.email) else None,
+                    email_to=None if (recipient_partner and recipient_partner.email) else target_email,
+                    sender_user=salesperson,
+                    force_send=False,
+                )
+            lead.sudo().with_context(skip_won_lock=True).write({
+                'deadline_followup_email_sent': True,
+            })
+            lead.sudo().message_post(
+                body=_(
+                    'Expected Closing Date (%s) has passed and this opportunity is still neither Won nor Lost. '
+                    'Follow-up email sent to salesperson %s to call the customer.',
+                    fields.Date.to_string(lead.date_deadline),
+                    salesperson.name,
+                )
+            )
+        return True
 
     def action_schedule_test_drive(self):
         """Execute workflow action: schedule test drive."""

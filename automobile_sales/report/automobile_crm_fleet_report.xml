@@ -265,12 +265,18 @@
                     </div>
                 </div>
 
-                <div class="mt-3" t-if="doc.airbag_type_ids or doc.safety_feature_ids or doc.fuel_capacity or doc.airbag_count">
+                <div class="mt-3" t-if="doc.airbag_type_ids or doc.safety_feature_ids or doc.fuel_capacity or doc.battery_capacity or doc.airbag_count">
                     <h5 class="border-bottom pb-1 mb-2">Equipment &amp; Safety</h5>
                     <table class="table table-sm table-bordered mb-0">
                         <tr>
-                            <th style="width: 28%; background-color: #f8f9fa;">Fuel / Battery Capacity</th>
-                            <td><span t-out="doc.fuel_capacity or '-'"/></td>
+                            <th style="width: 28%; background-color: #f8f9fa;">
+                                <t t-if="doc.fuel_type == 'electric'">Battery Capacity (kWh)</t>
+                                <t t-else="">Fuel Capacity (L)</t>
+                            </th>
+                            <td>
+                                <span t-if="doc.fuel_type == 'electric'" t-out="doc.battery_capacity or '-'"/>
+                                <span t-else="" t-out="doc.fuel_capacity or '-'"/>
+                            </td>
                             <th style="width: 24%; background-color: #f8f9fa;">Airbags</th>
                             <td><span t-out="doc.airbag_count or 0"/></td>
                         </tr>
@@ -293,7 +299,7 @@
                     </table>
                 </div>
 
-                <t t-set="model_vendors" t-value="doc.model_id.vendor_line_ids.sudo().filtered(lambda v: not v.company_id or v.company_id in env.companies) if doc.model_id else []"/>
+                <t t-set="model_vendors" t-value="doc.model_id.seller_ids.sudo().filtered(lambda v: not v.company_id or v.company_id in env.companies) if doc.model_id else []"/>
                 <div class="mt-3" t-if="model_vendors">
                     <h5 class="border-bottom pb-1 mb-2">Model Vendors &amp; Purchase Prices</h5>
                     <table class="table table-sm table-bordered">
@@ -308,7 +314,7 @@
                         <tbody>
                             <tr t-foreach="model_vendors" t-as="vline">
                                 <td><strong t-out="vline.partner_id.display_name or '-'"/></td>
-                                <td class="text-end"><span t-field="vline.cost_price" t-options='{"widget": "monetary", "display_currency": vline.currency_id}'/></td>
+                                <td class="text-end"><span t-field="vline.price" t-options='{"widget": "monetary", "display_currency": vline.currency_id}'/></td>
                                 <td class="text-end"><span t-out="'%.2f' % (vline.min_qty or 0.0)"/></td>
                                 <td class="text-end"><span t-out="vline.delay or 0"/></td>
                             </tr>
@@ -448,8 +454,14 @@
                                 <td><span t-out="doc.color or '-'"/></td>
                             </tr>
                             <tr>
-                                <td class="text-muted">Fuel / Battery Capacity</td>
-                                <td><span t-out="doc.fuel_capacity or '-'"/></td>
+                                <td class="text-muted">
+                                    <t t-if="doc.default_fuel_type == 'electric'">Battery Capacity (kWh)</t>
+                                    <t t-else="">Fuel Capacity (L)</t>
+                                </td>
+                                <td>
+                                    <span t-if="doc.default_fuel_type == 'electric'" t-out="doc.battery_capacity or '-'"/>
+                                    <span t-else="" t-out="doc.fuel_capacity or '-'"/>
+                                </td>
                             </tr>
                             <tr>
                                 <td class="text-muted">Airbags</td>
@@ -457,28 +469,6 @@
                             </tr>
                         </table>
                     </div>
-                </div>
-
-                <div class="mt-3" t-if="doc.attribute_line_ids">
-                    <h5 class="border-bottom pb-1 mb-2">Variant Configuration Options</h5>
-                    <table class="table table-sm table-bordered">
-                        <thead>
-                            <tr style="background-color: #f8f9fa;">
-                                <th style="width: 30%;">Attribute</th>
-                                <th>Available Values</th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            <tr t-foreach="doc.attribute_line_ids" t-as="attr_line">
-                                <td><strong t-out="attr_line.attribute_id.name"/></td>
-                                <td>
-                                    <span t-foreach="attr_line.value_ids" t-as="val">
-                                        <span t-out="val.name"/><t t-if="not val_last">, </t>
-                                    </span>
-                                </td>
-                            </tr>
-                        </tbody>
-                    </table>
                 </div>
 
                 <div class="mt-3" t-if="doc.safety_feature_ids or doc.airbag_type_ids">
@@ -546,7 +536,7 @@
                     </table>
                 </div>
 
-                <t t-set="vendor_lines" t-value="doc.vendor_line_ids.sudo().filtered(lambda v: not v.company_id or v.company_id in env.companies)"/>
+                <t t-set="vendor_lines" t-value="doc.seller_ids.sudo().filtered(lambda v: not v.company_id or v.company_id in env.companies)"/>
                 <div class="mt-3" t-if="doc.parent_model or vendor_lines">
                     <h5 class="border-bottom pb-1 mb-2">Vendors &amp; Purchase Prices</h5>
                     <table class="table table-sm table-bordered">
@@ -562,7 +552,7 @@
                             <t t-if="vendor_lines">
                                 <tr t-foreach="vendor_lines" t-as="vline">
                                     <td><strong t-out="vline.partner_id.display_name or '-'"/></td>
-                                    <td class="text-end"><span t-field="vline.cost_price" t-options='{"widget": "monetary", "display_currency": vline.currency_id}'/></td>
+                                    <td class="text-end"><span t-field="vline.price" t-options='{"widget": "monetary", "display_currency": vline.currency_id}'/></td>
                                     <td class="text-end"><span t-out="'%.2f' % (vline.min_qty or 0.0)"/></td>
                                     <td class="text-end"><span t-out="vline.delay or 0"/></td>
                                 </tr>

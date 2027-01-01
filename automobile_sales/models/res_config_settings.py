@@ -61,4 +61,8 @@ class ResConfigSettings(models.TransientModel):
                 product = company._get_automobile_service_product(service_key)
                 if product:
                     vals[field_name] = product.id
+        if 'automobile_hsrp_product_id' in fields_list and not vals.get('automobile_hsrp_product_id'):
+            hsrp_product = company._get_automobile_hsrp_product()
+            if hsrp_product:
+                vals['automobile_hsrp_product_id'] = hsrp_product.id
         return vals

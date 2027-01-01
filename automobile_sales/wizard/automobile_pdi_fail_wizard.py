@@ -65,6 +65,15 @@ class AutomobilePdiFailWizard(models.TransientModel):
         default=lambda self: fields.Datetime.now() + timedelta(days=1),
         help='Target completion date and time for the scheduled Re-PDI inspection.',
     )
+    re_pdi_checklist_mode = fields.Selection(
+        selection=[
+            ('failed_only', 'Failed Checklist Items Only'),
+            ('all_items', 'All Checklist Items'),
+        ],
+        string='Re-PDI Checklist Items',
+        default='failed_only',
+        help='Choose whether the follow-up Re-PDI copies only failed checklist items or all checklist items.',
+    )
 
     source_picking_id = fields.Many2one(
         'stock.picking',
@@ -158,6 +167,8 @@ class AutomobilePdiFailWizard(models.TransientModel):
                 raise UserError(_('Please select an Inspection Employee for the Re-PDI attempt.'))
             if not self.re_pdi_deadline:
                 raise UserError(_('Please set a New Inspection Deadline for the Re-PDI attempt.'))
+            if self.re_pdi_deadline <= fields.Datetime.now() and not self.env.user.has_group('base.group_system'):
+                raise UserError(_('New Inspection Deadline must be in the future.'))
         self.pdi_id._apply_failure_disposition(
             disposition=self.disposition,
             reason=reason,
@@ -167,5 +178,6 @@ class AutomobilePdiFailWizard(models.TransientModel):
             vendor=self.vendor_id,
             re_pdi_user=re_pdi_user,
             re_pdi_deadline=self.re_pdi_deadline,
+            re_pdi_checklist_mode=self.re_pdi_checklist_mode or 'failed_only',
         )
         return {'type': 'ir.actions.act_window_close'}

@@ -129,6 +129,12 @@ class AutomobilePdi(models.Model):
         readonly=True,
         tracking=True,
     )
+    deadline_reminder_sent = fields.Boolean(
+        string='Overdue Deadline Reminder Sent',
+        copy=False,
+        readonly=True,
+        tracking=True,
+    )
     state = fields.Selection(
         selection=[
             ('draft', 'Draft'),
@@ -837,6 +843,8 @@ class AutomobilePdi(models.Model):
                     Command.create({'sequence': t.sequence, 'name': t.name, 'status': 'pending'})
                     for t in Templates
                 ]
+            if vals.get('inspection_deadline'):
+                self._validate_future_inspection_deadline(vals['inspection_deadline'])
         records = super().create(vals_list)
         is_inspector_direct_create = (
             not self.env.su
@@ -881,6 +889,8 @@ class AutomobilePdi(models.Model):
                         'Create a Re-PDI attempt if reassignment is required.',
                         ', '.join(notified_locked.mapped('name')),
                     ))
+                if vals.get('inspection_deadline'):
+                    self._validate_future_inspection_deadline(vals['inspection_deadline'])
         check_rel_links = ('previous_pdi_ids' in vals or 'followup_pdi_ids' in vals) and not self.env.su
         old_prev = {rec.id: set(rec.sudo().previous_pdi_ids.ids) for rec in self} if check_rel_links else {}
         old_follow = {rec.id: set(rec.sudo().followup_pdi_ids.ids) for rec in self} if check_rel_links else {}
@@ -921,6 +931,67 @@ class AutomobilePdi(models.Model):
                     rec.name,
                 ))
 
+    @api.onchange('inspection_deadline')
+    def _onchange_inspection_deadline(self):
+        """Warn when Inspection Deadline is set in the past."""
+        if (
+            self.inspection_deadline
+            and self.inspection_deadline <= fields.Datetime.now()
+            and not self.env.user.has_group('base.group_system')
+        ):
+            return {
+                'warning': {
+                    'title': _('Invalid Inspection Deadline'),
+                    'message': _('Inspection Deadline cannot be in the past. Please choose a future date and time.'),
+                }
+            }
+
+    def _validate_future_inspection_deadline(self, deadline):
+        """Ensure Inspection Deadline is in the future for non-system users."""
+        if (
+            deadline
+            and not self.env.su
+            and not self.env.context.get('skip_state_lock')
+            and not self.env.user.has_group('base.group_system')
+        ):
+            if fields.Datetime.to_datetime(deadline) <= fields.Datetime.now():
+                raise ValidationError(_('Inspection Deadline must be in the future.'))
+
+    @api.model
+    def _cron_check_overdue_pdi_deadlines(self):
+        """Schedule follow-up call activities and chatter reminders for overdue PDIs."""
+        now = fields.Datetime.now()
+        overdue_pdis = self.sudo().search([
+            ('state', 'in', ('assigned', 'in_progress')),
+            ('inspection_deadline', '!=', False),
+            ('inspection_deadline', '<', now),
+            ('deadline_reminder_sent', '=', False),
+        ])
+        for rec in overdue_pdis:
+            inspector = rec.inspector_id or rec._resolve_default_inspector()
+            if inspector:
+                rec.sudo().activity_schedule(
+                    act_type_xmlid='mail.mail_activity_data_call',
+                    date_deadline=fields.Date.context_today(rec),
+                    summary=_('Overdue PDI Follow-up: %s', rec.name),
+                    note=_(
+                        'PDI %s passed its inspection deadline (%s) without submission. '
+                        'Please follow up with %s.',
+                        rec.name,
+                        rec.inspection_deadline,
+                        rec.quality_user_id.display_name or '-',
+                    ),
+                    user_id=inspector.id,
+                )
+            rec.sudo().message_post(body=_(
+                'Overdue PDI reminder: Inspection deadline (%s) passed without submission. '
+                'Follow-up Call activity scheduled for Quality Inspector %s.',
+                rec.inspection_deadline,
+                inspector.display_name if inspector else '-',
+            ))
+            rec.with_context(skip_state_lock=True).sudo().write({'deadline_reminder_sent': True})
+        return True
+
     def action_assign_quality_employee(self):
         """Execute workflow action: assign quality employee."""
         if not self.env.user.has_group('automobile_sales.group_quality_inspector'):
@@ -932,6 +1003,7 @@ class AutomobilePdi(models.Model):
                 raise UserError(_('Please select an Assigned Inspection Employee on PDI %s before notifying.', rec.name))
             if not rec.inspection_deadline:
                 raise UserError(_('Please set an Inspection Deadline before assigning & notifying the employee on PDI %s.', rec.name))
+            rec._validate_future_inspection_deadline(rec.inspection_deadline)
             rec.sudo().activity_feedback(['mail.mail_activity_data_todo'])
             rec.with_context(skip_state_lock=True).write({
                 'state': 'assigned',
@@ -1011,6 +1083,7 @@ class AutomobilePdi(models.Model):
             rec.with_context(skip_state_lock=True).write({
                 'state': 'submitted',
             })
+            rec.sudo().activity_feedback(['mail.mail_activity_data_call'])
             rec.message_post(body=_('PDI submitted by Quality Team (%s) for Quality Inspector review.', self.env.user.name))
         return True
 
@@ -1031,32 +1104,6 @@ class AutomobilePdi(models.Model):
                     'PDI inspection result email sent to %s (%s).',
                     rec.partner_id.display_name,
                     rec.partner_id.email,
-                ))
-
-    def _ensure_rto_record(self):
-        """Ensure rto record exists and is synchronized."""
-        Rto = self.env['automobile.rto.registration'].sudo()
-        for rec in self:
-            order = rec.sale_order_id
-            if not order:
-                continue
-            if order.rto_id:
-                if not order.rto_id.rto_ready_email_sent and rec.is_delivery_vehicle_in_stock:
-                    order.rto_id.sudo()._send_customer_rto_ready_email()
-                continue
-            vehicle = order.sudo()._assign_or_create_fleet_unit()
-            rto = Rto.create(order.sudo()._prepare_rto_vals(vehicle=vehicle))
-            order.sudo().write({'rto_id': rto.id})
-            order.sudo().message_post(body=_(
-                'PDI Checklist (%s) passed.  RTO Registration (%s) created.',
-                rec.name,
-                rto.name,
-            ))
-            if rec.picking_id:
-                rec.picking_id.sudo().message_post(body=_(
-                    'PDI Checklist (%s) passed. RTO Registration (%s) created.',
-                    rec.name,
-                    rto.name,
                 ))
 
     def _finalize_pass_pdi(self, override_reason=False):
@@ -1401,6 +1448,7 @@ class AutomobilePdi(models.Model):
         re_pdi_deadline=False,
         auto_assign=False,
         picking=False,
+        re_pdi_checklist_mode='all_items',
     ):
         """Internal helper to create followup pdi."""
         self.ensure_one()
@@ -1409,7 +1457,11 @@ class AutomobilePdi(models.Model):
         target_picking = picking or self.picking_id
         prev_chain_ids = (self.sudo().previous_pdi_ids | self).ids
         create_ctx = {'skip_inspector_new_notify': True} if auto_assign else {}
-        new_pdi = self.env['automobile.pdi'].sudo().with_context(**create_ctx).create({
+        if re_pdi_checklist_mode == 'failed_only':
+            source_lines = self.line_ids.filtered(lambda l: l.status == 'failed') or self.line_ids
+        else:
+            source_lines = self.line_ids
+        create_vals = {
             'sale_order_id': order.id if order else False,
             'picking_id': target_picking.id if target_picking else False,
             'company_id': (order.company_id if order else self.company_id).id,
@@ -1426,7 +1478,13 @@ class AutomobilePdi(models.Model):
             'quality_user_id': re_pdi_user.id if re_pdi_user else False,
             'inspection_deadline': re_pdi_deadline or False,
             'employee_notified': False,
-        })
+        }
+        if source_lines:
+            create_vals['line_ids'] = [
+                Command.create({'sequence': l.sequence, 'name': l.name, 'status': 'pending'})
+                for l in source_lines
+            ]
+        new_pdi = self.env['automobile.pdi'].sudo().with_context(**create_ctx).create(create_vals)
         if order:
             order.sudo().write({'pdi_id': new_pdi.id})
         msg = _(
@@ -1704,6 +1762,7 @@ class AutomobilePdi(models.Model):
         vendor=False,
         re_pdi_user=False,
         re_pdi_deadline=False,
+        re_pdi_checklist_mode='all_items',
     ):
         """Internal helper to apply failure disposition."""
         self.ensure_one()
@@ -1824,6 +1883,7 @@ class AutomobilePdi(models.Model):
                 re_pdi_user=re_pdi_user,
                 re_pdi_deadline=re_pdi_deadline,
                 auto_assign=bool(re_pdi_user and re_pdi_deadline),
+                re_pdi_checklist_mode=re_pdi_checklist_mode,
             )
             self.message_post(body=_(
                 'PDI marked FAILED by %s. Disposition: Re-PDI Inspection (%s created%s). Reason: %s',

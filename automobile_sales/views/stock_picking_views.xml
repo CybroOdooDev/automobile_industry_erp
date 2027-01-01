@@ -124,36 +124,7 @@
                     The Sales Order must be <strong>fully paid</strong> by the customer before this delivery can be validated.
                 </div>
             </xpath>
-            <xpath expr="//notebook" position="inside">
-                <field name="has_serial_engine_lines" invisible="1"/>
-                <page string="Chassis &amp; Engine Details"
-                      name="page_serial_engine_details"
-                      invisible="picking_type_code != 'incoming' or not has_serial_engine_lines">
-                    <field name="move_line_ids" nolabel="1" readonly="1">
-                        <list create="false" edit="false" delete="false">
-                            <field name="is_serial_engine_tracked" column_invisible="True"/>
-                            <field name="product_id" readonly="1"/>
-                            <field name="chassis_number"
-                                   string="Chassis No."
-                                   readonly="1"/>
-                            <field name="engine_number"
-                                   string="Engine No."
-                                   readonly="1"/>
-                            <field name="lot_name"
-                                   string="Serial No. (Auto Preview)"
-                                   readonly="1"
-                                   column_invisible="parent.state == 'done'"/>
-                            <field name="lot_id"
-                                   string="Serial Number"
-                                   readonly="1"
-                                   optional="show"/>
-                            <field name="quantity"
-                                   string="Quantity"
-                                   readonly="1"/>
-                        </list>
-                    </field>
-                </page>
-            </xpath>
+
         </field>
     </record>
 
@@ -242,6 +213,7 @@
                        string="Engine No."
                        optional="show"
                        readonly="bool(lot_id) or not is_serial_engine_tracked"/>
+
             </xpath>
         </field>
     </record>
@@ -264,6 +236,15 @@
                        string="Engine No."
                        optional="show"
                        readonly="bool(lot_id) or not is_serial_engine_tracked"/>
+                <field name="fleet_vehicle_id"
+                       string="Fleet Vehicle"
+                       readonly="1"
+                       optional="show"/>
+                <field name="fleet_vehicle_state_id"
+                       string="Vehicle Stage"
+                       widget="badge"
+                       readonly="1"
+                       optional="show"/>
             </xpath>
         </field>
     </record>
@@ -276,6 +257,7 @@
             <xpath expr="//field[@name='lot_id']" position="after">
                 <field name="chassis_number" string="Chassis No." optional="show"/>
                 <field name="engine_number" string="Engine No." optional="show"/>
+                <field name="fleet_vehicle_id" string="Fleet Vehicle" readonly="1" optional="show"/>
             </xpath>
         </field>
     </record>
@@ -289,6 +271,8 @@
                 <field name="is_serial_engine_tracked" invisible="1"/>
                 <field name="chassis_number" invisible="not is_serial_engine_tracked"/>
                 <field name="engine_number" invisible="not is_serial_engine_tracked"/>
+                <field name="fleet_vehicle_id" readonly="1" invisible="not fleet_vehicle_id"/>
+                <field name="fleet_vehicle_state_id" widget="badge" readonly="1" invisible="not fleet_vehicle_id"/>
             </xpath>
         </field>
     </record>
@@ -301,6 +285,17 @@
             <xpath expr="//field[@name='lot_id']" position="after">
                 <field name="chassis_number"/>
                 <field name="engine_number"/>
+            </xpath>
+        </field>
+    </record>
+
+    <record id="stock_picking_kanban_automobile" model="ir.ui.view">
+        <field name="name">stock.picking.kanban.inherit.automobile.sales</field>
+        <field name="model">stock.picking</field>
+        <field name="inherit_id" ref="stock.stock_picking_kanban"/>
+        <field name="arch" type="xml">
+            <xpath expr="//kanban" position="attributes">
+                <attribute name="records_draggable">0</attribute>
             </xpath>
         </field>
     </record>

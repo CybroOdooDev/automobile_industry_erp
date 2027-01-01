@@ -1,6 +1,7 @@
 # -*- coding: utf-8 -*-
 
 import base64
+from datetime import timedelta
 import re
 
 from odoo import Command, fields
@@ -56,6 +57,7 @@ class TestAutomobileDealershipWorkflow(TransactionCase):
             'vehicle_type': 'car',
             'default_fuel_type': 'gasoline',
             'transmission': 'automatic',
+            'base_list_price': 1450000.0,
         })
         cls.demo_car = cls.env['fleet.vehicle'].create({
             'model_id': cls.model_city.id,
@@ -560,6 +562,7 @@ class TestAutomobileDealershipWorkflow(TransactionCase):
             'model_year': '2026',
             'default_fuel_type': 'gasoline',
             'color': 'Marsh Grey',
+            'base_list_price': 215000.0,
         })
 
         # Lead without vehicle/variant cannot be marked Won (via action_set_won or stage_id change)
@@ -1434,7 +1437,7 @@ class TestAutomobileDealershipWorkflow(TransactionCase):
         with self.assertRaises(UserError):
             lead.with_user(self.user_sales).action_sale_quotations_new()
 
-        # Marking Lead as Won locks fields but does NOT auto-create Job Card; stage & test drives remain allowed
+        # Marking Lead as Won locks fields AND stage transitions (cannot move back to any other stage)
         initial_stage = lead.stage_id
         won_stage = self.env['crm.stage'].search([('is_won', '=', True)], limit=1)
         lead.with_user(self.user_sales).action_set_won()
@@ -1442,7 +1445,7 @@ class TestAutomobileDealershipWorkflow(TransactionCase):
         self.assertTrue(lead.is_won_locked)
         self.assertFalse(lead.job_card_id)
 
-        # Won Lead fields are read-only, while test drives and stage changes remain allowed
+        # Won Lead fields are read-only, while test drives remain allowed
         with self.assertRaises(UserError):
             lead.with_user(self.user_sales).write({'customer_budget': 1700000.0})
         with self.assertRaises(UserError):
@@ -1451,16 +1454,39 @@ class TestAutomobileDealershipWorkflow(TransactionCase):
         self.assertEqual(td_action['res_model'], 'automobile.test.drive')
         self.assertEqual(td_action['context']['default_lead_id'], lead.id)
 
-        # Stage can be changed out of Won and back to Won via stage_id write (persists in Won stage)
-        lead.with_user(self.user_sales).write({'stage_id': initial_stage.id})
-        self.assertEqual(lead.stage_id, initial_stage)
-        self.assertEqual(lead.won_status, 'pending')
-        self.assertFalse(lead.is_won_locked)
-        lead.with_user(self.user_sales).write({'stage_id': won_stage.id})
+        # Won Lead cannot be moved back to any earlier/other stage or marked Lost
+        with self.assertRaises(UserError):
+            lead.with_user(self.user_sales).write({'stage_id': initial_stage.id})
+        with self.assertRaises(UserError):
+            lead.with_user(self.user_sales_mgr).write({'stage_id': initial_stage.id})
+        with self.assertRaises(UserError):
+            lead.with_user(self.user_sales).action_set_lost()
         self.assertEqual(lead.stage_id, won_stage)
         self.assertEqual(lead.won_status, 'won')
         self.assertTrue(lead.is_won_locked)
         self.assertFalse(lead.job_card_id)
+
+        # Form view locks stage_id statusbar once Won, and Kanban views disable record drag-and-drop
+        crm_form_arch = self.env['crm.lead'].get_view(view_type='form')['arch']
+        self.assertIn("won_status in ('won', 'lost')", crm_form_arch)
+        for model_name in (
+            'crm.lead',
+            'automobile.job.card',
+            'automobile.test.drive',
+            'automobile.trade.in',
+            'automobile.pdi',
+            'automobile.rto.registration',
+            'automobile.insurance.policy',
+            'automobile.fancy.number',
+            'automobile.license.plate',
+            'automobile.vehicle.allotment',
+            'fleet.vehicle',
+            'sale.order',
+            'stock.picking',
+            'repair.order',
+        ):
+            kanban_arch = self.env[model_name].get_view(view_type='kanban')['arch']
+            self.assertIn('records_draggable="0"', kanban_arch, f'{model_name} kanban should disable drag-and-drop')
 
         # Job Card is created explicitly via the Create Job Card button
         jc_action = lead.with_user(self.user_sales).action_create_job_card()
@@ -1589,7 +1615,6 @@ class TestAutomobileDealershipWorkflow(TransactionCase):
         ins_co = self.env['res.partner'].create({'name': 'Default Test Insurer'})
         ins_partner = self.env['automobile.vehicle.insurance'].with_user(self.user_sales_mgr).create({
             'insurance_company_id': ins_co.id,
-            'partnership_rate': 10.0,
             'line_ids': [Command.create({
                 'vehicle_type_id': self.env.ref('automobile_sales.vehicle_type_car').id,
                 'insurance_type': 'bumper_to_bumper',
@@ -1820,53 +1845,6 @@ class TestAutomobileDealershipWorkflow(TransactionCase):
             pdi.unlink()
         with self.assertRaises(UserError):
             rto.unlink()
-
-    def test_04_model_attribute_variant_builder(self):
-        """Inventory Manager configures attributes directly on fleet.vehicle.model and auto-generates product variants."""
-        attr_trim = self.env.ref('automobile_sales.attr_vehicle_trim')
-        attr_trans = self.env.ref('automobile_sales.attr_vehicle_transmission')
-        val_ex = self.env['product.attribute.value'].with_user(self.user_fleet).create({
-            'name': 'EX',
-            'attribute_id': attr_trim.id,
-        })
-        val_sx = self.env['product.attribute.value'].with_user(self.user_fleet).create({
-            'name': 'SX',
-            'attribute_id': attr_trim.id,
-        })
-        val_man = self.env['product.attribute.value'].with_user(self.user_fleet).create({
-            'name': 'Manual',
-            'attribute_id': attr_trans.id,
-        })
-        val_aut = self.env['product.attribute.value'].with_user(self.user_fleet).create({
-            'name': 'Automatic',
-            'attribute_id': attr_trans.id,
-        })
-        brand_k = self.env['fleet.vehicle.model.brand'].with_user(self.user_fleet).create({'name': 'Kia'})
-        seltos = self.env['fleet.vehicle.model'].with_user(self.user_fleet).create({
-            'name': 'Seltos',
-            'brand_id': brand_k.id,
-            'vehicle_type': 'car',
-            'default_fuel_type': 'gasoline',
-            'base_list_price': 1100000.0,
-            'attribute_line_ids': [
-                Command.create({'attribute_id': attr_trim.id, 'value_ids': [Command.set([val_ex.id, val_sx.id])]}),
-                Command.create({'attribute_id': attr_trans.id, 'value_ids': [Command.set([val_man.id, val_aut.id])]}),
-            ],
-        })
-        self.assertEqual(len(seltos.product_variant_ids), 4)
-        self.assertEqual(seltos.product_tmpl_id.list_price, 1100000.0)
-
-        first_variant = seltos.product_variant_ids[:1]
-        first_variant.with_user(self.user_fleet).write({'fleet_catalog_price': 1350000.0})
-        self.assertEqual(first_variant.lst_price, 1350000.0)
-
-        unit = self.env['fleet.vehicle'].with_user(self.user_fleet).create({
-            'model_id': seltos.id,
-            'vehicle_role': 'showroom_stock',
-            'product_id': first_variant.id,
-            'vin_sn': 'VIN-SELTOS-001',
-        })
-        self.assertEqual(unit.product_id, first_variant)
 
     def test_05_pdi_line_audit_override_wizard_and_delivery_ownership(self):
         """PDI records checked_by & checked_date, requires override reason popup on failed checks, emails customer, and gates delivery to Admin/Sales Manager/SO Owner."""
@@ -2499,6 +2477,7 @@ class TestAutomobileDealershipWorkflow(TransactionCase):
             'model_year': year_str,
             'default_fuel_type': 'gasoline',
             'color': 'Pearl White',
+            'base_list_price': 1850000.0,
             'safety_feature_ids': [Command.set([feat_car_only.id])],
         })
         # Parent model does not create a product; child CRM & product name follow Brand / Parent + Variant + Year + (Fuel Type, Color)
@@ -2531,6 +2510,7 @@ class TestAutomobileDealershipWorkflow(TransactionCase):
             'parent_model': parent_bike.id,
             'default_fuel_type': 'gasoline',
             'color': 'Matte Black',
+            'base_list_price': 220000.0,
         })
         veh_bike = self.env['fleet.vehicle'].with_user(self.user_fleet).create({
             'model_id': child_bike.id,
@@ -2564,6 +2544,7 @@ class TestAutomobileDealershipWorkflow(TransactionCase):
             'parent_model': parent_car.id,
             'default_fuel_type': 'diesel',
             'color': 'Silver',
+            'base_list_price': 1400000.0,
         })
         v_reg = self.env['fleet.vehicle'].create({'model_id': child_car.id, 'state_id': state_reg.id, 'vehicle_role': 'customer_sold'})
         v_res = self.env['fleet.vehicle'].create({'model_id': child_car_2.id, 'state_id': state_res.id, 'vehicle_role': 'showroom_stock'})
@@ -2626,6 +2607,28 @@ class TestAutomobileDealershipWorkflow(TransactionCase):
             'color': 'Blue',
             'base_list_price': 2000000.0,
         })
+        self.assertEqual(child_car.category_id, cat_sedan)
+
+        # Child model Ex-Showroom Price must be strictly greater than 0
+        with self.assertRaises(ValidationError):
+            self.env['fleet.vehicle.model'].with_user(self.user_fleet).create({
+                'name': 'Zero Price Trim',
+                'parent_model': parent_car.id,
+                'default_fuel_type': 'gasoline',
+                'base_list_price': 0.0,
+            })
+        with self.assertRaises(ValidationError):
+            child_car.with_user(self.user_fleet).write({'base_list_price': -100.0})
+
+        # Updating category on Parent Model propagates to Child Models
+        cat_suv_car = self.env['fleet.vehicle.model.category'].with_user(self.user_fleet).create({
+            'name': 'Luxury Sedan',
+            'vehicle_type_ids': [Command.set([vtype_car.id])],
+        })
+        parent_car.with_user(self.user_fleet).write({'category_id': cat_suv_car.id})
+        self.assertEqual(child_car.category_id, cat_suv_car)
+        parent_car.with_user(self.user_fleet).write({'category_id': cat_sedan.id})
+        self.assertEqual(child_car.category_id, cat_sedan)
 
         # 2. Vehicle Insurance Partner & Plans (1-yr vs 2-yr min + bike plan)
         partner_icici = self.env['res.partner'].create({'name': 'ICICI Lombard'})
@@ -2636,7 +2639,6 @@ class TestAutomobileDealershipWorkflow(TransactionCase):
             'insurance_company_id': partner_icici.id,
             'agent_id': agent.id,
             'branch_location': 'Kochi MG Road',
-            'partnership_rate': 12.0,
             'line_ids': [
                 Command.create({
                     'vehicle_type_id': vtype_car.id,
@@ -2661,7 +2663,6 @@ class TestAutomobileDealershipWorkflow(TransactionCase):
         ins_hdfc = self.env['automobile.vehicle.insurance'].with_user(self.user_sales_mgr).create({
             'insurance_company_id': partner_hdfc.id,
             'branch_location': 'Ernakulam',
-            'partnership_rate': 8.0,
             'line_ids': [
                 Command.create({
                     'vehicle_type_id': vtype_car.id,
@@ -2798,7 +2799,6 @@ class TestAutomobileDealershipWorkflow(TransactionCase):
         ins_a = self.env['automobile.vehicle.insurance'].with_user(self.user_sales_mgr).create({
             'insurance_company_id': ins_co_a.id,
             'agent_id': agent_a.id,
-            'partnership_rate': 10.0,
             'line_ids': [
                 Command.create({
                     'vehicle_type_id': vtype_car.id,
@@ -2820,7 +2820,6 @@ class TestAutomobileDealershipWorkflow(TransactionCase):
         ins_b = self.env['automobile.vehicle.insurance'].with_user(self.user_sales_mgr).create({
             'insurance_company_id': ins_co_b.id,
             'agent_id': agent_b.id,
-            'partnership_rate': 5.0,
             'line_ids': [
                 Command.create({
                     'vehicle_type_id': vtype_car.id,
@@ -2880,8 +2879,8 @@ class TestAutomobileDealershipWorkflow(TransactionCase):
             order._create_invoices()
         self.assertEqual(policy_1.attempt_number, 1)
         self.assertEqual(policy_1.customer_amount, 20000.0)
-        self.assertEqual(policy_1.commission_amount, 2000.0)
-        self.assertEqual(policy_1.payable_amount, 18000.0)
+        self.assertEqual(policy_1.commission_amount, 0.0)
+        self.assertEqual(policy_1.payable_amount, 20000.0)
         mail_1 = self.env['mail.mail'].sudo().search([
             ('model', '=', 'automobile.insurance.policy'),
             ('res_id', '=', policy_1.id),
@@ -2949,8 +2948,8 @@ class TestAutomobileDealershipWorkflow(TransactionCase):
         self.assertEqual(policy_3.insurance_company_id, ins_co_b)
         self.assertEqual(policy_3.state, 'requested')
         self.assertEqual(policy_3.customer_amount, 80000.0)
-        self.assertEqual(policy_3.commission_amount, 4000.0)
-        self.assertEqual(policy_3.payable_amount, 76000.0)
+        self.assertEqual(policy_3.commission_amount, 0.0)
+        self.assertEqual(policy_3.payable_amount, 80000.0)
 
         # New insurer's agent accepts -> Vendor Bill created -> Issued with document
         policy_3.sudo().action_agent_accept()
@@ -2964,7 +2963,7 @@ class TestAutomobileDealershipWorkflow(TransactionCase):
             policy_3.with_user(self.user_sales_mgr).action_create_vendor_bill()
             self.assertTrue(policy_3.vendor_bill_id)
             self.assertEqual(policy_3.vendor_bill_id.partner_id, ins_co_b)
-            self.assertEqual(policy_3.vendor_bill_id.amount_untaxed, 76000.0)
+            self.assertEqual(policy_3.vendor_bill_id.amount_untaxed, 80000.0)
 
         policy_doc = self.env['ir.attachment'].with_user(self.user_sales).create({
             'name': 'zenith_policy.txt',
@@ -3481,6 +3480,8 @@ class TestAutomobileDealershipWorkflow(TransactionCase):
             'attachment_ids': [Command.link(id_proof_0007.id)],
             'rto_fee_paid': 15500.0,
         })
+        with self.assertRaises(UserError):
+            fancy_rec.with_user(self.user_rto).action_start_auction()
         fancy_rec.with_user(self.user_rto).write({
             'fancy_booking_ref': 'PARI-FANCY-0007',
             'fancy_fee_paid_by': 'dealership',
@@ -4005,6 +4006,7 @@ class TestAutomobileDealershipWorkflow(TransactionCase):
             'parent_model': parent_model.id,
             'default_fuel_type': 'diesel',
             'color': 'Black',
+            'base_list_price': 4800000.0,
         })
         self.assertFalse(child_model_unlinked.product_id)
 
@@ -4112,7 +4114,6 @@ class TestAutomobileDealershipWorkflow(TransactionCase):
         ins_co = self.env['res.partner'].create({'name': 'Steady Insurer', 'email': 'steady@insurer.example.com'})
         ins_rec = self.env['automobile.vehicle.insurance'].with_user(self.user_sales_mgr).create({
             'insurance_company_id': ins_co.id,
-            'partnership_rate': 5.0,
             'line_ids': [
                 Command.create({
                     'vehicle_type_id': vtype_car.id,
@@ -4632,7 +4633,6 @@ class TestAutomobileDealershipWorkflow(TransactionCase):
                 'vehicle_type_id': vtype_car.id,
                 'insurance_type': 'comprehensive',
                 'rate_pct': 3.5,
-                'partnership_rate': 10.0,
             })],
         })
         ins_line = ins_cfg.line_ids[:1]
@@ -4957,7 +4957,6 @@ class TestAutomobileDealershipWorkflow(TransactionCase):
                 'vehicle_type_id': vtype_car.id,
                 'insurance_type': 'comprehensive',
                 'rate_pct': 3.0,
-                'partnership_rate': 10.0,
             })],
         })
         ins_line = ins_cfg.line_ids[:1]
@@ -5424,7 +5423,7 @@ class TestAutomobileDealershipWorkflow(TransactionCase):
         self.assertEqual(veh_direct.product_id.store_by, 'serial_engine')
         self.assertEqual(veh_direct.product_id.tracking, 'serial')
 
-        # 1. Model Vendors page syncs cost_price to product.supplierinfo and model.vendors
+        # 1. Model Vendors page uses product.supplierinfo directly and syncs model.vendors
         vendor_1 = self.env['res.partner'].create({
             'name': 'Skoda Plant Distributors',
             'is_company': True,
@@ -5433,29 +5432,32 @@ class TestAutomobileDealershipWorkflow(TransactionCase):
             'name': 'Alternate Plant Supply',
             'is_company': True,
         })
-        vline_1 = self.env['fleet.vehicle.model.vendor'].create({
-            'model_id': child_m.id,
+        sinfo_1 = self.env['product.supplierinfo'].create({
+            'product_tmpl_id': prod.product_tmpl_id.id,
+            'product_id': prod.id,
             'partner_id': vendor_1.id,
-            'cost_price': 1520000.0,
+            'price': 1520000.0,
             'delay': 5,
         })
-        vline_2 = self.env['fleet.vehicle.model.vendor'].create({
-            'model_id': child_m.id,
+        sinfo_2 = self.env['product.supplierinfo'].create({
+            'product_tmpl_id': prod.product_tmpl_id.id,
+            'product_id': prod.id,
             'partner_id': vendor_2.id,
-            'cost_price': 1560000.0,
+            'price': 1560000.0,
             'delay': 7,
         })
-        self.assertEqual(vline_1.supplierinfo_id.product_tmpl_id, prod.product_tmpl_id)
-        self.assertEqual(vline_1.supplierinfo_id.price, 1520000.0)
+        self.assertIn(sinfo_1, child_m.seller_ids)
+        self.assertEqual(sinfo_1.product_tmpl_id, prod.product_tmpl_id)
+        self.assertEqual(sinfo_1.price, 1520000.0)
         self.assertIn(vendor_1, child_m.vendors)
         self.assertIn(vendor_2, child_m.vendors)
 
-        vline_1.write({'cost_price': 1545000.0})
-        self.assertEqual(vline_1.supplierinfo_id.price, 1545000.0)
+        sinfo_1.write({'price': 1545000.0})
+        self.assertEqual(child_m.seller_ids.filtered(lambda s: s == sinfo_1).price, 1545000.0)
 
-        # Removing vendor line unlinks synced supplierinfo & removes vendor
-        sup_2_id = vline_2.supplierinfo_id.id
-        vline_2.unlink()
+        # Removing supplierinfo line removes vendor from model.vendors
+        sup_2_id = sinfo_2.id
+        sinfo_2.unlink()
         self.assertFalse(self.env['product.supplierinfo'].sudo().browse(sup_2_id).exists())
         self.assertNotIn(vendor_2, child_m.vendors)
 
@@ -5558,10 +5560,11 @@ class TestAutomobileDealershipWorkflow(TransactionCase):
         child_m.invalidate_recordset(['stock_quant_ids', 'qty_available'])
         q2 = child_m.stock_quant_ids.filtered(lambda q: q.lot_id == lot_2)[:1]
         self.assertTrue(q2)
-        self.assertFalse(q2.fleet_vehicle_id)
+        self.assertTrue(q2.fleet_vehicle_id)
+        veh_2 = q2.fleet_vehicle_id
         create_act = q2.action_create_showroom_vehicle()
         self.assertEqual(create_act['res_model'], 'fleet.vehicle')
-        veh_2 = self.env['fleet.vehicle'].browse(create_act['res_id'])
+        self.assertEqual(create_act['res_id'], veh_2.id)
         self.assertTrue(veh_2.exists())
         self.assertEqual(veh_2.lot_id, lot_2)
         self.assertEqual(veh_2.vin_sn, 'CHS-T25-002')
@@ -5572,13 +5575,27 @@ class TestAutomobileDealershipWorkflow(TransactionCase):
 
         # 4. Views contain expected Vendor, On-Hand Stock, and Engine No. elements
         model_arch = self.env['fleet.vehicle.model'].get_view(view_type='form')['arch']
-        self.assertIn('name="vendor_line_ids"', model_arch)
+        self.assertIn('name="seller_ids"', model_arch)
         self.assertIn('name="page_on_hand_stock"', model_arch)
         self.assertIn('name="stock_quant_ids"', model_arch)
         self.assertIn('name="action_create_showroom_vehicle"', model_arch)
         fleet_arch = self.env['fleet.vehicle'].get_view(view_type='form')['arch']
         self.assertIn('name="engine_number"', fleet_arch)
         self.assertIn('name="lot_id"', fleet_arch)
+        self.assertIn('duplicate="0"', fleet_arch)
+
+        # Duplicating a Fleet Vehicle opens a pre-filled form with blank Chassis/Engine No.,
+        # and programmatic copy() succeeds when unique Chassis & Engine numbers are supplied
+        dup_action = veh_2.action_duplicate_vehicle()
+        self.assertEqual(dup_action['res_model'], 'fleet.vehicle')
+        self.assertEqual(dup_action['context']['default_model_id'], veh_2.model_id.id)
+        self.assertEqual(dup_action['context']['default_product_id'], veh_2.product_id.id)
+        self.assertFalse(dup_action['context']['default_vin_sn'])
+        self.assertFalse(dup_action['context']['default_engine_number'])
+        veh_copy = veh_2.copy({'vin_sn': 'CHS-T25-COPY', 'engine_number': 'ENG-T25-COPY'})
+        self.assertEqual(veh_copy.product_id, veh_2.product_id)
+        self.assertEqual(veh_copy.vin_sn, 'CHS-T25-COPY')
+        self.assertEqual(veh_copy.engine_number, 'ENG-T25-COPY')
 
     def test_26_serial_engine_quant_uniqueness_and_not_same(self):
         """Test By Unique Chassis & Engine No. tracking option, stock.quant storage with qty=1, uniqueness, and chassis != engine."""
@@ -5958,7 +5975,7 @@ class TestAutomobileTradeInPortal(HttpCase):
         plan = ins.line_ids[:1]
         brand = self.env['fleet.vehicle.model.brand'].sudo().create({'name': 'PortalInsBrand'})
         parent_m = self.env['fleet.vehicle.model'].sudo().create({'name': 'PortalCar', 'brand_id': brand.id, 'vehicle_type': 'car'})
-        child_m = self.env['fleet.vehicle.model'].sudo().create({'name': 'LX', 'brand_id': brand.id, 'parent_model': parent_m.id, 'vehicle_type': 'car'})
+        child_m = self.env['fleet.vehicle.model'].sudo().create({'name': 'LX', 'brand_id': brand.id, 'parent_model': parent_m.id, 'vehicle_type': 'car', 'base_list_price': 1000000.0})
         fleet_v = self.env['fleet.vehicle'].sudo().create({'model_id': child_m.id, 'vehicle_role': 'showroom_stock'})
         so = self.env['sale.order'].sudo().create({
             'partner_id': self.customer.id,
@@ -6063,6 +6080,7 @@ class TestAutomobileTradeInPortal(HttpCase):
             'vehicle_type': 'car',
             'default_fuel_type': 'electric',
             'color': 'Blue',
+            'base_list_price': 1500000.0,
         })
         demo_v = self.env['fleet.vehicle'].sudo().create({
             'model_id': child_m.id,
@@ -6198,3 +6216,162 @@ class TestAutomobileTradeInPortal(HttpCase):
         order.invalidate_recordset()
         self.assertEqual(order.customer_approval_state, 'accepted')
         self.assertFalse(order.needs_order_change_approval)
+
+    def test_05_quotation_manager_lock_and_expiry_portal_workflow(self):
+        """Test post-manager-approval header field locks, past expiration guard, 2-day reminder cron, auto-cancel, expired portal attempt, and job card linking."""
+        today = fields.Date.context_today(self.env['sale.order'])
+        vtype_car = self.env.ref('automobile_sales.vehicle_type_car')
+        sales_user = self.env['res.users'].with_context(no_reset_password=True).create({
+            'name': 'Portal Expiry Salesperson',
+            'login': 'portal_expiry_sales',
+            'email': 'portal_expiry_sales@example.com',
+            'group_ids': [Command.set([
+                self.env.ref('base.group_user').id,
+                self.env.ref('automobile_sales.group_automobile_salesperson').id,
+            ])],
+        })
+        other_partner = self.env['res.partner'].create({'name': 'Other Customer'})
+        pay_term = self.env['account.payment.term'].create({'name': 'Test 30 Days'})
+        brand = self.env['fleet.vehicle.model.brand'].sudo().create({'name': 'PortalExpBrand'})
+        parent_m = self.env['fleet.vehicle.model'].sudo().create({
+            'name': 'Portal Exp Parent',
+            'brand_id': brand.id,
+            'vehicle_type_model_id': vtype_car.id,
+        })
+        child_m = self.env['fleet.vehicle.model'].sudo().create({
+            'name': 'Portal Exp Child',
+            'parent_model': parent_m.id,
+            'model_year': str(today.year),
+            'default_fuel_type': 'gasoline',
+            'color': 'Blue',
+            'base_list_price': 650000.0,
+        })
+
+        # 1. Past Expiration Date is rejected
+        with self.assertRaises(ValidationError):
+            self.env['sale.order'].create({
+                'partner_id': self.customer.id,
+                'user_id': sales_user.id,
+                'parent_fleet_model_id': parent_m.id,
+                'fleet_model_id': child_m.id,
+                'vehicle_product_id': child_m.product_id.id,
+                'validity_date': today - timedelta(days=1),
+            })
+
+        # 2. Valid quotation -> Manager approves -> 5 header fields are locked
+        order = self.env['sale.order'].create({
+            'partner_id': self.customer.id,
+            'user_id': sales_user.id,
+            'parent_fleet_model_id': parent_m.id,
+            'fleet_model_id': child_m.id,
+            'vehicle_product_id': child_m.product_id.id,
+            'validity_date': today + timedelta(days=2),
+            'manager_approval_state': 'pending',
+        })
+        order.sudo().action_manager_approve()
+        for bad_vals in (
+            {'partner_id': other_partner.id},
+            {'validity_date': today + timedelta(days=10)},
+            {'date_order': fields.Datetime.now() + timedelta(hours=2)},
+            {'payment_term_id': pay_term.id},
+            {'commitment_date': fields.Datetime.now() + timedelta(days=5)},
+        ):
+            with self.assertRaises(UserError):
+                order.with_user(sales_user).write(bad_vals)
+
+        so_arch = self.env['sale.order'].get_view(view_type='form')['arch']
+        self.assertIn("is_automobile_order and manager_approval_state == 'approved'", so_arch)
+
+        # 3. 2 days before expiration -> cron schedules Call activity once
+        self.env['sale.order']._cron_check_automobile_quotation_expiry()
+        order.invalidate_recordset()
+        self.assertTrue(order.expiry_reminder_activity_scheduled)
+        call_type = self.env.ref('mail.mail_activity_data_call')
+        reminder_acts = order.activity_ids.filtered(lambda a: a.activity_type_id == call_type and a.user_id == sales_user)
+        self.assertEqual(len(reminder_acts), 1)
+        # Running cron again does not duplicate reminder
+        self.env['sale.order']._cron_check_automobile_quotation_expiry()
+        self.assertEqual(
+            len(order.activity_ids.filtered(lambda a: a.activity_type_id == call_type and a.user_id == sales_user)),
+            1,
+        )
+
+        # 4. Past expiration -> cron auto-cancels quotation
+        token = order.sudo().quotation_decision_token
+        order.sudo().with_context(skip_manager_approval_lock=True, skip_validity_date_check=True).write({
+            'validity_date': today - timedelta(days=1),
+        })
+        self.env['sale.order']._cron_check_automobile_quotation_expiry()
+        order.invalidate_recordset()
+        self.assertEqual(order.state, 'cancel')
+        self.assertTrue(order.is_expired_cancelled)
+        self.assertTrue(order.cancel_reason)
+
+        # 5. Customer tries to approve expired quotation via portal -> blocked + salesperson notified & Call scheduled
+        before_calls = len(order.activity_ids.filtered(lambda a: a.activity_type_id == call_type and a.user_id == sales_user))
+        res_exp = self.url_open(f'/automobile/quotation/{order.id}/accept/{token}')
+        self.assertEqual(res_exp.status_code, 200)
+        self.assertIn('Quotation Expired', res_exp.text)
+        self.assertIn(sales_user.name, res_exp.text)
+        order.invalidate_recordset()
+        self.assertEqual(order.state, 'cancel')
+        self.assertNotEqual(order.customer_approval_state, 'accepted')
+        after_calls = len(order.activity_ids.filtered(lambda a: a.activity_type_id == call_type and a.user_id == sales_user))
+        self.assertEqual(after_calls, before_calls + 1)
+        self.assertTrue(
+            any('tried to approve expired' in (m.body or '') for m in order.message_ids),
+            'Salesperson chatter notification should be posted on expired approval attempt',
+        )
+
+        # 6. Duplicating a Sales Order clears job_card_id/opportunity_id and available_job_card_ids filters by same customer & no active quotation
+        ins_company = self.env['res.partner'].create({'name': 'Portal Exp Insurer', 'is_company': True})
+        ins_partner = self.env['automobile.vehicle.insurance'].create({
+            'insurance_company_id': ins_company.id,
+        })
+        cov_type = self.env.ref('automobile_sales.insurance_coverage_comprehensive')
+        ins_line = self.env['automobile.vehicle.insurance.line'].create({
+            'insurance_id': ins_partner.id,
+            'vehicle_type_id': vtype_car.id,
+            'coverage_type_id': cov_type.id,
+            'min_years': '1',
+            'rate_pct': 3.5,
+        })
+        jc_free = self.env['automobile.job.card'].create({
+            'partner_id': self.customer.id,
+            'parent_fleet_model_id': parent_m.id,
+            'fleet_model_id': child_m.id,
+            'vehicle_product_id': child_m.product_id.id,
+            'insurance_line_id': ins_line.id,
+        })
+        jc_busy = self.env['automobile.job.card'].create({
+            'partner_id': self.customer.id,
+            'parent_fleet_model_id': parent_m.id,
+            'fleet_model_id': child_m.id,
+            'vehicle_product_id': child_m.product_id.id,
+            'insurance_line_id': ins_line.id,
+        })
+        jc_other_cust = self.env['automobile.job.card'].create({
+            'partner_id': other_partner.id,
+            'parent_fleet_model_id': parent_m.id,
+            'fleet_model_id': child_m.id,
+            'vehicle_product_id': child_m.product_id.id,
+            'insurance_line_id': ins_line.id,
+        })
+        so_busy = self.env['sale.order'].create({
+            'partner_id': self.customer.id,
+            'job_card_id': jc_busy.id,
+            'validity_date': today + timedelta(days=5),
+        })
+        so_dup = so_busy.copy()
+        self.assertFalse(so_dup.job_card_id)
+        self.assertFalse(so_dup.opportunity_id)
+        self.assertIn(jc_free, so_dup.available_job_card_ids)
+        self.assertNotIn(jc_busy, so_dup.available_job_card_ids)
+        self.assertNotIn(jc_other_cust, so_dup.available_job_card_ids)
+        # Linking jc_busy or jc_other_cust is blocked; linking jc_free succeeds
+        with self.assertRaises(ValidationError):
+            so_dup.write({'job_card_id': jc_busy.id})
+        with self.assertRaises(ValidationError):
+            so_dup.write({'job_card_id': jc_other_cust.id})
+        so_dup.write({'job_card_id': jc_free.id})
+        self.assertEqual(so_dup.job_card_id, jc_free)

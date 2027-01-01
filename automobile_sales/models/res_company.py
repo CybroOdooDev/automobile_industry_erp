@@ -91,6 +91,7 @@ class ResCompany(models.Model):
         'product.product',
         string='HSRP License Plate Product',
         domain="[('purchase_ok', '=', True)]",
+        default=lambda self: self.env.ref('automobile_sales.prod_hsrp_license_plate', raise_if_not_found=False),
         help='Default purchase product used on automatically created HSRP Purchase Orders.',
     )
 
@@ -130,13 +131,15 @@ class ResCompany(models.Model):
         self.ensure_one()
         if self.automobile_hsrp_product_id:
             return self.automobile_hsrp_product_id
-        Product = self.env['product.product'].sudo()
-        product = Product.search([
-            '|', ('default_code', '=', 'AUTO-HSRP-PLATE'),
-            ('name', '=', 'HSRP License Plate Set'),
-        ], limit=1)
+        product = self.env.ref('automobile_sales.prod_hsrp_license_plate', raise_if_not_found=False)
         if not product:
-            product = Product.create({
+            Product = self.env['product.product'].sudo()
+            product = Product.search([
+                '|', ('default_code', '=', 'AUTO-HSRP-PLATE'),
+                ('name', '=', 'HSRP License Plate Set'),
+            ], limit=1)
+        if not product:
+            product = self.env['product.product'].sudo().create({
                 'name': 'HSRP License Plate Set',
                 'default_code': 'AUTO-HSRP-PLATE',
                 'type': 'consu',

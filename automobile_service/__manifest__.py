@@ -37,7 +37,6 @@ after-sales vehicle servicing inside the Automobile Dealership app:
         'data/automobile_service_data.xml',
         'data/automobile_service_plan_data.xml',
         'data/automobile_service_inspection_template_data.xml',
-        'data/mail_data.xml',
         'data/portal_data.xml',
         'wizard/automobile_service_appointment_reschedule_views.xml',
         'wizard/automobile_service_inspection_fail_views.xml',
@@ -48,7 +47,6 @@ after-sales vehicle servicing inside the Automobile Dealership app:
         'views/automobile_service_plan_views.xml',
         'views/automobile_service_appointment_views.xml',
         'views/automobile_service_inspection_views.xml',
-        'views/automobile_service_approval_views.xml',
         'views/automobile_service_job_card_views.xml',
         'views/automobile_service_job_card_templates.xml',
         'views/fleet_vehicle_model_views.xml',
@@ -63,6 +61,7 @@ after-sales vehicle servicing inside the Automobile Dealership app:
         'report/automobile_service_job_card_templates.xml',
         'report/automobile_vehicle_lifecycle_reports.xml',
         'report/automobile_vehicle_lifecycle_templates.xml',
+        'data/mail_data.xml',
     ],
     'assets': {
         'web.assets_backend': [

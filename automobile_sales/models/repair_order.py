@@ -363,11 +363,6 @@ class RepairOrder(models.Model):
                 return users
         return self.env.user
 
-    @api.model
-    def _get_customisation_inventory_managers(self):
-        """Backwards-compatible alias returning Service Manager(s) (repair duties moved from Inventory Manager)."""
-        return self._get_service_managers()
-
     def _get_repair_type_label(self):
         """Return a human-readable repair category label for Service Manager / Employee notifications."""
         self.ensure_one()
@@ -429,10 +424,6 @@ class RepairOrder(models.Model):
                 if rec.sudo().automobile_sale_order_id:
                     rec.sudo().automobile_sale_order_id.message_post(body=msg)
 
-    def _send_inventory_manager_repair_created_email(self):
-        """Backwards-compatible alias forwarding to Service Manager notification."""
-        return self._send_service_manager_repair_created_email()
-
     def _send_service_manager_customisation_email(self):
         """Notify Service Manager(s) by email & To-Do activity when a Vehicle Customisation Repair Order is created."""
         template = self.env.ref(
@@ -479,10 +470,6 @@ class RepairOrder(models.Model):
                 rec.sudo().message_post(body=msg)
                 if rec.sudo().automobile_sale_order_id:
                     rec.sudo().automobile_sale_order_id.message_post(body=msg)
-
-    def _send_inventory_manager_customisation_email(self):
-        """Backwards-compatible alias forwarding to Service Manager customisation notification."""
-        return self._send_service_manager_customisation_email()
 
     def _send_service_employee_assigned_email(self, force_notify=False):
         """Notify the assigned Service Employee by email & To-Do activity when assigned by the Service Manager."""

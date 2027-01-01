@@ -42,7 +42,6 @@
                 <field name="product_uom_qty" sum="Total Qty"/>
                 <field name="price_subtotal" sum="Estimated Total" optional="hide"/>
                 <field name="approved_amount" sum="Approved Total"/>
-                <field name="actual_hours" sum="Actual Hours" optional="hide"/>
                 <field name="state" widget="badge" optional="show"/>
                 <field name="currency_id" column_invisible="1"/>
                 <field name="company_id" groups="base.group_multi_company" optional="hide"/>
@@ -62,7 +61,7 @@
                 <field name="product_id"/>
                 <field name="technician_id"/>
                 <field name="advisor_id"/>
-                <filter name="filter_delivered" string="Delivered" domain="[('state', '=', 'delivered')]"/>
+                <filter name="filter_delivered" string="Complete" domain="[('state', '=', 'complete')]"/>
                 <filter name="filter_not_cancelled" string="Not Cancelled" domain="[('state', '!=', 'cancelled')]"/>
                 <separator/>
                 <filter name="filter_customer_paid" string="Customer Paid" domain="[('charge_type', '=', 'customer')]"/>

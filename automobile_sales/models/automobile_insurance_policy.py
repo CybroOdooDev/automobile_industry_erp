@@ -214,12 +214,6 @@ class AutomobileInsurancePolicy(models.Model):
         store=True,
         readonly=True,
     )
-    partnership_rate = fields.Float(
-        related='insurance_line_id.partnership_rate',
-        string='Partnership Rate (%)',
-        store=True,
-        readonly=True,
-    )
     duration_years = fields.Selection(
         selection=INSURANCE_DURATION_SELECTION,
         string='Insurance Duration (Years)',
@@ -865,15 +859,13 @@ class AutomobileInsurancePolicy(models.Model):
             raw = rec.ex_showroom_price * ((rec.insurance_line_id.rate_pct or 0.0) / 100.0) * years
             rec.customer_amount = rec.currency_id.round(raw) if rec.currency_id else raw
 
-    @api.depends('customer_amount', 'partnership_rate', 'currency_id')
+    @api.depends('customer_amount', 'currency_id')
     def _compute_financial_amounts(self):
         """Compute financial amounts."""
         for rec in self:
-            currency = rec.currency_id or rec.company_id.currency_id
             total = rec.customer_amount or 0.0
-            commission = currency.round(total * ((rec.partnership_rate or 0.0) / 100.0)) if currency else total * ((rec.partnership_rate or 0.0) / 100.0)
-            rec.commission_amount = commission
-            rec.payable_amount = max(0.0, total - commission)
+            rec.commission_amount = 0.0
+            rec.payable_amount = max(0.0, total)
 
     @api.constrains('fleet_vehicle_id')
     def _check_fleet_vehicle_not_delivered(self):

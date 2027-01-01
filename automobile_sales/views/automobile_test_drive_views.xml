@@ -168,7 +168,7 @@
                             </div>
                             <label for="km_limit" string="KM Limit"/>
                             <div class="o_row">
-                                <field name="km_limit" readonly="state != 'draft'"/>
+                                <field name="km_limit" readonly="1"/>
                                 <span class="text-muted">km</span>
                             </div>
                             <label for="extra_charge_per_km" string="Extra Charge / KM"/>

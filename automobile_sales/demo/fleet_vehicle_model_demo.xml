@@ -15,6 +15,7 @@
             <field name="brand_id" ref="demo_brand_hyundai"/>
             <field name="vehicle_type">car</field>
             <field name="vehicle_type_model_id" ref="automobile_sales.vehicle_type_car"/>
+            <field name="category_id" ref="automobile_sales.demo_category_xuv"/>
             <field name="has_airbags" eval="True"/>
         </record>
 
@@ -68,14 +69,14 @@
         </record>
 
         <record id="demo_model_creta_sx" model="fleet.vehicle.model">
-            <field name="name">SX(O) Turbo</field>
+            <field name="name">SX(O) Diesel AT</field>
             <field name="parent_model" ref="demo_model_creta_parent"/>
             <field name="brand_id" ref="demo_brand_hyundai"/>
             <field name="vehicle_type">car</field>
             <field name="vehicle_type_model_id" ref="automobile_sales.vehicle_type_car"/>
             <field name="category_id" ref="automobile_sales.demo_category_xuv"/>
             <field name="model_year">2026</field>
-            <field name="default_fuel_type">gasoline</field>
+            <field name="default_fuel_type">diesel</field>
             <field name="transmission">automatic</field>
             <field name="color">Abyss Black</field>
             <field name="seats">5</field>
@@ -104,53 +105,224 @@
             <field name="customization_possible" eval="False"/>
         </record>
 
-        <!-- Demo Vendor Purchase Cost Lines (Synced to Product Vendor Pricelist) -->
-        <record id="demo_vendor_line_city_vx_1" model="fleet.vehicle.model.vendor">
-            <field name="model_id" ref="demo_model_city_vx"/>
-            <field name="partner_id" ref="demo_vendor_oem"/>
-            <field name="cost_price">1295000.0</field>
-            <field name="delay">7</field>
-            <field name="min_qty">1.0</field>
+        <!-- V1: Maruti Swift VXi (Petrol Hatchback, Manual, In Stock) -->
+        <record id="demo_model_swift_parent" model="fleet.vehicle.model">
+            <field name="name">Swift</field>
+            <field name="brand_id" ref="demo_brand_maruti"/>
+            <field name="vehicle_type">car</field>
+            <field name="vehicle_type_model_id" ref="automobile_sales.vehicle_type_car"/>
+            <field name="category_id" ref="automobile_sales.demo_category_hatchback"/>
+            <field name="has_airbags" eval="True"/>
         </record>
 
-        <record id="demo_vendor_line_city_vx_2" model="fleet.vehicle.model.vendor">
-            <field name="model_id" ref="demo_model_city_vx"/>
-            <field name="partner_id" ref="demo_vendor_oem_west"/>
-            <field name="cost_price">1310000.0</field>
-            <field name="delay">5</field>
-            <field name="min_qty">1.0</field>
+        <record id="demo_model_swift_vxi" model="fleet.vehicle.model">
+            <field name="name">VXi</field>
+            <field name="parent_model" ref="demo_model_swift_parent"/>
+            <field name="brand_id" ref="demo_brand_maruti"/>
+            <field name="vehicle_type">car</field>
+            <field name="vehicle_type_model_id" ref="automobile_sales.vehicle_type_car"/>
+            <field name="category_id" ref="automobile_sales.demo_category_hatchback"/>
+            <field name="model_year">2026</field>
+            <field name="default_fuel_type">gasoline</field>
+            <field name="transmission">manual</field>
+            <field name="color">Pearl Arctic White</field>
+            <field name="seats">5</field>
+            <field name="doors">5</field>
+            <field name="base_list_price">795000.0</field>
+            <field name="has_airbags" eval="True"/>
+            <field name="airbag_type_ids" eval="[(6, 0, [ref('automobile_sales.demo_airbag_type_front_driver'), ref('automobile_sales.demo_airbag_type_front_passenger')])]"/>
+            <field name="safety_feature_ids" eval="[(6, 0, [ref('automobile_sales.safety_feature_airbags'), ref('automobile_sales.safety_feature_abs_ebd')])]"/>
+            <field name="customization_possible" eval="True"/>
+            <field name="possible_customization_ids" eval="[(6, 0, [ref('automobile_sales.demo_accessory_floor_mats'), ref('automobile_sales.demo_accessory_seat_covers')])]"/>
         </record>
 
-        <record id="demo_vendor_line_city_zx" model="fleet.vehicle.model.vendor">
-            <field name="model_id" ref="demo_model_city_zx"/>
-            <field name="partner_id" ref="demo_vendor_oem"/>
-            <field name="cost_price">1560000.0</field>
-            <field name="delay">10</field>
-            <field name="min_qty">1.0</field>
+        <!-- V3: Tata Nexon EV (Electric Car, Automatic, Battery Capacity) -->
+        <record id="demo_model_nexon_ev_parent" model="fleet.vehicle.model">
+            <field name="name">Nexon EV</field>
+            <field name="brand_id" ref="demo_brand_tata"/>
+            <field name="vehicle_type">car</field>
+            <field name="vehicle_type_model_id" ref="automobile_sales.vehicle_type_car"/>
+            <field name="category_id" ref="automobile_sales.demo_category_ev"/>
+            <field name="has_airbags" eval="True"/>
         </record>
 
-        <record id="demo_vendor_line_creta_sx_1" model="fleet.vehicle.model.vendor">
-            <field name="model_id" ref="demo_model_creta_sx"/>
-            <field name="partner_id" ref="demo_vendor_oem"/>
-            <field name="cost_price">1685000.0</field>
-            <field name="delay">7</field>
-            <field name="min_qty">1.0</field>
+        <record id="demo_model_nexon_ev_emp" model="fleet.vehicle.model">
+            <field name="name">Empowered Plus LR</field>
+            <field name="parent_model" ref="demo_model_nexon_ev_parent"/>
+            <field name="brand_id" ref="demo_brand_tata"/>
+            <field name="vehicle_type">car</field>
+            <field name="vehicle_type_model_id" ref="automobile_sales.vehicle_type_car"/>
+            <field name="category_id" ref="automobile_sales.demo_category_ev"/>
+            <field name="model_year">2026</field>
+            <field name="default_fuel_type">electric</field>
+            <field name="transmission">automatic</field>
+            <field name="battery_capacity">45.0</field>
+            <field name="color">Fearless Purple</field>
+            <field name="seats">5</field>
+            <field name="doors">5</field>
+            <field name="base_list_price">1649000.0</field>
+            <field name="has_airbags" eval="True"/>
+            <field name="airbag_type_ids" eval="[(6, 0, [ref('automobile_sales.demo_airbag_type_front_driver'), ref('automobile_sales.demo_airbag_type_front_passenger'), ref('automobile_sales.demo_airbag_type_curtain')])]"/>
+            <field name="safety_feature_ids" eval="[(6, 0, [ref('automobile_sales.safety_feature_airbags'), ref('automobile_sales.safety_feature_abs_ebd'), ref('automobile_sales.safety_feature_360_camera')])]"/>
+            <field name="customization_possible" eval="True"/>
+            <field name="possible_customization_ids" eval="[(6, 0, [ref('automobile_sales.demo_accessory_floor_mats'), ref('automobile_sales.demo_accessory_ambient_light')])]"/>
         </record>
 
-        <record id="demo_vendor_line_creta_sx_2" model="fleet.vehicle.model.vendor">
-            <field name="model_id" ref="demo_model_creta_sx"/>
-            <field name="partner_id" ref="demo_vendor_oem_west"/>
-            <field name="cost_price">1700000.0</field>
-            <field name="delay">4</field>
-            <field name="min_qty">1.0</field>
+        <!-- V4: Toyota Innova Hycross 7-Seat (MPV / MUV, Hybrid, Accessories) -->
+        <record id="demo_model_innova_parent" model="fleet.vehicle.model">
+            <field name="name">Innova Hycross</field>
+            <field name="brand_id" ref="demo_brand_toyota"/>
+            <field name="vehicle_type">car</field>
+            <field name="vehicle_type_model_id" ref="automobile_sales.vehicle_type_car"/>
+            <field name="category_id" ref="automobile_sales.demo_category_mpv"/>
+            <field name="has_airbags" eval="True"/>
         </record>
 
-        <record id="demo_vendor_line_classic" model="fleet.vehicle.model.vendor">
-            <field name="model_id" ref="demo_model_classic_signals"/>
-            <field name="partner_id" ref="demo_vendor_oem_west"/>
-            <field name="cost_price">185000.0</field>
-            <field name="delay">5</field>
-            <field name="min_qty">1.0</field>
+        <record id="demo_model_innova_hycross" model="fleet.vehicle.model">
+            <field name="name">ZX 7-Seater Hybrid</field>
+            <field name="parent_model" ref="demo_model_innova_parent"/>
+            <field name="brand_id" ref="demo_brand_toyota"/>
+            <field name="vehicle_type">car</field>
+            <field name="vehicle_type_model_id" ref="automobile_sales.vehicle_type_car"/>
+            <field name="category_id" ref="automobile_sales.demo_category_mpv"/>
+            <field name="model_year">2026</field>
+            <field name="default_fuel_type">full_hybrid</field>
+            <field name="transmission">automatic</field>
+            <field name="color">Super White</field>
+            <field name="seats">7</field>
+            <field name="doors">5</field>
+            <field name="base_list_price">2950000.0</field>
+            <field name="has_airbags" eval="True"/>
+            <field name="airbag_type_ids" eval="[(6, 0, [ref('automobile_sales.demo_airbag_type_front_driver'), ref('automobile_sales.demo_airbag_type_front_passenger'), ref('automobile_sales.demo_airbag_type_curtain')])]"/>
+            <field name="safety_feature_ids" eval="[(6, 0, [ref('automobile_sales.safety_feature_airbags'), ref('automobile_sales.safety_feature_abs_ebd'), ref('automobile_sales.safety_feature_adas')])]"/>
+            <field name="customization_possible" eval="True"/>
+            <field name="possible_customization_ids" eval="[(6, 0, [ref('automobile_sales.demo_accessory_floor_mats'), ref('automobile_sales.demo_accessory_seat_covers'), ref('automobile_sales.demo_accessory_ambient_light'), ref('automobile_sales.demo_accessory_dash_cam')])]"/>
         </record>
+
+        <!-- V5: Isuzu D-Max V-Cross (Pickup Truck, Diesel, No Vendor, No Customisation) -->
+        <record id="demo_model_dmax_parent" model="fleet.vehicle.model">
+            <field name="name">D-Max V-Cross</field>
+            <field name="brand_id" ref="demo_brand_isuzu"/>
+            <field name="vehicle_type">car</field>
+            <field name="vehicle_type_model_id" ref="automobile_sales.vehicle_type_car"/>
+            <field name="category_id" ref="automobile_sales.demo_category_pickup"/>
+            <field name="has_airbags" eval="True"/>
+        </record>
+
+        <record id="demo_model_dmax_vcross" model="fleet.vehicle.model">
+            <field name="name">Z Prestige 4x4</field>
+            <field name="parent_model" ref="demo_model_dmax_parent"/>
+            <field name="brand_id" ref="demo_brand_isuzu"/>
+            <field name="vehicle_type">car</field>
+            <field name="vehicle_type_model_id" ref="automobile_sales.vehicle_type_car"/>
+            <field name="category_id" ref="automobile_sales.demo_category_pickup"/>
+            <field name="model_year">2026</field>
+            <field name="default_fuel_type">diesel</field>
+            <field name="transmission">manual</field>
+            <field name="color">Silky White Pearl</field>
+            <field name="seats">5</field>
+            <field name="doors">4</field>
+            <field name="base_list_price">2450000.0</field>
+            <field name="has_airbags" eval="True"/>
+            <field name="airbag_type_ids" eval="[(6, 0, [ref('automobile_sales.demo_airbag_type_front_driver'), ref('automobile_sales.demo_airbag_type_front_passenger')])]"/>
+            <field name="safety_feature_ids" eval="[(6, 0, [ref('automobile_sales.safety_feature_airbags'), ref('automobile_sales.safety_feature_abs_ebd')])]"/>
+            <field name="customization_possible" eval="False"/>
+        </record>
+
+        <!-- V6: Maruti Suzuki Eeco Cargo (Van, CNG, Manual) -->
+        <record id="demo_model_eeco_parent" model="fleet.vehicle.model">
+            <field name="name">Eeco Cargo</field>
+            <field name="brand_id" ref="demo_brand_maruti"/>
+            <field name="vehicle_type">car</field>
+            <field name="vehicle_type_model_id" ref="automobile_sales.vehicle_type_car"/>
+            <field name="category_id" ref="automobile_sales.demo_category_van"/>
+            <field name="has_airbags" eval="True"/>
+        </record>
+
+        <record id="demo_model_eeco_cargo" model="fleet.vehicle.model">
+            <field name="name">AC CNG Van</field>
+            <field name="parent_model" ref="demo_model_eeco_parent"/>
+            <field name="brand_id" ref="demo_brand_maruti"/>
+            <field name="vehicle_type">car</field>
+            <field name="vehicle_type_model_id" ref="automobile_sales.vehicle_type_car"/>
+            <field name="category_id" ref="automobile_sales.demo_category_van"/>
+            <field name="model_year">2026</field>
+            <field name="default_fuel_type">cng</field>
+            <field name="transmission">manual</field>
+            <field name="color">Solid White</field>
+            <field name="seats">8</field>
+            <field name="doors">4</field>
+            <field name="base_list_price">685000.0</field>
+            <field name="has_airbags" eval="True"/>
+            <field name="airbag_type_ids" eval="[(6, 0, [ref('automobile_sales.demo_airbag_type_front_driver')])]"/>
+            <field name="safety_feature_ids" eval="[(6, 0, [ref('automobile_sales.safety_feature_airbags'), ref('automobile_sales.safety_feature_abs_ebd')])]"/>
+            <field name="customization_possible" eval="False"/>
+        </record>
+
+        <!-- V8: Ather 450X (Electric Scooter, Bike type) -->
+        <record id="demo_model_ather_parent" model="fleet.vehicle.model">
+            <field name="name">450X</field>
+            <field name="brand_id" ref="demo_brand_ather"/>
+            <field name="vehicle_type">bike</field>
+            <field name="vehicle_type_model_id" ref="automobile_sales.vehicle_type_bike"/>
+            <field name="has_airbags" eval="False"/>
+        </record>
+
+        <record id="demo_model_ather_450x" model="fleet.vehicle.model">
+            <field name="name">Pro Pack 3.7 kWh</field>
+            <field name="parent_model" ref="demo_model_ather_parent"/>
+            <field name="brand_id" ref="demo_brand_ather"/>
+            <field name="vehicle_type">bike</field>
+            <field name="vehicle_type_model_id" ref="automobile_sales.vehicle_type_bike"/>
+            <field name="model_year">2026</field>
+            <field name="default_fuel_type">electric</field>
+            <field name="transmission">automatic</field>
+            <field name="battery_capacity">3.7</field>
+            <field name="color">Space Grey</field>
+            <field name="base_list_price">158000.0</field>
+            <field name="has_airbags" eval="False"/>
+            <field name="customization_possible" eval="False"/>
+        </record>
+
+        <!-- V9: Bajaj RE Compact (Other Vehicle Type, CNG) -->
+        <record id="demo_model_bajaj_re_parent" model="fleet.vehicle.model">
+            <field name="name">RE Compact</field>
+            <field name="brand_id" ref="demo_brand_bajaj"/>
+            <field name="vehicle_type">other</field>
+            <field name="vehicle_type_model_id" ref="automobile_sales.vehicle_type_other"/>
+            <field name="has_airbags" eval="False"/>
+        </record>
+
+        <record id="demo_model_bajaj_re_cng" model="fleet.vehicle.model">
+            <field name="name">CNG Utility</field>
+            <field name="parent_model" ref="demo_model_bajaj_re_parent"/>
+            <field name="brand_id" ref="demo_brand_bajaj"/>
+            <field name="vehicle_type">other</field>
+            <field name="vehicle_type_model_id" ref="automobile_sales.vehicle_type_other"/>
+            <field name="model_year">2026</field>
+            <field name="default_fuel_type">cng</field>
+            <field name="transmission">manual</field>
+            <field name="color">Golden Yellow</field>
+            <field name="base_list_price">265000.0</field>
+            <field name="has_airbags" eval="False"/>
+            <field name="customization_possible" eval="False"/>
+        </record>
+
+        <!-- Demo Vendor Purchase Pricelist Lines (product.supplierinfo on linked Vehicle Products) -->
+        <!-- Note: demo_model_dmax_vcross intentionally has NO vendor to cover child-without-vendor setup -->
+        <function model="fleet.vehicle.model" name="_demo_seed_vendor_prices" eval="[[
+            (ref('demo_model_city_vx'), ref('demo_vendor_oem'), 1295000.0, 7, 1.0),
+            (ref('demo_model_city_vx'), ref('demo_vendor_oem_west'), 1310000.0, 5, 1.0),
+            (ref('demo_model_city_zx'), ref('demo_vendor_oem'), 1560000.0, 10, 1.0),
+            (ref('demo_model_creta_sx'), ref('demo_vendor_oem'), 1685000.0, 7, 1.0),
+            (ref('demo_model_creta_sx'), ref('demo_vendor_oem_west'), 1700000.0, 4, 1.0),
+            (ref('demo_model_classic_signals'), ref('demo_vendor_oem_west'), 185000.0, 5, 1.0),
+            (ref('demo_model_swift_vxi'), ref('demo_vendor_oem'), 710000.0, 5, 1.0),
+            (ref('demo_model_nexon_ev_emp'), ref('demo_vendor_oem'), 1480000.0, 7, 1.0),
+            (ref('demo_model_innova_hycross'), ref('demo_vendor_oem'), 2650000.0, 10, 1.0),
+            (ref('demo_model_eeco_cargo'), ref('demo_vendor_oem_west'), 615000.0, 5, 1.0),
+            (ref('demo_model_ather_450x'), ref('demo_vendor_oem_west'), 138000.0, 4, 1.0),
+            (ref('demo_model_bajaj_re_cng'), ref('demo_vendor_oem_west'), 230000.0, 5, 1.0),
+        ]]"/>
     </data>
 </odoo>

@@ -1,0 +1,49 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <data noupdate="1">
+        <!-- License Plate: Not Ordered -->
+        <record id="demo_plate_s14_not_ordered" model="automobile.license.plate">
+            <field name="rto_id" ref="demo_rto_s14_registration"/>
+            <field name="plate_number">KL-07-CD-0011</field>
+            <field name="state">not_ordered</field>
+        </record>
+
+        <!-- License Plate: HSRP Ordered (S1 Registered Snapshot) -->
+        <record id="demo_plate_s1_ordered" model="automobile.license.plate">
+            <field name="rto_id" ref="demo_rto_s1_registered"/>
+            <field name="plate_number">KL-07-CD-7701</field>
+            <field name="hsrp_vendor_id" ref="demo_vendor_hsrp"/>
+            <field name="state">ordered</field>
+        </record>
+
+        <!-- License Plate: Plates Received (S1 Completed Snapshot) -->
+        <record id="demo_plate_s1_received" model="automobile.license.plate">
+            <field name="rto_id" ref="demo_rto_s1_completed"/>
+            <field name="plate_number">KL-07-CD-8801</field>
+            <field name="hsrp_vendor_id" ref="demo_vendor_hsrp"/>
+            <field name="state">received</field>
+        </record>
+
+        <!-- License Plate: Affixed on Delivered Vehicles (S1, S4, S10) -->
+        <record id="demo_plate_s1_affixed" model="automobile.license.plate">
+            <field name="rto_id" ref="demo_rto_s1_delivered"/>
+            <field name="plate_number">KL-07-CD-9901</field>
+            <field name="hsrp_vendor_id" ref="demo_vendor_hsrp"/>
+            <field name="state">affixed</field>
+        </record>
+
+        <record id="demo_plate_s4_affixed" model="automobile.license.plate">
+            <field name="rto_id" ref="demo_rto_s4_delivered"/>
+            <field name="plate_number">KL-07-CD-9904</field>
+            <field name="hsrp_vendor_id" ref="demo_vendor_hsrp"/>
+            <field name="state">affixed</field>
+        </record>
+
+        <record id="demo_plate_s10_affixed" model="automobile.license.plate">
+            <field name="rto_id" ref="demo_rto_s10_delivered"/>
+            <field name="plate_number">KL-07-CD-9910</field>
+            <field name="hsrp_vendor_id" ref="demo_vendor_hsrp"/>
+            <field name="state">affixed</field>
+        </record>
+    </data>
+</odoo>

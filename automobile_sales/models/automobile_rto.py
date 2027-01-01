@@ -467,12 +467,6 @@ class AutomobileRtoRegistration(models.Model):
         readonly=True,
         compute_sudo=True,
     )
-    fancy_allotment_expiry = fields.Date(
-        related='fancy_number_id.fancy_allotment_expiry',
-        string='Allotment Valid Upto',
-        readonly=True,
-        compute_sudo=True,
-    )
     fancy_fee_paid_by = fields.Selection(
         related='fancy_number_id.fancy_fee_paid_by',
         string='Fancy Fee Paid By',
@@ -1245,7 +1239,7 @@ class AutomobileRtoRegistration(models.Model):
                     view_info['arch'] = self._restrict_rto_create_in_view(view_info['arch'])
         return res
 
-    @api.depends('state', 'rc_state')
+    @api.depends('state', 'rc_state', 'perm_reg_no')
     @api.depends_context('uid')
     def _compute_is_editable(self):
         """Compute editable flags; Registration & RC issuance are restricted to RTO Officers (not Sales Manager)."""
@@ -1258,8 +1252,9 @@ class AutomobileRtoRegistration(models.Model):
         for rec in self:
             rec.can_do_rto_registration_rc = is_rto_officer
             rec.is_editable = rec.state == 'draft'
+            saved_perm_reg_no = rec._origin.perm_reg_no if rec._origin else rec.perm_reg_no
             rec.is_reg_no_editable = bool(
-                rec.state in ('draft', 'submitted', 'registration') and is_rto_officer
+                rec.state == 'registration' and not saved_perm_reg_no and is_rto_officer
             )
             rec.is_rc_editable = bool(
                 (rec.state == 'registered' and rec.rc_state == 'pending' and is_rto_officer)
@@ -1673,7 +1668,6 @@ class AutomobileRtoRegistration(models.Model):
         fancy_init_fields = (
             'fancy_requested_no',
             'fancy_booking_ref',
-            'fancy_allotment_expiry',
             'fancy_fee_paid_by',
             'fancy_number_fee',
             'fancy_allotment_doc',
@@ -1684,6 +1678,9 @@ class AutomobileRtoRegistration(models.Model):
         seen_active_orders = set()
         for vals in vals_list:
             vals = self._normalize_vals(dict(vals))
+            if not self.env.su and not self.env.context.get('skip_state_lock'):
+                if vals.get('perm_reg_no') and vals.get('state', 'draft') != 'registration':
+                    raise AccessError(_('Permanent Registration No. can only be set during the Registration stage.'))
             for pdf_field, fname_field in (
                 ('rto_application_pdf', 'rto_application_filename'),
                 ('road_tax_request_receipt_pdf', 'road_tax_request_receipt_filename'),
@@ -1824,9 +1821,20 @@ class AutomobileRtoRegistration(models.Model):
             )
             if written:
                 for rec in self:
+                    if 'perm_reg_no' in vals:
+                        if rec.state != 'registration':
+                            raise AccessError(_(
+                                'Permanent Registration No. can only be edited during the Registration stage on %s.',
+                                rec.name,
+                            ))
+                        if rec.perm_reg_no and vals.get('perm_reg_no') != rec.perm_reg_no:
+                            raise AccessError(_(
+                                'Permanent Registration No. (%s) is already saved on %s and cannot be modified.',
+                                rec.perm_reg_no,
+                                rec.name,
+                            ))
                     if rec.state == 'submitted':
                         allowed = {
-                            'perm_reg_no',
                             'notes',
                             'registration_date',
                             'road_tax_amount',
@@ -2450,12 +2458,6 @@ class AutomobileRtoRegistration(models.Model):
                         'Fancy number request for %s is still "%s". Confirm Fancy Allotted or Fallback to Regular before marking Registered.',
                         rec.name,
                         status_label,
-                    ))
-                if rec.fancy_status == 'allotted' and rec.fancy_allotment_expiry and rec.fancy_allotment_expiry < today:
-                    raise UserError(_(
-                        'Fancy number allotment for %s expired on %s. Renew allotment or switch to Regular Number.',
-                        rec.name,
-                        rec.fancy_allotment_expiry,
                     ))
                 if rec.fancy_status == 'allotted' and rec.fancy_fee_paid_by == 'dealership' and rec.fancy_number_fee <= 0:
                     raise UserError(_(

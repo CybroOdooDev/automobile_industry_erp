@@ -9,7 +9,6 @@ from . import fleet_vehicle_type
 from . import fleet_vehicle_model
 from . import fleet_vehicle
 from . import fleet_vehicle_model_category
-from . import crm_stage
 from . import crm_lead
 from . import automobile_job_card
 from . import automobile_test_drive

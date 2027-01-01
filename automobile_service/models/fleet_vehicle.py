@@ -79,8 +79,8 @@ class AutomobileVehicleFreeService(models.Model):
         help='Service Appointment automatically created when the customer schedules this free service.',
     )
     job_card_id = fields.Many2one(
-        'automobile.service.job.card',
-        string='Service Job Card',
+        'service.card',
+        string='Service Card',
         readonly=True,
         copy=False,
         help='Service Job Card that fulfilled this free service milestone.',
@@ -235,9 +235,9 @@ class FleetVehicle(models.Model):
         ondelete={'customer_external': 'set default'},
     )
     service_job_card_ids = fields.One2many(
-        'automobile.service.job.card',
+        'service.card',
         'fleet_vehicle_id',
-        string='Service Job Cards',
+        string='Service Cards',
         help='After-sales workshop Service Job Cards recorded for this vehicle.',
     )
     service_job_card_count = fields.Integer(
@@ -310,7 +310,7 @@ class FleetVehicle(models.Model):
         return {
             'name': self.env._('Service History'),
             'type': 'ir.actions.act_window',
-            'res_model': 'automobile.service.job.card',
+            'res_model': 'service.card',
             'view_mode': 'list,kanban,form',
             'domain': [('fleet_vehicle_id', '=', self.id)],
             'context': {
