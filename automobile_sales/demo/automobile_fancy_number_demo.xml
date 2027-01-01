@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <data noupdate="1">
+        <!-- Fancy Number: Requested -->
+        <record id="demo_fancy_s1_requested" model="automobile.fancy.number">
+            <field name="rto_id" ref="demo_rto_s1_submitted"/>
+            <field name="fancy_requested_no">KL-07-CD-0001</field>
+            <field name="fancy_fee_paid_by">customer</field>
+            <field name="state">requested</field>
+        </record>
+
+        <!-- Fancy Number: Auction Pending -->
+        <record id="demo_fancy_s18_auction_pending" model="automobile.fancy.number">
+            <field name="rto_id" ref="demo_rto_s18_live"/>
+            <field name="fancy_requested_no">KL-07-CD-0009</field>
+            <field name="fancy_booking_ref">PARI-AUC-S18</field>
+            <field name="fancy_fee_paid_by">customer</field>
+            <field name="state">auction_pending</field>
+        </record>
+
+        <!-- S14: Fancy Number Allotted (Dealership Paid & Billed on SO) -->
+        <record id="demo_fancy_s14_allotted" model="automobile.fancy.number">
+            <field name="rto_id" ref="demo_rto_s14_registration"/>
+            <field name="fancy_requested_no">KL-07-CD-0011</field>
+            <field name="allotted_number">KL-07-CD-0011</field>
+            <field name="fancy_booking_ref">PARI-AUC-S14</field>
+            <field name="fancy_fee_paid_by">dealership</field>
+            <field name="fancy_number_fee">35000.0</field>
+            <field name="fancy_allotment_doc">JVBERi0xLjQKMSAwIG9iajw8L1R5cGUvQ2F0YWxvZz4+ZW5kb2JqCnRyYWlsZXI8PC9Sb290IDEgMCBSPj4KJSVFT0Y=</field>
+            <field name="fancy_allotment_filename">allotment_s14.pdf</field>
+            <field name="state">allotted</field>
+        </record>
+
+        <!-- S15: Fancy Number Fallback to Regular (Other Vehicle Type) -->
+        <record id="demo_fancy_s15_fallback" model="automobile.fancy.number">
+            <field name="rto_id" ref="demo_rto_s15_registration"/>
+            <field name="fancy_requested_no">KL-07-CD-0099</field>
+            <field name="fancy_fee_paid_by">customer</field>
+            <field name="state">fallback_regular</field>
+        </record>
+    </data>
+</odoo>

@@ -458,6 +458,10 @@ class FleetVehicle(models.Model):
         compute='_compute_demo_transition_flags',
         compute_sudo=True,
     )
+    is_fleet_editable = fields.Boolean(
+        string='Editable in Current Stage',
+        compute='_compute_is_fleet_editable',
+    )
 
     @api.model
     @api.model
@@ -1046,6 +1050,7 @@ class FleetVehicle(models.Model):
         changed = False
         if not can_create and root.tag in ('list', 'tree', 'kanban', 'form'):
             root.set('create', '0')
+            root.set('edit', '0')
             root.set('delete', '0')
             changed = True
         if not can_read_move and root.tag == 'form':
@@ -1108,6 +1113,29 @@ class FleetVehicle(models.Model):
             vehicle.is_demo_test_drive = in_demo
             vehicle.has_test_drive_usage = used_in_td
             vehicle.can_move_back_to_showroom = bool(in_demo and not used_in_td)
+
+    @api.depends('vehicle_role', 'state_id')
+    def _compute_is_fleet_editable(self):
+        """Return True only for Inventory Manager / Admin on Showroom Stock or Demo Test Drive vehicles."""
+        showroom_state = self.env.ref('automobile_sales.fleet_vehicle_state_showroom_stock', raise_if_not_found=False)
+        demo_state = self.env.ref('automobile_sales.fleet_vehicle_state_demo', raise_if_not_found=False)
+        is_mgr = self._is_inventory_manager_user()
+        for vehicle in self:
+            if not is_mgr:
+                vehicle.is_fleet_editable = False
+                continue
+            if not vehicle._origin.id:
+                vehicle.is_fleet_editable = True
+                continue
+            in_showroom = bool(
+                vehicle.vehicle_role == 'showroom_stock'
+                and (not showroom_state or vehicle.state_id == showroom_state)
+            )
+            in_demo = bool(
+                vehicle.vehicle_role == 'demo_test_drive'
+                and (not demo_state or vehicle.state_id == demo_state)
+            )
+            vehicle.is_fleet_editable = bool(in_showroom or in_demo)
 
     @api.model_create_multi
     def create(self, vals_list):
@@ -1181,6 +1209,37 @@ class FleetVehicle(models.Model):
     def write(self, vals):
         """Lock Fleet Vehicle stage & role against manual edits; allow only automated workflow transitions."""
         vals = self._normalize_fleet_vals(dict(vals))
+        system_fields = {'message_main_attachment_id', 'message_follower_ids', 'message_ids', 'activity_ids'}
+        non_system_fields = set(vals) - system_fields
+        is_system_write = bool(
+            self.env.su
+            or self.env.context.get('allow_fleet_stage_transition')
+            or self.env.context.get('install_mode')
+            or self.env.context.get('skip_fleet_edit_lock')
+        )
+        if non_system_fields and not is_system_write:
+            if not self._is_inventory_manager_user():
+                raise AccessError(_('Only an Inventory Manager or Dealership Administrator can modify Fleet Vehicles.'))
+            showroom_state = self.env.ref('automobile_sales.fleet_vehicle_state_showroom_stock', raise_if_not_found=False)
+            demo_state = self.env.ref('automobile_sales.fleet_vehicle_state_demo', raise_if_not_found=False)
+            for vehicle in self:
+                in_showroom = bool(
+                    vehicle.vehicle_role == 'showroom_stock'
+                    and (not showroom_state or vehicle.state_id == showroom_state)
+                )
+                in_demo = bool(
+                    vehicle.vehicle_role == 'demo_test_drive'
+                    and (not demo_state or vehicle.state_id == demo_state)
+                )
+                if not (in_showroom or in_demo):
+                    raise AccessError(_(
+                        'Fleet Vehicle %s (%s) is read-only in its current stage/role (%s / %s). '
+                        'Only Showroom Stock and Demo Test Drive vehicles can be edited.',
+                        vehicle.display_name,
+                        vehicle.vin_sn or '-',
+                        vehicle.state_id.name or '-',
+                        vehicle.vehicle_role or '-',
+                    ))
         if (
             ('state_id' in vals or 'vehicle_role' in vals)
             and not self.env.context.get('allow_fleet_stage_transition')

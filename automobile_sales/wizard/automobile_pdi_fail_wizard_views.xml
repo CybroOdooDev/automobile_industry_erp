@@ -32,6 +32,7 @@
                            force_save="1"
                            required="disposition == 're_pdi'"/>
                     <field name="re_pdi_deadline" required="disposition == 're_pdi'"/>
+                    <field name="re_pdi_checklist_mode" widget="radio" required="disposition == 're_pdi'"/>
                     <div colspan="2" class="alert alert-info mb-0" role="alert">
                         A fresh Re-PDI attempt will be created, automatically assigned to the selected employee with the deadline, and an email notification will be sent immediately.
                     </div>

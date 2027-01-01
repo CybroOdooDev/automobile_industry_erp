@@ -1,7 +1,6 @@
 # -*- coding: utf-8 -*-
 
 from . import automobile_service_appointment
-from . import automobile_service_approval
 from . import automobile_service_inspection
 from . import automobile_service_job_card
 from . import automobile_service_plan

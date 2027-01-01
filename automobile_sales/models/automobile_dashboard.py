@@ -359,7 +359,6 @@ class AutomobileDashboard(models.AbstractModel):
         queue = []
         now_dt = fields.Datetime.now()
         today = fields.Date.context_today(self)
-        expiring_cutoff = today + timedelta(days=7)
 
         if role['is_manager'] and self._has_cru('sale.order'):
             dom = [('is_automobile_order', '=', True), ('manager_approval_state', '=', 'pending'), ('state', '!=', 'cancel')]
@@ -475,22 +474,6 @@ class AutomobileDashboard(models.AbstractModel):
                 'count': cnt,
                 'severity': 'danger' if cnt else 'neutral',
                 'action': {'name': _('HSRP Plates Not Ordered'), 'res_model': 'automobile.license.plate', 'domain': dom},
-            })
-
-        if role['can_rto'] and self._has_cru('automobile.fancy.number'):
-            dom = [
-                ('state', 'in', ('requested', 'auction_pending', 'allotted')),
-                ('rto_state', '!=', 'cancelled'),
-                ('fancy_allotment_expiry', '!=', False),
-                ('fancy_allotment_expiry', '<=', expiring_cutoff),
-            ]
-            cnt = self.env['automobile.fancy.number'].search_count(dom)
-            queue.append({
-                'waiting_on': _('RTO Team'),
-                'item': _('Fancy numbers expiring'),
-                'count': cnt,
-                'severity': 'danger' if cnt else 'neutral',
-                'action': {'name': _('Expiring Fancy Numbers'), 'res_model': 'automobile.fancy.number', 'domain': dom},
             })
 
         if role['can_rto'] and not role['is_manager'] and self._has_cru('automobile.rto.registration'):

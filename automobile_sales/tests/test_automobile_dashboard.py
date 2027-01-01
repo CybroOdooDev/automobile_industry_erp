@@ -240,11 +240,9 @@ class TestAutomobileDashboard(TransactionCase):
         cls.fancy = cls.rto.fancy_number_id or cls.env['automobile.fancy.number'].create({
             'rto_id': cls.rto.id,
             'fancy_requested_no': '0007',
-            'fancy_allotment_expiry': cls.today + timedelta(days=2),
             'state': 'auction_pending',
         })
         cls.fancy.sudo().with_context(skip_state_lock=True).write({
-            'fancy_allotment_expiry': cls.today + timedelta(days=2),
             'state': 'auction_pending',
         })
 
@@ -295,7 +293,6 @@ class TestAutomobileDashboard(TransactionCase):
             'PDIs to pass or fail',
             'Overdue PDI inspections',
             'HSRP plates not ordered',
-            'Fancy numbers expiring',
             'Test drives exceeding KM limit',
         ):
             self.assertIn(expected_item, queue_items)

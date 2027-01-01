@@ -17,5 +17,25 @@
         <record id="demo_brand_maruti" model="fleet.vehicle.model.brand">
             <field name="name">Maruti Suzuki</field>
         </record>
+
+        <record id="demo_brand_tata" model="fleet.vehicle.model.brand">
+            <field name="name">Tata</field>
+        </record>
+
+        <record id="demo_brand_toyota" model="fleet.vehicle.model.brand">
+            <field name="name">Toyota</field>
+        </record>
+
+        <record id="demo_brand_isuzu" model="fleet.vehicle.model.brand">
+            <field name="name">Isuzu</field>
+        </record>
+
+        <record id="demo_brand_ather" model="fleet.vehicle.model.brand">
+            <field name="name">Ather</field>
+        </record>
+
+        <record id="demo_brand_bajaj" model="fleet.vehicle.model.brand">
+            <field name="name">Bajaj</field>
+        </record>
     </data>
 </odoo>

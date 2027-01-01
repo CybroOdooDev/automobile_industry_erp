@@ -1,0 +1,251 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <data noupdate="1">
+        <!-- Pending Allotment (S1 Status Snapshot) -->
+        <record id="demo_allot_s1_pending" model="automobile.vehicle.allotment">
+            <field name="sale_order_id" ref="demo_so_s1_allot_pending"/>
+            <field name="allotment_type">initial</field>
+            <field name="notes">S1 snapshot awaiting allotment manager assignment.</field>
+        </record>
+
+        <!-- Waiting Stock Allotment (S2 Out of Stock V2 Creta Diesel AT) -->
+        <record id="demo_allot_s2_waiting_stock" model="automobile.vehicle.allotment">
+            <field name="sale_order_id" ref="demo_so_s2_waiting_stock"/>
+            <field name="allotment_type">initial</field>
+            <field name="notes">Hyundai Creta SX(O) Diesel AT out of stock; procurement PO raised.</field>
+        </record>
+        <record id="demo_allot_s2_waiting_stock" model="automobile.vehicle.allotment">
+            <field name="state">waiting_stock</field>
+        </record>
+
+        <!-- Cancelled Allotment (S18) -->
+        <record id="demo_allot_s18_cancelled" model="automobile.vehicle.allotment">
+            <field name="sale_order_id" ref="demo_so_s18_cancelled"/>
+            <field name="allotment_type">initial</field>
+            <field name="notes">Cancelled along with cancelled quotation.</field>
+        </record>
+        <record id="demo_allot_s18_cancelled" model="automobile.vehicle.allotment">
+            <field name="state">cancelled</field>
+        </record>
+
+        <!-- Allotted Initial Allotments (S1, S3, S4, S9..S15, S18..S20) -->
+        <record id="demo_allot_s1_delivered" model="automobile.vehicle.allotment">
+            <field name="sale_order_id" ref="demo_so_s1_delivered"/>
+            <field name="fleet_vehicle_id" ref="demo_fleet_sold_s1_swift"/>
+            <field name="allotment_type">initial</field>
+        </record>
+        <record id="demo_allot_s1_delivered" model="automobile.vehicle.allotment">
+            <field name="state">allotted</field>
+        </record>
+
+        <record id="demo_allot_s3_innova" model="automobile.vehicle.allotment">
+            <field name="sale_order_id" ref="demo_so_s3_innova"/>
+            <field name="fleet_vehicle_id" ref="demo_fleet_res_s3_innova"/>
+            <field name="allotment_type">initial</field>
+        </record>
+        <record id="demo_allot_s3_innova" model="automobile.vehicle.allotment">
+            <field name="state">allotted</field>
+        </record>
+
+        <record id="demo_allot_s4_nexon" model="automobile.vehicle.allotment">
+            <field name="sale_order_id" ref="demo_so_s4_nexon_tradein"/>
+            <field name="fleet_vehicle_id" ref="demo_fleet_sold_s4_nexon"/>
+            <field name="allotment_type">initial</field>
+        </record>
+        <record id="demo_allot_s4_nexon" model="automobile.vehicle.allotment">
+            <field name="state">allotted</field>
+        </record>
+
+        <record id="demo_allot_s9_dmax" model="automobile.vehicle.allotment">
+            <field name="sale_order_id" ref="demo_so_s9_dmax"/>
+            <field name="fleet_vehicle_id" ref="demo_fleet_res_s9_dmax"/>
+            <field name="allotment_type">initial</field>
+        </record>
+        <record id="demo_allot_s9_dmax" model="automobile.vehicle.allotment">
+            <field name="state">allotted</field>
+        </record>
+
+        <!-- S10: Initial unit returned to vendor, Replacement allotted & delivered -->
+        <record id="demo_allot_s10_initial" model="automobile.vehicle.allotment">
+            <field name="sale_order_id" ref="demo_so_s10_eeco"/>
+            <field name="fleet_vehicle_id" ref="demo_fleet_returned_eeco_s10"/>
+            <field name="allotment_type">initial</field>
+        </record>
+        <record id="demo_allot_s10_initial" model="automobile.vehicle.allotment">
+            <field name="state">allotted</field>
+        </record>
+
+        <record id="demo_allot_s10_replacement" model="automobile.vehicle.allotment">
+            <field name="sale_order_id" ref="demo_so_s10_eeco"/>
+            <field name="fleet_vehicle_id" ref="demo_fleet_sold_s10_eeco"/>
+            <field name="allotment_type">replacement</field>
+            <field name="notes">Replacement Eeco Cargo allotted after OEM vendor return on failed PDI.</field>
+        </record>
+        <record id="demo_allot_s10_replacement" model="automobile.vehicle.allotment">
+            <field name="state">allotted</field>
+        </record>
+
+        <record id="demo_allot_s11_innova" model="automobile.vehicle.allotment">
+            <field name="sale_order_id" ref="demo_so_s11_innova"/>
+            <field name="fleet_vehicle_id" ref="demo_fleet_res_s11_innova"/>
+            <field name="allotment_type">initial</field>
+        </record>
+        <record id="demo_allot_s11_innova" model="automobile.vehicle.allotment">
+            <field name="state">allotted</field>
+        </record>
+
+        <record id="demo_allot_s12_swift" model="automobile.vehicle.allotment">
+            <field name="sale_order_id" ref="demo_so_s12_swift"/>
+            <field name="fleet_vehicle_id" ref="demo_fleet_res_s12_swift"/>
+            <field name="allotment_type">initial</field>
+        </record>
+        <record id="demo_allot_s12_swift" model="automobile.vehicle.allotment">
+            <field name="state">allotted</field>
+        </record>
+
+        <record id="demo_allot_s13_classic" model="automobile.vehicle.allotment">
+            <field name="sale_order_id" ref="demo_so_s13_classic"/>
+            <field name="fleet_vehicle_id" ref="demo_fleet_res_s13_classic"/>
+            <field name="allotment_type">initial</field>
+        </record>
+        <record id="demo_allot_s13_classic" model="automobile.vehicle.allotment">
+            <field name="state">allotted</field>
+        </record>
+
+        <record id="demo_allot_s14_ather" model="automobile.vehicle.allotment">
+            <field name="sale_order_id" ref="demo_so_s14_ather"/>
+            <field name="fleet_vehicle_id" ref="demo_fleet_res_s14_ather"/>
+            <field name="allotment_type">initial</field>
+        </record>
+        <record id="demo_allot_s14_ather" model="automobile.vehicle.allotment">
+            <field name="state">allotted</field>
+        </record>
+
+        <record id="demo_allot_s15_bajaj" model="automobile.vehicle.allotment">
+            <field name="sale_order_id" ref="demo_so_s15_bajaj"/>
+            <field name="fleet_vehicle_id" ref="demo_fleet_res_s15_bajaj"/>
+            <field name="allotment_type">initial</field>
+        </record>
+        <record id="demo_allot_s15_bajaj" model="automobile.vehicle.allotment">
+            <field name="state">allotted</field>
+        </record>
+
+        <record id="demo_allot_s18_live" model="automobile.vehicle.allotment">
+            <field name="sale_order_id" ref="demo_so_s18_live"/>
+            <field name="fleet_vehicle_id" ref="demo_fleet_res_s18_swift"/>
+            <field name="allotment_type">initial</field>
+        </record>
+        <record id="demo_allot_s18_live" model="automobile.vehicle.allotment">
+            <field name="state">allotted</field>
+        </record>
+
+        <record id="demo_allot_s19_changed" model="automobile.vehicle.allotment">
+            <field name="sale_order_id" ref="demo_so_s19_order_changed"/>
+            <field name="fleet_vehicle_id" ref="demo_fleet_res_s19_swift"/>
+            <field name="allotment_type">initial</field>
+        </record>
+        <record id="demo_allot_s19_changed" model="automobile.vehicle.allotment">
+            <field name="state">allotted</field>
+        </record>
+
+        <record id="demo_allot_s20_no_email" model="automobile.vehicle.allotment">
+            <field name="sale_order_id" ref="demo_so_s20_no_email"/>
+            <field name="fleet_vehicle_id" ref="demo_fleet_res_s20_swift"/>
+            <field name="allotment_type">initial</field>
+        </record>
+        <record id="demo_allot_s20_no_email" model="automobile.vehicle.allotment">
+            <field name="state">allotted</field>
+        </record>
+
+        <!-- S1 Status Snapshot Allotments -->
+        <record id="demo_allot_s1_pdi_draft" model="automobile.vehicle.allotment">
+            <field name="sale_order_id" ref="demo_so_s1_pdi_draft"/>
+            <field name="fleet_vehicle_id" ref="demo_fleet_res_s1_pdi_draft"/>
+            <field name="allotment_type">initial</field>
+        </record>
+        <record id="demo_allot_s1_pdi_draft" model="automobile.vehicle.allotment">
+            <field name="state">allotted</field>
+        </record>
+
+        <record id="demo_allot_s1_pdi_assigned" model="automobile.vehicle.allotment">
+            <field name="sale_order_id" ref="demo_so_s1_pdi_assigned"/>
+            <field name="fleet_vehicle_id" ref="demo_fleet_res_s1_pdi_assigned"/>
+            <field name="allotment_type">initial</field>
+        </record>
+        <record id="demo_allot_s1_pdi_assigned" model="automobile.vehicle.allotment">
+            <field name="state">allotted</field>
+        </record>
+
+        <record id="demo_allot_s1_pdi_in_progress" model="automobile.vehicle.allotment">
+            <field name="sale_order_id" ref="demo_so_s1_pdi_in_progress"/>
+            <field name="fleet_vehicle_id" ref="demo_fleet_res_s1_pdi_in_progress"/>
+            <field name="allotment_type">initial</field>
+        </record>
+        <record id="demo_allot_s1_pdi_in_progress" model="automobile.vehicle.allotment">
+            <field name="state">allotted</field>
+        </record>
+
+        <record id="demo_allot_s1_pdi_submitted" model="automobile.vehicle.allotment">
+            <field name="sale_order_id" ref="demo_so_s1_pdi_submitted"/>
+            <field name="fleet_vehicle_id" ref="demo_fleet_res_s1_pdi_submitted"/>
+            <field name="allotment_type">initial</field>
+        </record>
+        <record id="demo_allot_s1_pdi_submitted" model="automobile.vehicle.allotment">
+            <field name="state">allotted</field>
+        </record>
+
+        <record id="demo_allot_s1_ins_req" model="automobile.vehicle.allotment">
+            <field name="sale_order_id" ref="demo_so_s1_ins_req"/>
+            <field name="fleet_vehicle_id" ref="demo_fleet_res_s1_ins_req"/>
+            <field name="allotment_type">initial</field>
+        </record>
+        <record id="demo_allot_s1_ins_req" model="automobile.vehicle.allotment">
+            <field name="state">allotted</field>
+        </record>
+
+        <record id="demo_allot_s1_rto_sub" model="automobile.vehicle.allotment">
+            <field name="sale_order_id" ref="demo_so_s1_rto_sub"/>
+            <field name="fleet_vehicle_id" ref="demo_fleet_res_s1_rto_sub"/>
+            <field name="allotment_type">initial</field>
+        </record>
+        <record id="demo_allot_s1_rto_sub" model="automobile.vehicle.allotment">
+            <field name="state">allotted</field>
+        </record>
+
+        <record id="demo_allot_s1_rto_pay_req" model="automobile.vehicle.allotment">
+            <field name="sale_order_id" ref="demo_so_s1_rto_pay_req"/>
+            <field name="fleet_vehicle_id" ref="demo_fleet_res_s1_rto_pay_req"/>
+            <field name="allotment_type">initial</field>
+        </record>
+        <record id="demo_allot_s1_rto_pay_req" model="automobile.vehicle.allotment">
+            <field name="state">allotted</field>
+        </record>
+
+        <record id="demo_allot_s1_rto_pay_init" model="automobile.vehicle.allotment">
+            <field name="sale_order_id" ref="demo_so_s1_rto_pay_init"/>
+            <field name="fleet_vehicle_id" ref="demo_fleet_res_s1_rto_pay_init"/>
+            <field name="allotment_type">initial</field>
+        </record>
+        <record id="demo_allot_s1_rto_pay_init" model="automobile.vehicle.allotment">
+            <field name="state">allotted</field>
+        </record>
+
+        <record id="demo_allot_s1_rto_reg" model="automobile.vehicle.allotment">
+            <field name="sale_order_id" ref="demo_so_s1_rto_reg"/>
+            <field name="fleet_vehicle_id" ref="demo_fleet_res_s1_rto_reg"/>
+            <field name="allotment_type">initial</field>
+        </record>
+        <record id="demo_allot_s1_rto_reg" model="automobile.vehicle.allotment">
+            <field name="state">allotted</field>
+        </record>
+
+        <record id="demo_allot_s1_rto_comp" model="automobile.vehicle.allotment">
+            <field name="sale_order_id" ref="demo_so_s1_rto_comp"/>
+            <field name="fleet_vehicle_id" ref="demo_fleet_res_s1_rto_comp"/>
+            <field name="allotment_type">initial</field>
+        </record>
+        <record id="demo_allot_s1_rto_comp" model="automobile.vehicle.allotment">
+            <field name="state">allotted</field>
+        </record>
+    </data>
+</odoo>

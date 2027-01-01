@@ -205,7 +205,7 @@
                         </group>
                         <group string="Plate, Fee &amp; Application Documents">
                             <field name="perm_reg_no" readonly="not is_reg_no_editable" placeholder="e.g. KL-07-CD-1234"/>
-                            <field name="registration_date" readonly="not is_reg_no_editable"/>
+                            <field name="registration_date" readonly="state not in ('draft', 'submitted', 'registration') or not can_do_rto_registration_rc"/>
                             <field name="rto_fee_paid"
                                    widget="monetary"
                                    options="{'currency_field': 'currency_id'}"
@@ -362,7 +362,6 @@
                                 <group string="Fancy Number Allotment">
                                     <field name="fancy_allotted_no" readonly="1"/>
                                     <field name="fancy_booking_ref" readonly="1"/>
-                                    <field name="fancy_allotment_expiry" readonly="1"/>
                                     <field name="fancy_allotment_filename" invisible="1"/>
                                     <field name="fancy_allotment_doc"
                                            filename="fancy_allotment_filename"

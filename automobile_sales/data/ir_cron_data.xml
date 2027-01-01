@@ -30,5 +30,15 @@
             <field name="interval_type">hours</field>
             <field name="active" eval="True"/>
         </record>
+
+        <record id="ir_cron_automobile_pdi_overdue_deadline" model="ir.cron">
+            <field name="name">Automobile: Check Overdue PDI Inspection Deadlines</field>
+            <field name="model_id" ref="automobile_sales.model_automobile_pdi"/>
+            <field name="state">code</field>
+            <field name="code">model._cron_check_overdue_pdi_deadlines()</field>
+            <field name="interval_number">1</field>
+            <field name="interval_type">hours</field>
+            <field name="active" eval="True"/>
+        </record>
     </data>
 </odoo>

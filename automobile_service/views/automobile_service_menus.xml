@@ -53,7 +53,7 @@
                   sequence="15"/>
 
         <menuitem id="automobile_service_job_card_menu"
-                  name="Service Job Cards"
+                  name="Service Cards"
                   action="automobile_service_job_card_action"
                   groups="automobile_service.automobile_service_group_advisor,automobile_sales.group_service_employee,automobile_sales.group_service_manager"
                   sequence="20"/>
@@ -76,29 +76,12 @@
                   groups="automobile_sales.group_quality_team,automobile_sales.group_quality_inspector,automobile_sales.group_service_manager"
                   sequence="40"/>
 
-        <menuitem id="automobile_service_job_card_menu_approvals"
-                  name="Pending Approvals"
-                  action="automobile_service_job_card_action_pending_approval"
-                  groups="automobile_service.automobile_service_group_advisor,automobile_sales.group_service_manager"
-                  sequence="50"/>
-
-        <menuitem id="automobile_service_approval_menu_history"
-                  name="Approval History"
-                  action="automobile_service_approval_action"
-                  groups="automobile_sales.group_service_manager"
-                  sequence="60"/>
-
         <menuitem id="automobile_service_repair_menu"
                   name="Workshop Repairs"
                   action="automobile_service_repair_order_action"
                   groups="automobile_sales.group_service_employee,automobile_sales.group_service_manager"
                   sequence="70"/>
 
-        <menuitem id="automobile_service_report_menu"
-                  name="Service Analysis"
-                  action="automobile_service_report_action"
-                  groups="automobile_service.automobile_service_group_advisor,automobile_sales.group_service_manager"
-                  sequence="80"/>
     </menuitem>
 
     <!-- SERVICE ANALYSIS UNDER DEALERSHIP REPORTING -->

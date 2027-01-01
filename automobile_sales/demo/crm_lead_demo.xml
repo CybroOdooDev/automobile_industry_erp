@@ -1,10 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
 <odoo>
     <data noupdate="1">
-        <!-- Demo CRM Opportunities -->
+        <!-- Demo CRM Opportunities covering New, Qualified, Proposition, Won, and Lost -->
+        <!-- Stage: New -->
         <record id="demo_lead_arjun" model="crm.lead">
-            <field name="name">Arjun Mehta - Honda City ZX e:HEV</field>
+            <field name="name">Arjun Mehta - Honda City ZX e:HEV (New)</field>
             <field name="type">opportunity</field>
+            <field name="stage_id" ref="crm.stage_lead1"/>
             <field name="partner_id" ref="demo_customer_arjun"/>
             <field name="email_from">arjun.mehta@customer.example.com</field>
             <field name="phone">+91-9811122334</field>
@@ -15,9 +17,26 @@
             <field name="expected_revenue">1750000.0</field>
         </record>
 
-        <record id="demo_lead_priya" model="crm.lead">
-            <field name="name">Priya Nair - Hyundai Creta SX(O)</field>
+        <!-- Stage: Qualified (Test Drive Scheduled) -->
+        <record id="demo_lead_rahul" model="crm.lead">
+            <field name="name">Rahul Sharma - Swift VXi (Qualified)</field>
             <field name="type">opportunity</field>
+            <field name="stage_id" ref="crm.stage_lead2"/>
+            <field name="partner_id" ref="demo_customer_rahul"/>
+            <field name="email_from">rahul.sharma@customer.example.com</field>
+            <field name="phone">+91-9833344556</field>
+            <field name="user_id" ref="demo_user_salesperson"/>
+            <field name="parent_fleet_model_id" ref="demo_model_swift_parent"/>
+            <field name="fleet_model_id" ref="demo_model_swift_vxi"/>
+            <field name="customer_budget">850000.0</field>
+            <field name="expected_revenue">795000.0</field>
+        </record>
+
+        <!-- Stage: Proposition (Job Card in Negotiation + Trade-In) -->
+        <record id="demo_lead_priya" model="crm.lead">
+            <field name="name">Priya Nair - Creta SX(O) (Proposition)</field>
+            <field name="type">opportunity</field>
+            <field name="stage_id" ref="crm.stage_lead3"/>
             <field name="partner_id" ref="demo_customer_priya"/>
             <field name="email_from">priya.nair@customer.example.com</field>
             <field name="phone">+91-9822233445</field>
@@ -28,12 +47,100 @@
             <field name="expected_revenue">1890000.0</field>
         </record>
 
-        <record id="demo_lead_rahul" model="crm.lead">
-            <field name="name">Rahul Sharma - Honda City VX CVT</field>
+        <!-- Stage: Lost -->
+        <record id="demo_lead_karthik_lost" model="crm.lead">
+            <field name="name">Karthik Menon - Royal Enfield Classic 350 (Lost)</field>
             <field name="type">opportunity</field>
-            <field name="partner_id" ref="demo_customer_rahul"/>
-            <field name="email_from">rahul.sharma@customer.example.com</field>
-            <field name="phone">+91-9833344556</field>
+            <field name="partner_id" ref="demo_customer_karthik"/>
+            <field name="email_from">karthik.menon@customer.example.com</field>
+            <field name="phone">+91-9877788990</field>
+            <field name="user_id" ref="demo_user_salesperson"/>
+            <field name="parent_fleet_model_id" ref="demo_model_classic_parent"/>
+            <field name="fleet_model_id" ref="demo_model_classic_signals"/>
+            <field name="customer_budget">220000.0</field>
+            <field name="expected_revenue">215000.0</field>
+        </record>
+        <function model="crm.lead" name="action_set_lost" eval="[[ref('demo_lead_karthik_lost')]]"/>
+
+        <!-- Stage: Won Leads feeding End-to-End Scenarios S1..S20 -->
+        <record id="demo_lead_s1_arjun_won" model="crm.lead">
+            <field name="name">Arjun Mehta - Swift VXi (S1 E2E Won)</field>
+            <field name="type">opportunity</field>
+            <field name="partner_id" ref="demo_customer_arjun"/>
+            <field name="email_from">arjun.mehta@customer.example.com</field>
+            <field name="phone">+91-9811122334</field>
+            <field name="user_id" ref="demo_user_salesperson"/>
+            <field name="parent_fleet_model_id" ref="demo_model_swift_parent"/>
+            <field name="fleet_model_id" ref="demo_model_swift_vxi"/>
+            <field name="customer_budget">850000.0</field>
+            <field name="expected_revenue">795000.0</field>
+        </record>
+        <function model="crm.lead" name="action_set_won" eval="[[ref('demo_lead_s1_arjun_won')]]"/>
+
+        <record id="demo_lead_s2_vikram_won" model="crm.lead">
+            <field name="name">Vikram Rao - Creta SX(O) Diesel (S2 Waiting Stock Won)</field>
+            <field name="type">opportunity</field>
+            <field name="partner_id" ref="demo_customer_vikram"/>
+            <field name="email_from">vikram.rao@customer.example.com</field>
+            <field name="phone">+91-9855566778</field>
+            <field name="user_id" ref="demo_user_salesperson"/>
+            <field name="parent_fleet_model_id" ref="demo_model_creta_parent"/>
+            <field name="fleet_model_id" ref="demo_model_creta_sx"/>
+            <field name="customer_budget">1950000.0</field>
+            <field name="expected_revenue">1890000.0</field>
+        </record>
+        <function model="crm.lead" name="action_set_won" eval="[[ref('demo_lead_s2_vikram_won')]]"/>
+
+        <record id="demo_lead_s3_apex_won" model="crm.lead">
+            <field name="name">Apex Logistics - Innova Hycross (S3 Fleet Won)</field>
+            <field name="type">opportunity</field>
+            <field name="partner_id" ref="demo_customer_apex_rohan"/>
+            <field name="email_from">rohan.mehta@apexlogistics.example.com</field>
+            <field name="phone">+91-9847011223</field>
+            <field name="user_id" ref="demo_user_salesperson"/>
+            <field name="parent_fleet_model_id" ref="demo_model_innova_parent"/>
+            <field name="fleet_model_id" ref="demo_model_innova_hycross"/>
+            <field name="customer_budget">3000000.0</field>
+            <field name="expected_revenue">2950000.0</field>
+        </record>
+        <function model="crm.lead" name="action_set_won" eval="[[ref('demo_lead_s3_apex_won')]]"/>
+
+        <record id="demo_lead_s4_divya_won" model="crm.lead">
+            <field name="name">Divya Sundaram - Nexon EV (S4 Trade-In Won)</field>
+            <field name="type">opportunity</field>
+            <field name="partner_id" ref="demo_customer_divya"/>
+            <field name="email_from">divya.sundaram@customer.example.com</field>
+            <field name="phone">+91-9800011223</field>
+            <field name="user_id" ref="demo_user_salesperson"/>
+            <field name="parent_fleet_model_id" ref="demo_model_nexon_ev_parent"/>
+            <field name="fleet_model_id" ref="demo_model_nexon_ev_emp"/>
+            <field name="customer_budget">1700000.0</field>
+            <field name="expected_revenue">1649000.0</field>
+        </record>
+        <function model="crm.lead" name="action_set_won" eval="[[ref('demo_lead_s4_divya_won')]]"/>
+
+        <record id="demo_lead_s14_meera_won" model="crm.lead">
+            <field name="name">Meera Deshmukh - Ather 450X (S14 Repeat Buyer Won)</field>
+            <field name="type">opportunity</field>
+            <field name="partner_id" ref="demo_customer_meera"/>
+            <field name="email_from">meera.deshmukh@customer.example.com</field>
+            <field name="phone">+91-9888899001</field>
+            <field name="user_id" ref="demo_user_salesperson"/>
+            <field name="parent_fleet_model_id" ref="demo_model_ather_parent"/>
+            <field name="fleet_model_id" ref="demo_model_ather_450x"/>
+            <field name="customer_budget">170000.0</field>
+            <field name="expected_revenue">158000.0</field>
+        </record>
+        <function model="crm.lead" name="action_set_won" eval="[[ref('demo_lead_s14_meera_won')]]"/>
+
+        <!-- S16: Lead auto-created from walk-in test drive -->
+        <record id="demo_lead_s16_kiran_walkin" model="crm.lead">
+            <field name="name">Kiran Verma - Honda City VX CVT (Walk-In Test Drive)</field>
+            <field name="type">opportunity</field>
+            <field name="stage_id" ref="crm.stage_lead2"/>
+            <field name="partner_id" ref="demo_customer_kiran_walkin"/>
+            <field name="email_from">kiran.verma@customer.example.com</field>
+            <field name="phone">+91-9847055661</field>
             <field name="user_id" ref="demo_user_salesperson"/>
             <field name="parent_fleet_model_id" ref="demo_model_city_parent"/>
             <field name="fleet_model_id" ref="demo_model_city_vx"/>

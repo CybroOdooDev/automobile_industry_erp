@@ -1,7 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <odoo>
     <data noupdate="1">
-        <!-- Demo Test Drive Fleet Units -->
+        <!-- ========================================================= -->
+        <!-- 1. DEMO TEST DRIVE FLEET UNITS (vehicle_role=demo_test_drive) -->
+        <!-- ========================================================= -->
         <record id="demo_fleet_td_city_vx" model="fleet.vehicle">
             <field name="parent_model_id" ref="demo_model_city_parent"/>
             <field name="model_id" ref="demo_model_city_vx"/>
@@ -38,52 +40,332 @@
             <field name="color">Marsh Grey</field>
         </record>
 
-        <!-- Showroom Stock Fleet Units -->
-        <record id="demo_fleet_stock_city_vx" model="fleet.vehicle">
-            <field name="parent_model_id" ref="demo_model_city_parent"/>
-            <field name="model_id" ref="demo_model_city_vx"/>
+        <!-- ========================================================= -->
+        <!-- 2. CLEAN SHOWROOM STOCK (Unallotted, NO PDI/Ins/RTO)      -->
+        <!--    Note: V2 (Creta SX(O)) intentionally has 0 stock       -->
+        <!-- ========================================================= -->
+        <record id="demo_fleet_stock_swift_1" model="fleet.vehicle">
+            <field name="parent_model_id" ref="demo_model_swift_parent"/>
+            <field name="model_id" ref="demo_model_swift_vxi"/>
             <field name="vendor_id" ref="demo_vendor_oem"/>
             <field name="vehicle_role">showroom_stock</field>
             <field name="state_id" ref="automobile_sales.fleet_vehicle_state_showroom_stock"/>
-            <field name="vin_sn">MHRGM6850STK00001</field>
-            <field name="engine_number">L15Z1STK00001</field>
-            <field name="color">Radiant Red</field>
+            <field name="vin_sn">MA3SWF01SSTK00001</field>
+            <field name="engine_number">K12NSWSTK00001</field>
+            <field name="color">Pearl Arctic White</field>
         </record>
 
-        <record id="demo_fleet_stock_city_zx" model="fleet.vehicle">
-            <field name="parent_model_id" ref="demo_model_city_parent"/>
-            <field name="model_id" ref="demo_model_city_zx"/>
+        <record id="demo_fleet_stock_nexon_ev_1" model="fleet.vehicle">
+            <field name="parent_model_id" ref="demo_model_nexon_ev_parent"/>
+            <field name="model_id" ref="demo_model_nexon_ev_emp"/>
             <field name="vendor_id" ref="demo_vendor_oem"/>
             <field name="vehicle_role">showroom_stock</field>
             <field name="state_id" ref="automobile_sales.fleet_vehicle_state_showroom_stock"/>
-            <field name="vin_sn">MHRGM6850STK00002</field>
-            <field name="engine_number">LEB8STK00002</field>
-            <field name="color">Platinum White</field>
+            <field name="vin_sn">MATNEXEV0STK00001</field>
+            <field name="engine_number">EVZPTNSTK00001</field>
+            <field name="color">Fearless Purple</field>
         </record>
 
-        <record id="demo_fleet_stock_creta_sx" model="fleet.vehicle">
-            <field name="parent_model_id" ref="demo_model_creta_parent"/>
-            <field name="model_id" ref="demo_model_creta_sx"/>
+        <record id="demo_fleet_stock_innova_1" model="fleet.vehicle">
+            <field name="parent_model_id" ref="demo_model_innova_parent"/>
+            <field name="model_id" ref="demo_model_innova_hycross"/>
             <field name="vendor_id" ref="demo_vendor_oem"/>
             <field name="vehicle_role">showroom_stock</field>
             <field name="state_id" ref="automobile_sales.fleet_vehicle_state_showroom_stock"/>
-            <field name="vin_sn">MALBM51BLSTK00003</field>
-            <field name="engine_number">G4FUSTK00003</field>
-            <field name="color">Abyss Black</field>
+            <field name="vin_sn">MBJINNV01STK00001</field>
+            <field name="engine_number">M20AHYSTK00001</field>
+            <field name="color">Super White</field>
         </record>
 
-        <record id="demo_fleet_stock_classic" model="fleet.vehicle">
+        <record id="demo_fleet_stock_dmax_1" model="fleet.vehicle">
+            <field name="parent_model_id" ref="demo_model_dmax_parent"/>
+            <field name="model_id" ref="demo_model_dmax_vcross"/>
+            <field name="vehicle_role">showroom_stock</field>
+            <field name="state_id" ref="automobile_sales.fleet_vehicle_state_showroom_stock"/>
+            <field name="vin_sn">MCRDMX001STK00001</field>
+            <field name="engine_number">RZ4EDMSTK00001</field>
+            <field name="color">Silky White Pearl</field>
+        </record>
+
+        <record id="demo_fleet_stock_classic_1" model="fleet.vehicle">
             <field name="parent_model_id" ref="demo_model_classic_parent"/>
             <field name="model_id" ref="demo_model_classic_signals"/>
             <field name="vendor_id" ref="demo_vendor_oem_west"/>
             <field name="vehicle_role">showroom_stock</field>
             <field name="state_id" ref="automobile_sales.fleet_vehicle_state_showroom_stock"/>
-            <field name="vin_sn">ME3U3S5F0STK00004</field>
-            <field name="engine_number">U3S5FSTK00004</field>
+            <field name="vin_sn">ME3U3S5F0STK00001</field>
+            <field name="engine_number">U3S5FSTK00001</field>
             <field name="color">Marsh Grey</field>
         </record>
 
-        <!-- Customer Purchased Vehicle (for testing manual Insurance Policy filtering) -->
+        <record id="demo_fleet_stock_ather_1" model="fleet.vehicle">
+            <field name="parent_model_id" ref="demo_model_ather_parent"/>
+            <field name="model_id" ref="demo_model_ather_450x"/>
+            <field name="vendor_id" ref="demo_vendor_oem_west"/>
+            <field name="vehicle_role">showroom_stock</field>
+            <field name="state_id" ref="automobile_sales.fleet_vehicle_state_showroom_stock"/>
+            <field name="vin_sn">MYHATH450STK00001</field>
+            <field name="engine_number">ATH450STK00001</field>
+            <field name="color">Space Grey</field>
+        </record>
+
+        <record id="demo_fleet_stock_bajaj_re_1" model="fleet.vehicle">
+            <field name="parent_model_id" ref="demo_model_bajaj_re_parent"/>
+            <field name="model_id" ref="demo_model_bajaj_re_cng"/>
+            <field name="vendor_id" ref="demo_vendor_oem_west"/>
+            <field name="vehicle_role">showroom_stock</field>
+            <field name="state_id" ref="automobile_sales.fleet_vehicle_state_showroom_stock"/>
+            <field name="vin_sn">MD2BAJRE0STK00001</field>
+            <field name="engine_number">BAJRE0STK00001</field>
+            <field name="color">Golden Yellow</field>
+        </record>
+
+        <!-- ========================================================= -->
+        <!-- 3. RESERVED FOR ORDER UNITS (Allotted, Active Downstream) -->
+        <!-- ========================================================= -->
+        <record id="demo_fleet_res_s3_innova" model="fleet.vehicle">
+            <field name="parent_model_id" ref="demo_model_innova_parent"/>
+            <field name="model_id" ref="demo_model_innova_hycross"/>
+            <field name="vendor_id" ref="demo_vendor_oem"/>
+            <field name="vehicle_role">showroom_stock</field>
+            <field name="state_id" ref="automobile_sales.fleet_vehicle_state_reserved"/>
+            <field name="customer_id" ref="demo_customer_apex_rohan"/>
+            <field name="vin_sn">MBJINNV01RES00003</field>
+            <field name="engine_number">M20AHYRES00003</field>
+            <field name="color">Super White</field>
+        </record>
+
+        <record id="demo_fleet_res_s9_dmax" model="fleet.vehicle">
+            <field name="parent_model_id" ref="demo_model_dmax_parent"/>
+            <field name="model_id" ref="demo_model_dmax_vcross"/>
+            <field name="vehicle_role">showroom_stock</field>
+            <field name="state_id" ref="automobile_sales.fleet_vehicle_state_reserved"/>
+            <field name="customer_id" ref="demo_customer_arjun"/>
+            <field name="vin_sn">MCRDMX001RES00009</field>
+            <field name="engine_number">RZ4EDMRES00009</field>
+            <field name="color">Silky White Pearl</field>
+        </record>
+
+        <record id="demo_fleet_res_s11_innova" model="fleet.vehicle">
+            <field name="parent_model_id" ref="demo_model_innova_parent"/>
+            <field name="model_id" ref="demo_model_innova_hycross"/>
+            <field name="vendor_id" ref="demo_vendor_oem"/>
+            <field name="vehicle_role">showroom_stock</field>
+            <field name="state_id" ref="automobile_sales.fleet_vehicle_state_reserved"/>
+            <field name="customer_id" ref="demo_customer_apex_neha"/>
+            <field name="vin_sn">MBJINNV01RES00011</field>
+            <field name="engine_number">M20AHYRES00011</field>
+            <field name="color">Super White</field>
+        </record>
+
+        <record id="demo_fleet_res_s12_swift" model="fleet.vehicle">
+            <field name="parent_model_id" ref="demo_model_swift_parent"/>
+            <field name="model_id" ref="demo_model_swift_vxi"/>
+            <field name="vendor_id" ref="demo_vendor_oem"/>
+            <field name="vehicle_role">showroom_stock</field>
+            <field name="state_id" ref="automobile_sales.fleet_vehicle_state_reserved"/>
+            <field name="customer_id" ref="demo_customer_arjun"/>
+            <field name="vin_sn">MA3SWF01SRES00012</field>
+            <field name="engine_number">K12NSWRES00012</field>
+            <field name="color">Pearl Arctic White</field>
+        </record>
+
+        <record id="demo_fleet_res_s13_classic" model="fleet.vehicle">
+            <field name="parent_model_id" ref="demo_model_classic_parent"/>
+            <field name="model_id" ref="demo_model_classic_signals"/>
+            <field name="vendor_id" ref="demo_vendor_oem_west"/>
+            <field name="vehicle_role">showroom_stock</field>
+            <field name="state_id" ref="automobile_sales.fleet_vehicle_state_reserved"/>
+            <field name="customer_id" ref="demo_customer_arjun"/>
+            <field name="vin_sn">ME3U3S5F0RES00013</field>
+            <field name="engine_number">U3S5FRES00013</field>
+            <field name="color">Marsh Grey</field>
+        </record>
+
+        <record id="demo_fleet_res_s14_ather" model="fleet.vehicle">
+            <field name="parent_model_id" ref="demo_model_ather_parent"/>
+            <field name="model_id" ref="demo_model_ather_450x"/>
+            <field name="vendor_id" ref="demo_vendor_oem_west"/>
+            <field name="vehicle_role">showroom_stock</field>
+            <field name="state_id" ref="automobile_sales.fleet_vehicle_state_reserved"/>
+            <field name="customer_id" ref="demo_customer_meera"/>
+            <field name="vin_sn">MYHATH450RES00014</field>
+            <field name="engine_number">ATH450RES00014</field>
+            <field name="color">Space Grey</field>
+        </record>
+
+        <record id="demo_fleet_res_s15_bajaj" model="fleet.vehicle">
+            <field name="parent_model_id" ref="demo_model_bajaj_re_parent"/>
+            <field name="model_id" ref="demo_model_bajaj_re_cng"/>
+            <field name="vendor_id" ref="demo_vendor_oem_west"/>
+            <field name="vehicle_role">showroom_stock</field>
+            <field name="state_id" ref="automobile_sales.fleet_vehicle_state_reserved"/>
+            <field name="customer_id" ref="demo_customer_meera"/>
+            <field name="vin_sn">MD2BAJRE0RES00015</field>
+            <field name="engine_number">BAJRE0RES00015</field>
+            <field name="color">Golden Yellow</field>
+        </record>
+
+        <record id="demo_fleet_res_s18_swift" model="fleet.vehicle">
+            <field name="parent_model_id" ref="demo_model_swift_parent"/>
+            <field name="model_id" ref="demo_model_swift_vxi"/>
+            <field name="vendor_id" ref="demo_vendor_oem"/>
+            <field name="vehicle_role">showroom_stock</field>
+            <field name="state_id" ref="automobile_sales.fleet_vehicle_state_reserved"/>
+            <field name="customer_id" ref="demo_customer_karthik"/>
+            <field name="vin_sn">MA3SWF01SRES00018</field>
+            <field name="engine_number">K12NSWRES00018</field>
+            <field name="color">Pearl Arctic White</field>
+        </record>
+
+        <record id="demo_fleet_res_s19_swift" model="fleet.vehicle">
+            <field name="parent_model_id" ref="demo_model_swift_parent"/>
+            <field name="model_id" ref="demo_model_swift_vxi"/>
+            <field name="vendor_id" ref="demo_vendor_oem"/>
+            <field name="vehicle_role">showroom_stock</field>
+            <field name="state_id" ref="automobile_sales.fleet_vehicle_state_reserved"/>
+            <field name="customer_id" ref="demo_customer_arjun"/>
+            <field name="vin_sn">MA3SWF01SRES00019</field>
+            <field name="engine_number">K12NSWRES00019</field>
+            <field name="color">Pearl Arctic White</field>
+        </record>
+
+        <record id="demo_fleet_res_s20_swift" model="fleet.vehicle">
+            <field name="parent_model_id" ref="demo_model_swift_parent"/>
+            <field name="model_id" ref="demo_model_swift_vxi"/>
+            <field name="vendor_id" ref="demo_vendor_oem"/>
+            <field name="vehicle_role">showroom_stock</field>
+            <field name="state_id" ref="automobile_sales.fleet_vehicle_state_reserved"/>
+            <field name="customer_id" ref="demo_customer_suresh_no_email"/>
+            <field name="vin_sn">MA3SWF01SRES00020</field>
+            <field name="engine_number">K12NSWRES00020</field>
+            <field name="color">Pearl Arctic White</field>
+        </record>
+
+        <!-- S1 Status Snapshot Reserved Units (Stage Reports & Dashboards) -->
+        <record id="demo_fleet_res_s1_pdi_draft" model="fleet.vehicle">
+            <field name="parent_model_id" ref="demo_model_swift_parent"/>
+            <field name="model_id" ref="demo_model_swift_vxi"/>
+            <field name="vendor_id" ref="demo_vendor_oem"/>
+            <field name="vehicle_role">showroom_stock</field>
+            <field name="state_id" ref="automobile_sales.fleet_vehicle_state_reserved"/>
+            <field name="customer_id" ref="demo_customer_arjun"/>
+            <field name="vin_sn">MA3SWF01SSNAP0001</field>
+            <field name="engine_number">K12NSWSNAP0001</field>
+            <field name="color">Pearl Arctic White</field>
+        </record>
+
+        <record id="demo_fleet_res_s1_pdi_assigned" model="fleet.vehicle">
+            <field name="parent_model_id" ref="demo_model_swift_parent"/>
+            <field name="model_id" ref="demo_model_swift_vxi"/>
+            <field name="vendor_id" ref="demo_vendor_oem"/>
+            <field name="vehicle_role">showroom_stock</field>
+            <field name="state_id" ref="automobile_sales.fleet_vehicle_state_reserved"/>
+            <field name="customer_id" ref="demo_customer_arjun"/>
+            <field name="vin_sn">MA3SWF01SSNAP0002</field>
+            <field name="engine_number">K12NSWSNAP0002</field>
+            <field name="color">Pearl Arctic White</field>
+        </record>
+
+        <record id="demo_fleet_res_s1_pdi_in_progress" model="fleet.vehicle">
+            <field name="parent_model_id" ref="demo_model_swift_parent"/>
+            <field name="model_id" ref="demo_model_swift_vxi"/>
+            <field name="vendor_id" ref="demo_vendor_oem"/>
+            <field name="vehicle_role">showroom_stock</field>
+            <field name="state_id" ref="automobile_sales.fleet_vehicle_state_reserved"/>
+            <field name="customer_id" ref="demo_customer_arjun"/>
+            <field name="vin_sn">MA3SWF01SSNAP0003</field>
+            <field name="engine_number">K12NSWSNAP0003</field>
+            <field name="color">Pearl Arctic White</field>
+        </record>
+
+        <record id="demo_fleet_res_s1_pdi_submitted" model="fleet.vehicle">
+            <field name="parent_model_id" ref="demo_model_swift_parent"/>
+            <field name="model_id" ref="demo_model_swift_vxi"/>
+            <field name="vendor_id" ref="demo_vendor_oem"/>
+            <field name="vehicle_role">showroom_stock</field>
+            <field name="state_id" ref="automobile_sales.fleet_vehicle_state_reserved"/>
+            <field name="customer_id" ref="demo_customer_arjun"/>
+            <field name="vin_sn">MA3SWF01SSNAP0004</field>
+            <field name="engine_number">K12NSWSNAP0004</field>
+            <field name="color">Pearl Arctic White</field>
+        </record>
+
+        <record id="demo_fleet_res_s1_ins_req" model="fleet.vehicle">
+            <field name="parent_model_id" ref="demo_model_swift_parent"/>
+            <field name="model_id" ref="demo_model_swift_vxi"/>
+            <field name="vendor_id" ref="demo_vendor_oem"/>
+            <field name="vehicle_role">showroom_stock</field>
+            <field name="state_id" ref="automobile_sales.fleet_vehicle_state_reserved"/>
+            <field name="customer_id" ref="demo_customer_arjun"/>
+            <field name="vin_sn">MA3SWF01SSNAP0005</field>
+            <field name="engine_number">K12NSWSNAP0005</field>
+            <field name="color">Pearl Arctic White</field>
+        </record>
+
+        <record id="demo_fleet_res_s1_rto_sub" model="fleet.vehicle">
+            <field name="parent_model_id" ref="demo_model_swift_parent"/>
+            <field name="model_id" ref="demo_model_swift_vxi"/>
+            <field name="vendor_id" ref="demo_vendor_oem"/>
+            <field name="vehicle_role">showroom_stock</field>
+            <field name="state_id" ref="automobile_sales.fleet_vehicle_state_reserved"/>
+            <field name="customer_id" ref="demo_customer_arjun"/>
+            <field name="vin_sn">MA3SWF01SSNAP0006</field>
+            <field name="engine_number">K12NSWSNAP0006</field>
+            <field name="color">Pearl Arctic White</field>
+        </record>
+
+        <record id="demo_fleet_res_s1_rto_pay_req" model="fleet.vehicle">
+            <field name="parent_model_id" ref="demo_model_swift_parent"/>
+            <field name="model_id" ref="demo_model_swift_vxi"/>
+            <field name="vendor_id" ref="demo_vendor_oem"/>
+            <field name="vehicle_role">showroom_stock</field>
+            <field name="state_id" ref="automobile_sales.fleet_vehicle_state_reserved"/>
+            <field name="customer_id" ref="demo_customer_arjun"/>
+            <field name="vin_sn">MA3SWF01SSNAP0007</field>
+            <field name="engine_number">K12NSWSNAP0007</field>
+            <field name="color">Pearl Arctic White</field>
+        </record>
+
+        <record id="demo_fleet_res_s1_rto_pay_init" model="fleet.vehicle">
+            <field name="parent_model_id" ref="demo_model_swift_parent"/>
+            <field name="model_id" ref="demo_model_swift_vxi"/>
+            <field name="vendor_id" ref="demo_vendor_oem"/>
+            <field name="vehicle_role">showroom_stock</field>
+            <field name="state_id" ref="automobile_sales.fleet_vehicle_state_reserved"/>
+            <field name="customer_id" ref="demo_customer_arjun"/>
+            <field name="vin_sn">MA3SWF01SSNAP0008</field>
+            <field name="engine_number">K12NSWSNAP0008</field>
+            <field name="color">Pearl Arctic White</field>
+        </record>
+
+        <record id="demo_fleet_res_s1_rto_reg" model="fleet.vehicle">
+            <field name="parent_model_id" ref="demo_model_swift_parent"/>
+            <field name="model_id" ref="demo_model_swift_vxi"/>
+            <field name="vendor_id" ref="demo_vendor_oem"/>
+            <field name="vehicle_role">showroom_stock</field>
+            <field name="state_id" ref="automobile_sales.fleet_vehicle_state_reserved"/>
+            <field name="customer_id" ref="demo_customer_arjun"/>
+            <field name="vin_sn">MA3SWF01SSNAP0009</field>
+            <field name="engine_number">K12NSWSNAP0009</field>
+            <field name="color">Pearl Arctic White</field>
+        </record>
+
+        <record id="demo_fleet_res_s1_rto_comp" model="fleet.vehicle">
+            <field name="parent_model_id" ref="demo_model_swift_parent"/>
+            <field name="model_id" ref="demo_model_swift_vxi"/>
+            <field name="vendor_id" ref="demo_vendor_oem"/>
+            <field name="vehicle_role">showroom_stock</field>
+            <field name="state_id" ref="automobile_sales.fleet_vehicle_state_reserved"/>
+            <field name="customer_id" ref="demo_customer_arjun"/>
+            <field name="vin_sn">MA3SWF01SSNAP0010</field>
+            <field name="engine_number">K12NSWSNAP0010</field>
+            <field name="color">Pearl Arctic White</field>
+        </record>
+
+        <!-- ========================================================= -->
+        <!-- 4. DELIVERED / CUSTOMER SOLD UNITS (vehicle_role=customer_sold) -->
+        <!-- ========================================================= -->
         <record id="demo_fleet_sold_sneha" model="fleet.vehicle">
             <field name="parent_model_id" ref="demo_model_city_parent"/>
             <field name="model_id" ref="demo_model_city_vx"/>
@@ -96,7 +378,103 @@
             <field name="color">Radiant Red</field>
         </record>
 
-        <!-- Seed initial warehouse stock for demo vehicle models (each stored with Chassis & Engine No., qty=1) -->
-        <function model="fleet.vehicle.model" name="_demo_seed_stock_quantities" eval="[[ref('demo_model_city_vx'), ref('demo_model_city_zx'), ref('demo_model_creta_sx'), ref('demo_model_classic_signals')]]"/>
+        <record id="demo_fleet_sold_s1_swift" model="fleet.vehicle">
+            <field name="parent_model_id" ref="demo_model_swift_parent"/>
+            <field name="model_id" ref="demo_model_swift_vxi"/>
+            <field name="vendor_id" ref="demo_vendor_oem"/>
+            <field name="vehicle_role">customer_sold</field>
+            <field name="state_id" ref="automobile_sales.fleet_vehicle_state_delivered"/>
+            <field name="customer_id" ref="demo_customer_arjun"/>
+            <field name="vin_sn">MA3SWF01SSOLD0001</field>
+            <field name="engine_number">K12NSWSOLD0001</field>
+            <field name="license_plate">KL-07-CD-9901</field>
+            <field name="color">Pearl Arctic White</field>
+        </record>
+
+        <record id="demo_fleet_sold_s4_nexon" model="fleet.vehicle">
+            <field name="parent_model_id" ref="demo_model_nexon_ev_parent"/>
+            <field name="model_id" ref="demo_model_nexon_ev_emp"/>
+            <field name="vendor_id" ref="demo_vendor_oem"/>
+            <field name="vehicle_role">customer_sold</field>
+            <field name="state_id" ref="automobile_sales.fleet_vehicle_state_delivered"/>
+            <field name="customer_id" ref="demo_customer_divya"/>
+            <field name="vin_sn">MATNEXEV0SOLD0004</field>
+            <field name="engine_number">EVZPTNSOLD0004</field>
+            <field name="license_plate">KL-07-CD-9904</field>
+            <field name="color">Fearless Purple</field>
+        </record>
+
+        <record id="demo_fleet_sold_s10_eeco" model="fleet.vehicle">
+            <field name="parent_model_id" ref="demo_model_eeco_parent"/>
+            <field name="model_id" ref="demo_model_eeco_cargo"/>
+            <field name="vendor_id" ref="demo_vendor_oem_west"/>
+            <field name="vehicle_role">customer_sold</field>
+            <field name="state_id" ref="automobile_sales.fleet_vehicle_state_delivered"/>
+            <field name="customer_id" ref="demo_customer_arjun"/>
+            <field name="vin_sn">MA3EEC001SOLD0010</field>
+            <field name="engine_number">G12BCNSOLD0010</field>
+            <field name="license_plate">KL-07-CD-9910</field>
+            <field name="color">Solid White</field>
+        </record>
+
+        <!-- ========================================================= -->
+        <!-- 5. INTERNAL FLEET, TRADE-IN YARD & VENDOR RETURNED UNITS  -->
+        <!-- ========================================================= -->
+        <record id="demo_fleet_internal_creta" model="fleet.vehicle">
+            <field name="parent_model_id" ref="demo_model_creta_parent"/>
+            <field name="model_id" ref="demo_model_creta_sx"/>
+            <field name="vehicle_role">internal_fleet</field>
+            <field name="state_id" ref="automobile_sales.fleet_vehicle_state_demo"/>
+            <field name="vin_sn">MALBM51BLINT00001</field>
+            <field name="engine_number">G4FUINT00001</field>
+            <field name="license_plate">KL-07-DE-9001</field>
+            <field name="color">Titan Grey</field>
+        </record>
+
+        <record id="demo_fleet_trade_in_baleno" model="fleet.vehicle">
+            <field name="parent_model_id" ref="demo_model_city_parent"/>
+            <field name="model_id" ref="demo_model_city_vx"/>
+            <field name="vehicle_role">trade_in</field>
+            <field name="state_id" ref="automobile_sales.fleet_vehicle_state_trade_in"/>
+            <field name="vin_sn">MA3EW52S0TRD00001</field>
+            <field name="engine_number">K12MTRD00001</field>
+            <field name="license_plate">KL-07-AZ-1122</field>
+            <field name="odometer">41200.0</field>
+            <field name="color">Nexa Blue</field>
+        </record>
+
+        <record id="demo_fleet_returned_city" model="fleet.vehicle">
+            <field name="parent_model_id" ref="demo_model_city_parent"/>
+            <field name="model_id" ref="demo_model_city_vx"/>
+            <field name="vendor_id" ref="demo_vendor_oem"/>
+            <field name="vehicle_role">vendor_returned</field>
+            <field name="state_id" ref="automobile_sales.fleet_vehicle_state_returned"/>
+            <field name="vin_sn">MHRGM6850RET00001</field>
+            <field name="engine_number">L15Z1RET00001</field>
+            <field name="color">Radiant Red</field>
+        </record>
+
+        <record id="demo_fleet_returned_eeco_s10" model="fleet.vehicle">
+            <field name="parent_model_id" ref="demo_model_eeco_parent"/>
+            <field name="model_id" ref="demo_model_eeco_cargo"/>
+            <field name="vendor_id" ref="demo_vendor_oem_west"/>
+            <field name="vehicle_role">vendor_returned</field>
+            <field name="state_id" ref="automobile_sales.fleet_vehicle_state_returned"/>
+            <field name="vin_sn">MA3EEC001RET00010</field>
+            <field name="engine_number">G12BCNRET00010</field>
+            <field name="color">Solid White</field>
+        </record>
+
+        <!-- Seed initial warehouse stock for in-stock models (V2 Creta SX(O) excluded = out of stock) -->
+        <function model="fleet.vehicle.model" name="_demo_seed_stock_quantities" eval="[[
+            ref('demo_model_swift_vxi'),
+            ref('demo_model_nexon_ev_emp'),
+            ref('demo_model_innova_hycross'),
+            ref('demo_model_dmax_vcross'),
+            ref('demo_model_eeco_cargo'),
+            ref('demo_model_classic_signals'),
+            ref('demo_model_ather_450x'),
+            ref('demo_model_bajaj_re_cng')
+        ]]"/>
     </data>
 </odoo>

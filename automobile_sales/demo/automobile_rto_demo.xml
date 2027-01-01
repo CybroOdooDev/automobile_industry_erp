@@ -1,0 +1,233 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <data noupdate="1">
+        <!-- RTO: Draft (on Reserved S12) -->
+        <record id="demo_rto_s12_draft" model="automobile.rto.registration">
+            <field name="sale_order_id" ref="demo_so_s12_swift"/>
+            <field name="fleet_vehicle_id" ref="demo_fleet_res_s12_swift"/>
+            <field name="rto_user_id" ref="demo_user_rto_officer"/>
+            <field name="rto_office">Ernakulam RTO</field>
+            <field name="road_tax_amount">65000.0</field>
+            <field name="rto_fee_paid">12000.0</field>
+            <field name="road_tax_payment_state">draft</field>
+        </record>
+
+        <!-- RTO: Submitted (S1 Status Snapshot on Reserved S1) -->
+        <record id="demo_rto_s1_submitted" model="automobile.rto.registration">
+            <field name="sale_order_id" ref="demo_so_s1_rto_sub"/>
+            <field name="fleet_vehicle_id" ref="demo_fleet_res_s1_rto_sub"/>
+            <field name="rto_user_id" ref="demo_user_rto_officer"/>
+            <field name="rto_office">Ernakulam RTO</field>
+            <field name="application_no">APP-DEMO-SUB-01</field>
+            <field name="road_tax_amount">65000.0</field>
+            <field name="rto_fee_paid">12000.0</field>
+            <field name="road_tax_payment_state">draft</field>
+        </record>
+        <record id="demo_rto_s1_submitted" model="automobile.rto.registration">
+            <field name="state">submitted</field>
+        </record>
+
+        <!-- RTO: Payment Requested (S1 Status Snapshot) -->
+        <record id="demo_rto_s1_pay_req" model="automobile.rto.registration">
+            <field name="sale_order_id" ref="demo_so_s1_rto_pay_req"/>
+            <field name="fleet_vehicle_id" ref="demo_fleet_res_s1_rto_pay_req"/>
+            <field name="rto_user_id" ref="demo_user_rto_officer"/>
+            <field name="rto_office">Ernakulam RTO</field>
+            <field name="application_no">APP-DEMO-PAYREQ-01</field>
+            <field name="road_tax_amount">65000.0</field>
+            <field name="rto_fee_paid">12000.0</field>
+            <field name="road_tax_payment_state">requested</field>
+        </record>
+        <record id="demo_rto_s1_pay_req" model="automobile.rto.registration">
+            <field name="state">payment_requested</field>
+        </record>
+
+        <!-- RTO: Payment Initiated (S1 Status Snapshot) -->
+        <record id="demo_rto_s1_pay_init" model="automobile.rto.registration">
+            <field name="sale_order_id" ref="demo_so_s1_rto_pay_init"/>
+            <field name="fleet_vehicle_id" ref="demo_fleet_res_s1_rto_pay_init"/>
+            <field name="rto_user_id" ref="demo_user_rto_officer"/>
+            <field name="rto_office">Kakkanad RTO</field>
+            <field name="application_no">APP-DEMO-PAYINIT-01</field>
+            <field name="road_tax_amount">65000.0</field>
+            <field name="rto_fee_paid">12000.0</field>
+            <field name="road_tax_payment_state">payment_initiated</field>
+        </record>
+        <record id="demo_rto_s1_pay_init" model="automobile.rto.registration">
+            <field name="state">payment_initiated</field>
+        </record>
+
+        <!-- RTO: Registration Stage (S14 Fancy Allotted, S15 Fancy Fallback, S18 Live Order) -->
+        <record id="demo_rto_s14_registration" model="automobile.rto.registration">
+            <field name="sale_order_id" ref="demo_so_s14_ather"/>
+            <field name="fleet_vehicle_id" ref="demo_fleet_res_s14_ather"/>
+            <field name="rto_user_id" ref="demo_user_rto_officer"/>
+            <field name="rto_office">Ernakulam RTO</field>
+            <field name="application_no">APP-DEMO-S14</field>
+            <field name="road_tax_amount">8000.0</field>
+            <field name="rto_fee_paid">2500.0</field>
+            <field name="road_tax_payment_state">completed</field>
+        </record>
+        <record id="demo_rto_s14_registration" model="automobile.rto.registration">
+            <field name="state">registration</field>
+        </record>
+
+        <record id="demo_rto_s15_registration" model="automobile.rto.registration">
+            <field name="sale_order_id" ref="demo_so_s15_bajaj"/>
+            <field name="fleet_vehicle_id" ref="demo_fleet_res_s15_bajaj"/>
+            <field name="rto_user_id" ref="demo_user_rto_officer"/>
+            <field name="rto_office">Ernakulam RTO</field>
+            <field name="application_no">APP-DEMO-S15</field>
+            <field name="road_tax_amount">14500.0</field>
+            <field name="rto_fee_paid">4000.0</field>
+            <field name="road_tax_payment_state">completed</field>
+        </record>
+        <record id="demo_rto_s15_registration" model="automobile.rto.registration">
+            <field name="state">registration</field>
+        </record>
+
+        <record id="demo_rto_s18_live" model="automobile.rto.registration">
+            <field name="sale_order_id" ref="demo_so_s18_live"/>
+            <field name="fleet_vehicle_id" ref="demo_fleet_res_s18_swift"/>
+            <field name="rto_user_id" ref="demo_user_rto_officer"/>
+            <field name="rto_office">Ernakulam RTO</field>
+            <field name="application_no">APP-DEMO-S18-LIVE</field>
+            <field name="road_tax_amount">65000.0</field>
+            <field name="rto_fee_paid">12000.0</field>
+            <field name="road_tax_payment_state">completed</field>
+        </record>
+        <record id="demo_rto_s18_live" model="automobile.rto.registration">
+            <field name="state">registration</field>
+        </record>
+
+        <!-- RTO: Registered (S1 Status Snapshot; finalized in automobile_delivery_invoice_demo.xml) -->
+        <record id="demo_rto_s1_registered" model="automobile.rto.registration">
+            <field name="sale_order_id" ref="demo_so_s1_rto_reg"/>
+            <field name="fleet_vehicle_id" ref="demo_fleet_res_s1_rto_reg"/>
+            <field name="rto_user_id" ref="demo_user_rto_officer"/>
+            <field name="rto_office">Ernakulam RTO</field>
+            <field name="application_no">APP-DEMO-REG-01</field>
+            <field name="perm_reg_no">KL-07-CD-7701</field>
+            <field name="road_tax_amount">65000.0</field>
+            <field name="rto_fee_paid">12000.0</field>
+            <field name="road_tax_payment_state">completed</field>
+            <field name="rc_state">pending</field>
+        </record>
+        <record id="demo_rto_s1_registered" model="automobile.rto.registration">
+            <field name="state">registration</field>
+        </record>
+
+        <!-- RTO: Completed (S1 Snapshot, S1 Delivered, S4 Delivered, S10 Delivered; finalized in delivery XML) -->
+        <record id="demo_rto_s1_completed" model="automobile.rto.registration">
+            <field name="sale_order_id" ref="demo_so_s1_rto_comp"/>
+            <field name="fleet_vehicle_id" ref="demo_fleet_res_s1_rto_comp"/>
+            <field name="rto_user_id" ref="demo_user_rto_officer"/>
+            <field name="rto_office">Ernakulam RTO</field>
+            <field name="application_no">APP-DEMO-COMP-01</field>
+            <field name="perm_reg_no">KL-07-CD-8801</field>
+            <field name="rc_number">KL-07-CD-8801</field>
+            <field name="rc_issue_date" eval="DateTime.today().strftime('%Y-%m-%d')"/>
+            <field name="rc_valid_upto" eval="(DateTime.today() + relativedelta(years=15)).strftime('%Y-%m-%d')"/>
+            <field name="road_tax_amount">65000.0</field>
+            <field name="rto_fee_paid">12000.0</field>
+            <field name="road_tax_payment_state">completed</field>
+            <field name="rto_application_pdf">JVBERi0xLjQKMSAwIG9iajw8L1R5cGUvQ2F0YWxvZz4+ZW5kb2JqCnRyYWlsZXI8PC9Sb290IDEgMCBSPj4KJSVFT0Y=</field>
+            <field name="rto_application_filename">app_8801.pdf</field>
+            <field name="road_tax_paid_receipt_pdf">JVBERi0xLjQKMSAwIG9iajw8L1R5cGUvQ2F0YWxvZz4+ZW5kb2JqCnRyYWlsZXI8PC9Sb290IDEgMCBSPj4KJSVFT0Y=</field>
+            <field name="road_tax_paid_receipt_filename">tax_8801.pdf</field>
+            <field name="rc_state">digital_issued</field>
+            <field name="rc_digital_copy">JVBERi0xLjQKMSAwIG9iajw8L1R5cGUvQ2F0YWxvZz4+ZW5kb2JqCnRyYWlsZXI8PC9Sb290IDEgMCBSPj4KJSVFT0Y=</field>
+            <field name="rc_digital_filename">rc_8801.pdf</field>
+        </record>
+        <record id="demo_rto_s1_completed" model="automobile.rto.registration">
+            <field name="state">registration</field>
+        </record>
+
+        <record id="demo_rto_s1_delivered" model="automobile.rto.registration">
+            <field name="sale_order_id" ref="demo_so_s1_delivered"/>
+            <field name="fleet_vehicle_id" ref="demo_fleet_sold_s1_swift"/>
+            <field name="rto_user_id" ref="demo_user_rto_officer"/>
+            <field name="rto_office">Ernakulam RTO</field>
+            <field name="application_no">APP-DEMO-S01</field>
+            <field name="perm_reg_no">KL-07-CD-9901</field>
+            <field name="rc_number">KL-07-CD-9901</field>
+            <field name="rc_issue_date" eval="DateTime.today().strftime('%Y-%m-%d')"/>
+            <field name="rc_valid_upto" eval="(DateTime.today() + relativedelta(years=15)).strftime('%Y-%m-%d')"/>
+            <field name="road_tax_amount">65000.0</field>
+            <field name="rto_fee_paid">12000.0</field>
+            <field name="road_tax_payment_state">completed</field>
+            <field name="rto_application_pdf">JVBERi0xLjQKMSAwIG9iajw8L1R5cGUvQ2F0YWxvZz4+ZW5kb2JqCnRyYWlsZXI8PC9Sb290IDEgMCBSPj4KJSVFT0Y=</field>
+            <field name="rto_application_filename">app_9901.pdf</field>
+            <field name="road_tax_paid_receipt_pdf">JVBERi0xLjQKMSAwIG9iajw8L1R5cGUvQ2F0YWxvZz4+ZW5kb2JqCnRyYWlsZXI8PC9Sb290IDEgMCBSPj4KJSVFT0Y=</field>
+            <field name="road_tax_paid_receipt_filename">tax_9901.pdf</field>
+            <field name="rc_state">digital_issued</field>
+            <field name="rc_digital_copy">JVBERi0xLjQKMSAwIG9iajw8L1R5cGUvQ2F0YWxvZz4+ZW5kb2JqCnRyYWlsZXI8PC9Sb290IDEgMCBSPj4KJSVFT0Y=</field>
+            <field name="rc_digital_filename">rc_9901.pdf</field>
+        </record>
+        <record id="demo_rto_s1_delivered" model="automobile.rto.registration">
+            <field name="state">registration</field>
+        </record>
+
+        <record id="demo_rto_s4_delivered" model="automobile.rto.registration">
+            <field name="sale_order_id" ref="demo_so_s4_nexon_tradein"/>
+            <field name="fleet_vehicle_id" ref="demo_fleet_sold_s4_nexon"/>
+            <field name="rto_user_id" ref="demo_user_rto_officer"/>
+            <field name="rto_office">Chennai South RTO</field>
+            <field name="application_no">APP-DEMO-S04</field>
+            <field name="perm_reg_no">KL-07-CD-9904</field>
+            <field name="rc_number">KL-07-CD-9904</field>
+            <field name="rc_issue_date" eval="DateTime.today().strftime('%Y-%m-%d')"/>
+            <field name="rc_valid_upto" eval="(DateTime.today() + relativedelta(years=15)).strftime('%Y-%m-%d')"/>
+            <field name="road_tax_amount">0.0</field>
+            <field name="rto_fee_paid">12000.0</field>
+            <field name="road_tax_payment_state">completed</field>
+            <field name="rto_application_pdf">JVBERi0xLjQKMSAwIG9iajw8L1R5cGUvQ2F0YWxvZz4+ZW5kb2JqCnRyYWlsZXI8PC9Sb290IDEgMCBSPj4KJSVFT0Y=</field>
+            <field name="rto_application_filename">app_9904.pdf</field>
+            <field name="road_tax_paid_receipt_pdf">JVBERi0xLjQKMSAwIG9iajw8L1R5cGUvQ2F0YWxvZz4+ZW5kb2JqCnRyYWlsZXI8PC9Sb290IDEgMCBSPj4KJSVFT0Y=</field>
+            <field name="road_tax_paid_receipt_filename">tax_9904.pdf</field>
+            <field name="rc_state">digital_issued</field>
+            <field name="rc_digital_copy">JVBERi0xLjQKMSAwIG9iajw8L1R5cGUvQ2F0YWxvZz4+ZW5kb2JqCnRyYWlsZXI8PC9Sb290IDEgMCBSPj4KJSVFT0Y=</field>
+            <field name="rc_digital_filename">rc_9904.pdf</field>
+        </record>
+        <record id="demo_rto_s4_delivered" model="automobile.rto.registration">
+            <field name="state">registration</field>
+        </record>
+
+        <record id="demo_rto_s10_delivered" model="automobile.rto.registration">
+            <field name="sale_order_id" ref="demo_so_s10_eeco"/>
+            <field name="fleet_vehicle_id" ref="demo_fleet_sold_s10_eeco"/>
+            <field name="rto_user_id" ref="demo_user_rto_officer"/>
+            <field name="rto_office">Ernakulam RTO</field>
+            <field name="application_no">APP-DEMO-S10</field>
+            <field name="perm_reg_no">KL-07-CD-9910</field>
+            <field name="rc_number">KL-07-CD-9910</field>
+            <field name="rc_issue_date" eval="DateTime.today().strftime('%Y-%m-%d')"/>
+            <field name="rc_valid_upto" eval="(DateTime.today() + relativedelta(years=15)).strftime('%Y-%m-%d')"/>
+            <field name="road_tax_amount">55000.0</field>
+            <field name="rto_fee_paid">12000.0</field>
+            <field name="road_tax_payment_state">completed</field>
+            <field name="rto_application_pdf">JVBERi0xLjQKMSAwIG9iajw8L1R5cGUvQ2F0YWxvZz4+ZW5kb2JqCnRyYWlsZXI8PC9Sb290IDEgMCBSPj4KJSVFT0Y=</field>
+            <field name="rto_application_filename">app_9910.pdf</field>
+            <field name="road_tax_paid_receipt_pdf">JVBERi0xLjQKMSAwIG9iajw8L1R5cGUvQ2F0YWxvZz4+ZW5kb2JqCnRyYWlsZXI8PC9Sb290IDEgMCBSPj4KJSVFT0Y=</field>
+            <field name="road_tax_paid_receipt_filename">tax_9910.pdf</field>
+            <field name="rc_state">digital_issued</field>
+            <field name="rc_digital_copy">JVBERi0xLjQKMSAwIG9iajw8L1R5cGUvQ2F0YWxvZz4+ZW5kb2JqCnRyYWlsZXI8PC9Sb290IDEgMCBSPj4KJSVFT0Y=</field>
+            <field name="rc_digital_filename">rc_9910.pdf</field>
+        </record>
+        <record id="demo_rto_s10_delivered" model="automobile.rto.registration">
+            <field name="state">registration</field>
+        </record>
+
+        <!-- S18: Cancelled RTO -->
+        <record id="demo_rto_s18_cancelled" model="automobile.rto.registration">
+            <field name="sale_order_id" ref="demo_so_s18_cancelled"/>
+            <field name="fleet_vehicle_id" ref="demo_fleet_returned_city"/>
+            <field name="rto_user_id" ref="demo_user_rto_officer"/>
+            <field name="rto_office">Ernakulam RTO</field>
+            <field name="notes">Cancelled RTO record for cancelled order (replaced by live S18 RTO).</field>
+        </record>
+        <record id="demo_rto_s18_cancelled" model="automobile.rto.registration">
+            <field name="state">cancelled</field>
+        </record>
+    </data>
+</odoo>

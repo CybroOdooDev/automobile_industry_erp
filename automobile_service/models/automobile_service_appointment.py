@@ -104,7 +104,7 @@ class AutomobileServiceAppointment(models.Model):
     partner_id = fields.Many2one(
         'res.partner',
         string='Customer',
-        required=True,
+        required=False,
         tracking=True,
         help='Customer bringing the vehicle in for service.',
     )
@@ -237,8 +237,8 @@ class AutomobileServiceAppointment(models.Model):
         copy=False,
     )
     job_card_id = fields.Many2one(
-        'automobile.service.job.card',
-        string='Service Job Card',
+        'service.card',
+        string='Service Card',
         readonly=True,
         copy=False,
         tracking=True,
@@ -422,6 +422,7 @@ class AutomobileServiceAppointment(models.Model):
         if self.state != 'draft':
             raise UserError(self.env._('Only Draft appointments can be scheduled.'))
         self._validate_request_details()
+        self._check_appointment_overlap()
         self.with_context(automobile_service_skip_lock=True).write({'state': 'booked'})
         self._sync_calendar_event()
         self._send_confirmation_email()
@@ -512,6 +513,7 @@ class AutomobileServiceAppointment(models.Model):
             new_end = self._compute_end_datetime(new_start)
         if not new_end or new_end <= new_start:
             raise ValidationError(self.env._('Appointment End must be later than Appointment Start.'))
+        self._check_appointment_overlap(start_dt=new_start, end_dt=new_end)
 
         old_start = self.scheduled_start
         old_end = self.scheduled_end
@@ -626,16 +628,48 @@ class AutomobileServiceAppointment(models.Model):
         """Open the Service Job Card created from this appointment."""
         self.ensure_one()
         return {
-            'name': self.env._('Service Job Card'),
+            'name': self.env._('Service Card'),
             'type': 'ir.actions.act_window',
-            'res_model': 'automobile.service.job.card',
+            'res_model': 'service.card',
             'res_id': self.job_card_id.id,
             'view_mode': 'form',
         }
 
     # 10. Other business methods
+    def _check_appointment_overlap(self, start_dt=None, end_dt=None):
+        """Prevent overlapping appointments for the same vehicle or beyond workshop concurrent car capacity."""
+        self.ensure_one()
+        start = start_dt or self.scheduled_start
+        end = end_dt or self.scheduled_end
+        if not start or not end:
+            return
+        overlapping = self.search([
+            ('id', '!=', self.id),
+            ('company_id', '=', self.company_id.id),
+            ('state', 'in', ('booked', 'reached')),
+            ('scheduled_start', '<', end),
+            ('scheduled_end', '>', start),
+        ])
+        vehicle_overlap = overlapping.filtered(lambda a: a.fleet_vehicle_id == self.fleet_vehicle_id)
+        if vehicle_overlap:
+            raise ValidationError(self.env._(
+                'Vehicle %(vehicle)s already has an overlapping scheduled appointment (%(existing)s) during this time slot.',
+                vehicle=self.fleet_vehicle_id.display_name,
+                existing=', '.join(vehicle_overlap.mapped('name')),
+            ))
+        max_cars = max(1, self.company_id.service_max_concurrent_cars or 1)
+        if len(overlapping) >= max_cars:
+            raise ValidationError(self.env._(
+                'Workshop capacity reached: maximum %(max_cars)s concurrent car(s) allowed at a time (%(count)s overlapping appointment(s) already booked: %(existing)s).',
+                max_cars=max_cars,
+                count=len(overlapping),
+                existing=', '.join(overlapping.mapped('name')),
+            ))
+
     def _validate_request_details(self):
         self.ensure_one()
+        if not self.partner_id:
+            raise UserError(self.env._('Please select a Customer before scheduling or proceeding with the appointment.'))
         if self.request_mode == 'service' and not self.service_plan_id:
             raise UserError(self.env._('Please select a Service Plan before submitting a Service request.'))
         if self.request_mode == 'repair' and not (self.complaint_line_ids or self.complaint_summary):
@@ -648,7 +682,9 @@ class AutomobileServiceAppointment(models.Model):
         self._validate_request_details()
         if not self.calendar_event_id:
             self._sync_calendar_event()
-        job_card = self.env['automobile.service.job.card'].sudo().create(self._prepare_job_card_vals())
+        job_card = self.env['service.card'].sudo().create(self._prepare_job_card_vals())
+        if job_card.technician_id:
+            job_card._notify_technician_assigned()
         self.checkin_inspection_id.with_context(automobile_service_skip_lock=True).sudo().write({
             'job_card_id': job_card.id,
         })
@@ -676,50 +712,33 @@ class AutomobileServiceAppointment(models.Model):
                     'planned_hours': plan.estimated_duration or 0.0,
                     'customer_approval_state': 'approved',
                 }))
-            for pline in plan.line_ids.sorted(key=lambda l: (l.sequence, l.id)):
-                derived_type = 'part' if pline.product_id and pline.product_id.type != 'service' else 'labour'
-                line_commands.append(Command.create({
-                    'sequence': pline.sequence,
-                    'line_type': derived_type,
-                    'product_id': pline.product_id.id if pline.product_id else False,
-                    'name': pline.name,
-                    'instructions': pline.instructions or '',
-                    'product_uom_qty': pline.quantity or 1.0,
-                    'uom_id': pline.product_id.uom_id.id if pline.product_id else False,
-                    'price_unit': 0.0,
-                    'charge_type': 'free_service' if self.service_type == 'free_service' else 'customer',
-                    'planned_hours': pline.planned_hours,
-                    'customer_approval_state': 'approved',
-                }))
         else:
             for cline in self.complaint_line_ids.sorted(key=lambda l: (l.sequence, l.id)):
                 desc = f'{cline.name} ({cline.notes})' if cline.notes else cline.name
                 line_commands.append(Command.create({
                     'sequence': cline.sequence,
-                    'line_type': 'complaint',
-                    'name': desc,
-                    'customer_approval_state': 'approved',
-                }))
-                line_commands.append(Command.create({
-                    'sequence': cline.sequence + 1000,
                     'display_type': 'line_section',
                     'line_type': 'labour',
                     'name': desc,
                 }))
             if not line_commands and self.complaint_summary:
                 line_commands.append(Command.create({
-                    'line_type': 'complaint',
-                    'name': self.complaint_summary,
-                    'customer_approval_state': 'approved',
-                }))
-                line_commands.append(Command.create({
-                    'sequence': 1000,
+                    'sequence': 10,
                     'display_type': 'line_section',
                     'line_type': 'labour',
                     'name': self.complaint_summary,
                 }))
 
         checkin = self.checkin_inspection_id
+        complaint_commands = [
+            Command.create({
+                'sequence': cline.sequence,
+                'name': cline.name,
+                'severity': cline.severity,
+                'notes': cline.notes,
+            })
+            for cline in self.complaint_line_ids.sorted(key=lambda l: (l.sequence, l.id))
+        ]
         vals = {
             'company_id': self.company_id.id,
             'appointment_id': self.id,
@@ -734,11 +753,14 @@ class AutomobileServiceAppointment(models.Model):
             'odometer_in': checkin.odometer_reading if checkin and checkin.odometer_reading else (self.fleet_vehicle_id.odometer or 0.0),
             'fuel_level': checkin.fuel_level if checkin and checkin.fuel_level else 'half',
             'previous_fleet_state_id': checkin.previous_fleet_state_id.id if checkin and checkin.previous_fleet_state_id else False,
-            'state': 'received',
+            'complaint_summary': self.complaint_summary,
+            'state': 'assigned' if self.technician_id else 'draft',
             'received_date': fields.Datetime.now(),
         }
         if line_commands:
             vals['line_ids'] = line_commands
+        if complaint_commands:
+            vals['complaint_line_ids'] = complaint_commands
         return vals
 
     def _sync_calendar_event(self):

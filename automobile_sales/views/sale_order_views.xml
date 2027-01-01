@@ -39,10 +39,10 @@
             </xpath>
 
             <xpath expr="//button[@id='quotation_send_primary']" position="attributes">
-                <attribute name="invisible">state != 'draft' or (is_automobile_order and manager_approval_state != 'approved')</attribute>
+                <attribute name="invisible">state != 'draft' or (is_automobile_order and (manager_approval_state != 'approved' or customer_approval_state == 'accepted'))</attribute>
             </xpath>
             <xpath expr="//button[@id='quotation_send']" position="attributes">
-                <attribute name="invisible">state not in ('sent', 'sale') or (is_automobile_order and state in ('sent', 'sale') and manager_approval_state != 'approved')</attribute>
+                <attribute name="invisible">state not in ('sent', 'sale') or (is_automobile_order and state in ('sent', 'sale') and (manager_approval_state != 'approved' or customer_approval_state == 'accepted'))</attribute>
             </xpath>
             <xpath expr="//button[@id='action_confirm']" position="attributes">
                 <attribute name="invisible">state != 'sent' or (is_automobile_order and (manager_approval_state != 'approved' or customer_approval_state != 'accepted'))</attribute>

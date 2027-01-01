@@ -71,8 +71,8 @@ class AutomobileServiceInspection(models.Model):
         index=True,
     )
     job_card_id = fields.Many2one(
-        'automobile.service.job.card',
-        string='Service Job Card',
+        'service.card',
+        string='Service Card',
         required=False,
         ondelete='cascade',
         index=True,
@@ -134,21 +134,20 @@ class AutomobileServiceInspection(models.Model):
         selection=[
             ('draft', 'Draft'),
             ('assigned', 'Assigned'),
-            ('in_progress', 'In Progress'),
+            ('in_progress', 'In-Process'),
             ('submitted', 'Submitted'),
-            ('customer_verified', 'Customer Verified'),
-            ('issue_raised', 'Issue Raised'),
+            ('issue_raised', 'Raise Issue'),
+            ('customer_verified', 'Verified'),
             ('received', 'Received'),
-            ('complete', 'Complete'),
-            ('passed', 'Passed'),
-            ('failed', 'Failed'),
+            ('delivered', 'Delivered'),
+            ('cancelled', 'Cancel'),
         ],
         string='Status',
         default='draft',
         required=True,
         copy=False,
         tracking=True,
-        help='Check-In uses Draft -> Assigned -> In Progress -> Submitted -> Customer Verified/Issue Raised -> Received; Final QC uses Draft -> In Progress -> Submitted -> Passed/Failed.',
+        help='Check-In uses Draft -> Assigned -> In-Process -> Submitted -> Raise Issue/Verified -> Received; Final QC uses Draft -> Assigned -> In-Process -> Submitted -> Raise Issue/Verified -> Delivered.',
     )
     quality_user_id = fields.Many2one(
         'res.users',
@@ -335,12 +334,12 @@ class AutomobileServiceInspection(models.Model):
             else:
                 rec.reinspection_count = len(rec.reinspection_ids)
 
-    @api.depends('line_ids.status')
+    @api.depends('line_ids.state')
     def _compute_line_stats(self):
         for inspection in self:
             lines = inspection.line_ids
-            inspection.all_lines_checked = bool(lines) and all(l.status != 'pending' for l in lines)
-            inspection.has_failed_lines = any(l.status == 'failed' for l in lines)
+            inspection.all_lines_checked = bool(lines) and all(l.state != 'pending' for l in lines)
+            inspection.has_failed_lines = any(l.state == 'damaged' for l in lines)
 
     # 7. Constraints
     @api.constrains('job_card_id', 'appointment_id')
@@ -392,8 +391,8 @@ class AutomobileServiceInspection(models.Model):
     def write(self, vals):
         if not self.env.context.get('automobile_service_skip_lock'):
             if set(vals) - _INSPECTION_SYSTEM_FIELDS:
-                if any(rec.state in ('received', 'complete', 'passed', 'failed') for rec in self):
-                    raise AccessError(self.env._('Received, Completed, or Failed inspections are locked for audit history.'))
+                if any(rec.state in ('received', 'delivered', 'cancelled') for rec in self):
+                    raise AccessError(self.env._('Received, Delivered, or Cancelled inspections are locked for audit history.'))
         return super().write(vals)
 
     @api.ondelete(at_uninstall=False)
@@ -469,6 +468,7 @@ class AutomobileServiceInspection(models.Model):
             raise UserError(self.env._('Start the Check-In inspection before submitting.'))
         if self.line_ids and not self.all_lines_checked:
             raise UserError(self.env._('Please complete all Check-In checklist items before submitting.'))
+        self._check_checklist_photos()
         self.write({
             'state': 'submitted',
             'technician_id': self.env.user.id,
@@ -478,18 +478,28 @@ class AutomobileServiceInspection(models.Model):
         self._notify_inspector_checkin_submitted()
         return True
 
+    def _check_checklist_photos(self):
+        """Ensure every inspection checklist item has an uploaded photo before submitting."""
+        self.ensure_one()
+        missing = self.line_ids.filtered(lambda l: not l.photo)
+        if missing:
+            raise UserError(self.env._(
+                'Please upload a photo for all checklist items before submitting:\n- %s',
+                '\n- '.join(missing.mapped('name')),
+            ))
+
     def action_customer_verify(self):
         """Record customer verification & signature (from form or portal) and notify Quality Inspector."""
         self.ensure_one()
-        if self.inspection_type != 'check_in' or self.state not in ('submitted', 'issue_raised'):
-            raise UserError(self.env._('Only Submitted Check-In inspections can be verified by the customer.'))
+        if self.state not in ('submitted', 'issue_raised'):
+            raise UserError(self.env._('Only Submitted inspections can be verified by the customer.'))
         self.with_context(automobile_service_skip_lock=True).write({
             'state': 'customer_verified',
             'customer_acknowledged': True,
             'customer_verification_state': 'verified',
         })
         self.sudo().message_post(body=self.env._(
-            'Check-In Inspection %s verified and signed by customer (%s). Quality Inspector can now review and mark it Received.',
+            'Inspection %s verified and signed by customer (%s). Quality Inspector can now finalize it.',
             self.name,
             self.partner_id.name or '-',
         ))
@@ -497,18 +507,18 @@ class AutomobileServiceInspection(models.Model):
         return True
 
     def action_customer_raise_issue(self):
-        """Record customer-raised issue on Check-In and notify Quality Inspector for Re-Inspection."""
+        """Record customer-raised issue on inspection and notify Quality Inspector for Re-Inspection."""
         self.ensure_one()
-        if self.inspection_type != 'check_in' or self.state != 'submitted':
-            raise UserError(self.env._('Issues can only be raised on Submitted Check-In inspections.'))
+        if self.state != 'submitted':
+            raise UserError(self.env._('Issues can only be raised on Submitted inspections.'))
         if not (self.customer_issue_summary or '').strip():
-            raise ValidationError(self.env._('Please enter an issue summary before informing the Quality Inspector.'))
+            raise ValidationError(self.env._('Please enter an issue summary before raising an issue.'))
         self.with_context(automobile_service_skip_lock=True).write({
             'state': 'issue_raised',
             'customer_verification_state': 'issue_raised',
         })
         self.sudo().message_post(body=self.env._(
-            'Customer raised an issue on Check-In Inspection %s:\n%s',
+            'Customer raised an issue on Inspection %s:\n%s',
             self.name,
             self.customer_issue_summary,
         ))
@@ -516,12 +526,12 @@ class AutomobileServiceInspection(models.Model):
         return True
 
     def action_open_reinspect_wizard(self):
-        """Quality Inspector opens Re-Inspection wizard for a Submitted/Issue-Raised Check-In."""
+        """Quality Inspector opens Re-Inspection wizard for a Submitted/Issue-Raised inspection."""
         self.ensure_one()
         if not self._is_quality_or_service_manager():
             raise AccessError(self.env._('Only a Quality Inspector or Service Manager can create a Re-Inspection.'))
-        if self.inspection_type != 'check_in' or self.state not in ('submitted', 'customer_verified', 'issue_raised'):
-            raise UserError(self.env._('Only Submitted, Customer Verified, or Issue Raised Check-In inspections can be re-inspected.'))
+        if self.state not in ('submitted', 'customer_verified', 'issue_raised'):
+            raise UserError(self.env._('Only Submitted, Verified, or Raise Issue inspections can be re-inspected.'))
         return {
             'name': self.env._('Create Check-In Re-Inspection'),
             'type': 'ir.actions.act_window',
@@ -590,6 +600,7 @@ class AutomobileServiceInspection(models.Model):
             raise UserError(self.env._('Start the Final QC inspection before submitting.'))
         if not self.all_lines_checked:
             raise UserError(self.env._('All Final QC checklist items must be checked before submission.'))
+        self._check_checklist_photos()
         self.write({
             'state': 'submitted',
             'inspection_date': fields.Datetime.now(),
@@ -597,22 +608,36 @@ class AutomobileServiceInspection(models.Model):
         return True
 
     def action_pass_qc(self):
-        """Pass Final Service QC and mark Service Job Card Ready for Delivery."""
+        """Mark Final Service QC as Delivered and mark Service Job Card Ready for Delivery."""
         self.ensure_one()
         if not self._is_quality_or_service_manager():
-            raise AccessError(self.env._('Only a Quality Inspector or Service Manager can pass Final QC.'))
+            raise AccessError(self.env._('Only a Quality Inspector or Service Manager can mark Final QC as Delivered.'))
         if self.inspection_type != 'final_qc':
-            raise UserError(self.env._('Only Final QC inspections can be marked Passed.'))
-        if self.state != 'submitted':
-            raise UserError(self.env._('Only Submitted Final QC inspections can be approved.'))
+            raise UserError(self.env._('Only Final QC inspections can be marked Delivered.'))
+        if self.state not in ('submitted', 'customer_verified'):
+            raise UserError(self.env._('Only Submitted or Verified Final QC inspections can be marked Delivered.'))
         if self.has_failed_lines:
-            raise UserError(self.env._('Cannot pass Final QC while checklist items are Failed. Use Fail / Rework or Manager Override.'))
+            raise UserError(self.env._('Cannot mark Final QC Delivered while checklist items are Damaged. Use Fail / Rework or Manager Override.'))
         self.with_context(automobile_service_skip_lock=True).write({
-            'state': 'passed',
+            'state': 'delivered',
             'inspector_id': self.env.user.id,
             'inspection_date': fields.Datetime.now(),
         })
         self.job_card_id.sudo()._on_final_qc_passed(self)
+        return True
+
+    def action_cancel(self):
+        """Cancel an open Check-In or Final QC inspection."""
+        if not (
+            self._is_quality_or_service_manager()
+            or self.env.user.has_group('automobile_sales.group_automobile_admin')
+            or self.env.user.has_group('base.group_system')
+        ):
+            raise AccessError(self.env._('Only a Quality Inspector, Service Manager, or Administrator can cancel an inspection.'))
+        for rec in self:
+            if rec.state in ('received', 'delivered', 'cancelled'):
+                raise UserError(self.env._('Received, Delivered, or Cancelled inspections cannot be cancelled.'))
+            rec.with_context(automobile_service_skip_lock=True).write({'state': 'cancelled'})
         return True
 
     def action_fail_qc(self):
@@ -885,7 +910,7 @@ class AutomobileServiceInspection(models.Model):
             raise AccessError(self.env._('Only a Quality Inspector or Service Manager can apply Final QC failure dispositions.'))
         if disposition == 'override':
             self.with_context(automobile_service_skip_lock=True).write({
-                'state': 'passed',
+                'state': 'delivered',
                 'inspector_id': self.env.user.id,
                 'failure_disposition': 'override',
                 'failure_reason': reason,
@@ -895,7 +920,7 @@ class AutomobileServiceInspection(models.Model):
             return self
 
         self.with_context(automobile_service_skip_lock=True).write({
-            'state': 'failed',
+            'state': 'cancelled',
             'inspector_id': self.env.user.id,
             'failure_disposition': 'rework',
             'failure_reason': reason,
@@ -924,17 +949,17 @@ class AutomobileServiceInspectionLine(models.Model):
     )
     sequence = fields.Integer(default=10)
     name = fields.Char(string='Check Item', required=True)
-    status = fields.Selection(
+    state = fields.Selection(
         selection=[
             ('pending', 'Pending'),
-            ('passed', 'Passed'),
-            ('failed', 'Failed'),
-            ('na', 'N/A'),
+            ('verified', 'Verified'),
+            ('damaged', 'Damaged'),
+            ('complete', 'Complete'),
         ],
-        string='Result',
+        string='State',
         default='pending',
         required=True,
-        help='Mark each check item as Passed, Failed, or N/A before completing Check-In or submitting Final QC.',
+        help='Mark each check item as Verified, Damaged, or Complete before submitting the inspection.',
     )
     photo = fields.Binary(
         string='Photo',
@@ -964,7 +989,7 @@ class AutomobileServiceInspectionLine(models.Model):
         prepared = []
         for vals in vals_list:
             item = dict(vals)
-            if item.get('status') in ('passed', 'failed', 'na'):
+            if item.get('state') in ('verified', 'damaged', 'complete'):
                 item.setdefault('verified_by_id', self.env.user.id)
                 item.setdefault('checked_date', now)
             prepared.append(item)
@@ -972,11 +997,11 @@ class AutomobileServiceInspectionLine(models.Model):
 
     def write(self, vals):
         if not self.env.context.get('automobile_service_skip_lock'):
-            if any(line.inspection_id.state in ('received', 'complete', 'passed', 'failed') for line in self):
-                raise AccessError(self.env._('Received, Completed, or Failed inspection lines cannot be modified.'))
+            if any(line.inspection_id.state in ('received', 'delivered', 'cancelled') for line in self):
+                raise AccessError(self.env._('Received, Delivered, or Cancelled inspection lines cannot be modified.'))
         updated = dict(vals)
-        if 'status' in updated:
-            if updated['status'] in ('passed', 'failed', 'na'):
+        if 'state' in updated:
+            if updated['state'] in ('verified', 'damaged', 'complete'):
                 updated['verified_by_id'] = self.env.user.id
                 updated['checked_date'] = fields.Datetime.now()
             else:

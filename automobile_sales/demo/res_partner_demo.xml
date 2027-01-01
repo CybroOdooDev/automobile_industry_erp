@@ -38,6 +38,136 @@
             <field name="customer_rank">1</field>
         </record>
 
+        <record id="demo_customer_vikram" model="res.partner">
+            <field name="name">Vikram Rao</field>
+            <field name="email">vikram.rao@customer.example.com</field>
+            <field name="phone">+91-9855566778</field>
+            <field name="street">12 Jubilee Hills</field>
+            <field name="city">Hyderabad</field>
+            <field name="customer_rank">1</field>
+        </record>
+
+        <record id="demo_customer_ananya" model="res.partner">
+            <field name="name">Ananya Krishnan</field>
+            <field name="email">ananya.krishnan@customer.example.com</field>
+            <field name="phone">+91-9866677889</field>
+            <field name="street">24 Panampilly Nagar</field>
+            <field name="city">Kochi</field>
+            <field name="customer_rank">1</field>
+        </record>
+
+        <record id="demo_customer_karthik" model="res.partner">
+            <field name="name">Karthik Menon</field>
+            <field name="email">karthik.menon@customer.example.com</field>
+            <field name="phone">+91-9877788990</field>
+            <field name="street">9 Kaloor Kadavanthra Rd</field>
+            <field name="city">Kochi</field>
+            <field name="customer_rank">1</field>
+        </record>
+
+        <record id="demo_customer_meera" model="res.partner">
+            <field name="name">Meera Deshmukh</field>
+            <field name="email">meera.deshmukh@customer.example.com</field>
+            <field name="phone">+91-9888899001</field>
+            <field name="street">56 Koregaon Park</field>
+            <field name="city">Pune</field>
+            <field name="customer_rank">1</field>
+        </record>
+
+        <record id="demo_customer_rohan" model="res.partner">
+            <field name="name">Rohan Verma</field>
+            <field name="email">rohan.verma@customer.example.com</field>
+            <field name="phone">+91-9899900112</field>
+            <field name="street">33 Koramangala</field>
+            <field name="city">Bengaluru</field>
+            <field name="customer_rank">1</field>
+        </record>
+
+        <record id="demo_customer_divya" model="res.partner">
+            <field name="name">Divya Sundaram</field>
+            <field name="email">divya.sundaram@customer.example.com</field>
+            <field name="phone">+91-9800011223</field>
+            <field name="street">14 Adyar</field>
+            <field name="city">Chennai</field>
+            <field name="customer_rank">1</field>
+        </record>
+
+        <record id="demo_customer_sanjay" model="res.partner">
+            <field name="name">Sanjay Kulkarni</field>
+            <field name="email">sanjay.kulkarni@customer.example.com</field>
+            <field name="phone">+91-9810022334</field>
+            <field name="street">88 FC Road</field>
+            <field name="city">Pune</field>
+            <field name="customer_rank">1</field>
+        </record>
+
+        <record id="demo_customer_neha" model="res.partner">
+            <field name="name">Neha Kapoor</field>
+            <field name="email">neha.kapoor@customer.example.com</field>
+            <field name="phone">+91-9820033445</field>
+            <field name="street">51 Banjara Hills</field>
+            <field name="city">Hyderabad</field>
+            <field name="customer_rank">1</field>
+        </record>
+
+        <!-- C2: Company with child contacts (Fleet purchase of several orders) -->
+        <record id="demo_customer_apex_company" model="res.partner">
+            <field name="name">Apex Logistics Pvt Ltd</field>
+            <field name="is_company" eval="True"/>
+            <field name="email">fleet@apexlogistics.example.com</field>
+            <field name="phone">+91-4844001122</field>
+            <field name="street">Plot 14, Infopark Road</field>
+            <field name="city">Kochi</field>
+            <field name="customer_rank">1</field>
+        </record>
+
+        <record id="demo_customer_apex_rohan" model="res.partner">
+            <field name="name">Rohan Mehta (Fleet Procurement)</field>
+            <field name="parent_id" ref="demo_customer_apex_company"/>
+            <field name="is_company" eval="False"/>
+            <field name="email">rohan.mehta@apexlogistics.example.com</field>
+            <field name="phone">+91-9847011223</field>
+            <field name="customer_rank">1</field>
+        </record>
+
+        <record id="demo_customer_apex_neha" model="res.partner">
+            <field name="name">Neha Pillai (Fleet Operations)</field>
+            <field name="parent_id" ref="demo_customer_apex_company"/>
+            <field name="is_company" eval="False"/>
+            <field name="email">neha.pillai@apexlogistics.example.com</field>
+            <field name="phone">+91-9847011224</field>
+            <field name="customer_rank">1</field>
+        </record>
+
+        <!-- C3: Customer without Email / Address (RTO readiness email must be refused) -->
+        <record id="demo_customer_suresh_no_email" model="res.partner">
+            <field name="name">Suresh Nair</field>
+            <field name="phone">+91-9847099887</field>
+            <field name="customer_rank">1</field>
+        </record>
+
+        <!-- C4: Walk-in customer (no initial CRM lead) -->
+        <record id="demo_customer_kiran_walkin" model="res.partner">
+            <field name="name">Kiran Verma</field>
+            <field name="email">kiran.verma@customer.example.com</field>
+            <field name="phone">+91-9847055661</field>
+            <field name="street">22 Edappally Toll</field>
+            <field name="city">Kochi</field>
+            <field name="customer_rank">1</field>
+        </record>
+
+        <!-- C8: Separate Delivery (Branch) Address for Vikram Rao -->
+        <record id="demo_customer_vikram_branch" model="res.partner">
+            <field name="name">Vikram Rao - Gachibowli Branch</field>
+            <field name="parent_id" ref="demo_customer_vikram"/>
+            <field name="type">delivery</field>
+            <field name="is_company" eval="False"/>
+            <field name="street">88 Financial District, Gachibowli</field>
+            <field name="city">Hyderabad</field>
+            <field name="email">vikram.branch@customer.example.com</field>
+            <field name="phone">+91-9855566779</field>
+        </record>
+
         <!-- Demo Vendors (OEM & HSRP) -->
         <record id="demo_vendor_oem" model="res.partner">
             <field name="name">Apex Motors OEM Distributors</field>

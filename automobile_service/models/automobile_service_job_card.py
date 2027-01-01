@@ -16,16 +16,16 @@ _JOB_CARD_SYSTEM_FIELDS = frozenset({
 
 
 class AutomobileServiceJobCard(models.Model):
-    """Central workshop Service Job Card coordinating check-in, estimates, repairs, QC, billing and handover."""
+    """Central workshop Service Card coordinating check-in, estimates, repairs, QC, billing and handover."""
 
-    _name = 'automobile.service.job.card'
-    _description = 'Automobile Service Job Card'
+    _name = 'service.card'
+    _description = 'Service Card'
     _inherit = ['mail.thread', 'mail.activity.mixin', 'automobile.kanban.fold.mixin']
     _order = 'id desc'
 
     # 3. Field declarations
     name = fields.Char(
-        string='Job Card Reference',
+        string='Service Card Reference',
         required=True,
         copy=False,
         default=lambda self: self.env._('New'),
@@ -47,13 +47,14 @@ class AutomobileServiceJobCard(models.Model):
     state = fields.Selection(
         selection=[
             ('draft', 'Draft'),
-            ('received', 'Received'),
-            ('waiting_approval', 'Waiting Approval'),
-            ('in_progress', 'In Progress'),
-            ('quality_check', 'Quality Check'),
-            ('ready', 'Ready'),
-            ('delivered', 'Delivered'),
-            ('cancelled', 'Cancelled'),
+            ('assigned', 'Assigned'),
+            ('submitted', 'Submitted to Manager'),
+            ('sent', 'Sent'),
+            ('accepted', 'Accepted'),
+            ('rejected', 'Rejected'),
+            ('in_service', 'In Service'),
+            ('complete', 'Complete'),
+            ('cancelled', 'Cancel'),
         ],
         string='Status',
         default='draft',
@@ -61,7 +62,7 @@ class AutomobileServiceJobCard(models.Model):
         copy=False,
         tracking=True,
         group_expand='_expand_states',
-        help='Lifecycle status of the Service Job Card from vehicle intake through repair, quality check, and handover.',
+        help='Lifecycle status of the Service Card from intake through estimation, repair, QC, and completion.',
     )
     appointment_id = fields.Many2one(
         'automobile.service.appointment',
@@ -151,13 +152,7 @@ class AutomobileServiceJobCard(models.Model):
         'res.users',
         string='Assigned Technician',
         tracking=True,
-        help='Lead technician assigned by the Service Manager to inspect complaints, prepare estimates, and assign a Repair Employee.',
-    )
-    repair_employee_id = fields.Many2one(
-        'hr.employee',
-        string='Repair Employee',
-        tracking=True,
-        help='Workshop employee assigned by the Technician to execute the Repair Order and mark Service Plan jobs complete.',
+        help='Lead technician assigned by the Service Manager to inspect complaints, prepare estimates, and execute repairs.',
     )
     supervisor_id = fields.Many2one(
         'res.users',
@@ -281,37 +276,40 @@ class AutomobileServiceJobCard(models.Model):
     credit_release_reason = fields.Text(string='Credit Release Reason', readonly=True, copy=False)
 
     # Related child records
+    is_service_manager = fields.Boolean(
+        compute='_compute_is_service_manager',
+        help='Technical flag indicating whether the current user belongs to Service Manager.',
+    )
+    checkin_received = fields.Boolean(
+        string='Check-In Received',
+        compute='_compute_checkin_received',
+        help='True when a linked Check-In Inspection has reached Received state.',
+    )
     line_ids = fields.One2many(
-        'automobile.service.line',
+        'service.card.line',
         'job_card_id',
         string='All Lines',
     )
     service_line_ids = fields.One2many(
-        'automobile.service.line',
+        'service.card.line',
         'job_card_id',
         string='Service Lines',
-        domain=[('line_type', '!=', 'complaint')],
-    )
-    complaint_line_ids = fields.One2many(
-        'automobile.service.line',
-        'job_card_id',
-        string='Customer Complaints',
-        domain=[('line_type', '=', 'complaint')],
     )
     complaint_summary = fields.Text(
-        related='appointment_id.complaint_summary',
         string='Customer Complaint Summary',
-        readonly=True,
+        tracking=True,
+        help='Overall summary of customer complaints or symptoms.',
+    )
+    complaint_line_ids = fields.One2many(
+        'service.card.complaint',
+        'card_id',
+        string='Customer Complaint Lines',
+        help='Structured list of customer complaints captured when Request Category is Repair.',
     )
     inspection_ids = fields.One2many(
         'automobile.service.inspection',
         'job_card_id',
         string='Inspections',
-    )
-    approval_ids = fields.One2many(
-        'automobile.service.approval',
-        'job_card_id',
-        string='Approval History',
     )
     repair_order_ids = fields.One2many(
         'repair.order',
@@ -447,6 +445,22 @@ class AutomobileServiceJobCard(models.Model):
             else:
                 job.payment_status = 'invoiced_unpaid'
 
+    def _compute_is_service_manager(self):
+        is_mgr = self.env.user.has_group('automobile_sales.group_service_manager')
+        for job in self:
+            job.is_service_manager = is_mgr
+
+    @api.depends('inspection_ids.state', 'inspection_ids.inspection_type', 'appointment_id.checkin_inspection_id.state')
+    def _compute_checkin_received(self):
+        for job in self:
+            has_received = any(
+                i.inspection_type == 'check_in' and i.state == 'received'
+                for i in job.inspection_ids
+            )
+            if not has_received and job.appointment_id and job.appointment_id.checkin_inspection_id:
+                has_received = job.appointment_id.checkin_inspection_id.state == 'received'
+            job.checkin_received = has_received
+
     @api.depends('inspection_ids', 'repair_order_ids')
     def _compute_counts(self):
         for job in self:
@@ -516,87 +530,60 @@ class AutomobileServiceJobCard(models.Model):
         for job in self:
             if job.request_mode == 'service' and job.service_plan_id and not job.line_ids and job.state == 'draft':
                 plan = job.service_plan_id
-                cmds = []
                 if plan.service_product_id:
-                    cmds.append(Command.create({
-                        'sequence': 5,
-                        'line_type': 'labour',
-                        'product_id': plan.service_product_id.id,
-                        'name': plan.service_product_id.display_name or plan.name,
-                        'instructions': self.env._('Service Plan Package: %s', plan.name),
-                        'product_uom_qty': 1.0,
-                        'uom_id': plan.service_product_id.uom_id.id,
-                        'price_unit': 0.0 if job.service_type == 'free_service' else (plan.plan_price or 0.0),
-                        'charge_type': 'free_service' if job.service_type == 'free_service' else 'customer',
-                        'planned_hours': plan.estimated_duration or 0.0,
-                        'customer_approval_state': 'approved',
-                    }))
-                cmds.extend([
-                    Command.create({
-                        'sequence': pline.sequence,
-                        'line_type': 'part' if pline.product_id and pline.product_id.type != 'service' else 'labour',
-                        'product_id': pline.product_id.id if pline.product_id else False,
-                        'name': pline.name,
-                        'instructions': pline.instructions or '',
-                        'product_uom_qty': pline.quantity or 1.0,
-                        'uom_id': pline.product_id.uom_id.id if pline.product_id else False,
-                        'price_unit': 0.0,
-                        'charge_type': 'free_service' if job.service_type == 'free_service' else 'customer',
-                        'planned_hours': pline.planned_hours,
-                        'customer_approval_state': 'approved',
-                    })
-                    for pline in plan.line_ids.sorted(key=lambda l: (l.sequence, l.id))
-                ])
-                job.line_ids = cmds
+                    job.line_ids = [
+                        Command.create({
+                            'sequence': 5,
+                            'line_type': 'labour',
+                            'product_id': plan.service_product_id.id,
+                            'name': plan.service_product_id.display_name or plan.name,
+                            'instructions': self.env._('Service Plan Package: %s', plan.name),
+                            'product_uom_qty': 1.0,
+                            'uom_id': plan.service_product_id.uom_id.id,
+                            'price_unit': 0.0 if job.service_type == 'free_service' else (plan.plan_price or 0.0),
+                            'charge_type': 'free_service' if job.service_type == 'free_service' else 'customer',
+                            'planned_hours': plan.estimated_duration or 0.0,
+                            'customer_approval_state': 'approved',
+                        })
+                    ]
 
     # 8. CRUD overrides
+    def _auto_init(self):
+        res = super()._auto_init()
+        self.env.cr.execute(
+            "UPDATE ir_sequence SET code = %s, prefix = %s WHERE code IN (%s, %s) AND prefix = %s",
+            ('service.card', 'SC/%(year)s/', 'service.card', 'automobile.service.job.card', 'SJC/%(year)s/'),
+        )
+        return res
+
     @api.model_create_multi
     def create(self, vals_list):
         Sequence = self.env['ir.sequence']
         for vals in vals_list:
             if not vals.get('name') or vals['name'] == self.env._('New'):
-                vals['name'] = Sequence.next_by_code('automobile.service.job.card') or self.env._('New')
+                vals['name'] = Sequence.next_by_code('service.card') or self.env._('New')
             if not vals.get('portal_access_token'):
                 vals['portal_access_token'] = str(uuid.uuid4())
-        jobs = super().create(vals_list)
-        for job in jobs:
-            if job.request_mode == 'service' and job.service_plan_id and job.line_ids and not job.repair_order_ids:
-                work_lines = job.line_ids.filtered(lambda l: l.line_type in ('labour', 'part'))
-                if work_lines:
-                    work_lines.with_context(automobile_service_skip_lock=True).write({
-                        'customer_approval_state': 'approved',
-                    })
-                    job._create_repair_orders_for_lines(work_lines)
-                    job.with_context(automobile_service_skip_lock=True).write({
-                        'state': 'in_progress',
-                        'internal_approval_state': 'approved',
-                        'customer_approval_state': 'approved',
-                        'received_date': job.received_date or fields.Datetime.now(),
-                    })
-            elif job.technician_id:
-                job._notify_technician_assigned()
-        return jobs
+        return super().create(vals_list)
 
     def write(self, vals):
         if not self.env.context.get('automobile_service_skip_lock'):
             if set(vals) - _JOB_CARD_SYSTEM_FIELDS:
-                if any(job.state in ('delivered', 'cancelled') for job in self):
+                if any(job.state in ('complete', 'cancelled') for job in self):
                     if not self.env.user.has_group('automobile_sales.group_service_manager'):
-                        raise AccessError(self.env._('Delivered or Cancelled Service Job Cards cannot be modified.'))
-        reassigned = self.env['automobile.service.job.card']
+                        raise AccessError(self.env._('Completed or Cancelled Service Cards cannot be modified.'))
+        reassigned = self.env['service.card']
         if 'technician_id' in vals and vals['technician_id']:
-            reassigned = self.filtered(lambda j: j.technician_id.id != vals['technician_id'])
+            reassigned = self.filtered(lambda j: j.state != 'draft' and j.technician_id.id != vals['technician_id'])
         res = super().write(vals)
         if reassigned:
             reassigned._notify_technician_assigned()
         return res
 
     def _notify_technician_assigned(self):
-        """Notify assigned Technician via email and To-Do activity with Job Card reference to submit estimate ASAP."""
+        """Notify assigned Technician via email and To-Do activity with Service Card reference."""
         template = self.env.ref('automobile_service.mail_template_service_job_card_technician_assigned', raise_if_not_found=False)
         for job in self:
-            if job.request_mode == 'service' and job.service_plan_id:
-                continue
             tech = job.technician_id
             if not tech:
                 continue
@@ -652,24 +639,33 @@ class AutomobileServiceJobCard(models.Model):
             'view_mode': 'form',
         }
 
-    def action_mark_received(self):
-        """Mark vehicle received after Check-In inspection is Received."""
+    def action_assign_technician(self):
+        """Assign technician after Check-In is Received, move Service Card to Assigned, and notify technician."""
         self.ensure_one()
         if self.state != 'draft':
-            raise UserError(self.env._('Only Draft Service Job Cards can be marked Received.'))
+            raise UserError(self.env._('Only Draft Service Cards can be assigned to a technician.'))
         checkin = self.inspection_ids.filtered(
-            lambda i: i.inspection_type == 'check_in' and i.state in ('received', 'complete', 'passed')
+            lambda i: i.inspection_type == 'check_in' and i.state == 'received'
         )
+        if not checkin and self.appointment_id and self.appointment_id.checkin_inspection_id.state == 'received':
+            checkin = self.appointment_id.checkin_inspection_id
         if not checkin:
             raise UserError(self.env._('Check-In Inspection must be Marked as Received by the Quality Inspector first.'))
-        self.write({
-            'state': 'received',
-            'received_date': fields.Datetime.now(),
+        if not self.technician_id:
+            raise UserError(self.env._('Please select an Assigned Technician first.'))
+        self.with_context(automobile_service_skip_lock=True).write({
+            'state': 'assigned',
+            'received_date': self.received_date or fields.Datetime.now(),
         })
+        self._notify_technician_assigned()
         return True
 
+    def action_mark_received(self):
+        """Backward-compatible alias for assigning technician after Check-In is Received."""
+        return self.action_assign_technician()
+
     def action_submit_estimate(self):
-        """Assigned Technician submits inspection report (issues, parts & services) to Service Manager."""
+        """Assigned Technician submits inspection report (parts & services) to Service Manager."""
         self.ensure_one()
         if (
             self.technician_id
@@ -677,8 +673,16 @@ class AutomobileServiceJobCard(models.Model):
             and not self.env.user.has_group('automobile_sales.group_service_manager')
         ):
             raise AccessError(self.env._('Only the assigned Technician (%s) or a Service Manager can submit this report.', self.technician_id.name))
-        if self.state not in ('received', 'waiting_approval'):
-            raise UserError(self.env._('Vehicle Check-In must be Received before submitting the technician report.'))
+        if self.state not in ('assigned', 'rejected', 'draft'):
+            raise UserError(self.env._('Service Card must be Assigned or Rejected before submitting the technician report.'))
+        if self.state == 'draft':
+            checkin = self.inspection_ids.filtered(
+                lambda i: i.inspection_type == 'check_in' and i.state == 'received'
+            )
+            if not checkin and self.appointment_id and self.appointment_id.checkin_inspection_id.state == 'received':
+                checkin = self.appointment_id.checkin_inspection_id
+            if not checkin:
+                raise UserError(self.env._('Vehicle Check-In must be Received before submitting the technician report.'))
         work_lines = self.line_ids.filtered(lambda l: l.line_type in ('labour', 'part'))
         if not work_lines:
             raise UserError(self.env._('Add at least one Labour or Part line before submitting the technician report.'))
@@ -690,18 +694,9 @@ class AutomobileServiceJobCard(models.Model):
             })
         self.write({
             'estimate_submitted': True,
-            'state': 'waiting_approval',
+            'state': 'submitted',
             'internal_approval_state': 'pending',
             'customer_approval_state': 'pending',
-        })
-        self.env['automobile.service.approval'].sudo().create({
-            'job_card_id': self.id,
-            'approval_scope': 'high_value' if self.estimated_total > self._get_approval_thresholds()['amount_limit'] > 0 else 'internal_discount',
-            'state': 'pending',
-            'revision_number': self.revision_number,
-            'amount_snapshot': self.estimated_total,
-            'line_ids': [Command.set(work_lines.ids)],
-            'reason': self.notes or self.env._('Technician report submitted for Service Manager review.'),
         })
         self.message_post(body=self.env._('Technician report submitted to Service Manager.'))
         self._notify_manager_report_submitted()
@@ -716,8 +711,8 @@ class AutomobileServiceJobCard(models.Model):
             and not self.env.user.has_group('automobile_sales.group_service_manager')
         ):
             raise AccessError(self.env._('Only the assigned Technician (%s) or a Service Manager can submit extra faults.', self.technician_id.name))
-        if self.state != 'in_progress':
-            raise UserError(self.env._('Extra faults can only be submitted while the Job Card is In Progress.'))
+        if self.state != 'in_service':
+            raise UserError(self.env._('Extra faults can only be submitted while the Service Card is In Service.'))
         extra_lines = self.line_ids.filtered(
             lambda l: l.line_type in ('labour', 'part') and l.work_scope == 'additional' and not l.repair_order_id
         )
@@ -732,15 +727,6 @@ class AutomobileServiceJobCard(models.Model):
             'internal_approval_state': 'pending',
             'customer_approval_state': 'pending',
         })
-        self.env['automobile.service.approval'].sudo().create({
-            'job_card_id': self.id,
-            'approval_scope': 'additional_work',
-            'state': 'pending',
-            'revision_number': self.revision_number,
-            'amount_snapshot': sum(extra_lines.mapped('price_subtotal')),
-            'line_ids': [Command.set(extra_lines.ids)],
-            'reason': self.notes or self.env._('Extra faults found during repair submitted for Manager approval.'),
-        })
         self.message_post(body=self.env._('Extra faults submitted to Service Manager for approval.'))
         self._notify_manager_report_submitted()
         return True
@@ -750,8 +736,8 @@ class AutomobileServiceJobCard(models.Model):
         self.ensure_one()
         if self.internal_approval_state != 'approved':
             return self.action_submit_estimate()
-        if self.state not in ('waiting_approval', 'in_progress'):
-            raise UserError(self.env._('Job Card must be awaiting approval or in progress to send estimate.'))
+        if self.state not in ('submitted', 'sent', 'accepted', 'in_service'):
+            raise UserError(self.env._('Service Card must be submitted, sent, accepted, or in service to send estimate.'))
         self._send_customer_estimate()
         return True
 
@@ -762,16 +748,6 @@ class AutomobileServiceJobCard(models.Model):
             raise AccessError(self.env._('Only a Service Manager can approve reports and send them to the customer.'))
         if self.internal_approval_state != 'pending':
             raise UserError(self.env._('This Service Job Card is not awaiting Service Manager approval.'))
-        pending_log = self.approval_ids.filtered(
-            lambda a: a.approval_scope in ('internal_discount', 'high_value', 'additional_work') and a.state == 'pending'
-        )[:1]
-        if pending_log:
-            pending_log.write({
-                'state': 'approved',
-                'approver_user_id': self.env.user.id,
-                'decision_date': fields.Datetime.now(),
-                'decision_source': 'backend',
-            })
         self.internal_approval_state = 'approved'
         self._send_customer_estimate()
         return True
@@ -804,18 +780,22 @@ class AutomobileServiceJobCard(models.Model):
         return True
 
     def action_assign_repair_employee_and_start(self):
-        """Technician assigns a Repair Employee and creates Repair Orders (direct for Service Plan, post-approval for Repair)."""
+        """Backward-compatible alias for starting service."""
+        return self.action_start_repair()
+
+    def action_start_service(self):
+        """Start Service after customer approval and generate Repair Order(s)."""
         return self.action_start_repair()
 
     def action_start_repair(self):
-        """Generate or update Repair Orders for Manager- and Customer-approved lines only and move to In Progress."""
+        """Generate or update Repair Orders for Manager- and Customer-approved lines only and move to In Service."""
         self.ensure_one()
-        if self.state not in ('waiting_approval', 'in_progress'):
-            raise UserError(self.env._('Technician report must be submitted and approved before starting repair.'))
+        if self.state not in ('accepted', 'in_service'):
+            raise UserError(self.env._('Customer estimate must be Accepted before starting service.'))
         if self.internal_approval_state != 'approved':
-            raise UserError(self.env._('Service Manager approval is required before starting repair.'))
+            raise UserError(self.env._('Service Manager approval is required before starting service.'))
         if self.customer_approval_state not in ('approved', 'partially_approved'):
-            raise UserError(self.env._('Customer approval is required before starting repair.'))
+            raise UserError(self.env._('Customer approval is required before starting service.'))
 
         approved_lines = self.line_ids.filtered(
             lambda l: l.line_type in ('labour', 'part')
@@ -823,12 +803,12 @@ class AutomobileServiceJobCard(models.Model):
             and not l.repair_order_id
         )
         if not approved_lines and not self.repair_order_ids:
-            raise UserError(self.env._('At least one approved Labour or Part line is required to start repair.'))
+            raise UserError(self.env._('At least one approved Labour or Part line is required to start service.'))
         if approved_lines:
             self._create_repair_orders_for_lines(approved_lines)
 
         self.write({
-            'state': 'in_progress',
+            'state': 'in_service',
             'is_rework': False,
         })
         return True
@@ -836,13 +816,12 @@ class AutomobileServiceJobCard(models.Model):
     def action_send_to_qc(self):
         """Finish repairs if needed and ensure a Final Service QC inspection exists."""
         self.ensure_one()
-        if self.state not in ('in_progress', 'quality_check'):
-            raise UserError(self.env._('Only In Progress job cards can enter Final Quality Check.'))
+        if self.state != 'in_service':
+            raise UserError(self.env._('Only In Service cards can enter Final Quality Check.'))
         open_repairs = self.repair_order_ids.filtered(lambda r: r.state not in ('done', 'cancel'))
         if open_repairs:
             raise UserError(self.env._('Complete or cancel all open Repair Orders before starting Final Quality Check.'))
         qc = self._ensure_final_qc_inspection()
-        self.state = 'quality_check'
         return {
             'name': self.env._('Final Quality Check'),
             'type': 'ir.actions.act_window',
@@ -852,7 +831,7 @@ class AutomobileServiceJobCard(models.Model):
         }
 
     def action_create_invoice(self):
-        """Create customer invoices directly from completed Repair Orders once the Job Card is Ready."""
+        """Create customer invoices directly from completed Repair Orders once Final QC is Delivered."""
         self.ensure_one()
         if not (
             self.env.user.has_group('automobile_service.automobile_service_group_advisor')
@@ -860,10 +839,13 @@ class AutomobileServiceJobCard(models.Model):
             or self.env.user.has_group('account.group_account_invoice')
         ):
             raise AccessError(self.env._('Only Service Advisors, Service Managers, or Accounting users can create service invoices.'))
-        if self.state != 'ready':
-            raise UserError(self.env._('Invoices can only be created after Final QC passes (Ready state).'))
+        if self.state != 'in_service':
+            raise UserError(self.env._('Invoices can only be created while the Service Card is In Service.'))
+        passed_qc = self.inspection_ids.filtered(lambda i: i.inspection_type == 'final_qc' and i.state == 'delivered')
+        if not passed_qc:
+            raise UserError(self.env._('Invoices can only be created after Final QC is Marked as Delivered.'))
         if self.invoice_ids:
-            raise UserError(self.env._('An invoice already exists for this Service Job Card.'))
+            raise UserError(self.env._('An invoice already exists for this Service Card.'))
         done_repairs = self.repair_order_ids.filtered(lambda r: r.state == 'done')
         if not done_repairs:
             raise UserError(self.env._('No completed Repair Orders found to invoice.'))
@@ -893,14 +875,18 @@ class AutomobileServiceJobCard(models.Model):
             'context': {'default_job_card_id': self.id},
         }
 
+    def action_complete(self):
+        """Mark Service Card Complete after Final QC and payment/credit gate."""
+        return self.action_deliver_vehicle()
+
     def action_deliver_vehicle(self):
         """Verify QC pass & payment/credit gate, hand over vehicle, restore fleet stage, and update free/service history."""
         self.ensure_one()
-        if self.state != 'ready':
-            raise UserError(self.env._('Vehicle must pass Final Quality Check (Ready status) before handover.'))
-        passed_qc = self.inspection_ids.filtered(lambda i: i.inspection_type == 'final_qc' and i.state == 'passed')
+        if self.state != 'in_service':
+            raise UserError(self.env._('Service Card must be In Service with a Delivered Final Quality Check before completion.'))
+        passed_qc = self.inspection_ids.filtered(lambda i: i.inspection_type == 'final_qc' and i.state == 'delivered')
         if not passed_qc:
-            raise UserError(self.env._('A passed Final Quality Check inspection is required before handover.'))
+            raise UserError(self.env._('A Delivered Final Quality Check inspection is required before handover.'))
         blockers = self._get_delivery_blockers()
         if blockers:
             raise UserError(self.env._('Handover blocked:\n- %s', '\n- '.join(blockers)))
@@ -909,7 +895,7 @@ class AutomobileServiceJobCard(models.Model):
         latest_qc = passed_qc[:1]
         out_odo = self.odometer_out or latest_qc.road_test_odometer or self.odometer_in
         self.with_context(automobile_service_skip_lock=True).write({
-            'state': 'delivered',
+            'state': 'complete',
             'actual_delivery_date': now,
             'odometer_out': out_odo,
         })
@@ -922,12 +908,12 @@ class AutomobileServiceJobCard(models.Model):
         return True
 
     def action_cancel(self):
-        """Cancel Service Job Card and any non-done repair orders."""
+        """Cancel Service Card and any non-done repair orders."""
         for job in self:
-            if job.state == 'delivered':
-                raise UserError(self.env._('Delivered Service Job Cards cannot be cancelled.'))
+            if job.state == 'complete':
+                raise UserError(self.env._('Completed Service Cards cannot be cancelled.'))
             if any(r.state == 'done' for r in job.repair_order_ids):
-                raise UserError(self.env._('Cannot cancel a Job Card that already has completed Repair Orders.'))
+                raise UserError(self.env._('Cannot cancel a Service Card that already has completed Repair Orders.'))
             job.repair_order_ids.filtered(lambda r: r.state != 'cancel').action_repair_cancel()
             job.with_context(automobile_service_skip_lock=True).write({'state': 'cancelled'})
         return True
@@ -998,13 +984,50 @@ class AutomobileServiceJobCard(models.Model):
         base_url = self.get_base_url()
         return f'{base_url}/automobile/service/estimate/{self.id}/{self.portal_access_token}'
 
+    def _get_sectioned_estimate_rows(self):
+        """Return ordered Service Lines with aggregated section subtotals for PDF and Portal."""
+        self.ensure_one()
+        ordered = self.service_line_ids.sorted(key=lambda l: (l.sequence, l.id))
+        rows = []
+        current_section = None
+        for line in ordered:
+            if line.display_type == 'line_section':
+                current_section = {
+                    'line': line,
+                    'display_type': 'line_section',
+                    'name': line.name,
+                    'section_subtotal': 0.0,
+                }
+                rows.append(current_section)
+            elif line.display_type == 'line_note':
+                rows.append({
+                    'line': line,
+                    'display_type': 'line_note',
+                    'name': line.name,
+                })
+            else:
+                if current_section is not None:
+                    current_section['section_subtotal'] += line.price_subtotal
+                rows.append({
+                    'line': line,
+                    'display_type': False,
+                    'line_type_label': dict(line._fields['line_type'].selection).get(line.line_type, ''),
+                    'product_name': line.product_id.display_name if line.product_id else '',
+                    'name': line.name or '',
+                    'qty': line.product_uom_qty,
+                    'price_unit': line.price_unit,
+                    'discount': line.discount,
+                    'price_subtotal': line.price_subtotal,
+                })
+        return rows
+
     def _send_customer_estimate(self):
         self.ensure_one()
         if not self.portal_access_token:
             self.portal_access_token = str(uuid.uuid4())
         vals = {'customer_approval_state': 'pending'}
-        if self.state != 'in_progress':
-            vals['state'] = 'waiting_approval'
+        if self.state != 'in_service':
+            vals['state'] = 'sent'
         self.write(vals)
         template = self.env.ref('automobile_service.mail_template_service_estimate_approval', raise_if_not_found=False)
         if template and self.partner_id.email:
@@ -1013,20 +1036,9 @@ class AutomobileServiceJobCard(models.Model):
 
     def _apply_internal_rejection(self, reason):
         self.ensure_one()
-        pending_log = self.approval_ids.filtered(
-            lambda a: a.approval_scope in ('internal_discount', 'high_value', 'additional_work') and a.state == 'pending'
-        )[:1]
-        if pending_log:
-            pending_log.write({
-                'state': 'rejected',
-                'approver_user_id': self.env.user.id,
-                'decision_date': fields.Datetime.now(),
-                'decision_source': 'backend',
-                'reason': reason,
-            })
         vals = {'internal_approval_state': 'rejected'}
-        if self.state == 'waiting_approval':
-            vals['state'] = 'received'
+        if self.state == 'submitted':
+            vals['state'] = 'rejected'
         self.write(vals)
         self.message_post(body=self.env._('Manager rejected the technician report: %s', reason))
         self._notify_technician_report_rejected(reason)
@@ -1049,19 +1061,10 @@ class AutomobileServiceJobCard(models.Model):
         else:
             overall = 'rejected'
 
-        self.customer_approval_state = overall
-        self.env['automobile.service.approval'].sudo().create({
-            'job_card_id': self.id,
-            'approval_scope': 'additional_work' if self.state == 'in_progress' else 'estimate',
-            'state': overall,
-            'approver_partner_id': self.partner_id.id,
-            'decision_date': fields.Datetime.now(),
-            'decision_source': source,
-            'revision_number': self.revision_number,
-            'amount_snapshot': sum(approved.mapped('price_subtotal')),
-            'line_ids': [Command.set(approved.ids or work_lines.ids)],
-            'reason': note,
-        })
+        vals = {'customer_approval_state': overall}
+        if overall in ('approved', 'partially_approved') and self.state == 'sent':
+            vals['state'] = 'accepted'
+        self.write(vals)
         self.message_post(body=self.env._(
             'Customer estimate decision (%s): %s (%d approved, %d rejected). %s',
             source,
@@ -1071,7 +1074,18 @@ class AutomobileServiceJobCard(models.Model):
             note or '',
         ))
         if overall == 'rejected':
+            if self.state == 'sent':
+                self.with_context(automobile_service_skip_lock=True).write({
+                    'state': 'rejected',
+                    'estimate_submitted': False,
+                    'internal_approval_state': 'not_required',
+                    'is_rework': True,
+                    'revision_number': (self.revision_number or 1) + 1,
+                })
             self._notify_manager_customer_rejected_all(note)
+            self._notify_technician_report_rejected(
+                note or self.env._('Customer rejected the estimate. Please rework and re-submit to Service Manager.')
+            )
 
     def _notify_manager_report_submitted(self):
         """Notify Service Manager(s) with a To-Do activity when a technician report is submitted."""
@@ -1148,6 +1162,16 @@ class AutomobileServiceJobCard(models.Model):
                 user_id=manager.id,
             )
 
+    def _get_technician_employee(self):
+        """Return the hr.employee linked to the assigned Service Employee (technician_id)."""
+        self.ensure_one()
+        if not self.technician_id:
+            return self.env['hr.employee']
+        emp = getattr(self.technician_id, 'employee_id', False)
+        if emp:
+            return emp
+        return self.env['hr.employee'].sudo().search([('user_id', '=', self.technician_id.id)], limit=1)
+
     def _prepare_repair_order_vals(self, lines, under_warranty=False):
         """Prepare values for creating a service repair.order (extendable hook)."""
         self.ensure_one()
@@ -1159,7 +1183,7 @@ class AutomobileServiceJobCard(models.Model):
             fleet_vehicle=vehicle,
             company=self.company_id,
         ) if product else self.env['stock.lot']
-        repair_emp = self.repair_employee_id or lines.mapped('technician_id')[:1]
+        repair_emp = self._get_technician_employee() or lines.mapped('technician_id')[:1]
         return {
             'company_id': self.company_id.id,
             'partner_id': self.partner_id.id,
@@ -1207,9 +1231,31 @@ class AutomobileServiceJobCard(models.Model):
                 continue
             repair_vals = self._prepare_repair_order_vals(bucket_lines, under_warranty=is_warranty)
             repair = RepairOrder.with_company(self.company_id).create(repair_vals)
+            if self.request_mode == 'service' and self.service_plan_id and not self.repair_order_ids.filtered(lambda r: r.id != repair.id):
+                plan_emp_id = self._get_technician_employee().id or False
+                for pline in self.service_plan_id.line_ids.sorted(key=lambda l: (l.sequence, l.id)):
+                    self.env['automobile.service.repair.job'].sudo().create({
+                        'repair_id': repair.id,
+                        'sequence': pline.sequence,
+                        'name': pline.name,
+                        'instructions': pline.instructions or '',
+                        'assigned_employee_id': plan_emp_id,
+                    })
+                    if pline.product_id and pline.product_id.type != 'service':
+                        self.env['stock.move'].sudo().create({
+                            'repair_id': repair.id,
+                            'repair_line_type': 'add',
+                            'product_id': pline.product_id.id,
+                            'product_uom_qty': pline.quantity or 1.0,
+                            'uom_id': pline.product_id.uom_id.id,
+                            'location_id': repair.location_id.id,
+                            'location_dest_id': repair.location_dest_id.id,
+                            'company_id': self.company_id.id,
+                            'partner_id': self.partner_id.id,
+                        })
             for line in bucket_lines:
-                emp_id = line.technician_id.id or self.repair_employee_id.id or False
-                if self.request_mode == 'service':
+                emp_id = line.technician_id.id or self._get_technician_employee().id or False
+                if self.request_mode == 'service' and not (self.service_plan_id and line.product_id == self.service_plan_id.service_product_id):
                     self.env['automobile.service.repair.job'].sudo().create({
                         'repair_id': repair.id,
                         'service_line_id': line.id,
@@ -1223,7 +1269,6 @@ class AutomobileServiceJobCard(models.Model):
                         if self.request_mode == 'service':
                             line.with_context(automobile_service_skip_lock=True).write({
                                 'repair_order_id': repair.id,
-                                'task_status': 'assigned' if emp_id else 'pending',
                             })
                             continue
                         raise UserError(self.env._('Part line "%s" must have a product selected.', line.name))
@@ -1241,7 +1286,6 @@ class AutomobileServiceJobCard(models.Model):
                     line.with_context(automobile_service_skip_lock=True).write({
                         'repair_order_id': repair.id,
                         'repair_move_id': move.id,
-                        'task_status': 'assigned' if emp_id else 'pending',
                     })
                 elif line.line_type == 'labour':
                     target_product = line.product_id
@@ -1251,7 +1295,6 @@ class AutomobileServiceJobCard(models.Model):
                         elif self.request_mode == 'service':
                             line.with_context(automobile_service_skip_lock=True).write({
                                 'repair_order_id': repair.id,
-                                'task_status': 'assigned' if emp_id else 'pending',
                             })
                             continue
                         else:
@@ -1266,7 +1309,6 @@ class AutomobileServiceJobCard(models.Model):
                     line.with_context(automobile_service_skip_lock=True).write({
                         'repair_order_id': repair.id,
                         'repair_service_line_id': svc_line.id,
-                        'task_status': 'assigned' if emp_id else 'pending',
                     })
                     if self.service_plan_id and target_product == self.service_plan_id.service_product_id:
                         self.with_context(automobile_service_skip_lock=True).write({
@@ -1328,7 +1370,7 @@ class AutomobileServiceJobCard(models.Model):
     def _ensure_final_qc_inspection(self):
         self.ensure_one()
         open_qc = self.inspection_ids.filtered(
-            lambda i: i.inspection_type == 'final_qc' and i.state not in ('passed', 'failed')
+            lambda i: i.inspection_type == 'final_qc' and i.state not in ('delivered', 'cancelled')
         )[:1]
         if open_qc:
             return open_qc
@@ -1359,21 +1401,20 @@ class AutomobileServiceJobCard(models.Model):
                 vals['previous_fleet_state_id'] = vehicle.state_id.id
                 vehicle.sudo().with_context(skip_fleet_product_sync=True, allow_fleet_stage_transition=True).write({'state_id': under_maint.id})
         if self.state == 'draft':
-            vals['state'] = 'received'
             vals['received_date'] = fields.Datetime.now()
+            if self.technician_id:
+                vals['state'] = 'assigned'
         self.write(vals)
 
     def _on_repair_order_done(self):
         self.ensure_one()
-        if self.state == 'in_progress' and all(r.state in ('done', 'cancel') for r in self.repair_order_ids):
+        if self.state == 'in_service' and all(r.state in ('done', 'cancel') for r in self.repair_order_ids):
             self._ensure_final_qc_inspection()
-            self.state = 'quality_check'
-            self.message_post(body=self.env._('All workshop repairs completed. Moved to Final Quality Check.'))
+            self.message_post(body=self.env._('All workshop repairs completed. Final Quality Check created.'))
 
     def _on_final_qc_passed(self, qc):
         self.ensure_one()
         vals = {
-            'state': 'ready',
             'is_rework': False,
         }
         if qc.road_test_odometer and qc.road_test_odometer >= self.odometer_in:
@@ -1386,7 +1427,7 @@ class AutomobileServiceJobCard(models.Model):
     def _on_final_qc_failed(self, qc, reason):
         self.ensure_one()
         self.write({
-            'state': 'in_progress',
+            'state': 'in_service',
             'is_rework': True,
         })
         self.message_post(body=self.env._('Final QC %s failed; returned to workshop for rework. Reason: %s', qc.name, reason))
@@ -1419,16 +1460,16 @@ class AutomobileServiceJobCard(models.Model):
 
 
 class AutomobileServiceLine(models.Model):
-    """Complaint, Service Plan Job, Labour Task, or Spare Part line on a Service Job Card."""
+    """Service Plan Job, Labour Task, or Spare Part line on a Service Card."""
 
-    _name = 'automobile.service.line'
-    _description = 'Automobile Service Job Card Line'
+    _name = 'service.card.line'
+    _description = 'Service Card Line'
     _order = 'sequence, id'
 
     # 3. Field declarations
     job_card_id = fields.Many2one(
-        'automobile.service.job.card',
-        string='Service Job Card',
+        'service.card',
+        string='Service Card',
         required=True,
         ondelete='cascade',
         index=True,
@@ -1446,14 +1487,13 @@ class AutomobileServiceLine(models.Model):
     )
     line_type = fields.Selection(
         selection=[
-            ('complaint', 'Customer Complaint'),
             ('labour', 'Labour / Service'),
             ('part', 'Spare Part'),
         ],
         string='Line Type',
         required=True,
         default='labour',
-        help='Choose Customer Complaint for reported symptoms, Labour / Service for workshop tasks, or Spare Part for stock components.',
+        help='Choose Labour / Service for workshop tasks, or Spare Part for stock components.',
     )
     work_scope = fields.Selection(
         selection=[
@@ -1518,24 +1558,7 @@ class AutomobileServiceLine(models.Model):
         string='Technician',
         help='Workshop technician or repair employee assigned to perform this task or fitment.',
     )
-    task_status = fields.Selection(
-        selection=[
-            ('pending', 'Pending'),
-            ('assigned', 'Assigned'),
-            ('in_progress', 'In Progress'),
-            ('paused', 'Paused'),
-            ('done', 'Done'),
-            ('cancelled', 'Cancelled'),
-        ],
-        string='Task Status',
-        default='pending',
-        required=True,
-        help='Workshop execution progress for this line.',
-    )
     planned_hours = fields.Float(string='Planned Hours', help='Estimated technician hours for this job line.')
-    actual_hours = fields.Float(string='Actual Hours', help='Recorded or computed elapsed hours between task start and completion.')
-    started_at = fields.Datetime(string='Started At', readonly=True)
-    completed_at = fields.Datetime(string='Completed At', readonly=True)
     customer_approval_state = fields.Selection(
         selection=[
             ('pending', 'Pending'),
@@ -1557,7 +1580,7 @@ class AutomobileServiceLine(models.Model):
     @api.depends('display_type', 'line_type', 'charge_type', 'product_uom_qty', 'price_unit', 'discount')
     def _compute_price_subtotal(self):
         for line in self:
-            if line.display_type or line.line_type == 'complaint' or line.charge_type != 'customer':
+            if line.display_type or line.charge_type != 'customer':
                 line.price_subtotal = 0.0
                 continue
             gross = line.product_uom_qty * line.price_unit
@@ -1580,44 +1603,57 @@ class AutomobileServiceLine(models.Model):
                 line.uom_id = line.product_id.uom_id
                 line.price_unit = line.product_id.lst_price
 
-    @api.onchange('line_type')
-    def _onchange_line_type(self):
-        for line in self:
-            if line.line_type == 'complaint':
-                line.product_id = False
-                line.price_unit = 0.0
-                line.customer_approval_state = 'approved'
-
     # 8. CRUD overrides
+    @api.model_create_multi
+    def create(self, vals_list):
+        if not self.env.su and not (
+            self.env.user.has_group('automobile_sales.group_service_manager')
+            or self.env.user.has_group('base.group_system')
+        ):
+            for vals in vals_list:
+                if vals.get('discount'):
+                    raise AccessError(self.env._('Only a Service Manager can set a discount on Service Card lines.'))
+        return super().create(vals_list)
+
+    def write(self, vals):
+        if 'discount' in vals and not self.env.su and not self.env.context.get('automobile_service_skip_lock'):
+            if not (
+                self.env.user.has_group('automobile_sales.group_service_manager')
+                or self.env.user.has_group('base.group_system')
+            ):
+                if any((line.discount or 0.0) != (vals['discount'] or 0.0) for line in self):
+                    raise AccessError(self.env._('Only a Service Manager can modify the discount on Service Card lines.'))
+        return super().write(vals)
+
     @api.ondelete(at_uninstall=False)
     def _unlink_unprocessed_only(self):
-        if any(line.repair_order_id or line.job_card_id.state in ('delivered', 'cancelled') for line in self):
-            raise UserError(self.env._('Lines linked to a Repair Order or a Delivered / Cancelled Job Card cannot be deleted.'))
+        if any(line.repair_order_id or line.job_card_id.state in ('complete', 'cancelled') for line in self):
+            raise UserError(self.env._('Lines linked to a Repair Order or a Completed / Cancelled Service Card cannot be deleted.'))
 
-    # 9. Action methods
-    def action_start_task(self):
-        """Start technician work on this line."""
-        self.ensure_one()
-        if self.line_type == 'complaint':
-            raise UserError(self.env._('Complaint lines do not require technician execution.'))
-        self.write({
-            'task_status': 'in_progress',
-            'started_at': self.started_at or fields.Datetime.now(),
-        })
-        return True
 
-    def action_pause_task(self):
-        """Pause technician work on this line."""
-        self.ensure_one()
-        self.task_status = 'paused'
-        return True
+class ServiceCardComplaint(models.Model):
+    """Customer complaint line captured on a Repair Service Card."""
 
-    def action_done_task(self):
-        """Mark technician task completed and compute elapsed hours."""
-        self.ensure_one()
-        now = fields.Datetime.now()
-        vals = {'task_status': 'done', 'completed_at': now}
-        if self.started_at and not self.actual_hours:
-            vals['actual_hours'] = round((now - self.started_at).total_seconds() / 3600.0, 2)
-        self.write(vals)
-        return True
+    _name = 'service.card.complaint'
+    _description = 'Service Card Customer Complaint'
+    _order = 'sequence, id'
+
+    card_id = fields.Many2one(
+        'service.card',
+        string='Service Card',
+        required=True,
+        ondelete='cascade',
+        index=True,
+    )
+    sequence = fields.Integer(default=10)
+    name = fields.Char(string='Complaint Description', required=True)
+    severity = fields.Selection(
+        selection=[
+            ('normal', 'Normal'),
+            ('urgent', 'Urgent / Safety'),
+        ],
+        string='Priority',
+        default='normal',
+        required=True,
+    )
+    notes = fields.Char(string='Notes')

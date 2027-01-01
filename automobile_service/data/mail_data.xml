@@ -63,7 +63,7 @@
 
     <record id="mail_template_service_report_rejected" model="mail.template">
         <field name="name">Automobile Service: Technician Report Rejected by Manager</field>
-        <field name="model_id" ref="automobile_service.model_automobile_service_job_card"/>
+        <field name="model_id" ref="automobile_service.model_service_card"/>
         <field name="subject">{{ object.company_id.name }}: Report Revision Requested ({{ object.name }})</field>
         <field name="email_from">{{ object.company_id.email_formatted or user.email_formatted or 'noreply@localhost.localdomain' }}</field>
         <field name="body_html" type="html">
@@ -77,7 +77,7 @@
 
     <record id="mail_template_service_customer_rejected_all" model="mail.template">
         <field name="name">Automobile Service: Customer Rejected All Estimate Lines</field>
-        <field name="model_id" ref="automobile_service.model_automobile_service_job_card"/>
+        <field name="model_id" ref="automobile_service.model_service_card"/>
         <field name="subject">{{ object.company_id.name }}: Customer Rejected All Lines ({{ object.name }})</field>
         <field name="email_from">{{ object.company_id.email_formatted or user.email_formatted or 'noreply@localhost.localdomain' }}</field>
         <field name="body_html" type="html">
@@ -117,21 +117,28 @@
 
     <record id="mail_template_service_estimate_approval" model="mail.template">
         <field name="name">Automobile Service: Estimate Approval Request</field>
-        <field name="model_id" ref="automobile_service.model_automobile_service_job_card"/>
+        <field name="model_id" ref="automobile_service.model_service_card"/>
         <field name="subject">{{ object.company_id.name }}: Service Estimate for {{ object.fleet_vehicle_id.display_name }} ({{ object.name }})</field>
         <field name="email_from">{{ object.company_id.email_formatted or user.email_formatted or 'noreply@localhost.localdomain' }}</field>
         <field name="partner_to">{{ object.partner_id.id }}</field>
+        <field name="report_template_ids" eval="[Command.link(ref('automobile_service.automobile_service_estimate_action_report'))]"/>
         <field name="body_html" type="html">
             <div style="margin: 0px; padding: 0px; font-size: 13px;">
                 <p>Dear <strong t-out="object.partner_id.name or 'Customer'">Customer</strong>,</p>
-                <p>Please review the service estimate for Service Job Card <strong t-out="object.name">SJC/00001</strong>
-                    (Vehicle: <strong t-out="object.fleet_vehicle_id.display_name"/>).</p>
-                <p><strong>Estimated Total:</strong>
-                    <t t-out="'{:,.2f}'.format(object.estimated_total)"/> <t t-out="object.currency_id.name"/></p>
+                <p>Please review the attached section-wise Service Estimate for Job Card <strong t-out="object.name">SJC/00001</strong>.</p>
+                <ul>
+                    <li><strong>Vehicle:</strong> <t t-out="object.fleet_vehicle_id.display_name or '-'"/> (<t t-out="object.license_plate or '-'"/>)</li>
+                    <li><strong>Service Advisor:</strong> <t t-out="object.advisor_id.name or '-'"/></li>
+                    <li><strong>Revision #:</strong> <t t-out="object.revision_number"/></li>
+                    <li><strong>Estimated Labour:</strong> <t t-out="'{:,.2f}'.format(object.estimated_labour_total)"/> <t t-out="object.currency_id.name"/></li>
+                    <li><strong>Estimated Parts:</strong> <t t-out="'{:,.2f}'.format(object.estimated_parts_total)"/> <t t-out="object.currency_id.name"/></li>
+                    <li><strong>Total Estimated Amount:</strong> <t t-out="'{:,.2f}'.format(object.estimated_total)"/> <t t-out="object.currency_id.name"/></li>
+                </ul>
+                <p>You can accept the service or reject it with a reason using the button below:</p>
                 <p>
                     <a t-att-href="object._get_portal_estimate_url()"
-                       style="background-color: #875A7B; color: #FFFFFF; padding: 10px 18px; text-decoration: none; border-radius: 4px; display: inline-block;">
-                        Review &amp; Approve Estimate Lines
+                       style="background-color: #714B67; color: #FFFFFF; padding: 10px 18px; text-decoration: none; border-radius: 4px; display: inline-block;">
+                        Review, Accept or Reject Service Estimate
                     </a>
                 </p>
                 <p>Thank you,<br/><t t-out="object.company_id.name"/></p>
@@ -141,7 +148,7 @@
 
     <record id="mail_template_service_ready_delivery" model="mail.template">
         <field name="name">Automobile Service: Vehicle Ready for Delivery</field>
-        <field name="model_id" ref="automobile_service.model_automobile_service_job_card"/>
+        <field name="model_id" ref="automobile_service.model_service_card"/>
         <field name="subject">{{ object.company_id.name }}: Your Vehicle Is Ready ({{ object.name }})</field>
         <field name="email_from">{{ object.company_id.email_formatted or user.email_formatted or 'noreply@localhost.localdomain' }}</field>
         <field name="partner_to">{{ object.partner_id.id }}</field>
@@ -216,7 +223,7 @@
 
     <record id="mail_template_service_job_card_technician_assigned" model="mail.template">
         <field name="name">Automobile Service: Technician Assigned to Job Card</field>
-        <field name="model_id" ref="automobile_service.model_automobile_service_job_card"/>
+        <field name="model_id" ref="automobile_service.model_service_card"/>
         <field name="subject">{{ object.company_id.name }}: Job Card Assigned ({{ object.name }}) — Submit Estimate ASAP</field>
         <field name="email_from">{{ object.company_id.email_formatted or user.email_formatted or 'noreply@localhost.localdomain' }}</field>
         <field name="body_html" type="html">

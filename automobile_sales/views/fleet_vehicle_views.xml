@@ -15,6 +15,7 @@
                 <field name="is_demo_test_drive" invisible="1"/>
                 <field name="has_test_drive_usage" invisible="1"/>
                 <field name="can_move_back_to_showroom" invisible="1"/>
+                <field name="is_fleet_editable" invisible="1"/>
                 <button name="action_move_to_demo_test_drive"
                         string="Move to Demo Test Drive"
                         type="object"
@@ -48,21 +49,35 @@
 
             <!-- Select Parent Model first, then Child Model filtered by Parent -->
             <xpath expr="//field[@name='model_id']" position="before">
-                <field name="parent_model_id" required="1" placeholder="Select Parent Model..." class="w-100"/>
+                <field name="parent_model_id" required="1" readonly="not is_fleet_editable" placeholder="Select Parent Model..." class="w-100"/>
             </xpath>
             <xpath expr="//field[@name='model_id']" position="attributes">
                 <attribute name="string">Child Model</attribute>
                 <attribute name="required">1</attribute>
+                <attribute name="readonly">not is_fleet_editable</attribute>
                 <attribute name="domain">[('parent_model', '!=', False), ('parent_model', '=', parent_model_id)]</attribute>
                 <attribute name="placeholder">Select Child Model...</attribute>
             </xpath>
             <xpath expr="//field[@name='vin_sn']" position="attributes">
                 <attribute name="required">1</attribute>
+                <attribute name="readonly">not is_fleet_editable</attribute>
                 <attribute name="placeholder">Enter Chassis / VIN Number...</attribute>
             </xpath>
             <xpath expr="//field[@name='vin_sn']" position="after">
-                <field name="engine_number" required="1" placeholder="Enter Engine Number..."/>
+                <field name="engine_number" required="1" readonly="not is_fleet_editable" placeholder="Enter Engine Number..."/>
                 <field name="lot_id" readonly="1" invisible="not lot_id"/>
+            </xpath>
+            <xpath expr="//field[@name='license_plate']" position="attributes">
+                <attribute name="readonly">not is_fleet_editable</attribute>
+            </xpath>
+            <xpath expr="//field[@name='tag_ids']" position="attributes">
+                <attribute name="readonly">not is_fleet_editable</attribute>
+            </xpath>
+            <xpath expr="//field[@name='acquisition_date']" position="attributes">
+                <attribute name="readonly">not is_fleet_editable</attribute>
+            </xpath>
+            <xpath expr="//field[@name='odometer']" position="attributes">
+                <attribute name="readonly">not is_fleet_editable</attribute>
             </xpath>
 
             <!-- Remove Driver section, Driver/Contract/Service buttons, Location, Make Vehicle Available & Tax Info -->
@@ -103,21 +118,22 @@
             <!-- Place Customer & Dealership section inside the main 2-column group beside Vehicle -->
             <xpath expr="//group[field[@name='driver_id']]" position="after">
                 <group string="Customer &amp; Dealership" name="automobile_dealership_group">
-                    <field name="customer_id" placeholder="Select Customer..."/>
+                    <field name="customer_id" readonly="not is_fleet_editable" placeholder="Select Customer..."/>
                     <field name="vehicle_role" readonly="1" force_save="1"/>
                     <field name="test_drive_extra_charge_per_km"
                            widget="monetary"
                            options="{'currency_field': 'currency_id'}"
+                           readonly="not is_fleet_editable"
                            invisible="vehicle_role != 'demo_test_drive'"/>
-                    <field name="car_value" string="Ex-Showroom Price" widget="monetary" options="{'currency_field': 'currency_id'}"/>
-                    <field name="product_id" required="1" domain="[('fleet_model_id', '=?', model_id), ('is_vehicle', '=', True)]" options="{'no_create': True, 'no_create_edit': True}"/>
+                    <field name="car_value" string="Ex-Showroom Price" widget="monetary" options="{'currency_field': 'currency_id'}" readonly="not is_fleet_editable"/>
+                    <field name="product_id" required="1" readonly="not is_fleet_editable" domain="[('fleet_model_id', '=?', model_id), ('is_vehicle', '=', True)]" options="{'no_create': True, 'no_create_edit': True}"/>
                     <field name="has_purchase_order" invisible="1"/>
                     <field name="allowed_vendor_ids" invisible="1"/>
                     <field name="purchase_order_id" readonly="1" invisible="not purchase_order_id"
                            groups="automobile_sales.group_automobile_inventory_manager,purchase.group_purchase_user,automobile_sales.group_automobile_admin,base.group_system"/>
                     <field name="vendor_id"
                            domain="[('id', 'in', allowed_vendor_ids)]"
-                           readonly="has_purchase_order"
+                           readonly="has_purchase_order or not is_fleet_editable"
                            force_save="1"
                            options="{'no_create': True, 'no_create_edit': True}"
                            placeholder="Select Vendor from Child Model..."/>
@@ -140,7 +156,7 @@
                            groups="automobile_sales.group_automobile_salesperson,automobile_sales.group_automobile_sales_manager,automobile_sales.group_automobile_admin,base.group_system"/>
                     <field name="insurance_expiry_date" readonly="1" invisible="not insurance_expiry_date or insurance_policy_state != 'issued'"
                            groups="automobile_sales.group_automobile_salesperson,automobile_sales.group_automobile_sales_manager,automobile_sales.group_automobile_admin,base.group_system"/>
-                    <field name="company_id" groups="base.group_multi_company" placeholder="Visible to all"/>
+                    <field name="company_id" readonly="not is_fleet_editable" groups="base.group_multi_company" placeholder="Visible to all"/>
                 </group>
             </xpath>
 
@@ -257,16 +273,18 @@
                 <group string="Features &amp; Airbags" name="group_safety_features">
                     <field name="vehicle_type_model_id" invisible="1"/>
                     <field name="supports_airbags" invisible="1"/>
-                    <field name="has_airbags" widget="boolean_toggle" invisible="not supports_airbags"/>
+                    <field name="has_airbags" widget="boolean_toggle" readonly="not is_fleet_editable" invisible="not supports_airbags"/>
                     <field name="airbag_type_ids"
                            widget="many2many_tags"
                            options="{'color_field': 'color'}"
+                           readonly="not is_fleet_editable"
                            invisible="not supports_airbags or not has_airbags"/>
                     <field name="airbag_count" readonly="1" invisible="not supports_airbags or not has_airbags"/>
                     <field name="safety_feature_ids"
                            string="Features"
                            widget="many2many_tags"
                            options="{'color_field': 'color'}"
+                           readonly="not is_fleet_editable"
                            domain="[('vehicle_type_ids', 'in', [vehicle_type_model_id])]"/>
                 </group>
             </xpath>
