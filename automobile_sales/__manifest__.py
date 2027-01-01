@@ -35,8 +35,8 @@
         'security/res_groups.xml',
         'security/ir.access.csv',
         'data/ir_sequence_data.xml',
+        'data/ir_cron_data.xml',
         'data/fleet_vehicle_model_category_data.xml',
-        'data/product_product_data.xml',
         'data/fleet_vehicle_type_data.xml',
         'data/automobile_safety_feature_data.xml',
         'data/automobile_airbag_type_data.xml',
@@ -96,6 +96,13 @@
         'views/automobile_pdi_line_views.xml',
         'views/automobile_dashboard_views.xml',
         'views/automobile_sales_menus.xml',
+        'demo/res_users_demo.xml',
+        'demo/res_partner_demo.xml',
+        'demo/automobile_vehicle_insurance_demo.xml',
+        'demo/automobile_vehicle_insurance_line_demo.xml',
+        'demo/fleet_vehicle_model_brand_demo.xml',
+        'demo/product_product_demo.xml',
+
     ],
     'demo': [
         'demo/res_users_demo.xml',
@@ -103,7 +110,7 @@
         'demo/res_partner_demo.xml',
         'demo/res_company_demo.xml',
         'demo/automobile_vehicle_insurance_demo.xml',
-            'demo/automobile_vehicle_insurance_line_demo.xml',
+        'demo/automobile_vehicle_insurance_line_demo.xml',
         'demo/fleet_vehicle_model_brand_demo.xml',
         'demo/product_product_demo.xml',
         'demo/fleet_vehicle_model_demo.xml',
@@ -119,6 +126,7 @@
     'assets': {
         'web.assets_backend': [
             'automobile_sales/static/src/js/xlsx_report_handler.js',
+            'automobile_sales/static/src/js/kanban_disable_drag.js',
             'automobile_sales/static/src/dashboard/*',
         ],
     },

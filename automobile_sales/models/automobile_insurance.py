@@ -116,12 +116,6 @@ class AutomobileVehicleInsurance(models.Model):
         store=True,
         help='Branch address resolved from the selected Branch contact or Branch Location.',
     )
-    partnership_rate = fields.Float(
-        string='Partnership Rate (%)',
-        default=0.0,
-        tracking=True,
-        help='Dealership partnership percentage with this insurance provider.',
-    )
     active = fields.Boolean(default=True)
     line_ids = fields.One2many(
         'automobile.vehicle.insurance.line',
@@ -227,13 +221,6 @@ class AutomobileVehicleInsurance(models.Model):
             elif not rec.name:
                 rec.name = _('New Insurance Partner')
 
-    @api.constrains('partnership_rate')
-    def _check_partnership_rate(self):
-        """Validate constraints on partnership rate."""
-        for rec in self:
-            if rec.partnership_rate < 0.0 or rec.partnership_rate > 100.0:
-                raise ValidationError(_('Partnership Rate (%) must be between 0 and 100.'))
-
 
 class AutomobileVehicleInsuranceLine(models.Model):
     """Vehicle Insurance Plan Line model."""
@@ -272,12 +259,6 @@ class AutomobileVehicleInsuranceLine(models.Model):
     branch_location = fields.Char(
         related='insurance_id.branch_location',
         string='Branch Location',
-        store=True,
-        readonly=True,
-    )
-    partnership_rate = fields.Float(
-        related='insurance_id.partnership_rate',
-        string='Partnership Rate (%)',
         store=True,
         readonly=True,
     )

@@ -199,7 +199,7 @@
         <field name="name">automobile.fancy.number.kanban</field>
         <field name="model">automobile.fancy.number</field>
         <field name="arch" type="xml">
-            <kanban default_group_by="state" sample="1">
+            <kanban default_group_by="state" records_draggable="0" sample="1">
                 <field name="currency_id"/>
                 <templates>
                     <t t-name="card">

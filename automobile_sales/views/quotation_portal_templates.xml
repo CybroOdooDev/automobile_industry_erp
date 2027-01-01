@@ -88,6 +88,14 @@
                                             <strong>Total Amount:</strong>
                                             <span t-out="'{:,.2f}'.format(order.amount_total)"/> <span t-out="order.currency_id.name"/>
                                         </div>
+                                        <div t-if="order.validity_date and expired" class="mt-1 text-danger">
+                                            <strong>Expired On:</strong> <span t-out="order.validity_date"/>
+                                        </div>
+                                        <div t-if="expired and salesperson" class="mt-2 pt-2 border-top">
+                                            <div><strong>Salesperson:</strong> <span t-out="salesperson.name"/></div>
+                                            <div t-if="salesperson.phone"><strong>Phone:</strong> <span t-out="salesperson.phone"/></div>
+                                            <div t-if="salesperson.email"><strong>Email:</strong> <span t-out="salesperson.email"/></div>
+                                        </div>
                                         <div t-if="rejection_reason" class="mt-2">
                                             <strong>Rejection Reason:</strong> <span t-out="rejection_reason"/>
                                         </div>

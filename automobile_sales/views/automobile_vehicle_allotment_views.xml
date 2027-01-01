@@ -34,7 +34,7 @@
         <field name="name">automobile.vehicle.allotment.kanban</field>
         <field name="model">automobile.vehicle.allotment</field>
         <field name="arch" type="xml">
-            <kanban default_group_by="state" class="o_kanban_small_column" quick_create="false">
+            <kanban default_group_by="state" records_draggable="0" class="o_kanban_small_column" quick_create="false">
                 <field name="name"/>
                 <field name="sale_order_id"/>
                 <field name="partner_id"/>

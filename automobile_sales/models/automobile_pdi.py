@@ -1033,32 +1033,6 @@ class AutomobilePdi(models.Model):
                     rec.partner_id.email,
                 ))
 
-    def _ensure_rto_record(self):
-        """Ensure rto record exists and is synchronized."""
-        Rto = self.env['automobile.rto.registration'].sudo()
-        for rec in self:
-            order = rec.sale_order_id
-            if not order:
-                continue
-            if order.rto_id:
-                if not order.rto_id.rto_ready_email_sent and rec.is_delivery_vehicle_in_stock:
-                    order.rto_id.sudo()._send_customer_rto_ready_email()
-                continue
-            vehicle = order.sudo()._assign_or_create_fleet_unit()
-            rto = Rto.create(order.sudo()._prepare_rto_vals(vehicle=vehicle))
-            order.sudo().write({'rto_id': rto.id})
-            order.sudo().message_post(body=_(
-                'PDI Checklist (%s) passed.  RTO Registration (%s) created.',
-                rec.name,
-                rto.name,
-            ))
-            if rec.picking_id:
-                rec.picking_id.sudo().message_post(body=_(
-                    'PDI Checklist (%s) passed. RTO Registration (%s) created.',
-                    rec.name,
-                    rto.name,
-                ))
-
     def _finalize_pass_pdi(self, override_reason=False):
         """Internal helper to finalize pass pdi."""
         now = fields.Datetime.now()

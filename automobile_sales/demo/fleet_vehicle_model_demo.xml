@@ -15,6 +15,7 @@
             <field name="brand_id" ref="demo_brand_hyundai"/>
             <field name="vehicle_type">car</field>
             <field name="vehicle_type_model_id" ref="automobile_sales.vehicle_type_car"/>
+            <field name="category_id" ref="automobile_sales.demo_category_xuv"/>
             <field name="has_airbags" eval="True"/>
         </record>
 
@@ -104,53 +105,14 @@
             <field name="customization_possible" eval="False"/>
         </record>
 
-        <!-- Demo Vendor Purchase Cost Lines (Synced to Product Vendor Pricelist) -->
-        <record id="demo_vendor_line_city_vx_1" model="fleet.vehicle.model.vendor">
-            <field name="model_id" ref="demo_model_city_vx"/>
-            <field name="partner_id" ref="demo_vendor_oem"/>
-            <field name="cost_price">1295000.0</field>
-            <field name="delay">7</field>
-            <field name="min_qty">1.0</field>
-        </record>
-
-        <record id="demo_vendor_line_city_vx_2" model="fleet.vehicle.model.vendor">
-            <field name="model_id" ref="demo_model_city_vx"/>
-            <field name="partner_id" ref="demo_vendor_oem_west"/>
-            <field name="cost_price">1310000.0</field>
-            <field name="delay">5</field>
-            <field name="min_qty">1.0</field>
-        </record>
-
-        <record id="demo_vendor_line_city_zx" model="fleet.vehicle.model.vendor">
-            <field name="model_id" ref="demo_model_city_zx"/>
-            <field name="partner_id" ref="demo_vendor_oem"/>
-            <field name="cost_price">1560000.0</field>
-            <field name="delay">10</field>
-            <field name="min_qty">1.0</field>
-        </record>
-
-        <record id="demo_vendor_line_creta_sx_1" model="fleet.vehicle.model.vendor">
-            <field name="model_id" ref="demo_model_creta_sx"/>
-            <field name="partner_id" ref="demo_vendor_oem"/>
-            <field name="cost_price">1685000.0</field>
-            <field name="delay">7</field>
-            <field name="min_qty">1.0</field>
-        </record>
-
-        <record id="demo_vendor_line_creta_sx_2" model="fleet.vehicle.model.vendor">
-            <field name="model_id" ref="demo_model_creta_sx"/>
-            <field name="partner_id" ref="demo_vendor_oem_west"/>
-            <field name="cost_price">1700000.0</field>
-            <field name="delay">4</field>
-            <field name="min_qty">1.0</field>
-        </record>
-
-        <record id="demo_vendor_line_classic" model="fleet.vehicle.model.vendor">
-            <field name="model_id" ref="demo_model_classic_signals"/>
-            <field name="partner_id" ref="demo_vendor_oem_west"/>
-            <field name="cost_price">185000.0</field>
-            <field name="delay">5</field>
-            <field name="min_qty">1.0</field>
-        </record>
+        <!-- Demo Vendor Purchase Pricelist Lines (product.supplierinfo on linked Vehicle Products) -->
+        <function model="fleet.vehicle.model" name="_demo_seed_vendor_prices" eval="[[
+            (ref('demo_model_city_vx'), ref('demo_vendor_oem'), 1295000.0, 7, 1.0),
+            (ref('demo_model_city_vx'), ref('demo_vendor_oem_west'), 1310000.0, 5, 1.0),
+            (ref('demo_model_city_zx'), ref('demo_vendor_oem'), 1560000.0, 10, 1.0),
+            (ref('demo_model_creta_sx'), ref('demo_vendor_oem'), 1685000.0, 7, 1.0),
+            (ref('demo_model_creta_sx'), ref('demo_vendor_oem_west'), 1700000.0, 4, 1.0),
+            (ref('demo_model_classic_signals'), ref('demo_vendor_oem_west'), 185000.0, 5, 1.0),
+        ]]"/>
     </data>
 </odoo>

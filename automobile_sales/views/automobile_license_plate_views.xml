@@ -184,7 +184,7 @@
         <field name="name">automobile.license.plate.kanban</field>
         <field name="model">automobile.license.plate</field>
         <field name="arch" type="xml">
-            <kanban default_group_by="state" sample="1">
+            <kanban default_group_by="state" records_draggable="0" sample="1">
                 <templates>
                     <t t-name="card">
                         <div class="d-flex justify-content-between align-items-center mb-1">

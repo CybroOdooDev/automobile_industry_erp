@@ -31,6 +31,8 @@ class AutomobileDashboard(models.AbstractModel):
         is_quality_team = has_group('automobile_sales.group_quality_team')
         is_quality_insp = has_group('automobile_sales.group_quality_inspector')
         is_rto = has_group('automobile_sales.group_rto_registration')
+        is_service_emp = has_group('automobile_sales.group_service_employee')
+        is_service_mgr = has_group('automobile_sales.group_service_manager')
         is_fleet = (
             has_group('automobile_sales.group_automobile_inventory_manager')
             or has_group('fleet.fleet_group_manager')
@@ -44,11 +46,19 @@ class AutomobileDashboard(models.AbstractModel):
         can_quality_insp = bool(is_admin or is_quality_insp)
         can_trade_in = bool(is_admin or is_trade_emp or is_trade_insp)
         can_trade_insp = bool(is_admin or is_trade_insp)
+        can_service = bool(is_admin or is_service_mgr or is_service_emp)
+        can_service_mgr = bool(is_admin or is_service_mgr)
+        service_only = bool(
+            can_service and not (can_crm_sales or can_rto or can_stock or can_quality or can_trade_in)
+        )
+        service_emp_restricted = bool(is_service_emp and not can_service_mgr)
 
         return {
             'is_admin': is_admin,
             'is_sales_manager': is_sales_manager,
             'is_manager': is_manager,
+            'is_service_manager': is_service_mgr,
+            'is_service_employee': is_service_emp,
             'salesperson_restricted': bool(is_salesperson and not is_manager),
             'can_crm_sales': can_crm_sales,
             'can_deliveries': bool(is_manager or is_salesperson or is_fleet),
@@ -60,6 +70,10 @@ class AutomobileDashboard(models.AbstractModel):
             'can_quality_insp': can_quality_insp,
             'can_trade_in': can_trade_in,
             'can_trade_insp': can_trade_insp,
+            'can_service': can_service,
+            'can_service_manager': can_service_mgr,
+            'service_only': service_only,
+            'service_emp_restricted': service_emp_restricted,
             'readiness_columns': {
                 'show_salesperson': is_manager,
                 'show_pdi': is_admin,
@@ -294,15 +308,53 @@ class AutomobileDashboard(models.AbstractModel):
                     )
                 ]
 
+        service_employees = []
+        if role['can_service_manager'] and role['service_only'] and self._has_read('res.users'):
+            emp_domain = self.env['repair.order']._get_service_employee_domain()
+            service_employees = [
+                {'id': u.id, 'name': u.name}
+                for u in self.env['res.users'].search(emp_domain, order='name')
+            ]
+
         return {
             'salespersons': salespersons,
             'categories': categories,
             'fleet_models': fleet_models,
             'vehicle_variants': vehicle_variants,
+            'service_employees': service_employees,
         }
 
     @api.model
-    def _build_action_queue(self, role, salesperson_id, category_id, vehicle_model_id, vehicle_variant_id):
+    def _service_repair_domain(self, role, service_employee_id=False, service_job_type=''):
+        """Return base repair.order domain scoped to Service Employee / Manager filters."""
+        domain = []
+        if role['service_emp_restricted']:
+            domain.append(('user_id', '=', self.env.user.id))
+        elif service_employee_id:
+            if str(service_employee_id) == 'unassigned':
+                domain.append(('user_id', '=', False))
+            else:
+                domain.append(('user_id', '=', int(service_employee_id)))
+
+        if service_job_type == 'customisation':
+            domain.append(('is_automobile_customisation', '=', True))
+        elif service_job_type == 'pdi':
+            domain.append(('automobile_pdi_id', '!=', False))
+        elif service_job_type == 'hsrp':
+            domain.append(('automobile_license_plate_id', '!=', False))
+        elif service_job_type == 'general':
+            domain += [
+                ('is_automobile_customisation', '=', False),
+                ('automobile_pdi_id', '=', False),
+                ('automobile_license_plate_id', '=', False),
+            ]
+        return domain
+
+    @api.model
+    def _build_action_queue(
+        self, role, salesperson_id, category_id, vehicle_model_id, vehicle_variant_id,
+        service_employee_id=False, service_job_type='',
+    ):
         """Build role-scoped operational action queue (current backlog, ignores period filter)."""
         queue = []
         now_dt = fields.Datetime.now()
@@ -476,12 +528,143 @@ class AutomobileDashboard(models.AbstractModel):
                     'action': {'name': _('KM Limit Exceeded Test Drives'), 'res_model': 'automobile.test.drive', 'domain': dom},
                 })
 
+        if role['can_service'] and self._has_read('repair.order'):
+            RO = self.env['repair.order']
+            svc_base = self._service_repair_domain(role, service_employee_id, service_job_type)
+            now_str = fields.Datetime.to_string(now_dt)
+
+            if role['can_service_manager']:
+                unassigned_dom = svc_base + [('user_id', '=', False), ('state', 'in', ('draft', 'confirmed'))]
+                cnt = RO.search_count(unassigned_dom)
+                queue.append({
+                    'waiting_on': _('Service Manager'),
+                    'item': _('Unassigned repair orders'),
+                    'count': cnt,
+                    'severity': 'danger' if cnt else 'neutral',
+                    'action': {'name': _('Unassigned Repair Orders'), 'res_model': 'repair.order', 'domain': unassigned_dom},
+                })
+
+                unnotified_dom = svc_base + [
+                    ('user_id', '!=', False),
+                    ('employee_notified', '=', False),
+                    ('state', 'in', ('draft', 'confirmed')),
+                ]
+                cnt_unnotified = RO.search_count(unnotified_dom)
+                if role['service_only'] or cnt_unnotified:
+                    queue.append({
+                        'waiting_on': _('Service Manager'),
+                        'item': _('Assigned repairs pending notification'),
+                        'count': cnt_unnotified,
+                        'severity': 'warning' if cnt_unnotified else 'neutral',
+                        'action': {'name': _('Repairs Pending Notification'), 'res_model': 'repair.order', 'domain': unnotified_dom},
+                    })
+
+                overdue_dom = svc_base + [('state', 'in', ('draft', 'confirmed')), ('schedule_date', '<', now_str)]
+                cnt_overdue = RO.search_count(overdue_dom)
+                queue.append({
+                    'waiting_on': _('Service Team'),
+                    'item': _('Overdue repair orders'),
+                    'count': cnt_overdue,
+                    'severity': 'danger' if cnt_overdue else 'neutral',
+                    'action': {'name': _('Overdue Repair Orders'), 'res_model': 'repair.order', 'domain': overdue_dom},
+                })
+
+                if role['service_only']:
+                    parts_dom = svc_base + [
+                        ('state', 'in', ('draft', 'confirmed')),
+                        ('is_parts_available', '=', False),
+                        ('move_ids', '!=', False),
+                    ]
+                    cnt_parts = RO.search_count(parts_dom)
+                    queue.append({
+                        'waiting_on': _('Service Team'),
+                        'item': _('Repairs waiting for parts'),
+                        'count': cnt_parts,
+                        'severity': 'warning' if cnt_parts else 'neutral',
+                        'action': {'name': _('Repairs Waiting for Parts'), 'res_model': 'repair.order', 'domain': parts_dom},
+                    })
+
+                    cust_dom = svc_base + [('is_automobile_customisation', '=', True), ('state', 'in', ('draft', 'confirmed'))]
+                    cnt_cust = RO.search_count(cust_dom)
+                    queue.append({
+                        'waiting_on': _('Service Team'),
+                        'item': _('Open vehicle customisations'),
+                        'count': cnt_cust,
+                        'severity': 'warning' if cnt_cust else 'neutral',
+                        'action': {'name': _('Open Vehicle Customisations'), 'res_model': 'repair.order', 'domain': cust_dom},
+                    })
+
+                    hsrp_dom = svc_base + [('automobile_license_plate_id', '!=', False), ('state', 'in', ('draft', 'confirmed'))]
+                    cnt_hsrp = RO.search_count(hsrp_dom)
+                    queue.append({
+                        'waiting_on': _('Service Team'),
+                        'item': _('Pending HSRP plate fitments'),
+                        'count': cnt_hsrp,
+                        'severity': 'warning' if cnt_hsrp else 'neutral',
+                        'action': {'name': _('Pending HSRP Fitments'), 'res_model': 'repair.order', 'domain': hsrp_dom},
+                    })
+            else:
+                draft_dom = svc_base + [('state', '=', 'draft')]
+                cnt_draft = RO.search_count(draft_dom)
+                queue.append({
+                    'waiting_on': _('Assigned to Me'),
+                    'item': _('New repairs to start'),
+                    'count': cnt_draft,
+                    'severity': 'warning' if cnt_draft else 'neutral',
+                    'action': {'name': _('My New Repairs'), 'res_model': 'repair.order', 'domain': draft_dom},
+                })
+
+                conf_dom = svc_base + [('state', '=', 'confirmed')]
+                cnt_conf = RO.search_count(conf_dom)
+                queue.append({
+                    'waiting_on': _('Assigned to Me'),
+                    'item': _('Confirmed repairs to complete'),
+                    'count': cnt_conf,
+                    'severity': 'warning' if cnt_conf else 'neutral',
+                    'action': {'name': _('My In-Progress Repairs'), 'res_model': 'repair.order', 'domain': conf_dom},
+                })
+
+                overdue_dom = svc_base + [('state', 'in', ('draft', 'confirmed')), ('schedule_date', '<', now_str)]
+                cnt_overdue = RO.search_count(overdue_dom)
+                queue.append({
+                    'waiting_on': _('Assigned to Me'),
+                    'item': _('Overdue repair orders'),
+                    'count': cnt_overdue,
+                    'severity': 'danger' if cnt_overdue else 'neutral',
+                    'action': {'name': _('My Overdue Repairs'), 'res_model': 'repair.order', 'domain': overdue_dom},
+                })
+
+                urgent_dom = svc_base + [('state', 'in', ('draft', 'confirmed')), ('priority', '=', '1')]
+                cnt_urgent = RO.search_count(urgent_dom)
+                queue.append({
+                    'waiting_on': _('Assigned to Me'),
+                    'item': _('Urgent priority jobs'),
+                    'count': cnt_urgent,
+                    'severity': 'danger' if cnt_urgent else 'neutral',
+                    'action': {'name': _('My Urgent Repairs'), 'res_model': 'repair.order', 'domain': urgent_dom},
+                })
+
+                parts_dom = svc_base + [
+                    ('state', 'in', ('draft', 'confirmed')),
+                    ('is_parts_available', '=', False),
+                    ('move_ids', '!=', False),
+                ]
+                cnt_parts = RO.search_count(parts_dom)
+                queue.append({
+                    'waiting_on': _('Parts'),
+                    'item': _('Waiting for spare parts'),
+                    'count': cnt_parts,
+                    'severity': 'warning' if cnt_parts else 'neutral',
+                    'action': {'name': _('My Repairs Waiting for Parts'), 'res_model': 'repair.order', 'domain': parts_dom},
+                })
+
         return queue
 
     @api.model
     def _build_kpis(
         self, role, start_utc, end_utc, prev_s_utc, prev_e_utc,
         salesperson_id, category_id, vehicle_model_id, vehicle_variant_id, action_queue,
+        service_employee_id=False, service_job_type='',
     ):
         """Build visible top KPI cards with comparison deltas and click-through actions."""
         kpis = []
@@ -570,16 +753,125 @@ class AutomobileDashboard(models.AbstractModel):
                 'action': {'name': _('Vehicles Delivered'), 'res_model': 'stock.picking', 'domain': cur_dom},
             })
 
+        if role['service_only'] and self._has_read('repair.order'):
+            RO = self.env['repair.order']
+            svc_base = self._service_repair_domain(role, service_employee_id, service_job_type)
+            now_str = fields.Datetime.to_string(fields.Datetime.now())
+
+            cur_all_dom = svc_base + [('state', '!=', 'cancel')] + self._date_domain('create_date', start_utc, end_utc)
+            all_cnt = RO.search_count(cur_all_dom)
+            prev_all = RO.search_count(svc_base + [('state', '!=', 'cancel')] + self._date_domain('create_date', prev_s_utc, prev_e_utc)) if (prev_s_utc and prev_e_utc) else 0
+            delta_all = self._pct_delta(all_cnt, prev_all) if (prev_s_utc and prev_e_utc) else {'direction': 'flat', 'text': _('All time')}
+            kpis.append({
+                'key': 'service_total',
+                'label': _('My assigned repairs') if role['service_emp_restricted'] else _('Total repairs'),
+                'value': str(all_cnt),
+                'sub_text': delta_all['text'],
+                'sub_direction': delta_all['direction'],
+                'color': 'primary',
+                'action': {'name': _('Repair Orders'), 'res_model': 'repair.order', 'domain': cur_all_dom},
+            })
+
+            if role['can_service_manager']:
+                unassigned_dom = svc_base + [('user_id', '=', False), ('state', 'in', ('draft', 'confirmed'))]
+                unassigned_cnt = RO.search_count(unassigned_dom)
+                kpis.append({
+                    'key': 'service_unassigned',
+                    'label': _('Unassigned repairs'),
+                    'value': str(unassigned_cnt),
+                    'sub_text': _('Awaiting technician assignment') if unassigned_cnt else _('All open jobs assigned'),
+                    'sub_direction': 'warning' if unassigned_cnt else 'up',
+                    'color': 'warning',
+                    'action': {'name': _('Unassigned Repair Orders'), 'res_model': 'repair.order', 'domain': unassigned_dom},
+                })
+
+                open_dom = svc_base + [('state', 'in', ('draft', 'confirmed'))]
+                open_cnt = RO.search_count(open_dom)
+                conf_cnt = RO.search_count(svc_base + [('state', '=', 'confirmed')])
+                draft_cnt = RO.search_count(svc_base + [('state', '=', 'draft')])
+                kpis.append({
+                    'key': 'service_open',
+                    'label': _('Open repairs'),
+                    'value': str(open_cnt),
+                    'sub_text': _('%s confirmed · %s new', conf_cnt, draft_cnt),
+                    'sub_direction': 'purple',
+                    'color': 'purple',
+                    'action': {'name': _('Open Repair Orders'), 'res_model': 'repair.order', 'domain': open_dom},
+                })
+            else:
+                draft_dom = svc_base + [('state', '=', 'draft')]
+                draft_cnt = RO.search_count(draft_dom)
+                kpis.append({
+                    'key': 'service_draft',
+                    'label': _('New (to start)'),
+                    'value': str(draft_cnt),
+                    'sub_text': _('Awaiting start') if draft_cnt else _('No unstarted jobs'),
+                    'sub_direction': 'warning' if draft_cnt else 'up',
+                    'color': 'warning',
+                    'action': {'name': _('My New Repairs'), 'res_model': 'repair.order', 'domain': draft_dom},
+                })
+
+                conf_dom = svc_base + [('state', '=', 'confirmed')]
+                conf_cnt = RO.search_count(conf_dom)
+                kpis.append({
+                    'key': 'service_confirmed',
+                    'label': _('In progress'),
+                    'value': str(conf_cnt),
+                    'sub_text': _('Active workshop jobs'),
+                    'sub_direction': 'purple',
+                    'color': 'purple',
+                    'action': {'name': _('My In-Progress Repairs'), 'res_model': 'repair.order', 'domain': conf_dom},
+                })
+
+            done_dom = svc_base + [('state', '=', 'done')] + self._date_domain('write_date', start_utc, end_utc)
+            done_cnt = RO.search_count(done_dom)
+            prev_done = RO.search_count(svc_base + [('state', '=', 'done')] + self._date_domain('write_date', prev_s_utc, prev_e_utc)) if (prev_s_utc and prev_e_utc) else 0
+            delta_done = self._pct_delta(done_cnt, prev_done) if (prev_s_utc and prev_e_utc) else {'direction': 'flat', 'text': _('All time')}
+            kpis.append({
+                'key': 'service_done',
+                'label': _('Completed by me') if role['service_emp_restricted'] else _('Completed repairs'),
+                'value': str(done_cnt),
+                'sub_text': delta_done['text'],
+                'sub_direction': delta_done['direction'],
+                'color': 'success',
+                'action': {'name': _('Completed Repair Orders'), 'res_model': 'repair.order', 'domain': done_dom},
+            })
+
+            attention_dom = svc_base + [
+                ('state', 'in', ('draft', 'confirmed')),
+                '|', ('schedule_date', '<', now_str), ('priority', '=', '1'),
+            ]
+            overdue_cnt = RO.search_count(svc_base + [('state', 'in', ('draft', 'confirmed')), ('schedule_date', '<', now_str)])
+            urgent_cnt = RO.search_count(svc_base + [('state', 'in', ('draft', 'confirmed')), ('priority', '=', '1')])
+            attention_cnt = RO.search_count(attention_dom)
+            kpis.append({
+                'key': 'service_attention',
+                'label': _('Overdue / Urgent'),
+                'value': str(attention_cnt),
+                'sub_text': _('%s overdue · %s urgent', overdue_cnt, urgent_cnt),
+                'sub_direction': 'down' if attention_cnt else 'up',
+                'color': 'danger',
+                'action': {'name': _('Overdue or Urgent Repairs'), 'res_model': 'repair.order', 'domain': attention_dom},
+            })
+
         if action_queue:
             pending_total = sum(item['count'] for item in action_queue)
             sales_mgr_label = _('Sales Manager')
+            svc_mgr_label = _('Service Manager')
             mgr_pending = sum(item['count'] for item in action_queue if item['waiting_on'] == sales_mgr_label)
+            svc_mgr_pending = sum(item['count'] for item in action_queue if item['waiting_on'] == svc_mgr_label)
+            if mgr_pending:
+                sub_text = _('%s need Sales Manager', mgr_pending)
+            elif svc_mgr_pending:
+                sub_text = _('%s need Service Manager', svc_mgr_pending)
+            else:
+                sub_text = _('Active workflow queue')
             first_action = next((item['action'] for item in action_queue if item['count'] > 0), action_queue[0]['action'])
             kpis.append({
                 'key': 'pending_actions',
                 'label': _('Pending actions'),
                 'value': str(pending_total),
-                'sub_text': _('%s need Sales Manager', mgr_pending) if mgr_pending else _('Active workflow queue'),
+                'sub_text': sub_text,
                 'sub_direction': 'warning' if pending_total else 'flat',
                 'color': 'warning',
                 'action': first_action,
@@ -817,6 +1109,214 @@ class AutomobileDashboard(models.AbstractModel):
         }
 
     @api.model
+    def _build_service_trend_chart(self, role, service_employee_id=False, service_job_type=''):
+        """Build 6-month grouped bar payload comparing Created vs Completed Repair Orders."""
+        if not role['service_only'] or not self._has_read('repair.order'):
+            return False
+        buckets = self._trailing_month_buckets(6)
+        RO = self.env['repair.order']
+        svc_base = self._service_repair_domain(role, service_employee_id, service_job_type)
+        labels, created_vals, done_vals = [], [], []
+        created_actions, done_actions = [], []
+        for b in buckets:
+            labels.append(b['label'])
+            c_dom = svc_base + [('state', '!=', 'cancel'), ('create_date', '>=', b['start_utc']), ('create_date', '<=', b['end_utc'])]
+            d_dom = svc_base + [('state', '=', 'done'), ('write_date', '>=', b['start_utc']), ('write_date', '<=', b['end_utc'])]
+            created_vals.append(RO.search_count(c_dom))
+            done_vals.append(RO.search_count(d_dom))
+            created_actions.append({'name': _('Repairs Created (%s)', b['label']), 'res_model': 'repair.order', 'domain': c_dom})
+            done_actions.append({'name': _('Repairs Completed (%s)', b['label']), 'res_model': 'repair.order', 'domain': d_dom})
+        return {
+            'labels': labels,
+            'datasets': [
+                {'label': _('Assigned') if role['service_emp_restricted'] else _('Created'), 'data': created_vals, 'color': '#2563eb', 'actions': created_actions},
+                {'label': _('Completed'), 'data': done_vals, 'color': '#16a34a', 'actions': done_actions},
+            ],
+        }
+
+    @api.model
+    def _build_service_by_type_chart(self, role, start_utc, end_utc, service_employee_id=False, service_job_type=''):
+        """Build Repair Orders breakdown by dealership job type (Customisation, Failed PDI, HSRP, General)."""
+        if not role['can_service'] or not self._has_read('repair.order'):
+            return False
+        RO = self.env['repair.order']
+        base_dom = (
+            self._service_repair_domain(role, service_employee_id, service_job_type)
+            + [('state', '!=', 'cancel')]
+            + self._date_domain('create_date', start_utc, end_utc)
+        )
+        type_defs = [
+            (_('Vehicle Customisation'), [('is_automobile_customisation', '=', True)]),
+            (_('Failed PDI Repair'), [('automobile_pdi_id', '!=', False)]),
+            (_('HSRP Plate Fitment'), [('automobile_license_plate_id', '!=', False)]),
+            (_('General Service'), [
+                ('is_automobile_customisation', '=', False),
+                ('automobile_pdi_id', '=', False),
+                ('automobile_license_plate_id', '=', False),
+            ]),
+        ]
+        labels, data, actions = [], [], []
+        for label, extra in type_defs:
+            dom = base_dom + extra
+            labels.append(label)
+            data.append(RO.search_count(dom))
+            actions.append({'name': label, 'res_model': 'repair.order', 'domain': dom})
+        return {
+            'labels': labels,
+            'data': data,
+            'actions': actions,
+            'color': '#7c3aed',
+        }
+
+    @api.model
+    def _build_service_status_chart(self, role, start_utc, end_utc, service_employee_id=False, service_job_type=''):
+        """Build Repair Order status doughnut chart with completion rate."""
+        if not role['can_service'] or not self._has_read('repair.order'):
+            return False
+        base_dom = (
+            self._service_repair_domain(role, service_employee_id, service_job_type)
+            + self._date_domain('create_date', start_utc, end_utc)
+        )
+        rows = self.env['repair.order']._read_group(base_dom, ['state'], ['__count'])
+        counts = {st: cnt for st, cnt in rows if st}
+        done_cnt = counts.get('done', 0)
+        conf_cnt = counts.get('confirmed', 0)
+        draft_cnt = counts.get('draft', 0)
+        cancel_cnt = counts.get('cancel', 0)
+        active_total = done_cnt + conf_cnt + draft_cnt
+        completion_pct = round((done_cnt / active_total) * 100) if active_total else 0
+        items = [
+            {'label': _('Done'), 'count': done_cnt, 'color': '#16a34a', 'action': {'name': _('Completed Repairs'), 'res_model': 'repair.order', 'domain': base_dom + [('state', '=', 'done')]}},
+            {'label': _('Confirmed'), 'count': conf_cnt, 'color': '#2563eb', 'action': {'name': _('Confirmed Repairs'), 'res_model': 'repair.order', 'domain': base_dom + [('state', '=', 'confirmed')]}},
+            {'label': _('New'), 'count': draft_cnt, 'color': '#d97706', 'action': {'name': _('New Repairs'), 'res_model': 'repair.order', 'domain': base_dom + [('state', '=', 'draft')]}},
+        ]
+        if cancel_cnt:
+            items.append({'label': _('Cancelled'), 'count': cancel_cnt, 'color': '#94a3b8', 'action': {'name': _('Cancelled Repairs'), 'res_model': 'repair.order', 'domain': base_dom + [('state', '=', 'cancel')]}})
+        return {
+            'items': items,
+            'center_value': f'{completion_pct}%',
+            'center_label': _('completed'),
+        }
+
+    @api.model
+    def _build_service_by_employee_chart(self, role, service_employee_id=False, service_job_type=''):
+        """Build Open Workshop Workload by Assigned Service Employee (Service Manager & Admin)."""
+        if not role['can_service_manager'] or not self._has_read('repair.order'):
+            return False
+        dom = (
+            self._service_repair_domain(role, service_employee_id, service_job_type)
+            + [('state', 'in', ('draft', 'confirmed'))]
+        )
+        rows = self.env['repair.order']._read_group(dom, ['user_id'], ['__count'])
+        sorted_rows = sorted(rows, key=lambda r: (0 if not r[0] else 1, -r[1]))[:10]
+        labels, data, actions = [], [], []
+        for user_rec, cnt in sorted_rows:
+            label = user_rec.name if user_rec else _('Unassigned')
+            u_dom = dom + [('user_id', '=', user_rec.id if user_rec else False)]
+            labels.append(label)
+            data.append(cnt)
+            actions.append({'name': _('Open Repairs: %s', label), 'res_model': 'repair.order', 'domain': u_dom})
+        return {
+            'labels': labels,
+            'data': data,
+            'actions': actions,
+            'color': '#0891b2',
+        }
+
+    @api.model
+    def _build_service_completed_by_employee_chart(self, role, start_utc, end_utc, service_employee_id=False, service_job_type=''):
+        """Build Completed Repairs by Service Employee in selected period (Service Manager only)."""
+        if not (role['can_service_manager'] and role['service_only']) or not self._has_read('repair.order'):
+            return False
+        dom = (
+            self._service_repair_domain(role, service_employee_id, service_job_type)
+            + [('state', '=', 'done')]
+            + self._date_domain('write_date', start_utc, end_utc)
+        )
+        rows = self.env['repair.order']._read_group(dom, ['user_id'], ['__count'])
+        sorted_rows = sorted(rows, key=lambda r: r[1], reverse=True)[:10]
+        labels, data, actions = [], [], []
+        for user_rec, cnt in sorted_rows:
+            label = user_rec.name if user_rec else _('Unassigned')
+            u_dom = dom + [('user_id', '=', user_rec.id if user_rec else False)]
+            labels.append(label)
+            data.append(cnt)
+            actions.append({'name': _('Completed Repairs: %s', label), 'res_model': 'repair.order', 'domain': u_dom})
+        return {
+            'labels': labels,
+            'data': data,
+            'actions': actions,
+            'color': '#16a34a',
+        }
+
+    @api.model
+    def _build_service_repairs_table(self, role, service_employee_id=False, service_job_type=''):
+        """Build Active Repair Orders queue table for Service Manager and Service Employee."""
+        if not role['service_only'] or not self._has_read('repair.order'):
+            return []
+        RO = self.env['repair.order']
+        dom = (
+            self._service_repair_domain(role, service_employee_id, service_job_type)
+            + [('state', 'in', ('draft', 'confirmed'))]
+        )
+        repairs = RO.search(dom, order='priority desc, schedule_date asc, id desc', limit=12)
+        now_dt = fields.Datetime.now()
+        tz = self._user_tz()
+        rows = []
+        for ro in repairs:
+            if ro.is_automobile_customisation:
+                job_pill = {'label': _('Customisation'), 'tone': 'info'}
+            elif ro.automobile_pdi_id:
+                job_pill = {'label': _('Failed PDI'), 'tone': 'danger'}
+            elif ro.automobile_license_plate_id:
+                job_pill = {'label': _('HSRP Fitment'), 'tone': 'warning'}
+            else:
+                job_pill = {'label': _('General'), 'tone': 'neutral'}
+
+            if ro.state == 'confirmed':
+                state_pill = {'label': _('Confirmed'), 'tone': 'info'}
+            elif ro.state == 'done':
+                state_pill = {'label': _('Done'), 'tone': 'success'}
+            else:
+                state_pill = {'label': _('New'), 'tone': 'warning'}
+
+            if not ro.move_ids:
+                parts_pill = {'label': _('No parts'), 'tone': 'neutral'}
+            elif ro.is_parts_available:
+                parts_pill = {'label': _('Ready'), 'tone': 'success'}
+            else:
+                parts_pill = {'label': _('Waiting'), 'tone': 'danger'}
+
+            is_overdue = bool(ro.schedule_date and ro.schedule_date < now_dt)
+            sched_str = '-'
+            if ro.schedule_date:
+                local_dt = pytz.UTC.localize(ro.schedule_date).astimezone(tz)
+                sched_str = local_dt.strftime('%d %b %Y')
+
+            if ro.fleet_vehicle_id:
+                vehicle_label = ro.fleet_vehicle_id.display_name
+            elif ro.product_id:
+                vehicle_label = ro.product_id.display_name
+            else:
+                vehicle_label = '-'
+
+            rows.append({
+                'id': ro.id,
+                'name': ro.name,
+                'vehicle_label': vehicle_label,
+                'vin': ro.fleet_vin_sn or '',
+                'partner_name': ro.partner_id.name or '-',
+                'job_type': job_pill,
+                'assigned_name': ro.user_id.name if ro.user_id else '',
+                'is_urgent': ro.priority == '1',
+                'schedule_date': sched_str,
+                'is_overdue': is_overdue,
+                'parts': parts_pill,
+                'state': state_pill,
+            })
+        return rows
+
+    @api.model
     def _pill_for_state(self, kind, val):
         """Map operational readiness states to pill label + semantic tone (never color-only)."""
         if kind == 'pdi':
@@ -907,11 +1407,24 @@ class AutomobileDashboard(models.AbstractModel):
             vehicle_model_id = int(filters['vehicle_model_id']) if (role['is_manager'] and filters.get('vehicle_model_id')) else False
             vehicle_variant_id = int(filters['vehicle_variant_id']) if (role['is_manager'] and vehicle_model_id and filters.get('vehicle_variant_id')) else False
 
+        raw_svc_emp = filters.get('service_employee_id') or ''
+        if role['service_emp_restricted']:
+            service_employee_id = self.env.user.id
+        elif role['can_service_manager'] and raw_svc_emp:
+            service_employee_id = 'unassigned' if str(raw_svc_emp) == 'unassigned' else int(raw_svc_emp)
+        else:
+            service_employee_id = False
+        service_job_type = (filters.get('service_job_type') or '') if role['can_service'] else ''
+
         start_utc, end_utc, prev_s_utc, prev_e_utc = self._get_period_bounds(period)
-        action_queue = self._build_action_queue(role, salesperson_id, category_id, vehicle_model_id, vehicle_variant_id)
+        action_queue = self._build_action_queue(
+            role, salesperson_id, category_id, vehicle_model_id, vehicle_variant_id,
+            service_employee_id=service_employee_id, service_job_type=service_job_type,
+        )
         kpis = self._build_kpis(
             role, start_utc, end_utc, prev_s_utc, prev_e_utc,
             salesperson_id, category_id, vehicle_model_id, vehicle_variant_id, action_queue,
+            service_employee_id=service_employee_id, service_job_type=service_job_type,
         )
 
         return {
@@ -922,6 +1435,8 @@ class AutomobileDashboard(models.AbstractModel):
                 'category_id': category_id or '',
                 'vehicle_model_id': vehicle_model_id or '',
                 'vehicle_variant_id': vehicle_variant_id or '',
+                'service_employee_id': service_employee_id or '',
+                'service_job_type': service_job_type or '',
             },
             'filter_options': self._get_filter_options(role, category_id=category_id, vehicle_model_id=vehicle_model_id),
             'kpis': kpis,
@@ -934,7 +1449,13 @@ class AutomobileDashboard(models.AbstractModel):
                 'stock_by_category': self._build_stock_chart(role, category_id, vehicle_model_id, vehicle_variant_id),
                 'orders_by_salesperson': self._build_salesperson_chart(role, start_utc, end_utc, salesperson_id, category_id, vehicle_model_id, vehicle_variant_id),
                 'trade_in_by_state': self._build_trade_in_chart(role),
+                'service_trend': self._build_service_trend_chart(role, service_employee_id=service_employee_id, service_job_type=service_job_type),
+                'service_by_type': self._build_service_by_type_chart(role, start_utc, end_utc, service_employee_id=service_employee_id, service_job_type=service_job_type),
+                'service_status': self._build_service_status_chart(role, start_utc, end_utc, service_employee_id=service_employee_id, service_job_type=service_job_type),
+                'service_by_employee': self._build_service_by_employee_chart(role, service_employee_id=service_employee_id, service_job_type=service_job_type),
+                'service_completed_by_employee': self._build_service_completed_by_employee_chart(role, start_utc, end_utc, service_employee_id=service_employee_id, service_job_type=service_job_type),
             },
             'delivery_readiness': self._build_delivery_readiness(role, salesperson_id, category_id, vehicle_model_id, vehicle_variant_id),
+            'service_repairs': self._build_service_repairs_table(role, service_employee_id=service_employee_id, service_job_type=service_job_type),
             'action_queue': action_queue,
         }
