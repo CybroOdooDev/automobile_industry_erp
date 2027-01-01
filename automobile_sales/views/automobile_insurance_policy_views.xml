@@ -271,7 +271,6 @@
                                 <group string="Coverage &amp; Rates">
                                     <field name="coverage_type_id" readonly="1" options="{'no_open': True}"/>
                                     <field name="rate_pct" readonly="1"/>
-                                    <field name="partnership_rate" readonly="1"/>
                                     <field name="attempt_number" readonly="1"/>
                                 </group>
                                 <group string="Pricing &amp; Insurer Payment">

@@ -7,9 +7,19 @@ from markupsafe import Markup
 import pytz
 
 from odoo import Command, api, fields, models, _
-from odoo.exceptions import AccessError, UserError
+from odoo.exceptions import AccessError, UserError, ValidationError
 
 from .automobile_insurance import INSURANCE_DURATION_SELECTION
+
+_MANAGER_APPROVED_LOCKED_FIELDS = frozenset({
+    'partner_id',
+    'partner_invoice_id',
+    'partner_shipping_id',
+    'validity_date',
+    'date_order',
+    'payment_term_id',
+    'commitment_date',
+})
 
 
 class SaleOrder(models.Model):
@@ -20,8 +30,20 @@ class SaleOrder(models.Model):
     job_card_id = fields.Many2one(
         'automobile.job.card',
         string='Job Card',
+        domain="[('id', 'in', available_job_card_ids)]",
         copy=False,
         tracking=True,
+        help='Dealership Job Card linked to this quotation (filtered to the same customer with no active quotation).',
+    )
+    available_job_card_ids = fields.Many2many(
+        'automobile.job.card',
+        string='Available Job Cards',
+        compute='_compute_available_job_card_ids',
+        compute_sudo=True,
+    )
+    has_saved_job_card = fields.Boolean(
+        string='Has Linked Job Card',
+        compute='_compute_has_saved_job_card',
     )
     cancel_reason = fields.Text(
         string='Cancellation Reason',
@@ -258,6 +280,17 @@ class SaleOrder(models.Model):
         string='Delivery Call Activity Scheduled',
         copy=False,
     )
+    expiry_reminder_activity_scheduled = fields.Boolean(
+        string='Expiry Call Reminder Scheduled',
+        copy=False,
+        help='True once the 2-day pre-expiration customer call reminder activity has been created for the salesperson.',
+    )
+    is_expired_cancelled = fields.Boolean(
+        string='Cancelled Due to Expiration',
+        copy=False,
+        readonly=True,
+        help='True when this quotation was automatically cancelled after its Expiration Date passed without confirmation.',
+    )
     insurance_policy_id = fields.Many2one('automobile.insurance.policy', string='Active Insurance Policy', copy=False, tracking=True)
     insurance_policy_ids = fields.One2many('automobile.insurance.policy', 'sale_order_id', string='All Insurance Requests')
     insurance_policy_state = fields.Selection(related='insurance_policy_id.state', string='Insurance Status', store=True)
@@ -289,6 +322,90 @@ class SaleOrder(models.Model):
         compute_sudo=True,
         help='Indicates whether the ordered vehicle variant or allocated VIN is currently available in internal stock.',
     )
+
+    @api.depends('partner_id', 'company_id', 'job_card_id')
+    def _compute_available_job_card_ids(self):
+        """Return Job Cards matching the quotation's customer that do not have an active quotation/order."""
+        JobCard = self.env['automobile.job.card'].sudo()
+        for order in self:
+            if not order.partner_id:
+                order.available_job_card_ids = JobCard
+                continue
+            current_id = order._origin.id or order.id
+            domain = [
+                ('partner_id', '=', order.partner_id.id),
+                ('state', 'not in', ('done', 'cancelled')),
+            ]
+            if order.company_id:
+                domain.append(('company_id', 'in', [order.company_id.id, False]))
+            candidates = JobCard.search(domain)
+            available = candidates.filtered(
+                lambda jc: not jc.sale_order_ids.filtered(
+                    lambda so: so.id != current_id and so.state in ('draft', 'sent', 'sale')
+                )
+            )
+            order.available_job_card_ids = available
+
+    @api.depends('job_card_id')
+    def _compute_has_saved_job_card(self):
+        """True once a Job Card is already saved on this Sales Order."""
+        for order in self:
+            order.has_saved_job_card = bool(order._origin and order._origin.job_card_id)
+
+    @api.constrains('job_card_id', 'partner_id', 'state')
+    def _check_job_card_customer_and_active_quotation(self):
+        """Ensure linked Job Card matches the quotation's customer and has no other active quotation."""
+        for order in self.filtered('job_card_id'):
+            jc = order.job_card_id.sudo()
+            if order.partner_id and jc.partner_id and jc.partner_id != order.partner_id:
+                raise ValidationError(_(
+                    'Job Card %s belongs to customer %s and cannot be linked to quotation %s for customer %s.',
+                    jc.name,
+                    jc.partner_id.display_name,
+                    order.name or _('New'),
+                    order.partner_id.display_name,
+                ))
+            if order.state in ('draft', 'sent', 'sale'):
+                other_active = jc.sale_order_ids.filtered(
+                    lambda so: so.id != order.id and so.state in ('draft', 'sent', 'sale')
+                )
+                if other_active:
+                    raise ValidationError(_(
+                        'Job Card %s already has an active quotation/order (%s) and cannot be linked to %s.',
+                        jc.name,
+                        ', '.join(other_active.mapped('name')),
+                        order.name or _('New'),
+                    ))
+
+    @api.onchange('partner_id')
+    def _onchange_partner_id_clear_mismatched_job_card(self):
+        """Clear selected Job Card if the quotation customer changes to a different partner."""
+        for order in self:
+            if order.job_card_id and order.partner_id and order.job_card_id.partner_id != order.partner_id:
+                order.job_card_id = False
+
+    @api.onchange('job_card_id')
+    def _onchange_job_card_id_populate_fields(self):
+        """Pre-fill dealership fields when linking an available Job Card on the quotation form."""
+        for order in self:
+            jc = order.job_card_id
+            if not jc:
+                continue
+            parent_model = jc.parent_fleet_model_id or (jc.fleet_model_id.parent_model if jc.fleet_model_id else False)
+            order.parent_fleet_model_id = parent_model
+            order.fleet_model_id = jc.fleet_model_id
+            order.vehicle_product_id = jc._resolve_vehicle_product()
+            order.insurance_line_id = jc.insurance_line_id
+            if jc.customer_insurance_years:
+                order.customer_insurance_years = jc.customer_insurance_years
+            order.crm_approved_discount_pct = jc.discount_requested_pct if jc.discount_requested_pct > 0 else 0.0
+            order.has_trade_in = bool(jc._get_quotation_trade_ins(order))
+            order.is_fancy_number = jc.is_fancy_number
+            order.fancy_requested_no = jc.fancy_requested_no
+            order.fancy_number_fee = jc.fancy_number_fee
+            if jc.lead_id:
+                order.opportunity_id = jc.lead_id
+            order.origin = jc.name
 
     def _get_rto_user_domain(self):
         """Return rto user domain."""
@@ -778,11 +895,240 @@ class SaleOrder(models.Model):
             )
         return True
 
+    def _get_automobile_salesperson(self):
+        """Return the responsible salesperson user for notifications and call activities."""
+        self.ensure_one()
+        return (
+            self.user_id
+            or (self.job_card_id.user_id if self.job_card_id else False)
+            or self.create_uid
+            or self.env.user
+        )
+
+    def _is_quotation_expired(self):
+        """Return True if this unconfirmed or auto-cancelled automobile quotation is past its Expiration Date."""
+        self.ensure_one()
+        if not self.is_automobile_order:
+            return False
+        today = fields.Date.context_today(self)
+        if self.state in ('draft', 'sent') and self.validity_date and self.validity_date < today:
+            return True
+        if self.state == 'cancel':
+            return bool(self.is_expired_cancelled)
+        return False
+
+    def _auto_cancel_expired_quotation(self):
+        """Automatically cancel unconfirmed automobile quotation(s) whose Expiration Date has passed."""
+        for order in self.filtered(lambda o: o.is_automobile_order and o.state in ('draft', 'sent')):
+            exp_str = fields.Date.to_string(order.validity_date) if order.validity_date else '-'
+            order.sudo().with_context(skip_manager_approval_lock=True).write({
+                'is_expired_cancelled': True,
+                'cancel_reason': _(
+                    'Automatically cancelled because the quotation expired on %s without confirmation.',
+                    exp_str,
+                ),
+            })
+            order.sudo().with_context(skip_manager_approval_lock=True)._action_cancel()
+            order.sudo().message_post(
+                body=_(
+                    'Quotation %s expired on %s without confirmation and was automatically cancelled.',
+                    order.name,
+                    exp_str,
+                )
+            )
+        return True
+
+    def _handle_expired_customer_approval_attempt(self):
+        """Ensure expired quotation is cancelled, notify salesperson, and schedule a Call activity to create a new quotation."""
+        template = self.env.ref(
+            'automobile_sales.mail_template_quotation_expired_customer_attempt',
+            raise_if_not_found=False,
+        )
+        call_type = self.env.ref('mail.mail_activity_data_call', raise_if_not_found=False)
+        for order in self:
+            if order.state in ('draft', 'sent'):
+                order._auto_cancel_expired_quotation()
+            salesperson = order._get_automobile_salesperson()
+            today = fields.Date.context_today(order)
+            exp_str = fields.Date.to_string(order.validity_date) if order.validity_date else '-'
+            contact_info = ' / '.join(
+                part for part in (order.partner_id.phone, order.partner_id.email) if part
+            ) or '-'
+            call_summary = _(
+                'Call %s: Tried to Approve Expired Quotation %s — Create New Quotation',
+                order.partner_id.display_name or '-',
+                order.name,
+            )
+            already_scheduled = bool(
+                call_type
+                and order.sudo().activity_ids.filtered(
+                    lambda a: a.activity_type_id == call_type
+                    and (not salesperson or a.user_id == salesperson)
+                    and a.summary == call_summary
+                )
+            )
+            if already_scheduled:
+                continue
+            msg_body = _(
+                'Customer %s tried to approve expired Sales Quotation %s (expired on %s). '
+                'Please call the customer (%s) to create a new quotation.',
+                order.partner_id.display_name or '-',
+                order.name,
+                exp_str,
+                contact_info,
+            )
+            partner_ids = [salesperson.partner_id.id] if salesperson and salesperson.partner_id else []
+            order.sudo().message_post(
+                body=msg_body,
+                partner_ids=partner_ids,
+                subtype_xmlid='mail.mt_comment',
+            )
+            if salesperson:
+                order.sudo().activity_schedule(
+                    act_type_xmlid='mail.mail_activity_data_call',
+                    date_deadline=today,
+                    summary=call_summary,
+                    note=Markup(
+                        '<p>%s <strong>%s</strong> %s <strong>%s</strong> (%s %s).</p>'
+                        '<p>%s <strong>%s</strong> (%s) %s</p>'
+                    ) % (
+                        _('Customer'),
+                        order.partner_id.display_name or '-',
+                        _('tried to approve expired Sales Quotation'),
+                        order.name or '-',
+                        _('expired on'),
+                        exp_str,
+                        _('Please call'),
+                        order.partner_id.display_name or '-',
+                        contact_info,
+                        _('to create a new quotation.'),
+                    ),
+                    user_id=salesperson.id,
+                )
+                recipient_partner = salesperson.partner_id
+                target_email = salesperson.email or (recipient_partner.email if recipient_partner else False)
+                if template and target_email:
+                    order.company_id._send_automobile_mail(
+                        template,
+                        order.id,
+                        recipient_partner=recipient_partner if (recipient_partner and recipient_partner.email) else None,
+                        email_to=None if (recipient_partner and recipient_partner.email) else target_email,
+                        sender_user=salesperson,
+                        force_send=False,
+                    )
+        return True
+
+    @api.model
+    def _cron_check_automobile_quotation_expiry(self):
+        """Daily cron: (1) schedule Call activity 2 days before expiry; (2) auto-cancel expired unconfirmed quotations."""
+        today = fields.Date.context_today(self)
+        warn_cutoff = today + timedelta(days=2)
+
+        # 1. Quotations expiring within 2 days (not yet expired, not yet confirmed) -> Call activity for salesperson
+        expiring_soon = self.sudo().search([
+            ('is_automobile_order', '=', True),
+            ('state', 'in', ('draft', 'sent')),
+            ('validity_date', '!=', False),
+            ('validity_date', '>=', today),
+            ('validity_date', '<=', warn_cutoff),
+            ('expiry_reminder_activity_scheduled', '=', False),
+        ])
+        for order in expiring_soon:
+            salesperson = order._get_automobile_salesperson()
+            days_left = (order.validity_date - today).days
+            exp_str = fields.Date.to_string(order.validity_date)
+            contact_info = ' / '.join(
+                part for part in (order.partner_id.phone, order.partner_id.email) if part
+            ) or '-'
+            order.sudo().activity_schedule(
+                act_type_xmlid='mail.mail_activity_data_call',
+                date_deadline=today,
+                summary=_(
+                    'Call %s: Quotation %s Expiring on %s',
+                    order.partner_id.display_name or '-',
+                    order.name,
+                    exp_str,
+                ),
+                note=Markup(
+                    '<p>%s <strong>%s</strong> %s <strong>%s</strong> (%s %s).</p>'
+                    '<p>%s <strong>%s</strong> (%s) %s</p>'
+                ) % (
+                    _('Sales Quotation'),
+                    order.name or '-',
+                    _('is still not confirmed and expires on'),
+                    exp_str,
+                    days_left,
+                    _('day(s) remaining'),
+                    _('Please call customer'),
+                    order.partner_id.display_name or '-',
+                    contact_info,
+                    _('to follow up before the quotation expires.'),
+                ),
+                user_id=salesperson.id,
+            )
+            order.sudo().with_context(skip_manager_approval_lock=True).write({
+                'expiry_reminder_activity_scheduled': True,
+            })
+            order.sudo().message_post(body=_(
+                'Quotation %s expires on %s. Scheduled a Call activity for %s to follow up with %s.',
+                order.name,
+                exp_str,
+                salesperson.name,
+                order.partner_id.display_name or '-',
+            ))
+
+        # 2. Quotations past their Expiration Date (still unconfirmed) -> automatically cancel
+        expired_orders = self.sudo().search([
+            ('is_automobile_order', '=', True),
+            ('state', 'in', ('draft', 'sent')),
+            ('validity_date', '!=', False),
+            ('validity_date', '<', today),
+        ])
+        if expired_orders:
+            expired_orders._auto_cancel_expired_quotation()
+        return True
+
+    @api.onchange('validity_date')
+    def _onchange_validity_date_not_past(self):
+        """Warn immediately if a user selects a past Expiration Date on an unconfirmed automobile quotation."""
+        for order in self:
+            if (
+                order.is_automobile_order
+                and order.state in ('draft', 'sent')
+                and order.validity_date
+                and order.validity_date < fields.Date.context_today(order)
+            ):
+                order.validity_date = False
+                return {
+                    'warning': {
+                        'title': _('Invalid Expiration Date'),
+                        'message': _('Expiration Date cannot be in the past.'),
+                    }
+                }
+
     def action_customer_accept_quotation(self):
         """Execute workflow action: customer accept quotation."""
         self._check_customer_decision_recorder_permission()
         from_portal = bool(self.env.context.get('from_customer_portal'))
         for order in self:
+            if order._is_quotation_expired():
+                order._handle_expired_customer_approval_attempt()
+                salesperson = order._get_automobile_salesperson()
+                return {
+                    'type': 'ir.actions.client',
+                    'tag': 'display_notification',
+                    'params': {
+                        'title': _('Quotation Expired'),
+                        'message': _(
+                            'Quotation %s has expired and has been cancelled. Please contact %s to create a new quotation.',
+                            order.name,
+                            salesperson.name if salesperson else _('your salesperson'),
+                        ),
+                        'type': 'danger',
+                        'sticky': True,
+                        'next': {'type': 'ir.actions.client', 'tag': 'soft_reload'},
+                    },
+                }
             if order.state not in ('draft', 'sent', 'sale'):
                 raise UserError(_('Order %s is not open for customer acceptance.', order.name))
             if order.manager_approval_state != 'approved':
@@ -1020,7 +1366,23 @@ class SaleOrder(models.Model):
             if vals.get('job_card_id'):
                 jc = JobCard.browse(vals['job_card_id'])
                 jc._check_quotation_creation_gates()
-            elif vals.get('opportunity_id'):
+                if not vals.get('opportunity_id') and jc.lead_id:
+                    vals['opportunity_id'] = jc.lead_id.id
+                if not vals.get('origin') and jc.name:
+                    vals['origin'] = jc.name
+                if not vals.get('fleet_model_id') and jc.fleet_model_id:
+                    vals['fleet_model_id'] = jc.fleet_model_id.id
+                if not vals.get('parent_fleet_model_id'):
+                    parent_m = jc.parent_fleet_model_id or (jc.fleet_model_id.parent_model if jc.fleet_model_id else False)
+                    if parent_m:
+                        vals['parent_fleet_model_id'] = parent_m.id
+                if not vals.get('vehicle_product_id'):
+                    vp = jc._resolve_vehicle_product()
+                    if vp:
+                        vals['vehicle_product_id'] = vp.id
+                if not vals.get('insurance_line_id') and jc.insurance_line_id:
+                    vals['insurance_line_id'] = jc.insurance_line_id.id
+            elif vals.get('opportunity_id') and not self.env.context.get('skip_job_card_auto_link'):
                 lead = Lead.browse(vals['opportunity_id'])
                 if lead.job_card_id:
                     vals['job_card_id'] = lead.job_card_id.id
@@ -1050,6 +1412,15 @@ class SaleOrder(models.Model):
             if vals.get('trade_in_id') and 'trade_in_ids' not in vals:
                 vals['trade_in_ids'] = [Command.link(vals['trade_in_id'])]
         orders = super().create(vals_list)
+        if not self.env.context.get('install_mode') and not self.env.context.get('skip_validity_date_check'):
+            for order in orders:
+                if (
+                    order.is_automobile_order
+                    and order.state in ('draft', 'sent')
+                    and order.validity_date
+                    and order.validity_date < fields.Date.context_today(order)
+                ):
+                    raise ValidationError(_('Expiration Date cannot be in the past.'))
         for order in orders:
             if (
                 order.vehicle_product_id
@@ -1063,7 +1434,85 @@ class SaleOrder(models.Model):
 
     def write(self, vals):
         """Update records while enforcing dealership workflow locks and syncs."""
+        vals = dict(vals)
+        if (
+            not self.env.su
+            and not self.env.context.get('skip_manager_approval_lock')
+            and (_MANAGER_APPROVED_LOCKED_FIELDS & set(vals))
+        ):
+            locked_orders = self.filtered(
+                lambda o: o.is_automobile_order
+                and o.state in ('draft', 'sent')
+                and o.manager_approval_state == 'approved'
+            )
+            for order in locked_orders:
+                for fname in (_MANAGER_APPROVED_LOCKED_FIELDS & set(vals)):
+                    field = self._fields[fname]
+                    if field.type == 'many2one':
+                        old_val = order[fname].id or False
+                        new_val = vals[fname] or False
+                    elif field.type == 'date':
+                        old_val = order[fname] or False
+                        new_val = fields.Date.to_date(vals[fname]) if vals[fname] else False
+                    elif field.type == 'datetime':
+                        old_val = order[fname] or False
+                        new_val = fields.Datetime.to_datetime(vals[fname]) if vals[fname] else False
+                    else:
+                        old_val = order[fname]
+                        new_val = vals[fname]
+                    if new_val != old_val:
+                        raise UserError(_(
+                            'Customer, Expiration Date, Quotation Date, Payment Terms, and Delivery Date '
+                            'cannot be changed on %s after Sales Manager approval.',
+                            order.name,
+                        ))
+        if (
+            'validity_date' in vals
+            and vals.get('validity_date')
+            and not self.env.context.get('install_mode')
+            and not self.env.context.get('skip_validity_date_check')
+        ):
+            new_validity = fields.Date.to_date(vals['validity_date'])
+            for order in self.filtered(lambda o: o.is_automobile_order and o.state in ('draft', 'sent')):
+                if new_validity and new_validity < fields.Date.context_today(order):
+                    raise ValidationError(_('Expiration Date cannot be in the past.'))
+            if new_validity and 'expiry_reminder_activity_scheduled' not in vals:
+                today = fields.Date.context_today(self)
+                if new_validity > today + timedelta(days=2):
+                    vals['expiry_reminder_activity_scheduled'] = False
+        if (
+            'job_card_id' in vals
+            and not self.env.su
+            and not self.env.context.get('skip_manager_approval_lock')
+            and not self.env.context.get('skip_job_card_sync')
+        ):
+            new_jc_id = vals['job_card_id'] or False
+            for order in self:
+                if new_jc_id == (order.job_card_id.id or False):
+                    continue
+                if order.job_card_id:
+                    raise UserError(_('Job Card cannot be changed on %s once linked.', order.name))
+                if order.state in ('sale', 'cancel') or (
+                    order.is_automobile_order and order.manager_approval_state == 'approved'
+                ):
+                    raise UserError(_(
+                        'Job Card cannot be changed on %s after Sales Manager approval or confirmation.',
+                        order.name,
+                    ))
+        newly_linked_jc_orders = self.env['sale.order']
+        if vals.get('job_card_id') and not self.env.context.get('skip_job_card_sync'):
+            jc = self.env['automobile.job.card'].browse(vals['job_card_id'])
+            newly_linked_jc_orders = self.filtered(lambda o: o.job_card_id.id != vals['job_card_id'])
+            if newly_linked_jc_orders:
+                jc._check_quotation_creation_gates()
+                if jc.lead_id and 'opportunity_id' not in vals:
+                    vals['opportunity_id'] = jc.lead_id.id
+                if jc.name and 'origin' not in vals:
+                    vals['origin'] = jc.name
         res = super().write(vals)
+        if newly_linked_jc_orders:
+            for order in newly_linked_jc_orders.filtered(lambda o: o.state in ('draft', 'sent') and o.job_card_id):
+                order.with_context(skip_job_card_sync=True, skip_line_approval_reset=True).action_sync_from_job_card()
         if 'rto_user_id' in vals and vals['rto_user_id']:
             for order in self:
                 if order.rto_id and order.rto_id.state == 'draft' and order.rto_id.rto_user_id != order.rto_user_id:
@@ -1071,6 +1520,23 @@ class SaleOrder(models.Model):
                         'rto_user_id': order.rto_user_id.id,
                     })
         return res
+
+    def copy(self, default=None):
+        """Do not copy Job Card or CRM Opportunity link when duplicating a Sales Order."""
+        default = dict(default or {})
+        default.setdefault('job_card_id', False)
+        default.setdefault('opportunity_id', False)
+        default.setdefault('cancel_reason', False)
+        default.setdefault('is_expired_cancelled', False)
+        default.setdefault('expiry_reminder_activity_scheduled', False)
+        default.setdefault('manager_approval_state', 'draft')
+        default.setdefault('customer_approval_state', 'pending')
+        if len(self) == 1:
+            if self.is_automobile_order or self.job_card_id:
+                default.setdefault('origin', False)
+            if self.validity_date and self.validity_date < fields.Date.context_today(self):
+                default.setdefault('validity_date', False)
+        return super(SaleOrder, self.with_context(skip_job_card_auto_link=True)).copy(default=default)
 
     def _check_automobile_approval_before_invoice(self):
         """Validate constraints on automobile pdi before invoice."""
@@ -1152,8 +1618,29 @@ class SaleOrder(models.Model):
                 return template
         return super()._find_mail_template()
 
+    def _check_cancel_not_allotted(self):
+        """Prevent cancelling an automobile Sales Order once a vehicle has been allotted."""
+        for order in self.filtered('is_automobile_order'):
+            if order.fleet_vehicle_id or (order.allotment_id and order.allotment_id.sudo().state == 'allotted'):
+                vehicle_label = (
+                    order.fleet_vehicle_id.display_name
+                    if order.fleet_vehicle_id
+                    else order.allotment_id.name
+                )
+                raise UserError(_(
+                    'Sales Order %s cannot be cancelled because a vehicle (%s) has already been allotted.',
+                    order.name,
+                    vehicle_label,
+                ))
+
+    def action_cancel(self):
+        """Block cancelling an automobile Sales Order once a vehicle is allotted."""
+        self._check_cancel_not_allotted()
+        return super().action_cancel()
+
     def _action_cancel(self):
         """Internal helper to action cancel."""
+        self._check_cancel_not_allotted()
         res = super()._action_cancel()
         showroom_state = self.env.ref('automobile_sales.fleet_vehicle_state_showroom_stock', raise_if_not_found=False)
         for order in self:
@@ -1201,7 +1688,7 @@ class SaleOrder(models.Model):
         res = super().action_draft()
         auto_orders = self.filtered('is_automobile_order')
         if auto_orders:
-            auto_orders.sudo().write({
+            auto_orders.sudo().with_context(skip_manager_approval_lock=True).write({
                 'manager_approval_state': 'draft',
                 'manager_approved_by_id': False,
                 'manager_approval_date': False,
@@ -1211,8 +1698,14 @@ class SaleOrder(models.Model):
                 'customer_rejection_reason': False,
                 'quotation_decision_token': False,
                 'order_change_summary': False,
+                'expiry_reminder_activity_scheduled': False,
+                'is_expired_cancelled': False,
             })
             for order in auto_orders:
+                if order.validity_date and order.validity_date < fields.Date.context_today(order):
+                    order.sudo().with_context(skip_manager_approval_lock=True, skip_validity_date_check=True).write({
+                        'validity_date': False,
+                    })
                 if order.has_trade_in or order.trade_in_ids or order.trade_in_id:
                     order.with_context(skip_line_approval_reset=True)._sync_trade_in_lines()
                     order.with_context(skip_line_approval_reset=True)._sync_automobile_line_sections()
@@ -1678,6 +2171,12 @@ class SaleOrder(models.Model):
         if msg:
             return msg
         if self.is_automobile_order:
+            if self.validity_date and self.validity_date < fields.Date.context_today(self):
+                return _(
+                    'Quotation %s expired on %s and cannot be confirmed. Please create a new quotation.',
+                    self.name,
+                    fields.Date.to_string(self.validity_date),
+                )
             if self.manager_approval_state != 'approved':
                 return _('Sales Manager approval is required before confirming Quotation %s.', self.name)
             if self.customer_approval_state != 'accepted':
@@ -1687,6 +2186,10 @@ class SaleOrder(models.Model):
                 if not trade_ins or any(ti.state not in ('customer_accepted', 'applied') for ti in trade_ins):
                     return _('Trade-In must be accepted by the customer (or removed) before confirming the Sales Order.')
         return False
+
+    def action_confirm(self):
+        """Allow Odoo confirmation to stamp date_order while preserving manager-approval lock on manual edits."""
+        return super(SaleOrder, self.with_context(skip_manager_approval_lock=True)).action_confirm()
 
     def _sync_test_drive_extra_charge_lines(self):
         """Sync Test Drive Extra KM Charge lines marked for Quotation settlement onto this draft/sent Quotation."""

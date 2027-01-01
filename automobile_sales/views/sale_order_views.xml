@@ -39,10 +39,10 @@
             </xpath>
 
             <xpath expr="//button[@id='quotation_send_primary']" position="attributes">
-                <attribute name="invisible">state != 'draft' or (is_automobile_order and manager_approval_state != 'approved')</attribute>
+                <attribute name="invisible">state != 'draft' or (is_automobile_order and (manager_approval_state != 'approved' or customer_approval_state == 'accepted'))</attribute>
             </xpath>
             <xpath expr="//button[@id='quotation_send']" position="attributes">
-                <attribute name="invisible">state not in ('sent', 'sale') or (is_automobile_order and state in ('sent', 'sale') and manager_approval_state != 'approved')</attribute>
+                <attribute name="invisible">state not in ('sent', 'sale') or (is_automobile_order and state in ('sent', 'sale') and (manager_approval_state != 'approved' or customer_approval_state == 'accepted'))</attribute>
             </xpath>
             <xpath expr="//button[@id='action_confirm']" position="attributes">
                 <attribute name="invisible">state != 'sent' or (is_automobile_order and (manager_approval_state != 'approved' or customer_approval_state != 'accepted'))</attribute>
@@ -52,6 +52,7 @@
                 <attribute name="confirm-title"/>
                 <attribute name="confirm-label"/>
                 <attribute name="cancel-label"/>
+                <attribute name="invisible">state not in ['draft', 'sent', 'sale'] or not id or locked or (is_automobile_order and (fleet_vehicle_id or allotment_state == 'allotted'))</attribute>
             </xpath>
             <xpath expr="//button[@name='action_confirm' and not(@id)]" position="attributes">
                 <attribute name="invisible">state != 'draft' or (is_automobile_order and (manager_approval_state != 'approved' or customer_approval_state != 'accepted'))</attribute>
@@ -71,9 +72,42 @@
                        statusbar_visible="draft,pending_approval,manager_approved,sent,customer_accepted,sale"
                        invisible="not is_automobile_order"/>
             </xpath>
+            <xpath expr="//group[@name='partner_details']/field[@name='partner_id']" position="attributes">
+                <attribute name="readonly">state in ['cancel', 'sale'] or (is_automobile_order and manager_approval_state == 'approved')</attribute>
+            </xpath>
+            <xpath expr="//group[@name='partner_details']/field[@name='partner_invoice_id']" position="attributes">
+                <attribute name="readonly">state == 'cancel' or locked or (is_automobile_order and manager_approval_state == 'approved')</attribute>
+            </xpath>
+            <xpath expr="//group[@name='partner_details']/field[@name='partner_shipping_id']" position="attributes">
+                <attribute name="readonly">state == 'cancel' or locked or (is_automobile_order and manager_approval_state == 'approved')</attribute>
+            </xpath>
+            <xpath expr="//group[@name='order_details']/field[@name='validity_date']" position="attributes">
+                <attribute name="readonly">state in ['cancel', 'sale'] or (is_automobile_order and manager_approval_state == 'approved')</attribute>
+            </xpath>
+            <xpath expr="//group[@name='order_details']/field[@name='date_order'][1]" position="attributes">
+                <attribute name="readonly">state in ['cancel', 'sale'] or (is_automobile_order and manager_approval_state == 'approved')</attribute>
+            </xpath>
+            <xpath expr="//group[@name='order_details']/field[@name='date_order'][2]" position="attributes">
+                <attribute name="readonly">state in ['cancel', 'sale'] or (is_automobile_order and manager_approval_state == 'approved')</attribute>
+            </xpath>
+            <xpath expr="//group[@name='order_details']/field[@name='payment_term_id']" position="attributes">
+                <attribute name="readonly">state == 'cancel' or (is_automobile_order and manager_approval_state == 'approved')</attribute>
+            </xpath>
+            <xpath expr="//div[@name='commitment_date_div']/field[@name='commitment_date']" position="attributes">
+                <attribute name="readonly">state == 'cancel' or locked or (is_automobile_order and manager_approval_state == 'approved')</attribute>
+            </xpath>
             <xpath expr="//field[@name='partner_id']" position="after">
+                <field name="available_job_card_ids" invisible="1"/>
+                <field name="has_saved_job_card" invisible="1"/>
+                <field name="job_card_id"
+                       domain="[('id', 'in', available_job_card_ids)]"
+                       options="{'no_create': True, 'no_create_edit': True}"
+                       readonly="has_saved_job_card or state in ('sale', 'cancel') or (is_automobile_order and manager_approval_state == 'approved')"
+                       invisible="not job_card_id and (not partner_id or state in ('sale', 'cancel'))"/>
                 <field name="cancel_reason" readonly="1" invisible="not cancel_reason"/>
-                <widget name="web_ribbon" title="Cancelled !" bg_color="text-bg-danger" invisible="state!='cancelled'"/>
+            </xpath>
+            <xpath expr="//div[@name='button_box']" position="after">
+                <widget name="web_ribbon" title="Cancelled" bg_color="text-bg-danger" invisible="state != 'cancel'"/>
             </xpath>
             <xpath expr="//header" position="after">
                   <div class="alert alert-warning mb-0"
@@ -277,6 +311,10 @@
                 <field name="automobile_line_type" optional="hide" invisible="display_type"/>
             </xpath>
 
+            <xpath expr="//page[@name='other_information']//group[@name='confirmation_info']" position="attributes">
+                <attribute name="invisible">1</attribute>
+            </xpath>
+
             <xpath expr="//page[@name='other_information']//group[@name='sales_person']/field[@name='user_id']" position="after">
                 <field name="rto_user_id"
                        widget="many2one_avatar_user"
@@ -290,6 +328,7 @@
                         <group string="Vehicle &amp; VIN Assignment">
                             <field name="is_automobile_order" invisible="1"/>
                             <field name="needs_order_change_approval" invisible="1"/>
+                            <field name="job_card_id" readonly="1" options="{'no_create': True, 'no_create_edit': True}" invisible="not job_card_id"/>
                             <field name="allotment_id" invisible="1"/>
                             <field name="allotment_state" invisible="1"/>
                             <field name="pdi_id" invisible="1" groups="automobile_sales.group_quality_team,automobile_sales.group_automobile_salesperson,automobile_sales.group_automobile_sales_manager,automobile_sales.group_automobile_admin,base.group_system"/>

@@ -205,7 +205,7 @@
                         </group>
                         <group string="Plate, Fee &amp; Application Documents">
                             <field name="perm_reg_no" readonly="not is_reg_no_editable" placeholder="e.g. KL-07-CD-1234"/>
-                            <field name="registration_date" readonly="not is_reg_no_editable"/>
+                            <field name="registration_date" readonly="state not in ('draft', 'submitted', 'registration') or not can_do_rto_registration_rc"/>
                             <field name="rto_fee_paid"
                                    widget="monetary"
                                    options="{'currency_field': 'currency_id'}"

@@ -9,7 +9,6 @@
                 <field name="insurance_company_id"/>
                 <field name="agent_id" optional="show"/>
                 <field name="branch_location" optional="show"/>
-                <field name="partnership_rate"/>
                 <field name="company_id" groups="base.group_multi_company" optional="show"/>
             </list>
         </field>
@@ -48,7 +47,6 @@
                             <field name="branch_location"/>
                         </group>
                         <group>
-                            <field name="partnership_rate"/>
                             <field name="company_id" groups="base.group_multi_company"/>
                             <field name="active" invisible="1"/>
                         </group>
@@ -123,9 +121,6 @@
                         <div class="text-muted" invisible="not branch_address">
                             <span>Branch: </span><field name="branch_address"/>
                         </div>
-                        <div class="d-flex justify-content-end align-items-center mt-2">
-                            <span>Partnership: <field name="partnership_rate"/>%</span>
-                        </div>
                     </t>
                 </templates>
             </kanban>
@@ -159,7 +154,7 @@
                 Add an Insurance Partner &amp; Plans
             </p>
             <p>
-                Configure insurance companies, their agents, partnership rates, and vehicle-type insurance plans.
+                Configure insurance companies, their agents, and vehicle-type insurance plans.
             </p>
         </field>
     </record>

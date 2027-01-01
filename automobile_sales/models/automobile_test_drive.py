@@ -348,25 +348,36 @@ class AutomobileTestDrive(models.Model):
         local_dt = fields.Datetime.context_timestamp(self, dt)
         return local_dt.strftime('%d %b %Y, %I:%M %p')
 
-    def _lock_fleet_vehicles_for_booking(self, vehicle_ids):
-        """Lock fleet.vehicle rows to prevent concurrent double-booking race conditions."""
-        unique_ids = sorted({vid for vid in vehicle_ids if vid})
+    def _lock_table_rows(self, table_name, record_ids):
+        """Lock rows in a table to prevent concurrent double-booking race conditions."""
+        unique_ids = sorted({rid for rid in record_ids if rid})
         if not unique_ids:
             return
         self.env.cr.execute(
-            "SELECT id FROM fleet_vehicle WHERE id IN %s ORDER BY id FOR UPDATE",
+            f"SELECT id FROM {table_name} WHERE id IN %s ORDER BY id FOR UPDATE",
             [tuple(unique_ids)],
         )
 
-    def _get_vehicle_schedule_conflicts(self):
-        """Return active Test Drive appointments on the same demo vehicle that overlap with this record."""
+    def _lock_fleet_vehicles_for_booking(self, vehicle_ids):
+        """Lock fleet.vehicle rows to prevent concurrent double-booking race conditions."""
+        self._lock_table_rows('fleet_vehicle', vehicle_ids)
+
+    def _lock_booking_resources(self, vehicle_ids=(), employee_ids=(), partner_ids=()):
+        """Lock demo vehicle, assigned employee, and customer rows for concurrent scheduling."""
+        self._lock_table_rows('fleet_vehicle', vehicle_ids)
+        self._lock_table_rows('res_users', employee_ids)
+        self._lock_table_rows('res_partner', partner_ids)
+
+    def _get_schedule_conflicts_for(self, field_name):
+        """Return active Test Drive appointments overlapping this record on the given resource field."""
         self.ensure_one()
-        if not self.fleet_vehicle_id or not self.scheduled_start or not self.scheduled_end:
+        resource = self[field_name]
+        if not resource or not self.scheduled_start or not self.scheduled_end:
             return self.env['automobile.test.drive']
         if self.scheduled_end <= self.scheduled_start:
             return self.env['automobile.test.drive']
         domain = [
-            ('fleet_vehicle_id', '=', self.fleet_vehicle_id.id),
+            (field_name, '=', resource.id),
             ('state', 'in', _TEST_DRIVE_BLOCKING_STATES),
             ('scheduled_start', '<', self.scheduled_end),
             ('scheduled_end', '>', self.scheduled_start),
@@ -376,11 +387,21 @@ class AutomobileTestDrive(models.Model):
             domain.append(('id', '!=', exclude_id))
         return self.env['automobile.test.drive'].sudo().search(domain, order='scheduled_start asc, id asc')
 
-    def _format_schedule_conflict_message(self, conflicts):
-        """Build a clear user-facing message listing conflicting appointments for the same demo vehicle."""
-        self.ensure_one()
+    def _get_vehicle_schedule_conflicts(self):
+        """Return active Test Drive appointments on the same demo vehicle that overlap with this record."""
+        return self._get_schedule_conflicts_for('fleet_vehicle_id')
+
+    def _get_employee_schedule_conflicts(self):
+        """Return active Test Drive appointments for the same assigned employee that overlap with this record."""
+        return self._get_schedule_conflicts_for('employee_id')
+
+    def _get_customer_schedule_conflicts(self):
+        """Return active Test Drive appointments for the same customer that overlap with this record."""
+        return self._get_schedule_conflicts_for('partner_id')
+
+    def _format_conflict_lines(self, conflicts):
+        """Format conflicting test drive appointments into bullet lines."""
         state_labels = dict(self._fields['state'].selection)
-        vehicle_name = self.fleet_vehicle_id.sudo().display_name or _('Selected Vehicle')
         lines = []
         for conflict in conflicts:
             lines.append(
@@ -391,6 +412,12 @@ class AutomobileTestDrive(models.Model):
                     'end': self._format_datetime_user_tz(conflict.scheduled_end),
                 }
             )
+        return '\n'.join(lines)
+
+    def _format_schedule_conflict_message(self, conflicts):
+        """Build a clear user-facing message listing conflicting appointments for the same demo vehicle."""
+        self.ensure_one()
+        vehicle_name = self.fleet_vehicle_id.sudo().display_name or _('Selected Vehicle')
         return _(
             'Demo vehicle "%(vehicle)s" is already booked during %(req_start)s – %(req_end)s.\n'
             'Conflicting appointment(s):\n%(details)s\n'
@@ -399,14 +426,47 @@ class AutomobileTestDrive(models.Model):
             'vehicle': vehicle_name,
             'req_start': self._format_datetime_user_tz(self.scheduled_start),
             'req_end': self._format_datetime_user_tz(self.scheduled_end),
-            'details': '\n'.join(lines),
+            'details': self._format_conflict_lines(conflicts),
         }
 
-    @api.depends('fleet_vehicle_id', 'scheduled_start', 'scheduled_end', 'state')
+    def _get_all_schedule_conflict_messages(self):
+        """Return combined overlap messages across demo vehicle, assigned employee, and customer."""
+        self.ensure_one()
+        messages = []
+        vehicle_conflicts = self._get_vehicle_schedule_conflicts()
+        if vehicle_conflicts:
+            messages.append(self._format_schedule_conflict_message(vehicle_conflicts))
+        employee_conflicts = self._get_employee_schedule_conflicts()
+        if employee_conflicts:
+            messages.append(_(
+                'Assigned employee "%(emp)s" already has a scheduled test drive during %(req_start)s – %(req_end)s.\n'
+                'Conflicting appointment(s):\n%(details)s\n'
+                'Please choose a different time slot or assign another employee.'
+            ) % {
+                'emp': self.employee_id.sudo().display_name or _('Selected Employee'),
+                'req_start': self._format_datetime_user_tz(self.scheduled_start),
+                'req_end': self._format_datetime_user_tz(self.scheduled_end),
+                'details': self._format_conflict_lines(employee_conflicts),
+            })
+        customer_conflicts = self._get_customer_schedule_conflicts()
+        if customer_conflicts:
+            messages.append(_(
+                'Customer "%(cust)s" already has a scheduled test drive during %(req_start)s – %(req_end)s.\n'
+                'Conflicting appointment(s):\n%(details)s\n'
+                'Please choose a different time slot.'
+            ) % {
+                'cust': self.partner_id.sudo().display_name or _('Selected Customer'),
+                'req_start': self._format_datetime_user_tz(self.scheduled_start),
+                'req_end': self._format_datetime_user_tz(self.scheduled_end),
+                'details': self._format_conflict_lines(customer_conflicts),
+            })
+        return '\n\n'.join(messages)
+
+    @api.depends('fleet_vehicle_id', 'employee_id', 'partner_id', 'scheduled_start', 'scheduled_end', 'state')
     def _compute_schedule_conflict(self):
         """Live clash detection against Scheduled appointments for form banner feedback before scheduling."""
         for rec in self:
-            if rec.state not in ('draft', 'scheduled') or not rec.fleet_vehicle_id or not rec.scheduled_start or not rec.scheduled_end:
+            if rec.state not in ('draft', 'scheduled') or not rec.scheduled_start or not rec.scheduled_end:
                 rec.has_schedule_conflict = False
                 rec.schedule_conflict_message = False
                 continue
@@ -414,9 +474,9 @@ class AutomobileTestDrive(models.Model):
                 rec.has_schedule_conflict = True
                 rec.schedule_conflict_message = _('Appointment End must be strictly after Appointment Start.')
                 continue
-            conflicts = rec._get_vehicle_schedule_conflicts()
-            rec.has_schedule_conflict = bool(conflicts)
-            rec.schedule_conflict_message = rec._format_schedule_conflict_message(conflicts) if conflicts else False
+            msg = rec._get_all_schedule_conflict_messages()
+            rec.has_schedule_conflict = bool(msg)
+            rec.schedule_conflict_message = msg or False
 
     @api.depends('fleet_vehicle_id', 'scheduled_start', 'scheduled_end', 'state')
     def _compute_vehicle_booked_slots_html(self):
@@ -586,15 +646,15 @@ class AutomobileTestDrive(models.Model):
             if rec.scheduled_start and rec.scheduled_end and rec.scheduled_end <= rec.scheduled_start:
                 raise ValidationError(_('Appointment End must be strictly after Appointment Start.'))
 
-    @api.constrains('fleet_vehicle_id', 'scheduled_start', 'scheduled_end', 'state')
+    @api.constrains('fleet_vehicle_id', 'employee_id', 'partner_id', 'scheduled_start', 'scheduled_end', 'state')
     def _check_vehicle_schedule_overlap(self):
-        """Prevent overlapping Scheduled test drive appointments for the same demo vehicle."""
+        """Prevent overlapping Scheduled test drive appointments for the same vehicle, employee, or customer."""
         for rec in self:
             if rec.state not in _TEST_DRIVE_BLOCKING_STATES:
                 continue
-            conflicts = rec._get_vehicle_schedule_conflicts()
-            if conflicts:
-                raise ValidationError(rec._format_schedule_conflict_message(conflicts))
+            msg = rec._get_all_schedule_conflict_messages()
+            if msg:
+                raise ValidationError(msg)
 
     @api.constrains('start_odometer', 'end_odometer', 'state')
     def _check_end_odometer(self):
@@ -628,9 +688,11 @@ class AutomobileTestDrive(models.Model):
     def create(self, vals_list):
         """Create records with automobile dealership defaults and validations."""
         FleetVehicle = self.env['fleet.vehicle'].sudo()
-        self._lock_fleet_vehicles_for_booking([
-            vals.get('fleet_vehicle_id') for vals in vals_list if vals.get('fleet_vehicle_id')
-        ])
+        self._lock_booking_resources(
+            vehicle_ids=[vals.get('fleet_vehicle_id') for vals in vals_list if vals.get('fleet_vehicle_id')],
+            employee_ids=[vals.get('employee_id') for vals in vals_list if vals.get('employee_id')],
+            partner_ids=[vals.get('partner_id') for vals in vals_list if vals.get('partner_id')],
+        )
         for vals in vals_list:
             if vals.get('end_odometer') and vals.get('state', 'draft') == 'draft':
                 raise UserError(_('Ending Odometer can only be entered once the Test Drive appointment is Scheduled.'))
@@ -664,11 +726,21 @@ class AutomobileTestDrive(models.Model):
                 if 'end_odometer' in vals and vals['end_odometer']:
                     if any(rec.state == 'draft' for rec in self) and vals.get('state') != 'scheduled':
                         raise UserError(_('Ending Odometer can only be entered once the Test Drive appointment is Scheduled.'))
-        if any(field in vals for field in ('fleet_vehicle_id', 'scheduled_start', 'scheduled_end', 'state')):
+        if any(field in vals for field in ('fleet_vehicle_id', 'employee_id', 'partner_id', 'scheduled_start', 'scheduled_end', 'state')):
             vehicle_ids = list(self.mapped('fleet_vehicle_id').ids)
+            employee_ids = list(self.mapped('employee_id').ids)
+            partner_ids = list(self.mapped('partner_id').ids)
             if vals.get('fleet_vehicle_id'):
                 vehicle_ids.append(vals['fleet_vehicle_id'])
-            self._lock_fleet_vehicles_for_booking(vehicle_ids)
+            if vals.get('employee_id'):
+                employee_ids.append(vals['employee_id'])
+            if vals.get('partner_id'):
+                partner_ids.append(vals['partner_id'])
+            self._lock_booking_resources(
+                vehicle_ids=vehicle_ids,
+                employee_ids=employee_ids,
+                partner_ids=partner_ids,
+            )
         res = super().write(vals)
         if 'location' in vals:
             for rec in self.filtered('calendar_event_id'):
@@ -700,15 +772,19 @@ class AutomobileTestDrive(models.Model):
         CalendarEvent = self.env['calendar.event'].sudo()
         customer_template = self.env.ref('automobile_sales.mail_template_test_drive_scheduled_customer', raise_if_not_found=False)
         staff_template = self.env.ref('automobile_sales.mail_template_test_drive_scheduled_staff', raise_if_not_found=False)
-        self._lock_fleet_vehicles_for_booking(self.mapped('fleet_vehicle_id').ids)
+        self._lock_booking_resources(
+            vehicle_ids=self.mapped('fleet_vehicle_id').ids,
+            employee_ids=self.mapped('employee_id').ids,
+            partner_ids=self.mapped('partner_id').ids,
+        )
         for rec in self:
             if rec.state != 'draft':
                 raise UserError(_('Only Draft test drives can be scheduled.'))
             if not rec.scheduled_start or not rec.scheduled_end or rec.scheduled_end <= rec.scheduled_start:
                 raise ValidationError(_('Appointment End must be strictly after Appointment Start.'))
-            conflicts = rec._get_vehicle_schedule_conflicts()
-            if conflicts:
-                raise ValidationError(rec._format_schedule_conflict_message(conflicts))
+            msg = rec._get_all_schedule_conflict_messages()
+            if msg:
+                raise ValidationError(msg)
             vehicle = rec.fleet_vehicle_id.sudo()
             assigned_user = rec.employee_id.sudo()
             lead = rec.lead_id.sudo()
