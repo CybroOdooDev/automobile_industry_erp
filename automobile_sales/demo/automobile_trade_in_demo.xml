@@ -23,5 +23,177 @@
             <field name="trade_in_id" ref="demo_trade_in_priya"/>
             <field name="trade_in_ids" eval="[(6, 0, [ref('demo_trade_in_priya')])]"/>
         </record>
+
+        <!-- Trade-In: Draft -->
+        <record id="demo_trade_in_draft" model="automobile.trade.in">
+            <field name="partner_id" ref="demo_customer_vikram"/>
+            <field name="brand_id" ref="demo_brand_honda"/>
+            <field name="trade_in_brand">Honda</field>
+            <field name="trade_in_model">Jazz VX</field>
+            <field name="vehicle_year">2019</field>
+            <field name="registration_number">TS-09-AB-1101</field>
+            <field name="expected_value">410000.0</field>
+            <field name="inspection_location">Dealership Trade-In Bay</field>
+            <field name="state">draft</field>
+        </record>
+
+        <!-- Trade-In: Submitted for Inspector Review -->
+        <record id="demo_trade_in_submitted" model="automobile.trade.in">
+            <field name="partner_id" ref="demo_customer_ananya"/>
+            <field name="brand_id" ref="demo_brand_hyundai"/>
+            <field name="trade_in_brand">Hyundai</field>
+            <field name="trade_in_model">i20 Asta</field>
+            <field name="vehicle_year">2020</field>
+            <field name="registration_number">KL-07-CD-2202</field>
+            <field name="vin_number">MALBM51BLTRD02202</field>
+            <field name="odometer_km">28400.0</field>
+            <field name="expected_value">560000.0</field>
+            <field name="assessed_value">535000.0</field>
+            <field name="inspection_location">Dealership Trade-In Bay</field>
+            <field name="trade_employee_id" ref="demo_user_trade_employee"/>
+            <field name="inspector_id" ref="demo_user_trade_inspector"/>
+            <field name="state">submitted</field>
+        </record>
+
+        <!-- Trade-In: Passed by Inspector (Awaiting Customer) -->
+        <record id="demo_trade_in_passed" model="automobile.trade.in">
+            <field name="partner_id" ref="demo_customer_meera"/>
+            <field name="brand_id" ref="demo_brand_maruti"/>
+            <field name="trade_in_brand">Maruti Suzuki</field>
+            <field name="trade_in_model">Swift ZXi</field>
+            <field name="vehicle_year">2021</field>
+            <field name="registration_number">MH-12-XY-3303</field>
+            <field name="vin_number">MA3EW52S0TRD03303</field>
+            <field name="odometer_km">21000.0</field>
+            <field name="expected_value">590000.0</field>
+            <field name="assessed_value">570000.0</field>
+            <field name="trade_employee_id" ref="demo_user_trade_employee"/>
+            <field name="inspector_id" ref="demo_user_trade_inspector"/>
+            <field name="state">passed</field>
+        </record>
+
+        <!-- Trade-In: Rejected by Inspector -->
+        <record id="demo_trade_in_rejected" model="automobile.trade.in">
+            <field name="partner_id" ref="demo_customer_karthik"/>
+            <field name="brand_id" ref="demo_brand_maruti"/>
+            <field name="trade_in_brand">Maruti Suzuki</field>
+            <field name="trade_in_model">Alto K10</field>
+            <field name="vehicle_year">2015</field>
+            <field name="registration_number">KL-07-EF-4404</field>
+            <field name="vin_number">MA3EW52S0TRD04404</field>
+            <field name="odometer_km">92000.0</field>
+            <field name="expected_value">240000.0</field>
+            <field name="assessed_value">140000.0</field>
+            <field name="trade_employee_id" ref="demo_user_trade_employee"/>
+            <field name="inspector_id" ref="demo_user_trade_inspector"/>
+            <field name="inspector_remarks">Major chassis corrosion and flood damage detected.</field>
+            <field name="state">rejected</field>
+        </record>
+
+        <!-- Trade-In: Customer Accepted -->
+        <record id="demo_trade_in_customer_accepted" model="automobile.trade.in">
+            <field name="partner_id" ref="demo_customer_rohan"/>
+            <field name="brand_id" ref="demo_brand_honda"/>
+            <field name="trade_in_brand">Honda</field>
+            <field name="trade_in_model">Amaze VX</field>
+            <field name="vehicle_year">2020</field>
+            <field name="registration_number">KA-03-MN-5505</field>
+            <field name="vin_number">MHRGM6850TRD05505</field>
+            <field name="odometer_km">31500.0</field>
+            <field name="expected_value">610000.0</field>
+            <field name="assessed_value">585000.0</field>
+            <field name="trade_employee_id" ref="demo_user_trade_employee"/>
+            <field name="inspector_id" ref="demo_user_trade_inspector"/>
+            <field name="fleet_vehicle_id" ref="demo_fleet_trade_in_baleno"/>
+            <field name="state">customer_accepted</field>
+        </record>
+
+        <!-- Trade-In: Customer Rejected (Re-Examine Same Vehicle + Child Re-Exam) -->
+        <record id="demo_trade_in_cust_rej_reexam" model="automobile.trade.in">
+            <field name="partner_id" ref="demo_customer_divya"/>
+            <field name="brand_id" ref="demo_brand_hyundai"/>
+            <field name="trade_in_brand">Hyundai</field>
+            <field name="trade_in_model">Venue SX</field>
+            <field name="vehicle_year">2021</field>
+            <field name="registration_number">TN-01-GH-6606</field>
+            <field name="vin_number">MALBM51BLTRD06606</field>
+            <field name="odometer_km">19500.0</field>
+            <field name="expected_value">850000.0</field>
+            <field name="assessed_value">780000.0</field>
+            <field name="trade_employee_id" ref="demo_user_trade_employee"/>
+            <field name="inspector_id" ref="demo_user_trade_inspector"/>
+            <field name="customer_followup_action">re_examine</field>
+            <field name="customer_rejection_reason">Customer expects higher valuation after recent tyre replacement.</field>
+            <field name="state">customer_rejected</field>
+        </record>
+
+        <record id="demo_trade_in_reexam_child" model="automobile.trade.in">
+            <field name="previous_trade_in_id" ref="demo_trade_in_cust_rej_reexam"/>
+            <field name="partner_id" ref="demo_customer_divya"/>
+            <field name="brand_id" ref="demo_brand_hyundai"/>
+            <field name="trade_in_brand">Hyundai</field>
+            <field name="trade_in_model">Venue SX</field>
+            <field name="vehicle_year">2021</field>
+            <field name="registration_number">TN-01-GH-6606</field>
+            <field name="expected_value">850000.0</field>
+            <field name="trade_employee_id" ref="demo_user_trade_employee"/>
+            <field name="state">pending_inspection</field>
+        </record>
+
+        <!-- Trade-In: Customer Rejected (Trade In Another Vehicle) -->
+        <record id="demo_trade_in_cust_rej_extra" model="automobile.trade.in">
+            <field name="partner_id" ref="demo_customer_sanjay"/>
+            <field name="brand_id" ref="demo_brand_maruti"/>
+            <field name="trade_in_brand">Maruti Suzuki</field>
+            <field name="trade_in_model">Ciaz Alpha</field>
+            <field name="vehicle_year">2018</field>
+            <field name="registration_number">MH-14-JK-7707</field>
+            <field name="vin_number">MA3EW52S0TRD07707</field>
+            <field name="odometer_km">54000.0</field>
+            <field name="expected_value">620000.0</field>
+            <field name="assessed_value">510000.0</field>
+            <field name="trade_employee_id" ref="demo_user_trade_employee"/>
+            <field name="inspector_id" ref="demo_user_trade_inspector"/>
+            <field name="customer_followup_action">extra_trade_in</field>
+            <field name="customer_rejection_reason">Decided to trade in family second car instead.</field>
+            <field name="state">customer_rejected</field>
+        </record>
+
+        <!-- Trade-In: Cancelled -->
+        <record id="demo_trade_in_cancelled" model="automobile.trade.in">
+            <field name="partner_id" ref="demo_customer_neha"/>
+            <field name="brand_id" ref="demo_brand_honda"/>
+            <field name="trade_in_brand">Honda</field>
+            <field name="trade_in_model">WR-V VX</field>
+            <field name="vehicle_year">2019</field>
+            <field name="registration_number">TS-07-LM-8808</field>
+            <field name="expected_value">580000.0</field>
+            <field name="state">cancelled</field>
+        </record>
+
+        <!-- S4: Trade-In Applied to Quotation (linked to demo_jc_s4_nexon_tradein) -->
+        <record id="demo_trade_in_s4_applied" model="automobile.trade.in">
+            <field name="job_card_id" ref="demo_jc_s4_nexon_tradein"/>
+            <field name="partner_id" ref="demo_customer_divya"/>
+            <field name="brand_id" ref="demo_brand_maruti"/>
+            <field name="trade_in_brand">Maruti Suzuki</field>
+            <field name="trade_in_model">Dzire ZXi</field>
+            <field name="vehicle_year">2020</field>
+            <field name="registration_number">TN-01-EV-4401</field>
+            <field name="vin_number">MA3EW52S0TRD04401</field>
+            <field name="odometer_km">26500.0</field>
+            <field name="expected_value">540000.0</field>
+            <field name="assessed_value">515000.0</field>
+            <field name="inspection_location">Dealership Trade-In Bay</field>
+            <field name="trade_employee_id" ref="demo_user_trade_employee"/>
+            <field name="inspector_id" ref="demo_user_trade_inspector"/>
+            <field name="fleet_vehicle_id" ref="demo_fleet_trade_in_baleno"/>
+            <field name="state">applied</field>
+        </record>
+
+        <record id="demo_jc_s4_nexon_tradein" model="automobile.job.card">
+            <field name="trade_in_id" ref="demo_trade_in_s4_applied"/>
+            <field name="trade_in_ids" eval="[(6, 0, [ref('demo_trade_in_s4_applied')])]"/>
+        </record>
     </data>
 </odoo>

@@ -127,12 +127,6 @@ class AutomobileFancyNumber(models.Model):
         tracking=True,
         help='Enter the Parivahan/RTO auction or choice-number booking reference.',
     )
-    fancy_allotment_expiry = fields.Date(
-        string='Allotment Valid Upto',
-        copy=False,
-        tracking=True,
-        help='Last date by which the allotted fancy number must be utilized for vehicle registration before expiry.',
-    )
     fancy_fee_paid_by = fields.Selection(
         selection=[
             ('customer', 'Paid Directly by Customer'),
@@ -171,7 +165,6 @@ class AutomobileFancyNumber(models.Model):
                 rec.fancy_requested_no = False
                 rec.allotted_number = False
                 rec.fancy_booking_ref = False
-                rec.fancy_allotment_expiry = False
                 rec.fancy_number_fee = 0.0
                 rec.fancy_allotment_doc = False
                 rec.fancy_allotment_filename = False
@@ -473,6 +466,8 @@ class AutomobileFancyNumber(models.Model):
                 raise UserError(_('Only Requested fancy number requests can start booking/auction.'))
             if not (rec.fancy_requested_no and rec.fancy_requested_no.strip()):
                 raise UserError(_('Please enter the Requested Fancy / Choice Number first.'))
+            if not (rec.fancy_booking_ref and rec.fancy_booking_ref.strip()):
+                raise UserError(_('Please enter the Booking / Allotment Ref. first.'))
             rec.with_context(skip_state_lock=True).write({'state': 'auction_pending'})
             msg = _('Fancy number booking/auction initiated for %s (%s).', rec.fancy_requested_no, rec.name)
             rec.message_post(body=msg)
@@ -482,7 +477,6 @@ class AutomobileFancyNumber(models.Model):
     def action_mark_allotted(self):
         """Execute workflow action: mark allotted."""
         self._check_rto_group()
-        today = fields.Date.context_today(self)
         for rec in self:
             if rec.rto_state not in _FANCY_EDITABLE_RTO_STATES:
                 raise UserError(_('Fancy number allotment can only be confirmed before RTO Registration is Registered.'))
@@ -491,11 +485,6 @@ class AutomobileFancyNumber(models.Model):
             allotted_no = (rec.allotted_number or rec.fancy_requested_no or '').strip().upper()
             if not allotted_no:
                 raise UserError(_('Please enter the Requested / Allotted Fancy Number before confirming allotment.'))
-            if rec.fancy_allotment_expiry and rec.fancy_allotment_expiry < today:
-                raise UserError(_(
-                    'Fancy Allotment Valid Upto date (%s) cannot be in the past.',
-                    rec.fancy_allotment_expiry,
-                ))
             if rec.fancy_fee_paid_by == 'dealership' and rec.fancy_number_fee <= 0:
                 raise UserError(_(
                     'Please enter the Fancy Number Fee paid by the dealership for %s so it can be billed on the Sales Order.',
@@ -542,7 +531,6 @@ class AutomobileFancyNumber(models.Model):
                 'state': 'fallback_regular',
                 'allotted_number': False,
                 'fancy_booking_ref': False,
-                'fancy_allotment_expiry': False,
                 'fancy_number_fee': 0.0,
                 'fancy_allotment_doc': False,
                 'fancy_allotment_filename': False,

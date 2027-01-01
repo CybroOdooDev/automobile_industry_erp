@@ -1,0 +1,272 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <data noupdate="1">
+        <!-- ========================================================= -->
+        <!-- S1 STATUS SNAPSHOTS (All on Reserved Vehicles)            -->
+        <!-- ========================================================= -->
+        <!-- PDI: Draft -->
+        <record id="demo_pdi_s1_draft" model="automobile.pdi">
+            <field name="sale_order_id" ref="demo_so_s1_pdi_draft"/>
+            <field name="fleet_vehicle_id" ref="demo_fleet_res_s1_pdi_draft"/>
+            <field name="inspector_id" ref="demo_user_quality_inspector"/>
+        </record>
+
+        <!-- PDI: Assigned -->
+        <record id="demo_pdi_s1_assigned" model="automobile.pdi">
+            <field name="sale_order_id" ref="demo_so_s1_pdi_assigned"/>
+            <field name="fleet_vehicle_id" ref="demo_fleet_res_s1_pdi_assigned"/>
+            <field name="quality_user_id" ref="demo_user_quality_team"/>
+            <field name="inspector_id" ref="demo_user_quality_inspector"/>
+        </record>
+        <record id="demo_pdi_s1_assigned" model="automobile.pdi">
+            <field name="state">assigned</field>
+        </record>
+
+        <!-- PDI: In Progress -->
+        <record id="demo_pdi_s1_in_progress" model="automobile.pdi">
+            <field name="sale_order_id" ref="demo_so_s1_pdi_in_progress"/>
+            <field name="fleet_vehicle_id" ref="demo_fleet_res_s1_pdi_in_progress"/>
+            <field name="quality_user_id" ref="demo_user_quality_team"/>
+            <field name="inspector_id" ref="demo_user_quality_inspector"/>
+        </record>
+        <record id="demo_pdi_s1_in_progress" model="automobile.pdi">
+            <field name="state">in_progress</field>
+        </record>
+
+        <!-- PDI: Submitted -->
+        <record id="demo_pdi_s1_submitted" model="automobile.pdi">
+            <field name="sale_order_id" ref="demo_so_s1_pdi_submitted"/>
+            <field name="fleet_vehicle_id" ref="demo_fleet_res_s1_pdi_submitted"/>
+            <field name="quality_user_id" ref="demo_user_quality_team"/>
+            <field name="inspector_id" ref="demo_user_quality_inspector"/>
+        </record>
+        <record id="demo_pdi_s1_submitted" model="automobile.pdi">
+            <field name="state">submitted</field>
+        </record>
+
+        <!-- ========================================================= -->
+        <!-- SCENARIO PDIs (S1, S3, S4, S9..S15, S18, S20 & S1 Snaps)  -->
+        <!-- ========================================================= -->
+        <!-- S9: Pickup Truck PDI Failed (Repair) -> Re-inspection Passed -->
+        <record id="demo_pdi_s9_fail_repair" model="automobile.pdi">
+            <field name="sale_order_id" ref="demo_so_s9_dmax"/>
+            <field name="fleet_vehicle_id" ref="demo_fleet_res_s9_dmax"/>
+            <field name="quality_user_id" ref="demo_user_quality_team"/>
+            <field name="inspector_id" ref="demo_user_quality_inspector"/>
+        </record>
+        <record id="demo_pdi_s9_fail_repair" model="automobile.pdi">
+            <field name="state">failed</field>
+            <field name="failure_disposition">repair</field>
+            <field name="failure_reason">Minor paint scuff on rear pickup bed requires bay touch-up.</field>
+        </record>
+
+        <record id="demo_pdi_s9_reinspection_passed" model="automobile.pdi">
+            <field name="sale_order_id" ref="demo_so_s9_dmax"/>
+            <field name="fleet_vehicle_id" ref="demo_fleet_res_s9_dmax"/>
+            <field name="quality_user_id" ref="demo_user_quality_team"/>
+            <field name="inspector_id" ref="demo_user_quality_inspector"/>
+        </record>
+        <record id="demo_pdi_s9_reinspection_passed" model="automobile.pdi">
+            <field name="state">passed</field>
+        </record>
+
+        <!-- S10: Van PDI Failed (Vendor Return) -> Replacement Passed -->
+        <record id="demo_pdi_s10_fail_return" model="automobile.pdi">
+            <field name="sale_order_id" ref="demo_so_s10_eeco"/>
+            <field name="fleet_vehicle_id" ref="demo_fleet_returned_eeco_s10"/>
+            <field name="quality_user_id" ref="demo_user_quality_team"/>
+            <field name="inspector_id" ref="demo_user_quality_inspector"/>
+        </record>
+        <record id="demo_pdi_s10_fail_return" model="automobile.pdi">
+            <field name="state">failed</field>
+            <field name="failure_disposition">vendor_return</field>
+            <field name="failure_reason">Transit suspension damage; return unit to OEM vendor.</field>
+        </record>
+
+        <record id="demo_pdi_s10_replacement_passed" model="automobile.pdi">
+            <field name="sale_order_id" ref="demo_so_s10_eeco"/>
+            <field name="fleet_vehicle_id" ref="demo_fleet_sold_s10_eeco"/>
+            <field name="quality_user_id" ref="demo_user_quality_team"/>
+            <field name="inspector_id" ref="demo_user_quality_inspector"/>
+        </record>
+        <record id="demo_pdi_s10_replacement_passed" model="automobile.pdi">
+            <field name="state">passed</field>
+        </record>
+
+        <!-- S11: Re-PDI with Same Employee and New Employee -->
+        <record id="demo_pdi_s11_failed" model="automobile.pdi">
+            <field name="sale_order_id" ref="demo_so_s11_innova"/>
+            <field name="fleet_vehicle_id" ref="demo_fleet_res_s11_innova"/>
+            <field name="quality_user_id" ref="demo_user_quality_team"/>
+            <field name="inspector_id" ref="demo_user_quality_inspector"/>
+        </record>
+        <record id="demo_pdi_s11_failed" model="automobile.pdi">
+            <field name="state">failed</field>
+            <field name="failure_disposition">repair</field>
+            <field name="failure_reason">Rear AC vent actuator rattle detected.</field>
+        </record>
+
+        <record id="demo_pdi_s11_repdi_new_emp" model="automobile.pdi">
+            <field name="sale_order_id" ref="demo_so_s11_innova"/>
+            <field name="fleet_vehicle_id" ref="demo_fleet_res_s11_innova"/>
+            <field name="quality_user_id" ref="demo_user_quality_inspector"/>
+            <field name="inspector_id" ref="demo_user_quality_inspector"/>
+        </record>
+        <record id="demo_pdi_s11_repdi_new_emp" model="automobile.pdi">
+            <field name="state">in_progress</field>
+        </record>
+
+        <!-- S12: Failed Line Overridden with Reason -> Passed -->
+        <record id="demo_pdi_s12_passed_override" model="automobile.pdi">
+            <field name="sale_order_id" ref="demo_so_s12_swift"/>
+            <field name="fleet_vehicle_id" ref="demo_fleet_res_s12_swift"/>
+            <field name="quality_user_id" ref="demo_user_quality_team"/>
+            <field name="inspector_id" ref="demo_user_quality_inspector"/>
+        </record>
+        <record id="demo_pdi_s12_passed_override" model="automobile.pdi">
+            <field name="state">passed</field>
+            <field name="override_reason">Cosmetic trim clip replaced and verified on bay.</field>
+        </record>
+
+        <!-- Clean Passed PDIs for S1, S3, S4, S13, S14, S15, S18, S20 & S1 Downstream Snapshots -->
+        <record id="demo_pdi_s1_delivered" model="automobile.pdi">
+            <field name="sale_order_id" ref="demo_so_s1_delivered"/>
+            <field name="fleet_vehicle_id" ref="demo_fleet_sold_s1_swift"/>
+            <field name="quality_user_id" ref="demo_user_quality_team"/>
+            <field name="inspector_id" ref="demo_user_quality_inspector"/>
+        </record>
+        <record id="demo_pdi_s1_delivered" model="automobile.pdi">
+            <field name="state">passed</field>
+        </record>
+
+        <record id="demo_pdi_s3_innova" model="automobile.pdi">
+            <field name="sale_order_id" ref="demo_so_s3_innova"/>
+            <field name="fleet_vehicle_id" ref="demo_fleet_res_s3_innova"/>
+            <field name="quality_user_id" ref="demo_user_quality_team"/>
+            <field name="inspector_id" ref="demo_user_quality_inspector"/>
+        </record>
+        <record id="demo_pdi_s3_innova" model="automobile.pdi">
+            <field name="state">passed</field>
+        </record>
+
+        <record id="demo_pdi_s4_nexon" model="automobile.pdi">
+            <field name="sale_order_id" ref="demo_so_s4_nexon_tradein"/>
+            <field name="fleet_vehicle_id" ref="demo_fleet_sold_s4_nexon"/>
+            <field name="quality_user_id" ref="demo_user_quality_team"/>
+            <field name="inspector_id" ref="demo_user_quality_inspector"/>
+        </record>
+        <record id="demo_pdi_s4_nexon" model="automobile.pdi">
+            <field name="state">passed</field>
+        </record>
+
+        <record id="demo_pdi_s13_classic" model="automobile.pdi">
+            <field name="sale_order_id" ref="demo_so_s13_classic"/>
+            <field name="fleet_vehicle_id" ref="demo_fleet_res_s13_classic"/>
+            <field name="quality_user_id" ref="demo_user_quality_team"/>
+            <field name="inspector_id" ref="demo_user_quality_inspector"/>
+        </record>
+        <record id="demo_pdi_s13_classic" model="automobile.pdi">
+            <field name="state">passed</field>
+        </record>
+
+        <record id="demo_pdi_s14_ather" model="automobile.pdi">
+            <field name="sale_order_id" ref="demo_so_s14_ather"/>
+            <field name="fleet_vehicle_id" ref="demo_fleet_res_s14_ather"/>
+            <field name="quality_user_id" ref="demo_user_quality_team"/>
+            <field name="inspector_id" ref="demo_user_quality_inspector"/>
+        </record>
+        <record id="demo_pdi_s14_ather" model="automobile.pdi">
+            <field name="state">passed</field>
+        </record>
+
+        <record id="demo_pdi_s15_bajaj" model="automobile.pdi">
+            <field name="sale_order_id" ref="demo_so_s15_bajaj"/>
+            <field name="fleet_vehicle_id" ref="demo_fleet_res_s15_bajaj"/>
+            <field name="quality_user_id" ref="demo_user_quality_team"/>
+            <field name="inspector_id" ref="demo_user_quality_inspector"/>
+        </record>
+        <record id="demo_pdi_s15_bajaj" model="automobile.pdi">
+            <field name="state">passed</field>
+        </record>
+
+        <record id="demo_pdi_s18_live" model="automobile.pdi">
+            <field name="sale_order_id" ref="demo_so_s18_live"/>
+            <field name="fleet_vehicle_id" ref="demo_fleet_res_s18_swift"/>
+            <field name="quality_user_id" ref="demo_user_quality_team"/>
+            <field name="inspector_id" ref="demo_user_quality_inspector"/>
+        </record>
+        <record id="demo_pdi_s18_live" model="automobile.pdi">
+            <field name="state">passed</field>
+        </record>
+
+        <record id="demo_pdi_s20_no_email" model="automobile.pdi">
+            <field name="sale_order_id" ref="demo_so_s20_no_email"/>
+            <field name="fleet_vehicle_id" ref="demo_fleet_res_s20_swift"/>
+            <field name="quality_user_id" ref="demo_user_quality_team"/>
+            <field name="inspector_id" ref="demo_user_quality_inspector"/>
+        </record>
+        <record id="demo_pdi_s20_no_email" model="automobile.pdi">
+            <field name="state">passed</field>
+        </record>
+
+        <record id="demo_pdi_s1_ins_req" model="automobile.pdi">
+            <field name="sale_order_id" ref="demo_so_s1_ins_req"/>
+            <field name="fleet_vehicle_id" ref="demo_fleet_res_s1_ins_req"/>
+            <field name="quality_user_id" ref="demo_user_quality_team"/>
+            <field name="inspector_id" ref="demo_user_quality_inspector"/>
+        </record>
+        <record id="demo_pdi_s1_ins_req" model="automobile.pdi">
+            <field name="state">passed</field>
+        </record>
+
+        <record id="demo_pdi_s1_rto_sub" model="automobile.pdi">
+            <field name="sale_order_id" ref="demo_so_s1_rto_sub"/>
+            <field name="fleet_vehicle_id" ref="demo_fleet_res_s1_rto_sub"/>
+            <field name="quality_user_id" ref="demo_user_quality_team"/>
+            <field name="inspector_id" ref="demo_user_quality_inspector"/>
+        </record>
+        <record id="demo_pdi_s1_rto_sub" model="automobile.pdi">
+            <field name="state">passed</field>
+        </record>
+
+        <record id="demo_pdi_s1_rto_pay_req" model="automobile.pdi">
+            <field name="sale_order_id" ref="demo_so_s1_rto_pay_req"/>
+            <field name="fleet_vehicle_id" ref="demo_fleet_res_s1_rto_pay_req"/>
+            <field name="quality_user_id" ref="demo_user_quality_team"/>
+            <field name="inspector_id" ref="demo_user_quality_inspector"/>
+        </record>
+        <record id="demo_pdi_s1_rto_pay_req" model="automobile.pdi">
+            <field name="state">passed</field>
+        </record>
+
+        <record id="demo_pdi_s1_rto_pay_init" model="automobile.pdi">
+            <field name="sale_order_id" ref="demo_so_s1_rto_pay_init"/>
+            <field name="fleet_vehicle_id" ref="demo_fleet_res_s1_rto_pay_init"/>
+            <field name="quality_user_id" ref="demo_user_quality_team"/>
+            <field name="inspector_id" ref="demo_user_quality_inspector"/>
+        </record>
+        <record id="demo_pdi_s1_rto_pay_init" model="automobile.pdi">
+            <field name="state">passed</field>
+        </record>
+
+        <record id="demo_pdi_s1_rto_reg" model="automobile.pdi">
+            <field name="sale_order_id" ref="demo_so_s1_rto_reg"/>
+            <field name="fleet_vehicle_id" ref="demo_fleet_res_s1_rto_reg"/>
+            <field name="quality_user_id" ref="demo_user_quality_team"/>
+            <field name="inspector_id" ref="demo_user_quality_inspector"/>
+        </record>
+        <record id="demo_pdi_s1_rto_reg" model="automobile.pdi">
+            <field name="state">passed</field>
+        </record>
+
+        <record id="demo_pdi_s1_rto_comp" model="automobile.pdi">
+            <field name="sale_order_id" ref="demo_so_s1_rto_comp"/>
+            <field name="fleet_vehicle_id" ref="demo_fleet_res_s1_rto_comp"/>
+            <field name="quality_user_id" ref="demo_user_quality_team"/>
+            <field name="inspector_id" ref="demo_user_quality_inspector"/>
+        </record>
+        <record id="demo_pdi_s1_rto_comp" model="automobile.pdi">
+            <field name="state">passed</field>
+        </record>
+    </data>
+</odoo>

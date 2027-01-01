@@ -467,12 +467,6 @@ class AutomobileRtoRegistration(models.Model):
         readonly=True,
         compute_sudo=True,
     )
-    fancy_allotment_expiry = fields.Date(
-        related='fancy_number_id.fancy_allotment_expiry',
-        string='Allotment Valid Upto',
-        readonly=True,
-        compute_sudo=True,
-    )
     fancy_fee_paid_by = fields.Selection(
         related='fancy_number_id.fancy_fee_paid_by',
         string='Fancy Fee Paid By',
@@ -1673,7 +1667,6 @@ class AutomobileRtoRegistration(models.Model):
         fancy_init_fields = (
             'fancy_requested_no',
             'fancy_booking_ref',
-            'fancy_allotment_expiry',
             'fancy_fee_paid_by',
             'fancy_number_fee',
             'fancy_allotment_doc',
@@ -2450,12 +2443,6 @@ class AutomobileRtoRegistration(models.Model):
                         'Fancy number request for %s is still "%s". Confirm Fancy Allotted or Fallback to Regular before marking Registered.',
                         rec.name,
                         status_label,
-                    ))
-                if rec.fancy_status == 'allotted' and rec.fancy_allotment_expiry and rec.fancy_allotment_expiry < today:
-                    raise UserError(_(
-                        'Fancy number allotment for %s expired on %s. Renew allotment or switch to Regular Number.',
-                        rec.name,
-                        rec.fancy_allotment_expiry,
                     ))
                 if rec.fancy_status == 'allotted' and rec.fancy_fee_paid_by == 'dealership' and rec.fancy_number_fee <= 0:
                     raise UserError(_(

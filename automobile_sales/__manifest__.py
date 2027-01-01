@@ -95,13 +95,6 @@
         'views/automobile_pdi_line_views.xml',
         'views/automobile_dashboard_views.xml',
         'views/automobile_sales_menus.xml',
-        'demo/res_users_demo.xml',
-        'demo/res_partner_demo.xml',
-        'demo/automobile_vehicle_insurance_demo.xml',
-        'demo/automobile_vehicle_insurance_line_demo.xml',
-        'demo/fleet_vehicle_model_brand_demo.xml',
-        'demo/product_product_demo.xml',
-
     ],
     'demo': [
         'demo/res_users_demo.xml',
@@ -120,7 +113,13 @@
         'demo/automobile_job_card_line_demo.xml',
         'demo/automobile_trade_in_demo.xml',
         'demo/sale_order_demo.xml',
+        'demo/automobile_vehicle_allotment_demo.xml',
+        'demo/automobile_pdi_demo.xml',
         'demo/automobile_insurance_policy_demo.xml',
+        'demo/automobile_rto_demo.xml',
+        'demo/automobile_fancy_number_demo.xml',
+        'demo/automobile_license_plate_demo.xml',
+        'demo/automobile_delivery_invoice_demo.xml',
     ],
     'assets': {
         'web.assets_backend': [

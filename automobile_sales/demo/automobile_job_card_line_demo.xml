@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <odoo>
     <data noupdate="1">
-        <!-- Demo Job Card Customisation Lines -->
+        <!-- Demo Job Card Customisation Lines (matched to each model's allowed possible_customization_ids) -->
         <record id="demo_jc_arjun_line_1" model="automobile.job.card.line">
             <field name="job_card_id" ref="demo_jc_arjun"/>
             <field name="product_id" ref="automobile_sales.demo_accessory_floor_mats"/>
@@ -16,6 +16,30 @@
             <field name="name">Dual-Channel HD Dash Camera</field>
             <field name="quantity">1.0</field>
             <field name="price_unit">12000.0</field>
+        </record>
+
+        <record id="demo_jc_s1_line_1" model="automobile.job.card.line">
+            <field name="job_card_id" ref="demo_jc_s1_delivered"/>
+            <field name="product_id" ref="automobile_sales.demo_accessory_seat_covers"/>
+            <field name="name">Premium Leatherette Seat Covers</field>
+            <field name="quantity">1.0</field>
+            <field name="price_unit">18500.0</field>
+        </record>
+
+        <record id="demo_jc_s3_line_1" model="automobile.job.card.line">
+            <field name="job_card_id" ref="demo_jc_s3_innova"/>
+            <field name="product_id" ref="automobile_sales.demo_accessory_floor_mats"/>
+            <field name="name">3D All-Weather Floor Mats</field>
+            <field name="quantity">1.0</field>
+            <field name="price_unit">6500.0</field>
+        </record>
+
+        <record id="demo_jc_s3_line_2" model="automobile.job.card.line">
+            <field name="job_card_id" ref="demo_jc_s3_innova"/>
+            <field name="product_id" ref="automobile_sales.demo_accessory_ambient_light"/>
+            <field name="name">Illuminated Scuff Plates &amp; Ambient Lighting</field>
+            <field name="quantity">1.0</field>
+            <field name="price_unit">9500.0</field>
         </record>
     </data>
 </odoo>

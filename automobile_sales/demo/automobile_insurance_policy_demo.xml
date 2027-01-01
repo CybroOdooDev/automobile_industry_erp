@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <odoo>
     <data noupdate="1">
-        <!-- Demo Standalone Manual Insurance Policy (for Sneha's already-purchased vehicle) -->
+        <!-- Manual Draft Renewal Policy (for Sneha's already-purchased vehicle) -->
         <record id="demo_policy_sneha_manual" model="automobile.insurance.policy">
             <field name="partner_id" ref="demo_customer_sneha"/>
             <field name="fleet_vehicle_id" ref="demo_fleet_sold_sneha"/>
@@ -14,6 +14,307 @@
             <field name="customer_amount">46400.0</field>
             <field name="state">draft</field>
             <field name="notes">Annual renewal inquiry created directly for customer's purchased vehicle.</field>
+        </record>
+
+        <!-- S1 Snapshot: Requested -->
+        <record id="demo_policy_s1_requested" model="automobile.insurance.policy">
+            <field name="sale_order_id" ref="demo_so_s1_ins_req"/>
+            <field name="partner_id" ref="demo_customer_arjun"/>
+            <field name="fleet_vehicle_id" ref="demo_fleet_res_s1_ins_req"/>
+            <field name="user_id" ref="demo_user_salesperson"/>
+            <field name="insurance_company_id" ref="demo_ins_co_hdfc"/>
+            <field name="agent_id" ref="demo_ins_agent_hdfc_1"/>
+            <field name="insurance_line_id" ref="demo_ins_plan_hdfc_car_comp"/>
+            <field name="duration_years">1</field>
+            <field name="ex_showroom_price">795000.0</field>
+            <field name="customer_amount">20670.0</field>
+            <field name="state">requested</field>
+        </record>
+
+        <!-- Accepted (on Reserved S12 before issue) -->
+        <record id="demo_policy_s12_accepted" model="automobile.insurance.policy">
+            <field name="sale_order_id" ref="demo_so_s12_swift"/>
+            <field name="partner_id" ref="demo_customer_arjun"/>
+            <field name="fleet_vehicle_id" ref="demo_fleet_res_s12_swift"/>
+            <field name="user_id" ref="demo_user_salesperson"/>
+            <field name="insurance_company_id" ref="demo_ins_co_icici"/>
+            <field name="agent_id" ref="demo_ins_agent_icici_1"/>
+            <field name="insurance_line_id" ref="demo_ins_plan_icici_car_zdep"/>
+            <field name="duration_years">1</field>
+            <field name="ex_showroom_price">795000.0</field>
+            <field name="customer_amount">30210.0</field>
+            <field name="state">accepted</field>
+        </record>
+
+        <!-- S13: Bike Insurance Rejected -> Re-applied to New Insurer -> Issued -->
+        <record id="demo_policy_s13_rejected" model="automobile.insurance.policy">
+            <field name="sale_order_id" ref="demo_so_s13_classic"/>
+            <field name="partner_id" ref="demo_customer_arjun"/>
+            <field name="fleet_vehicle_id" ref="demo_fleet_res_s13_classic"/>
+            <field name="user_id" ref="demo_user_salesperson"/>
+            <field name="insurance_company_id" ref="demo_ins_co_icici"/>
+            <field name="agent_id" ref="demo_ins_agent_icici_1"/>
+            <field name="insurance_line_id" ref="demo_ins_plan_icici_bike_tp"/>
+            <field name="duration_years">5</field>
+            <field name="ex_showroom_price">215000.0</field>
+            <field name="customer_amount">17200.0</field>
+            <field name="state">rejected</field>
+            <field name="rejection_reason">Underwriting requires NCB verification certificate.</field>
+        </record>
+
+        <record id="demo_policy_s13_reapplied_issued" model="automobile.insurance.policy">
+            <field name="sale_order_id" ref="demo_so_s13_classic"/>
+            <field name="partner_id" ref="demo_customer_arjun"/>
+            <field name="fleet_vehicle_id" ref="demo_fleet_res_s13_classic"/>
+            <field name="user_id" ref="demo_user_salesperson"/>
+            <field name="insurance_company_id" ref="demo_ins_co_hdfc"/>
+            <field name="agent_id" ref="demo_ins_agent_hdfc_1"/>
+            <field name="insurance_line_id" ref="demo_ins_plan_hdfc_bike_comp"/>
+            <field name="duration_years">5</field>
+            <field name="ex_showroom_price">215000.0</field>
+            <field name="customer_amount">23650.0</field>
+            <field name="policy_number">HDFC-BIKE-2027-013</field>
+            <field name="start_date" eval="DateTime.today().strftime('%Y-%m-%d')"/>
+            <field name="expiry_date" eval="(DateTime.today() + relativedelta(years=5)).strftime('%Y-%m-%d')"/>
+            <field name="state">issued</field>
+        </record>
+
+        <!-- S18: Cancelled Insurance Policy -->
+        <record id="demo_policy_s18_cancelled" model="automobile.insurance.policy">
+            <field name="sale_order_id" ref="demo_so_s18_cancelled"/>
+            <field name="partner_id" ref="demo_customer_karthik"/>
+            <field name="fleet_vehicle_id" ref="demo_fleet_internal_creta"/>
+            <field name="user_id" ref="demo_user_salesperson"/>
+            <field name="insurance_company_id" ref="demo_ins_co_hdfc"/>
+            <field name="agent_id" ref="demo_ins_agent_hdfc_1"/>
+            <field name="insurance_line_id" ref="demo_ins_plan_hdfc_car_comp"/>
+            <field name="duration_years">1</field>
+            <field name="ex_showroom_price">795000.0</field>
+            <field name="customer_amount">20670.0</field>
+            <field name="state">cancelled</field>
+        </record>
+
+        <!-- Issued Insurance Policies for S1, S3, S4, S10, S14, S15, S18 Live, S20 & S1 RTO Snapshots -->
+        <record id="demo_policy_s1_delivered" model="automobile.insurance.policy">
+            <field name="sale_order_id" ref="demo_so_s1_delivered"/>
+            <field name="partner_id" ref="demo_customer_arjun"/>
+            <field name="fleet_vehicle_id" ref="demo_fleet_sold_s1_swift"/>
+            <field name="user_id" ref="demo_user_salesperson"/>
+            <field name="insurance_company_id" ref="demo_ins_co_hdfc"/>
+            <field name="agent_id" ref="demo_ins_agent_hdfc_1"/>
+            <field name="insurance_line_id" ref="demo_ins_plan_hdfc_car_comp"/>
+            <field name="duration_years">1</field>
+            <field name="ex_showroom_price">795000.0</field>
+            <field name="customer_amount">20670.0</field>
+            <field name="policy_number">HDFC-DEMO-2027-S01</field>
+            <field name="start_date" eval="DateTime.today().strftime('%Y-%m-%d')"/>
+            <field name="expiry_date" eval="(DateTime.today() + relativedelta(years=1)).strftime('%Y-%m-%d')"/>
+            <field name="state">issued</field>
+        </record>
+
+        <record id="demo_policy_s3_innova" model="automobile.insurance.policy">
+            <field name="sale_order_id" ref="demo_so_s3_innova"/>
+            <field name="partner_id" ref="demo_customer_apex_rohan"/>
+            <field name="fleet_vehicle_id" ref="demo_fleet_res_s3_innova"/>
+            <field name="user_id" ref="demo_user_salesperson"/>
+            <field name="insurance_company_id" ref="demo_ins_co_hdfc"/>
+            <field name="agent_id" ref="demo_ins_agent_hdfc_1"/>
+            <field name="insurance_line_id" ref="demo_ins_plan_hdfc_car_b2b"/>
+            <field name="duration_years">1</field>
+            <field name="ex_showroom_price">2950000.0</field>
+            <field name="customer_amount">94400.0</field>
+            <field name="policy_number">HDFC-DEMO-2027-S03</field>
+            <field name="start_date" eval="DateTime.today().strftime('%Y-%m-%d')"/>
+            <field name="expiry_date" eval="(DateTime.today() + relativedelta(years=1)).strftime('%Y-%m-%d')"/>
+            <field name="state">issued</field>
+        </record>
+
+        <record id="demo_policy_s4_nexon" model="automobile.insurance.policy">
+            <field name="sale_order_id" ref="demo_so_s4_nexon_tradein"/>
+            <field name="partner_id" ref="demo_customer_divya"/>
+            <field name="fleet_vehicle_id" ref="demo_fleet_sold_s4_nexon"/>
+            <field name="user_id" ref="demo_user_salesperson"/>
+            <field name="insurance_company_id" ref="demo_ins_co_hdfc"/>
+            <field name="agent_id" ref="demo_ins_agent_hdfc_1"/>
+            <field name="insurance_line_id" ref="demo_ins_plan_hdfc_car_od"/>
+            <field name="duration_years">1</field>
+            <field name="ex_showroom_price">1649000.0</field>
+            <field name="customer_amount">34629.0</field>
+            <field name="policy_number">HDFC-DEMO-2027-S04</field>
+            <field name="start_date" eval="DateTime.today().strftime('%Y-%m-%d')"/>
+            <field name="expiry_date" eval="(DateTime.today() + relativedelta(years=1)).strftime('%Y-%m-%d')"/>
+            <field name="state">issued</field>
+        </record>
+
+        <record id="demo_policy_s10_eeco" model="automobile.insurance.policy">
+            <field name="sale_order_id" ref="demo_so_s10_eeco"/>
+            <field name="partner_id" ref="demo_customer_arjun"/>
+            <field name="fleet_vehicle_id" ref="demo_fleet_sold_s10_eeco"/>
+            <field name="user_id" ref="demo_user_salesperson"/>
+            <field name="insurance_company_id" ref="demo_ins_co_bajaj"/>
+            <field name="agent_id" ref="demo_ins_agent_bajaj_1"/>
+            <field name="insurance_line_id" ref="demo_ins_plan_bajaj_car_comp"/>
+            <field name="duration_years">1</field>
+            <field name="ex_showroom_price">685000.0</field>
+            <field name="customer_amount">18837.5</field>
+            <field name="policy_number">BAJAJ-DEMO-2027-S10</field>
+            <field name="start_date" eval="DateTime.today().strftime('%Y-%m-%d')"/>
+            <field name="expiry_date" eval="(DateTime.today() + relativedelta(years=1)).strftime('%Y-%m-%d')"/>
+            <field name="state">issued</field>
+        </record>
+
+        <record id="demo_policy_s14_ather" model="automobile.insurance.policy">
+            <field name="sale_order_id" ref="demo_so_s14_ather"/>
+            <field name="partner_id" ref="demo_customer_meera"/>
+            <field name="fleet_vehicle_id" ref="demo_fleet_res_s14_ather"/>
+            <field name="user_id" ref="demo_user_salesperson"/>
+            <field name="insurance_company_id" ref="demo_ins_co_hdfc"/>
+            <field name="agent_id" ref="demo_ins_agent_hdfc_1"/>
+            <field name="insurance_line_id" ref="demo_ins_plan_hdfc_bike_comp"/>
+            <field name="duration_years">1</field>
+            <field name="ex_showroom_price">158000.0</field>
+            <field name="customer_amount">3476.0</field>
+            <field name="policy_number">HDFC-DEMO-2027-S14</field>
+            <field name="start_date" eval="DateTime.today().strftime('%Y-%m-%d')"/>
+            <field name="expiry_date" eval="(DateTime.today() + relativedelta(years=1)).strftime('%Y-%m-%d')"/>
+            <field name="state">issued</field>
+        </record>
+
+        <record id="demo_policy_s15_bajaj" model="automobile.insurance.policy">
+            <field name="sale_order_id" ref="demo_so_s15_bajaj"/>
+            <field name="partner_id" ref="demo_customer_meera"/>
+            <field name="fleet_vehicle_id" ref="demo_fleet_res_s15_bajaj"/>
+            <field name="user_id" ref="demo_user_salesperson"/>
+            <field name="insurance_company_id" ref="demo_ins_co_bajaj"/>
+            <field name="agent_id" ref="demo_ins_agent_bajaj_1"/>
+            <field name="insurance_line_id" ref="demo_ins_plan_bajaj_other_tp"/>
+            <field name="duration_years">1</field>
+            <field name="ex_showroom_price">265000.0</field>
+            <field name="customer_amount">5300.0</field>
+            <field name="policy_number">BAJAJ-DEMO-2027-S15</field>
+            <field name="start_date" eval="DateTime.today().strftime('%Y-%m-%d')"/>
+            <field name="expiry_date" eval="(DateTime.today() + relativedelta(years=1)).strftime('%Y-%m-%d')"/>
+            <field name="state">issued</field>
+        </record>
+
+        <record id="demo_policy_s18_live" model="automobile.insurance.policy">
+            <field name="sale_order_id" ref="demo_so_s18_live"/>
+            <field name="partner_id" ref="demo_customer_karthik"/>
+            <field name="fleet_vehicle_id" ref="demo_fleet_res_s18_swift"/>
+            <field name="user_id" ref="demo_user_salesperson"/>
+            <field name="insurance_company_id" ref="demo_ins_co_hdfc"/>
+            <field name="agent_id" ref="demo_ins_agent_hdfc_1"/>
+            <field name="insurance_line_id" ref="demo_ins_plan_hdfc_car_comp"/>
+            <field name="duration_years">1</field>
+            <field name="ex_showroom_price">795000.0</field>
+            <field name="customer_amount">20670.0</field>
+            <field name="policy_number">HDFC-DEMO-2027-S18</field>
+            <field name="start_date" eval="DateTime.today().strftime('%Y-%m-%d')"/>
+            <field name="expiry_date" eval="(DateTime.today() + relativedelta(years=1)).strftime('%Y-%m-%d')"/>
+            <field name="state">issued</field>
+        </record>
+
+        <record id="demo_policy_s20_no_email" model="automobile.insurance.policy">
+            <field name="sale_order_id" ref="demo_so_s20_no_email"/>
+            <field name="partner_id" ref="demo_customer_suresh_no_email"/>
+            <field name="fleet_vehicle_id" ref="demo_fleet_res_s20_swift"/>
+            <field name="user_id" ref="demo_user_salesperson"/>
+            <field name="insurance_company_id" ref="demo_ins_co_hdfc"/>
+            <field name="agent_id" ref="demo_ins_agent_hdfc_1"/>
+            <field name="insurance_line_id" ref="demo_ins_plan_hdfc_car_comp"/>
+            <field name="duration_years">1</field>
+            <field name="ex_showroom_price">795000.0</field>
+            <field name="customer_amount">20670.0</field>
+            <field name="policy_number">HDFC-DEMO-2027-S20</field>
+            <field name="start_date" eval="DateTime.today().strftime('%Y-%m-%d')"/>
+            <field name="expiry_date" eval="(DateTime.today() + relativedelta(years=1)).strftime('%Y-%m-%d')"/>
+            <field name="state">issued</field>
+        </record>
+
+        <!-- S1 RTO Snapshot Policies -->
+        <record id="demo_policy_s1_rto_sub" model="automobile.insurance.policy">
+            <field name="sale_order_id" ref="demo_so_s1_rto_sub"/>
+            <field name="partner_id" ref="demo_customer_arjun"/>
+            <field name="fleet_vehicle_id" ref="demo_fleet_res_s1_rto_sub"/>
+            <field name="user_id" ref="demo_user_salesperson"/>
+            <field name="insurance_company_id" ref="demo_ins_co_hdfc"/>
+            <field name="agent_id" ref="demo_ins_agent_hdfc_1"/>
+            <field name="insurance_line_id" ref="demo_ins_plan_hdfc_car_comp"/>
+            <field name="duration_years">1</field>
+            <field name="ex_showroom_price">795000.0</field>
+            <field name="customer_amount">20670.0</field>
+            <field name="policy_number">HDFC-DEMO-2027-SNAP1</field>
+            <field name="start_date" eval="DateTime.today().strftime('%Y-%m-%d')"/>
+            <field name="expiry_date" eval="(DateTime.today() + relativedelta(years=1)).strftime('%Y-%m-%d')"/>
+            <field name="state">issued</field>
+        </record>
+
+        <record id="demo_policy_s1_rto_pay_req" model="automobile.insurance.policy">
+            <field name="sale_order_id" ref="demo_so_s1_rto_pay_req"/>
+            <field name="partner_id" ref="demo_customer_arjun"/>
+            <field name="fleet_vehicle_id" ref="demo_fleet_res_s1_rto_pay_req"/>
+            <field name="user_id" ref="demo_user_salesperson"/>
+            <field name="insurance_company_id" ref="demo_ins_co_hdfc"/>
+            <field name="agent_id" ref="demo_ins_agent_hdfc_1"/>
+            <field name="insurance_line_id" ref="demo_ins_plan_hdfc_car_comp"/>
+            <field name="duration_years">1</field>
+            <field name="ex_showroom_price">795000.0</field>
+            <field name="customer_amount">20670.0</field>
+            <field name="policy_number">HDFC-DEMO-2027-SNAP2</field>
+            <field name="start_date" eval="DateTime.today().strftime('%Y-%m-%d')"/>
+            <field name="expiry_date" eval="(DateTime.today() + relativedelta(years=1)).strftime('%Y-%m-%d')"/>
+            <field name="state">issued</field>
+        </record>
+
+        <record id="demo_policy_s1_rto_pay_init" model="automobile.insurance.policy">
+            <field name="sale_order_id" ref="demo_so_s1_rto_pay_init"/>
+            <field name="partner_id" ref="demo_customer_arjun"/>
+            <field name="fleet_vehicle_id" ref="demo_fleet_res_s1_rto_pay_init"/>
+            <field name="user_id" ref="demo_user_salesperson"/>
+            <field name="insurance_company_id" ref="demo_ins_co_hdfc"/>
+            <field name="agent_id" ref="demo_ins_agent_hdfc_1"/>
+            <field name="insurance_line_id" ref="demo_ins_plan_hdfc_car_comp"/>
+            <field name="duration_years">1</field>
+            <field name="ex_showroom_price">795000.0</field>
+            <field name="customer_amount">20670.0</field>
+            <field name="policy_number">HDFC-DEMO-2027-SNAP3</field>
+            <field name="start_date" eval="DateTime.today().strftime('%Y-%m-%d')"/>
+            <field name="expiry_date" eval="(DateTime.today() + relativedelta(years=1)).strftime('%Y-%m-%d')"/>
+            <field name="state">issued</field>
+        </record>
+
+        <record id="demo_policy_s1_rto_reg" model="automobile.insurance.policy">
+            <field name="sale_order_id" ref="demo_so_s1_rto_reg"/>
+            <field name="partner_id" ref="demo_customer_arjun"/>
+            <field name="fleet_vehicle_id" ref="demo_fleet_res_s1_rto_reg"/>
+            <field name="user_id" ref="demo_user_salesperson"/>
+            <field name="insurance_company_id" ref="demo_ins_co_hdfc"/>
+            <field name="agent_id" ref="demo_ins_agent_hdfc_1"/>
+            <field name="insurance_line_id" ref="demo_ins_plan_hdfc_car_comp"/>
+            <field name="duration_years">1</field>
+            <field name="ex_showroom_price">795000.0</field>
+            <field name="customer_amount">20670.0</field>
+            <field name="policy_number">HDFC-DEMO-2027-SNAP4</field>
+            <field name="start_date" eval="DateTime.today().strftime('%Y-%m-%d')"/>
+            <field name="expiry_date" eval="(DateTime.today() + relativedelta(years=1)).strftime('%Y-%m-%d')"/>
+            <field name="state">issued</field>
+        </record>
+
+        <record id="demo_policy_s1_rto_comp" model="automobile.insurance.policy">
+            <field name="sale_order_id" ref="demo_so_s1_rto_comp"/>
+            <field name="partner_id" ref="demo_customer_arjun"/>
+            <field name="fleet_vehicle_id" ref="demo_fleet_res_s1_rto_comp"/>
+            <field name="user_id" ref="demo_user_salesperson"/>
+            <field name="insurance_company_id" ref="demo_ins_co_hdfc"/>
+            <field name="agent_id" ref="demo_ins_agent_hdfc_1"/>
+            <field name="insurance_line_id" ref="demo_ins_plan_hdfc_car_comp"/>
+            <field name="duration_years">1</field>
+            <field name="ex_showroom_price">795000.0</field>
+            <field name="customer_amount">20670.0</field>
+            <field name="policy_number">HDFC-DEMO-2027-SNAP5</field>
+            <field name="start_date" eval="DateTime.today().strftime('%Y-%m-%d')"/>
+            <field name="expiry_date" eval="(DateTime.today() + relativedelta(years=1)).strftime('%Y-%m-%d')"/>
+            <field name="state">issued</field>
         </record>
     </data>
 </odoo>

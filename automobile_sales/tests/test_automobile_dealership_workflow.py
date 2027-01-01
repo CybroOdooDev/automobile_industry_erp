@@ -3531,6 +3531,8 @@ class TestAutomobileDealershipWorkflow(TransactionCase):
             'attachment_ids': [Command.link(id_proof_0007.id)],
             'rto_fee_paid': 15500.0,
         })
+        with self.assertRaises(UserError):
+            fancy_rec.with_user(self.user_rto).action_start_auction()
         fancy_rec.with_user(self.user_rto).write({
             'fancy_booking_ref': 'PARI-FANCY-0007',
             'fancy_fee_paid_by': 'dealership',

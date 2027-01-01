@@ -362,7 +362,6 @@
                                 <group string="Fancy Number Allotment">
                                     <field name="fancy_allotted_no" readonly="1"/>
                                     <field name="fancy_booking_ref" readonly="1"/>
-                                    <field name="fancy_allotment_expiry" readonly="1"/>
                                     <field name="fancy_allotment_filename" invisible="1"/>
                                     <field name="fancy_allotment_doc"
                                            filename="fancy_allotment_filename"
