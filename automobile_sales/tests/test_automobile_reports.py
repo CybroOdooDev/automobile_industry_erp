@@ -641,10 +641,11 @@ class TestAutomobileReports(TransactionCase):
         })
         child_product = child_model._ensure_vehicle_product()
         vendor = self.env['res.partner'].create({'name': 'Apex Motors OEM', 'is_company': True})
-        self.env['fleet.vehicle.model.vendor'].create({
-            'model_id': child_model.id,
+        self.env['product.supplierinfo'].create({
+            'product_tmpl_id': child_product.product_tmpl_id.id,
+            'product_id': child_product.id,
             'partner_id': vendor.id,
-            'cost_price': 1625000.0,
+            'price': 1625000.0,
             'delay': 7,
             'company_id': self.company.id,
         })
@@ -655,21 +656,15 @@ class TestAutomobileReports(TransactionCase):
             'engine_number': 'ENG-PRINT-001',
             'company_id': self.company.id,
         })
-        self.env['stock.quant'].with_context(inventory_mode=True).create({
+        q_print = self.env['stock.quant'].with_context(inventory_mode=True).create({
             'product_id': child_product.id,
             'location_id': warehouse.lot_stock_id.id,
             'lot_id': lot.id,
             'inventory_quantity': 1.0,
-        }).action_apply_inventory()
-        child_v = self.env['fleet.vehicle'].create({
-            'parent_model_id': self.fleet_model.id,
-            'model_id': child_model.id,
-            'vehicle_role': 'showroom_stock',
-            'vin_sn': 'CHS-PRINT-001',
-            'engine_number': 'ENG-PRINT-001',
-            'lot_id': lot.id,
-            'company_id': self.company.id,
         })
+        q_print.action_apply_inventory()
+        child_v = q_print.fleet_vehicle_id
+        self.assertTrue(child_v)
 
         expected_reports = [
             ('automobile_sales.action_report_trade_in_evaluation', 'automobile.trade.in', self.trade_in, self.env.user),

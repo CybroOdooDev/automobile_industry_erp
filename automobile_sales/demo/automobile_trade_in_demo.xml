@@ -5,6 +5,7 @@
         <record id="demo_trade_in_priya" model="automobile.trade.in">
             <field name="job_card_id" ref="demo_jc_priya"/>
             <field name="partner_id" ref="demo_customer_priya"/>
+            <field name="brand_id" ref="demo_brand_maruti"/>
             <field name="trade_in_brand">Maruti Suzuki</field>
             <field name="trade_in_model">Baleno Alpha</field>
             <field name="vehicle_year">2021</field>

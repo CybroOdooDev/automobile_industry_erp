@@ -112,10 +112,10 @@
         </record>
 
         <record id="demo_ins_agent_icici_1" model="res.partner">
-            <field name="name">Suresh Babu (ICICI Lombard Agent)</field>
+            <field name="name">Pradeep Nair (ICICI Lombard Agent)</field>
             <field name="parent_id" ref="demo_ins_co_icici"/>
             <field name="is_company" eval="False"/>
-            <field name="email">suresh.babu@icicilombard.example.com</field>
+            <field name="email">pradeep.nair@icicilombard.example.com</field>
             <field name="phone">+91-9890022334</field>
         </record>
 

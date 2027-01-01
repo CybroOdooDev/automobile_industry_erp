@@ -22,4 +22,15 @@
             </xpath>
         </field>
     </record>
+
+    <record id="view_purchase_order_kanban_automobile" model="ir.ui.view">
+        <field name="name">purchase.order.kanban.inherit.automobile.sales</field>
+        <field name="model">purchase.order</field>
+        <field name="inherit_id" ref="purchase.view_purchase_order_kanban"/>
+        <field name="arch" type="xml">
+            <xpath expr="//kanban" position="attributes">
+                <attribute name="records_draggable">0</attribute>
+            </xpath>
+        </field>
+    </record>
 </odoo>

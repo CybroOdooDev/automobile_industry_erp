@@ -162,6 +162,12 @@ class FleetVehicle(models.Model):
         store=True,
         readonly=True,
     )
+    battery_capacity = fields.Float(
+        string='Battery Capacity (kWh)',
+        related='model_id.battery_capacity',
+        store=True,
+        readonly=True,
+    )
     airbag_count = fields.Integer(
         string='Airbag Count',
         compute='_compute_airbag_count',
@@ -291,12 +297,6 @@ class FleetVehicle(models.Model):
         store=True,
         readonly=True,
     )
-    insurance_type = fields.Selection(
-        related='insurance_policy_id.insurance_type',
-        string='Coverage Type (Legacy)',
-        store=True,
-        readonly=True,
-    )
     insurance_duration_years = fields.Selection(
         related='insurance_policy_id.duration_years',
         string='Insurance Duration (Years)',
@@ -409,11 +409,6 @@ class FleetVehicle(models.Model):
         string='License Plate (HSRP)',
         store=True,
         readonly=True,
-    )
-    stock_qty_available = fields.Float(
-        string='Variant On Hand (Showroom)',
-        compute='_compute_stock_qty_available',
-        help="Current on-hand stock quantity of this vehicle's product variant across internal showroom locations.",
     )
     is_in_showroom_stock = fields.Boolean(
         string='Is In Showroom Stock',
@@ -695,48 +690,6 @@ class FleetVehicle(models.Model):
                     dup.display_name,
                 ))
 
-    @api.depends('product_id', 'company_id')
-    def _compute_stock_qty_available(self):
-        """Compute stock qty available."""
-        Quant = self.env['stock.quant'].sudo()
-        for vehicle in self:
-            if not vehicle.product_id:
-                vehicle.stock_qty_available = 0.0
-                continue
-            comp = vehicle.company_id or self.env.company
-            quants = Quant.search([
-                ('product_id', '=', vehicle.product_id.id),
-                ('company_id', '=', comp.id),
-                ('location_id.usage', '=', 'internal'),
-            ])
-            vehicle.stock_qty_available = sum(max(q.quantity - q.reserved_quantity, 0.0) for q in quants)
-
-    def _get_variant_attribute_pairs(self):
-        """Return variant attribute pairs."""
-        self.ensure_one()
-        pairs = []
-
-        def _get_attr(xmlid, default_name):
-            attr = self.env.ref(f'automobile_sales.{xmlid}', raise_if_not_found=False)
-            if not attr:
-                attr = self.env['product.attribute'].sudo().search([('name', '=', default_name)], limit=1)
-            if not attr:
-                attr = self.env['product.attribute'].sudo().create({
-                    'name': default_name,
-                    'create_variant': 'dynamic',
-                })
-            return attr
-
-        if self.fuel_type:
-            fuel_labels = dict(self._fields['fuel_type']._description_selection(self.env))
-            pairs.append((_get_attr('attr_vehicle_fuel', 'Fuel Type'), fuel_labels.get(self.fuel_type, self.fuel_type)))
-        if self.transmission:
-            trans_labels = dict(self._fields['transmission']._description_selection(self.env))
-            pairs.append((_get_attr('attr_vehicle_transmission', 'Transmission'), trans_labels.get(self.transmission, self.transmission)))
-        if self.color and self.color.strip():
-            pairs.append((_get_attr('attr_vehicle_color', 'Color'), self.color.strip()))
-        return pairs
-
     def _sync_product_variant(self, preserve_explicit_product=False):
         """Resolve the single linked product.product for the child vehicle model and sync price/stock."""
         for vehicle in self:
@@ -821,7 +774,7 @@ class FleetVehicle(models.Model):
                 self.with_context(skip_fleet_product_sync=True).write({'lot_id': lot.id})
             existing_qty = sum(Quant._gather(self.product_id, warehouse.lot_stock_id, lot_id=lot).mapped('quantity'))
             if existing_qty < 1.0:
-                Quant.with_context(inventory_mode=True).create({
+                Quant.with_context(inventory_mode=True, skip_auto_fleet_create=True).create({
                     'product_id': self.product_id.id,
                     'location_id': warehouse.lot_stock_id.id,
                     'lot_id': lot.id,
@@ -1236,7 +1189,7 @@ class FleetVehicle(models.Model):
                 for quant in quants:
                     new_qty = max(quant.quantity - 1.0, 0.0)
                     quant.with_context(inventory_mode=True).write({'inventory_quantity': new_qty})
-                    quant.action_apply_inventory()
+                    quant.with_context(allow_vehicle_stock_removal=True).action_apply_inventory()
             else:
                 quants = Quant.search([
                     ('product_id', '=', vehicle.product_id.id),
@@ -1248,7 +1201,7 @@ class FleetVehicle(models.Model):
                 if target:
                     new_qty = max(target.quantity - 1.0, 0.0)
                     target.with_context(inventory_mode=True).write({'inventory_quantity': new_qty})
-                    target.action_apply_inventory()
+                    target.with_context(allow_vehicle_stock_removal=True).action_apply_inventory()
 
     def unlink(self):
         """Allow deleting Fleet Vehicles only if unconnected to any record, and subtract their stock quantity."""
@@ -1348,36 +1301,6 @@ class FleetVehicle(models.Model):
                 moved_vehicles
             )
         return True
-
-    def action_sync_product_variant(self):
-        """Execute workflow action: sync product variant."""
-        for vehicle in self:
-            if not vehicle.model_id:
-                raise UserError(_('Please select a Vehicle Model before syncing its Product Variant.'))
-            vehicle._sync_product_variant()
-        return True
-
-    def action_receive_into_stock(self):
-        """Execute workflow action: receive into stock."""
-        for vehicle in self:
-            if vehicle.vehicle_role != 'showroom_stock':
-                raise UserError(_('Only Showroom Stock vehicles can be received into inventory.'))
-            vehicle._sync_product_variant()
-            vehicle._receive_into_showroom_stock(vehicle.company_id or self.env.company)
-        return True
-
-    def action_view_product_variant(self):
-        """Open window action for product variant."""
-        self.ensure_one()
-        if not self.product_id:
-            self._sync_product_variant()
-        return {
-            'name': _('Vehicle Product Variant'),
-            'type': 'ir.actions.act_window',
-            'res_model': 'product.product',
-            'res_id': self.product_id.id,
-            'view_mode': 'form',
-        }
 
     @api.depends('issued_insurance_policy_ids')
     def _compute_issued_insurance_count(self):

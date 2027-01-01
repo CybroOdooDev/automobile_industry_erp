@@ -202,12 +202,17 @@
                 <attribute name="readonly">1</attribute>
             </xpath>
 
-            <!-- Add Fuel Capacity, Drive Type & Safety Features (readonly) inside the existing Model page -->
+            <!-- Add Fuel / Battery Capacity, Drive Type & Safety Features (readonly) inside the existing Model page -->
             <xpath expr="//page[@name='page_model']//field[@name='fuel_type']" position="after">
-                <label for="fuel_capacity"/>
-                <div class="o_row">
+                <label for="fuel_capacity" invisible="fuel_type == 'electric'"/>
+                <div class="o_row" invisible="fuel_type == 'electric'">
                     <field name="fuel_capacity" readonly="1"/>
                     <span>L</span>
+                </div>
+                <label for="battery_capacity" invisible="fuel_type != 'electric'"/>
+                <div class="o_row" invisible="fuel_type != 'electric'">
+                    <field name="battery_capacity" readonly="1"/>
+                    <span>kWh</span>
                 </div>
             </xpath>
             <xpath expr="//page[@name='page_model']//field[@name='transmission']" position="after">
@@ -306,6 +311,7 @@
                 <field name="vehicle_role" optional="show"/>
                 <field name="test_drive_extra_charge_per_km" widget="monetary" options="{'currency_field': 'currency_id'}" optional="hide"/>
                 <field name="fuel_capacity" optional="hide"/>
+                <field name="battery_capacity" optional="hide"/>
                 <field name="airbag_count" optional="hide"/>
                 <field name="car_value" string="Ex-Showroom Price" widget="monetary" options="{'currency_field': 'currency_id'}" optional="show"/>
                 <field name="product_id" optional="show" readonly="1"/>
@@ -401,16 +407,7 @@
         <field name="model">fleet.vehicle.model</field>
         <field name="inherit_id" ref="fleet.fleet_vehicle_model_view_form"/>
         <field name="arch" type="xml">
-            <xpath expr="//sheet" position="before">
-                <header>
-                    <button name="action_create_purchase_order"
-                            string="Create Purchase Order"
-                            type="object"
-                            class="btn-primary"
-                            groups="automobile_sales.group_automobile_inventory_manager,purchase.group_purchase_user,automobile_sales.group_automobile_admin,base.group_system"
-                            invisible="not parent_model"/>
-                </header>
-            </xpath>
+
             <!-- Show Vehicles Kanban smart button on both Parent and Child Models -->
             <xpath expr="//div[@name='button_box']/button[@name='action_model_vehicle']" position="replace">
                 <button name="action_model_vehicle"
@@ -459,7 +456,7 @@
                 </button>
             </xpath>
 
-            <!-- Lock Manufacturer and Vehicle Type when Parent Model is selected -->
+            <!-- Lock Manufacturer, Vehicle Type, and Category when Parent Model is selected -->
             <xpath expr="//field[@name='brand_id']" position="attributes">
                 <attribute name="readonly">parent_model</attribute>
                 <attribute name="force_save">1</attribute>
@@ -478,6 +475,9 @@
             </xpath>
             <xpath expr="//field[@name='category_id']" position="attributes">
                 <attribute name="domain">[('vehicle_type_ids', 'in', [vehicle_type_model_id])]</attribute>
+                <attribute name="readonly">parent_model</attribute>
+                <attribute name="required">1</attribute>
+                <attribute name="force_save">1</attribute>
             </xpath>
 
             <!-- Parent Model selector: empty = Parent Model, filled = Child Model -->
@@ -497,11 +497,9 @@
                 <field name="base_list_price"
                        widget="monetary"
                        options="{'currency_field': 'currency_id'}"
-                       invisible="not parent_model"/>
-                <field name="qty_available"
-                       string="Quantity On Hand"
-                       readonly="1"
-                       invisible="not parent_model"/>
+                       invisible="not parent_model"
+                       required="parent_model"/>
+
             </xpath>
 
             <!-- Hide entire notebook (all pages) when parent_model is empty -->
@@ -511,14 +509,28 @@
             <xpath expr="//page[@name='information']//field[@name='default_fuel_type']" position="attributes">
                 <attribute name="required">parent_model</attribute>
             </xpath>
+            <xpath expr="//page[@name='information']//group[field[@name='seats']]/field[@name='model_year']" position="attributes">
+                <attribute name="required">parent_model and vehicle_type == 'car'</attribute>
+            </xpath>
+            <xpath expr="//page[@name='information']//group[@id='vehicle_information']/field[@name='model_year']" position="attributes">
+                <attribute name="required">parent_model and vehicle_type == 'bike'</attribute>
+            </xpath>
+            <xpath expr="//page[@name='information']//field[@name='seats']" position="attributes">
+                <attribute name="readonly">1</attribute>
+                <attribute name="force_save">1</attribute>
+            </xpath>
+            <xpath expr="//page[@name='information']//field[@name='doors']" position="attributes">
+                <attribute name="readonly">1</attribute>
+                <attribute name="force_save">1</attribute>
+            </xpath>
 
             <!-- Mirror all Model page specifications on fleet.vehicle.model -->
             <xpath expr="//page[@name='information']//field[@name='doors']" position="after">
-                <field name="color"/>
+                <field name="color" required="parent_model and vehicle_type == 'car'"/>
                 <field name="trailer_hook"/>
             </xpath>
             <xpath expr="//page[@name='information']//field[@name='electric_assistance']" position="before">
-                <field name="color"/>
+                <field name="color" required="parent_model and vehicle_type == 'bike'"/>
                 <field name="frame_type"/>
                 <label for="frame_size"/>
                 <div class="o_row">
@@ -527,16 +539,21 @@
                 </div>
             </xpath>
             <xpath expr="//group[@name='group_engine']//field[@name='default_fuel_type']" position="after">
-                <label for="fuel_capacity"/>
-                <div class="o_row">
+                <label for="fuel_capacity" invisible="default_fuel_type == 'electric'"/>
+                <div class="o_row" invisible="default_fuel_type == 'electric'">
                     <field name="fuel_capacity"/>
                     <span>L</span>
+                </div>
+                <label for="battery_capacity" invisible="default_fuel_type != 'electric'"/>
+                <div class="o_row" invisible="default_fuel_type != 'electric'">
+                    <field name="battery_capacity"/>
+                    <span>kWh</span>
                 </div>
             </xpath>
             <xpath expr="//page[@name='information']/group" position="inside">
                 <group string="Model" name="group_model_other" invisible="vehicle_type != 'other'">
-                    <field name="model_year"/>
-                    <field name="color"/>
+                    <field name="model_year" required="parent_model and vehicle_type == 'other'"/>
+                    <field name="color" required="parent_model and vehicle_type == 'other'"/>
                 </group>
                 <group string="Features &amp; Airbags" name="group_safety_features">
                     <field name="has_airbags" widget="boolean_toggle" invisible="not supports_airbags"/>
@@ -574,19 +591,25 @@
                 </page>
             </xpath>
             <xpath expr="//page[@name='vendors']" position="replace">
-                <page string="Vendors" name="vendors">
+                <page string="Vendors" name="vendors" invisible="not parent_model">
                     <field name="vendors" invisible="1"/>
-                    <field name="vendor_line_ids" nolabel="1">
+                    <div class="alert alert-info mb-2" role="alert" invisible="product_id">
+                        Save this Child Vehicle Model first to configure Vendors and Purchase Prices.
+                    </div>
+                    <field name="seller_ids"
+                           nolabel="1"
+                           invisible="not product_id"
+                           context="{'default_product_id': product_id, 'fleet_model_id': id}">
                         <list editable="bottom">
                             <field name="sequence" widget="handle"/>
-                            <field name="partner_id" options="{'no_quick_create': True}"/>
-                            <field name="cost_price" widget="monetary" options="{'currency_field': 'currency_id'}"/>
+                            <field name="partner_id" domain="[('is_company', '=', True)]" options="{'no_quick_create': True}"/>
+                            <field name="price" string="Purchase Price" widget="monetary" options="{'currency_field': 'currency_id'}"/>
                             <field name="currency_id" optional="show"/>
                             <field name="min_qty" optional="show"/>
                             <field name="delay" optional="show"/>
                             <field name="company_id" groups="base.group_multi_company" optional="hide"/>
                             <button name="action_create_purchase_order"
-                                    string="Create PO"
+                                    string="Create Purchase Order"
                                     type="object"
                                     class="btn-link"
                                     icon="fa-shopping-cart"
@@ -752,11 +775,22 @@
         </field>
     </record>
 
+    <record id="fleet_vehicle_model_view_kanban_automobile" model="ir.ui.view">
+        <field name="name">fleet.vehicle.model.kanban.inherit.automobile.sales</field>
+        <field name="model">fleet.vehicle.model</field>
+        <field name="inherit_id" ref="fleet.fleet_vehicle_model_view_kanban"/>
+        <field name="arch" type="xml">
+            <xpath expr="//kanban" position="attributes">
+                <attribute name="records_draggable">0</attribute>
+            </xpath>
+        </field>
+    </record>
+
     <record id="automobile_vehicle_type_view_kanban" model="ir.ui.view">
         <field name="name">fleet.vehicle.type.kanban</field>
         <field name="model">fleet.vehicle.type</field>
         <field name="arch" type="xml">
-            <kanban sample="1">
+            <kanban records_draggable="0" sample="1">
                 <templates>
                     <t t-name="card">
                         <field name="name" class="fw-bold"/>
@@ -822,7 +856,7 @@
         <field name="name">automobile.safety.feature.kanban</field>
         <field name="model">automobile.safety.feature</field>
         <field name="arch" type="xml">
-            <kanban sample="1">
+            <kanban records_draggable="0" sample="1">
                 <templates>
                     <t t-name="card">
                         <field name="name" class="fw-bold"/>
@@ -887,7 +921,7 @@
         <field name="name">automobile.airbag.type.kanban</field>
         <field name="model">automobile.airbag.type</field>
         <field name="arch" type="xml">
-            <kanban sample="1">
+            <kanban records_draggable="0" sample="1">
                 <templates>
                     <t t-name="card">
                         <field name="name" class="fw-bold"/>

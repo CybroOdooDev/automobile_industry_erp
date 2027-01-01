@@ -62,7 +62,10 @@
                 </button>
             </xpath>
 
-            <!-- Lock editable fields once saved in Won stage (stage_id statusbar remains changeable) -->
+            <!-- Lock stage_id statusbar and editable fields once saved in Won stage -->
+            <xpath expr="//header/field[@name='stage_id']" position="attributes">
+                <attribute name="readonly">won_status in ('won', 'lost') or not active</attribute>
+            </xpath>
             <xpath expr="//div[hasclass('oe_title')]//field[@name='name']" position="attributes">
                 <attribute name="readonly">is_won_locked</attribute>
             </xpath>
@@ -190,6 +193,28 @@
                         </group>
                     </group>
                 </page>
+            </xpath>
+        </field>
+    </record>
+
+    <record id="crm_case_kanban_view_leads_automobile" model="ir.ui.view">
+        <field name="name">crm.lead.kanban.lead.inherit.automobile.sales</field>
+        <field name="model">crm.lead</field>
+        <field name="inherit_id" ref="crm.crm_case_kanban_view_leads"/>
+        <field name="arch" type="xml">
+            <xpath expr="//kanban" position="attributes">
+                <attribute name="records_draggable">0</attribute>
+            </xpath>
+        </field>
+    </record>
+
+    <record id="view_crm_lead_kanban_automobile" model="ir.ui.view">
+        <field name="name">crm.lead.kanban.inherit.automobile.sales</field>
+        <field name="model">crm.lead</field>
+        <field name="inherit_id" ref="crm.view_crm_lead_kanban"/>
+        <field name="arch" type="xml">
+            <xpath expr="//kanban" position="attributes">
+                <attribute name="records_draggable">0</attribute>
             </xpath>
         </field>
     </record>

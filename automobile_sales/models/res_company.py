@@ -2,7 +2,8 @@
 
 import re
 
-from odoo import fields, models
+from odoo import api, fields, models, _
+from odoo.exceptions import ValidationError
 from odoo.tools import formataddr
 
 SERVICE_PRODUCT_DEFS = {
@@ -42,10 +43,16 @@ class ResCompany(models.Model):
     )
     automobile_rto_charge_product_id = fields.Many2one(
         'product.product',
-        string='RTO Registration Fee Product',
+        string='RTO Registration Service Product',
         domain="[('type', '=', 'service')]",
         default=lambda self: self.env.ref('automobile_sales.prod_service_rto_fee', raise_if_not_found=False),
         help='Default service product used for the RTO Registration Fee line on automobile Quotations.',
+    )
+    automobile_rto_registration_fee = fields.Monetary(
+        string='Default RTO Registration Fee',
+        currency_field='currency_id',
+        default=12000.0,
+        help='Default RTO registration fee applied automatically on automobile Quotations and RTO Registrations.',
     )
     automobile_fancy_number_product_id = fields.Many2one(
         'product.product',
@@ -84,8 +91,15 @@ class ResCompany(models.Model):
         'product.product',
         string='HSRP License Plate Product',
         domain="[('purchase_ok', '=', True)]",
+        default=lambda self: self.env.ref('automobile_sales.prod_hsrp_license_plate', raise_if_not_found=False),
         help='Default purchase product used on automatically created HSRP Purchase Orders.',
     )
+
+    @api.constrains('automobile_rto_registration_fee')
+    def _check_automobile_rto_registration_fee(self):
+        for company in self:
+            if company.automobile_rto_registration_fee < 0:
+                raise ValidationError(_('Default RTO Registration Fee cannot be negative.'))
 
     def _get_automobile_service_product(self, key, create_if_missing=True):
         """Return default statutory/trade-in service product without requiring Settings config."""
@@ -117,13 +131,15 @@ class ResCompany(models.Model):
         self.ensure_one()
         if self.automobile_hsrp_product_id:
             return self.automobile_hsrp_product_id
-        Product = self.env['product.product'].sudo()
-        product = Product.search([
-            '|', ('default_code', '=', 'AUTO-HSRP-PLATE'),
-            ('name', '=', 'HSRP License Plate Set'),
-        ], limit=1)
+        product = self.env.ref('automobile_sales.prod_hsrp_license_plate', raise_if_not_found=False)
         if not product:
-            product = Product.create({
+            Product = self.env['product.product'].sudo()
+            product = Product.search([
+                '|', ('default_code', '=', 'AUTO-HSRP-PLATE'),
+                ('name', '=', 'HSRP License Plate Set'),
+            ], limit=1)
+        if not product:
+            product = self.env['product.product'].sudo().create({
                 'name': 'HSRP License Plate Set',
                 'default_code': 'AUTO-HSRP-PLATE',
                 'type': 'consu',

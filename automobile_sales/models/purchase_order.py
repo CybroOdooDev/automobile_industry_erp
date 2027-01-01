@@ -51,26 +51,26 @@ class PurchaseOrder(models.Model):
         compute_sudo=True,
     )
 
-    @api.depends('automobile_fleet_model_id', 'automobile_fleet_model_id.vendor_line_ids.partner_id', 'automobile_fleet_model_id.vendors')
+    @api.depends('automobile_fleet_model_id', 'automobile_fleet_model_id.seller_ids.partner_id', 'automobile_fleet_model_id.vendors')
     def _compute_automobile_allowed_vendor_ids(self):
         for po in self:
             model = po.sudo().automobile_fleet_model_id
             if model:
-                po.automobile_allowed_vendor_ids = model.vendor_line_ids.mapped('partner_id') | model.vendors
+                po.automobile_allowed_vendor_ids = model.seller_ids.mapped('partner_id') | model.vendors
             else:
                 po.automobile_allowed_vendor_ids = self.env['res.partner']
 
     @api.onchange('partner_id')
     def _onchange_partner_id_automobile_model_price(self):
-        """Sync unit price from Child Model vendor line when switching between Child Model vendors."""
+        """Sync unit price from Child Model product.supplierinfo when switching between Child Model vendors."""
         for po in self:
             model = po.sudo().automobile_fleet_model_id
             if not model or not po.partner_id:
                 continue
-            vline = model.vendor_line_ids.filtered(lambda v: v.partner_id == po.partner_id)[:1]
-            if vline and vline.cost_price > 0:
+            sinfo = model.seller_ids.filtered(lambda s: s.partner_id == po.partner_id)[:1]
+            if sinfo and sinfo.price > 0:
                 for line in po.order_line.filtered(lambda l: not l.display_type and l.product_id.is_vehicle):
-                    line.price_unit = vline.cost_price
+                    line.price_unit = sinfo.price
 
     @api.constrains('automobile_fleet_model_id', 'partner_id')
     def _check_automobile_model_vendor(self):

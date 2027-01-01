@@ -14,15 +14,6 @@ _WON_LEAD_ALLOWED_WRITE_FIELDS = frozenset({
     'test_drive_ids',
 })
 
-_WON_LEAD_STAGE_CHANGE_FIELDS = frozenset({
-    'stage_id',
-    'probability',
-    'automated_probability',
-    'date_last_stage_update',
-    'date_closed',
-    'active',
-})
-
 
 class CrmLead(models.Model):
     """Automobile dealership extensions for crm.lead."""
@@ -158,6 +149,16 @@ class CrmLead(models.Model):
         self._check_vehicle_required_before_won()
         return super().action_set_won()
 
+    def action_set_lost(self, **additional_values):
+        """Prevent Won opportunities from being marked as Lost."""
+        if not self.env.su and not self.env.context.get('skip_won_lock'):
+            won_leads = self.filtered(lambda l: l.won_status == 'won' or (l.stage_id and l.stage_id.is_won))
+            if won_leads:
+                raise UserError(_(
+                    'Won opportunities cannot be moved back to another stage or marked as Lost.'
+                ))
+        return super().action_set_lost(**additional_values)
+
     def _compute_test_drive_count(self):
         """Compute test drive count."""
         for lead in self:
@@ -286,12 +287,16 @@ class CrmLead(models.Model):
     def write(self, vals):
         """Update records while enforcing dealership workflow locks and syncs."""
         if not self.env.su and not self.env.context.get('skip_won_lock'):
-            allowed_fields = _WON_LEAD_ALLOWED_WRITE_FIELDS
-            if 'stage_id' in vals:
-                allowed_fields = allowed_fields | _WON_LEAD_STAGE_CHANGE_FIELDS
-            if set(vals) - allowed_fields:
-                won_leads = self.filtered(lambda l: l.won_status == 'won')
-                if won_leads:
+            won_leads = self.filtered(lambda l: l.won_status == 'won' or (l.stage_id and l.stage_id.is_won))
+            if won_leads:
+                if 'stage_id' in vals and any(l.stage_id.id != vals['stage_id'] for l in won_leads):
+                    raise UserError(_(
+                        'Won opportunities cannot be moved back to another stage.'
+                    ))
+                checked_fields = set(vals) - _WON_LEAD_ALLOWED_WRITE_FIELDS
+                if 'stage_id' in checked_fields and all(l.stage_id.id == vals['stage_id'] for l in won_leads):
+                    checked_fields.discard('stage_id')
+                if checked_fields:
                     raise UserError(_(
                         'Won inquiries are read-only and cannot be modified. Please manage further updates on the linked Job Card.'
                     ))

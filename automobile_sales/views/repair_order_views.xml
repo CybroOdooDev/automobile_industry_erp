@@ -57,6 +57,7 @@
             </xpath>
             <xpath expr="//field[@name='user_id']" position="attributes">
                 <attribute name="string">Assigned Service Employee</attribute>
+                <attribute name="domain"/>
                 <attribute name="readonly">not is_service_manager or state in ('done', 'cancel')</attribute>
                 <attribute name="options">{'no_create': True, 'no_create_edit': True}</attribute>
             </xpath>
@@ -141,6 +142,17 @@
                         domain="[('automobile_pdi_id', '!=', False)]"/>
                 <filter string="HSRP Plate Fitment" name="filter_automobile_hsrp"
                         domain="[('automobile_license_plate_id', '!=', False)]"/>
+            </xpath>
+        </field>
+    </record>
+
+    <record id="view_repair_kanban_automobile" model="ir.ui.view">
+        <field name="name">repair.order.kanban.inherit.automobile.sales</field>
+        <field name="model">repair.order</field>
+        <field name="inherit_id" ref="repair.view_repair_kanban"/>
+        <field name="arch" type="xml">
+            <xpath expr="//kanban" position="attributes">
+                <attribute name="records_draggable">0</attribute>
             </xpath>
         </field>
     </record>

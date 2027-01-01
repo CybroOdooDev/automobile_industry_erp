@@ -282,6 +282,13 @@ export class AutomobileDashboard extends Component {
             { value: "this_year", label: _t("This year") },
             { value: "all", label: _t("All time") },
         ];
+        this.serviceJobTypeOptions = [
+            { value: "", label: _t("All") },
+            { value: "customisation", label: _t("Vehicle Customisation") },
+            { value: "pdi", label: _t("Failed PDI Repair") },
+            { value: "hsrp", label: _t("HSRP Plate Fitment") },
+            { value: "general", label: _t("General Service") },
+        ];
         this.state = proxy({
             loading: true,
             filters: {
@@ -290,6 +297,8 @@ export class AutomobileDashboard extends Component {
                 category_id: "",
                 vehicle_model_id: "",
                 vehicle_variant_id: "",
+                service_employee_id: "",
+                service_job_type: "",
             },
             data: {
                 role: { readiness_columns: {} },
@@ -298,10 +307,12 @@ export class AutomobileDashboard extends Component {
                     categories: [],
                     fleet_models: [],
                     vehicle_variants: [],
+                    service_employees: [],
                 },
                 kpis: [],
                 charts: {},
                 delivery_readiness: [],
+                service_repairs: [],
                 action_queue: [],
             },
         });
@@ -310,6 +321,16 @@ export class AutomobileDashboard extends Component {
 
     get readinessCols() {
         return (this.state.data.role && this.state.data.role.readiness_columns) || {};
+    }
+
+    get dashboardTitle() {
+        const role = this.state.data.role || {};
+        if (role.service_only) {
+            return role.service_emp_restricted
+                ? _t("My Service Dashboard")
+                : _t("Service Workshop Dashboard");
+        }
+        return _t("Dealership Overview");
     }
 
     async loadData() {
@@ -364,6 +385,19 @@ export class AutomobileDashboard extends Component {
             type: "ir.actions.act_window",
             res_model: "sale.order",
             res_id: orderId,
+            views: [[false, "form"]],
+            target: "current",
+        });
+    }
+
+    openRepairForm(repairId) {
+        if (!repairId) {
+            return;
+        }
+        this.action.doAction({
+            type: "ir.actions.act_window",
+            res_model: "repair.order",
+            res_id: repairId,
             views: [[false, "form"]],
             target: "current",
         });

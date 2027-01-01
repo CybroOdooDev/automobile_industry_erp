@@ -4,7 +4,7 @@
         <!-- Demo Quotation from Rahul's Job Card -->
         <function model="automobile.job.card" name="action_create_quotation" eval="[[ref('demo_jc_rahul')]]"/>
 
-        <!-- Demo Confirmed Sales Order (auto-generates PDI, Insurance Policy, RTO & Delivery Order) -->
+        <!-- Demo Confirmed Sales Order (auto-generates Vehicle Allotment for Inventory Manager) -->
         <record id="demo_so_confirmed" model="sale.order">
             <field name="partner_id" ref="demo_customer_arjun"/>
             <field name="job_card_id" ref="demo_jc_confirmed"/>

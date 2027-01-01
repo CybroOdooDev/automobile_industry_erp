@@ -106,6 +106,10 @@
                     Waiting for on-hand vehicle stock on this Delivery Order before <strong>PDI Inspection</strong> and <strong>RTO Registration</strong> actions can proceed.
                 </div>
                 <div class="alert alert-danger mb-2" role="alert"
+                     invisible="not is_vendor_vehicle_return or can_see_validate_button or state in ('done', 'cancel')">
+                    Only an <strong>Inventory Manager</strong> or <strong>Dealership Administrator</strong> can validate this Vendor Return transfer.
+                </div>
+                <div class="alert alert-danger mb-2" role="alert"
                      invisible="not is_automobile_delivery or can_process_delivery or state in ('done', 'cancel')">
                     Only an <strong>Administrator</strong>, <strong>Sales Manager</strong>, or the <strong>Responsible Person</strong> for this Sales Order can validate vehicle delivery.
                 </div>
@@ -238,6 +242,7 @@
                        string="Engine No."
                        optional="show"
                        readonly="bool(lot_id) or not is_serial_engine_tracked"/>
+
             </xpath>
         </field>
     </record>
@@ -260,6 +265,15 @@
                        string="Engine No."
                        optional="show"
                        readonly="bool(lot_id) or not is_serial_engine_tracked"/>
+                <field name="fleet_vehicle_id"
+                       string="Fleet Vehicle"
+                       readonly="1"
+                       optional="show"/>
+                <field name="fleet_vehicle_state_id"
+                       string="Vehicle Stage"
+                       widget="badge"
+                       readonly="1"
+                       optional="show"/>
             </xpath>
         </field>
     </record>
@@ -272,6 +286,7 @@
             <xpath expr="//field[@name='lot_id']" position="after">
                 <field name="chassis_number" string="Chassis No." optional="show"/>
                 <field name="engine_number" string="Engine No." optional="show"/>
+                <field name="fleet_vehicle_id" string="Fleet Vehicle" readonly="1" optional="show"/>
             </xpath>
         </field>
     </record>
@@ -285,6 +300,8 @@
                 <field name="is_serial_engine_tracked" invisible="1"/>
                 <field name="chassis_number" invisible="not is_serial_engine_tracked"/>
                 <field name="engine_number" invisible="not is_serial_engine_tracked"/>
+                <field name="fleet_vehicle_id" readonly="1" invisible="not fleet_vehicle_id"/>
+                <field name="fleet_vehicle_state_id" widget="badge" readonly="1" invisible="not fleet_vehicle_id"/>
             </xpath>
         </field>
     </record>
@@ -297,6 +314,17 @@
             <xpath expr="//field[@name='lot_id']" position="after">
                 <field name="chassis_number"/>
                 <field name="engine_number"/>
+            </xpath>
+        </field>
+    </record>
+
+    <record id="stock_picking_kanban_automobile" model="ir.ui.view">
+        <field name="name">stock.picking.kanban.inherit.automobile.sales</field>
+        <field name="model">stock.picking</field>
+        <field name="inherit_id" ref="stock.stock_picking_kanban"/>
+        <field name="arch" type="xml">
+            <xpath expr="//kanban" position="attributes">
+                <attribute name="records_draggable">0</attribute>
             </xpath>
         </field>
     </record>

@@ -70,10 +70,6 @@ class AccountMove(models.Model):
         if orders:
             orders.sudo()._sync_automobile_delivery_readiness()
 
-    def _trigger_automobile_rto_after_payment(self):
-        """Backward-compatible alias for _trigger_automobile_delivery_ready_after_payment."""
-        return self._trigger_automobile_delivery_ready_after_payment()
-
 
 class AccountMoveLine(models.Model):
     _inherit = 'account.move.line'

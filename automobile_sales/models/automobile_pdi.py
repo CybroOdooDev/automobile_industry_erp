@@ -1033,32 +1033,6 @@ class AutomobilePdi(models.Model):
                     rec.partner_id.email,
                 ))
 
-    def _ensure_rto_record(self):
-        """Ensure rto record exists and is synchronized."""
-        Rto = self.env['automobile.rto.registration'].sudo()
-        for rec in self:
-            order = rec.sale_order_id
-            if not order:
-                continue
-            if order.rto_id:
-                if not order.rto_id.rto_ready_email_sent and rec.is_delivery_vehicle_in_stock:
-                    order.rto_id.sudo()._send_customer_rto_ready_email()
-                continue
-            vehicle = order.sudo()._assign_or_create_fleet_unit()
-            rto = Rto.create(order.sudo()._prepare_rto_vals(vehicle=vehicle))
-            order.sudo().write({'rto_id': rto.id})
-            order.sudo().message_post(body=_(
-                'PDI Checklist (%s) passed.  RTO Registration (%s) created.',
-                rec.name,
-                rto.name,
-            ))
-            if rec.picking_id:
-                rec.picking_id.sudo().message_post(body=_(
-                    'PDI Checklist (%s) passed. RTO Registration (%s) created.',
-                    rec.name,
-                    rto.name,
-                ))
-
     def _finalize_pass_pdi(self, override_reason=False):
         """Internal helper to finalize pass pdi."""
         now = fields.Datetime.now()
@@ -1086,10 +1060,16 @@ class AutomobilePdi(models.Model):
             rec._send_customer_pdi_result_email()
             rec._send_salesperson_pdi_passed_email()
             if rec.sale_order_id:
-                rec.sale_order_id.sudo()._ensure_insurance_policy_request()
+                passed_vehicle = rec.fleet_vehicle_id or rec.sale_order_id.fleet_vehicle_id
+                rec.sale_order_id.sudo()._ensure_post_pdi_passed_records(
+                    pdi=rec,
+                    vehicle=passed_vehicle,
+                    picking=rec.picking_id,
+                )
                 rec.sale_order_id.sudo().message_post(body=_(
-                    'PDI Checklist (%s) marked PASSED.',
+                    'PDI Checklist (%s) marked PASSED for Fleet Vehicle %s.',
                     rec.name,
+                    passed_vehicle.display_name if passed_vehicle else '-',
                 ))
                 rec.sale_order_id.sudo()._sync_automobile_delivery_readiness()
 
@@ -1126,6 +1106,52 @@ class AutomobilePdi(models.Model):
                 lambda a: a.state in ('pending', 'waiting_stock')
             )[:1]
         return allotment
+
+    def _send_inventory_manager_vendor_return_email(self, return_picking=False):
+        """Send email notification to Inventory Manager(s) when a Failed PDI Vendor Return transfer is ready to process."""
+        template = self.env.ref(
+            'automobile_sales.mail_template_pdi_vendor_return_inventory_manager',
+            raise_if_not_found=False,
+        )
+        Allotment = self.env['automobile.vehicle.allotment'].sudo()
+        for rec in self:
+            picking = return_picking or rec.return_picking_id
+            inv_managers = Allotment._get_inventory_managers()
+            emailed_names = []
+            sent_emails = set()
+            for inv_user in inv_managers:
+                partner = inv_user.partner_id
+                target_email = (partner.email or inv_user.email or '').strip()
+                if not target_email or target_email.casefold() in sent_emails:
+                    continue
+                if template:
+                    ctx = {
+                        'pdi_recipient_name': inv_user.name,
+                        'return_picking_id': picking.id if picking else False,
+                        'return_picking_name': picking.name if picking else '',
+                        'return_vendor_name': picking.partner_id.display_name if picking and picking.partner_id else '',
+                    }
+                    rec.company_id._send_automobile_mail(
+                        template.with_context(**ctx),
+                        rec.id,
+                        recipient_partner=partner if partner.email else None,
+                        email_to=None if partner.email else target_email,
+                        sender_user=self.env.user,
+                        force_send=False,
+                    )
+                    sent_emails.add(target_email.casefold())
+                    emailed_names.append(inv_user.name)
+            if emailed_names:
+                msg = _(
+                    'Vendor Return (%s) action notification email sent to Inventory Manager (%s).',
+                    picking.name if picking else '-',
+                    ', '.join(emailed_names),
+                )
+                rec.sudo().message_post(body=msg)
+                if picking:
+                    picking.sudo().message_post(body=msg)
+                if rec.sale_order_id:
+                    rec.sale_order_id.sudo().message_post(body=msg)
 
     def _notify_vendor_return_completed(self, return_picking=False, returned_vehicles=False):
         """Notify Salesperson, Sales Manager(s), and Inventory Manager(s) when a failed PDI vehicle is returned."""
@@ -1348,16 +1374,18 @@ class AutomobilePdi(models.Model):
         re_pdi_user=False,
         re_pdi_deadline=False,
         auto_assign=False,
+        picking=False,
     ):
         """Internal helper to create followup pdi."""
         self.ensure_one()
         order = self.sale_order_id
         vehicle = order.sudo()._assign_or_create_fleet_unit() if order else self.fleet_vehicle_id
+        target_picking = picking or self.picking_id
         prev_chain_ids = (self.sudo().previous_pdi_ids | self).ids
         create_ctx = {'skip_inspector_new_notify': True} if auto_assign else {}
         new_pdi = self.env['automobile.pdi'].sudo().with_context(**create_ctx).create({
             'sale_order_id': order.id if order else False,
-            'picking_id': self.picking_id.id if self.picking_id else False,
+            'picking_id': target_picking.id if target_picking else False,
             'company_id': (order.company_id if order else self.company_id).id,
             'partner_id': (order.partner_id if order else self.partner_id).id or False,
             'fleet_model_id': (order.fleet_model_id if order else self.fleet_model_id).id or False,
@@ -1493,19 +1521,13 @@ class AutomobilePdi(models.Model):
             or (so_picking.move_ids[:1].product_id if so_picking else False)
         )
 
-        if so_picking and so_picking.state in ('confirmed', 'waiting', 'partially_available', 'assigned'):
-            so_picking.sudo().do_unreserve()
+        if so_picking and so_picking.state in ('draft', 'confirmed', 'waiting', 'partially_available', 'assigned'):
+            Picking._force_unreserve_moves(so_picking.move_ids)
             if so_picking.fleet_vehicle_id == failed_vehicle:
                 so_picking.sudo().write({'fleet_vehicle_id': False})
         if target_lot:
-            # Release target_lot from any other open non-done stock move so this exact vehicle can be reserved on the return
-            holding_lines = self.env['stock.move.line'].sudo().search([
-                ('lot_id', '=', target_lot.id),
-                ('state', 'not in', ('done', 'cancel')),
-            ])
-            if holding_lines:
-                holding_lines.mapped('move_id').sudo()._do_unreserve()
-            Picking._reconcile_lot_quant_reservations(
+            # Release target_lot from any open non-done stock move (including picked=True lines) so this exact vehicle can be reserved on the return
+            Picking._release_lot_reservations(
                 product or target_lot.product_id,
                 target_lot,
                 company_id=self.company_id.id if self.company_id else False,
@@ -1513,10 +1535,19 @@ class AutomobilePdi(models.Model):
         if self.sale_order_id and self.sale_order_id.fleet_vehicle_id == failed_vehicle:
             self.sale_order_id.sudo().write({'fleet_vehicle_id': False})
         if failed_vehicle and failed_vehicle.sale_order_id == self.sale_order_id:
-            failed_vehicle.sudo().with_context(skip_fleet_product_sync=True).write({
+            fv_clear_vals = {
                 'sale_order_id': False,
                 'customer_id': False,
-            })
+            }
+            if self.sale_order_id and failed_vehicle.rto_id and failed_vehicle.rto_id == self.sale_order_id.rto_id:
+                fv_clear_vals['rto_id'] = False
+            if (
+                self.sale_order_id
+                and failed_vehicle.insurance_policy_id
+                and failed_vehicle.insurance_policy_id == self.sale_order_id.insurance_policy_id
+            ):
+                fv_clear_vals['insurance_policy_id'] = False
+            failed_vehicle.sudo().with_context(skip_fleet_product_sync=True).write(fv_clear_vals)
 
         return_picking = False
         if source_picking and source_picking.exists():
@@ -1530,7 +1561,7 @@ class AutomobilePdi(models.Model):
                 other_moves.unlink()
             ret_move = veh_moves[:1]
             if ret_move:
-                ret_move.sudo()._do_unreserve()
+                Picking._force_unreserve_moves(ret_move)
                 ret_move.write({'product_uom_qty': 1.0})
                 return_picking.write({
                     'partner_id': vendor.id if vendor else return_picking.partner_id.id,
@@ -1757,6 +1788,8 @@ class AutomobilePdi(models.Model):
                     po.name,
                     allotment.name if allotment else '-',
                 ))
+            if return_picking:
+                self.sudo()._send_inventory_manager_vendor_return_email(return_picking=return_picking)
         elif disposition == 're_pdi':
             self.with_context(skip_state_lock=True).write(vals)
             new_pdi = self._create_followup_pdi(
@@ -1822,19 +1855,17 @@ class AutomobilePdi(models.Model):
         }
 
     def action_create_vendor_return(self):
-        """Create a new Vendor Return transfer when a failed PDI has no ongoing or completed return."""
+        """Create a new Vendor Return transfer when a failed PDI has no ongoing or completed return (Inventory Manager only)."""
         self.ensure_one()
         user = self.env.user
         if not (
             self.env.su
-            or user.has_group('automobile_sales.group_quality_inspector')
             or user.has_group('automobile_sales.group_automobile_inventory_manager')
-            or user.has_group('stock.group_stock_user')
             or user.has_group('automobile_sales.group_automobile_admin')
             or user.has_group('base.group_system')
         ):
             raise AccessError(_(
-                'Only a Quality Inspector, Inventory Manager, Stock User, or Administrator can create a Vendor Return.'
+                'Only an Inventory Manager or Dealership Administrator can create a Vendor Return.'
             ))
         if self.state != 'failed' or self.failure_disposition != 'vendor_return':
             raise UserError(_(
@@ -1887,6 +1918,7 @@ class AutomobilePdi(models.Model):
         self.sudo().message_post(body=msg)
         if self.sale_order_id:
             self.sale_order_id.sudo().message_post(body=msg)
+        self.sudo()._send_inventory_manager_vendor_return_email(return_picking=return_picking)
         return {
             'name': _('Vendor Return Transfer'),
             'type': 'ir.actions.act_window',

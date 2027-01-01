@@ -56,6 +56,7 @@ class TestAutomobileDealershipWorkflow(TransactionCase):
             'vehicle_type': 'car',
             'default_fuel_type': 'gasoline',
             'transmission': 'automatic',
+            'base_list_price': 1450000.0,
         })
         cls.demo_car = cls.env['fleet.vehicle'].create({
             'model_id': cls.model_city.id,
@@ -560,6 +561,7 @@ class TestAutomobileDealershipWorkflow(TransactionCase):
             'model_year': '2026',
             'default_fuel_type': 'gasoline',
             'color': 'Marsh Grey',
+            'base_list_price': 215000.0,
         })
 
         # Lead without vehicle/variant cannot be marked Won (via action_set_won or stage_id change)
@@ -1434,7 +1436,7 @@ class TestAutomobileDealershipWorkflow(TransactionCase):
         with self.assertRaises(UserError):
             lead.with_user(self.user_sales).action_sale_quotations_new()
 
-        # Marking Lead as Won locks fields but does NOT auto-create Job Card; stage & test drives remain allowed
+        # Marking Lead as Won locks fields AND stage transitions (cannot move back to any other stage)
         initial_stage = lead.stage_id
         won_stage = self.env['crm.stage'].search([('is_won', '=', True)], limit=1)
         lead.with_user(self.user_sales).action_set_won()
@@ -1442,7 +1444,7 @@ class TestAutomobileDealershipWorkflow(TransactionCase):
         self.assertTrue(lead.is_won_locked)
         self.assertFalse(lead.job_card_id)
 
-        # Won Lead fields are read-only, while test drives and stage changes remain allowed
+        # Won Lead fields are read-only, while test drives remain allowed
         with self.assertRaises(UserError):
             lead.with_user(self.user_sales).write({'customer_budget': 1700000.0})
         with self.assertRaises(UserError):
@@ -1451,16 +1453,39 @@ class TestAutomobileDealershipWorkflow(TransactionCase):
         self.assertEqual(td_action['res_model'], 'automobile.test.drive')
         self.assertEqual(td_action['context']['default_lead_id'], lead.id)
 
-        # Stage can be changed out of Won and back to Won via stage_id write (persists in Won stage)
-        lead.with_user(self.user_sales).write({'stage_id': initial_stage.id})
-        self.assertEqual(lead.stage_id, initial_stage)
-        self.assertEqual(lead.won_status, 'pending')
-        self.assertFalse(lead.is_won_locked)
-        lead.with_user(self.user_sales).write({'stage_id': won_stage.id})
+        # Won Lead cannot be moved back to any earlier/other stage or marked Lost
+        with self.assertRaises(UserError):
+            lead.with_user(self.user_sales).write({'stage_id': initial_stage.id})
+        with self.assertRaises(UserError):
+            lead.with_user(self.user_sales_mgr).write({'stage_id': initial_stage.id})
+        with self.assertRaises(UserError):
+            lead.with_user(self.user_sales).action_set_lost()
         self.assertEqual(lead.stage_id, won_stage)
         self.assertEqual(lead.won_status, 'won')
         self.assertTrue(lead.is_won_locked)
         self.assertFalse(lead.job_card_id)
+
+        # Form view locks stage_id statusbar once Won, and Kanban views disable record drag-and-drop
+        crm_form_arch = self.env['crm.lead'].get_view(view_type='form')['arch']
+        self.assertIn("won_status in ('won', 'lost')", crm_form_arch)
+        for model_name in (
+            'crm.lead',
+            'automobile.job.card',
+            'automobile.test.drive',
+            'automobile.trade.in',
+            'automobile.pdi',
+            'automobile.rto.registration',
+            'automobile.insurance.policy',
+            'automobile.fancy.number',
+            'automobile.license.plate',
+            'automobile.vehicle.allotment',
+            'fleet.vehicle',
+            'sale.order',
+            'stock.picking',
+            'repair.order',
+        ):
+            kanban_arch = self.env[model_name].get_view(view_type='kanban')['arch']
+            self.assertIn('records_draggable="0"', kanban_arch, f'{model_name} kanban should disable drag-and-drop')
 
         # Job Card is created explicitly via the Create Job Card button
         jc_action = lead.with_user(self.user_sales).action_create_job_card()
@@ -2499,6 +2524,7 @@ class TestAutomobileDealershipWorkflow(TransactionCase):
             'model_year': year_str,
             'default_fuel_type': 'gasoline',
             'color': 'Pearl White',
+            'base_list_price': 1850000.0,
             'safety_feature_ids': [Command.set([feat_car_only.id])],
         })
         # Parent model does not create a product; child CRM & product name follow Brand / Parent + Variant + Year + (Fuel Type, Color)
@@ -2531,6 +2557,7 @@ class TestAutomobileDealershipWorkflow(TransactionCase):
             'parent_model': parent_bike.id,
             'default_fuel_type': 'gasoline',
             'color': 'Matte Black',
+            'base_list_price': 220000.0,
         })
         veh_bike = self.env['fleet.vehicle'].with_user(self.user_fleet).create({
             'model_id': child_bike.id,
@@ -2564,6 +2591,7 @@ class TestAutomobileDealershipWorkflow(TransactionCase):
             'parent_model': parent_car.id,
             'default_fuel_type': 'diesel',
             'color': 'Silver',
+            'base_list_price': 1400000.0,
         })
         v_reg = self.env['fleet.vehicle'].create({'model_id': child_car.id, 'state_id': state_reg.id, 'vehicle_role': 'customer_sold'})
         v_res = self.env['fleet.vehicle'].create({'model_id': child_car_2.id, 'state_id': state_res.id, 'vehicle_role': 'showroom_stock'})
@@ -2626,6 +2654,28 @@ class TestAutomobileDealershipWorkflow(TransactionCase):
             'color': 'Blue',
             'base_list_price': 2000000.0,
         })
+        self.assertEqual(child_car.category_id, cat_sedan)
+
+        # Child model Ex-Showroom Price must be strictly greater than 0
+        with self.assertRaises(ValidationError):
+            self.env['fleet.vehicle.model'].with_user(self.user_fleet).create({
+                'name': 'Zero Price Trim',
+                'parent_model': parent_car.id,
+                'default_fuel_type': 'gasoline',
+                'base_list_price': 0.0,
+            })
+        with self.assertRaises(ValidationError):
+            child_car.with_user(self.user_fleet).write({'base_list_price': -100.0})
+
+        # Updating category on Parent Model propagates to Child Models
+        cat_suv_car = self.env['fleet.vehicle.model.category'].with_user(self.user_fleet).create({
+            'name': 'Luxury Sedan',
+            'vehicle_type_ids': [Command.set([vtype_car.id])],
+        })
+        parent_car.with_user(self.user_fleet).write({'category_id': cat_suv_car.id})
+        self.assertEqual(child_car.category_id, cat_suv_car)
+        parent_car.with_user(self.user_fleet).write({'category_id': cat_sedan.id})
+        self.assertEqual(child_car.category_id, cat_sedan)
 
         # 2. Vehicle Insurance Partner & Plans (1-yr vs 2-yr min + bike plan)
         partner_icici = self.env['res.partner'].create({'name': 'ICICI Lombard'})
@@ -4005,6 +4055,7 @@ class TestAutomobileDealershipWorkflow(TransactionCase):
             'parent_model': parent_model.id,
             'default_fuel_type': 'diesel',
             'color': 'Black',
+            'base_list_price': 4800000.0,
         })
         self.assertFalse(child_model_unlinked.product_id)
 
@@ -5424,7 +5475,7 @@ class TestAutomobileDealershipWorkflow(TransactionCase):
         self.assertEqual(veh_direct.product_id.store_by, 'serial_engine')
         self.assertEqual(veh_direct.product_id.tracking, 'serial')
 
-        # 1. Model Vendors page syncs cost_price to product.supplierinfo and model.vendors
+        # 1. Model Vendors page uses product.supplierinfo directly and syncs model.vendors
         vendor_1 = self.env['res.partner'].create({
             'name': 'Skoda Plant Distributors',
             'is_company': True,
@@ -5433,29 +5484,32 @@ class TestAutomobileDealershipWorkflow(TransactionCase):
             'name': 'Alternate Plant Supply',
             'is_company': True,
         })
-        vline_1 = self.env['fleet.vehicle.model.vendor'].create({
-            'model_id': child_m.id,
+        sinfo_1 = self.env['product.supplierinfo'].create({
+            'product_tmpl_id': prod.product_tmpl_id.id,
+            'product_id': prod.id,
             'partner_id': vendor_1.id,
-            'cost_price': 1520000.0,
+            'price': 1520000.0,
             'delay': 5,
         })
-        vline_2 = self.env['fleet.vehicle.model.vendor'].create({
-            'model_id': child_m.id,
+        sinfo_2 = self.env['product.supplierinfo'].create({
+            'product_tmpl_id': prod.product_tmpl_id.id,
+            'product_id': prod.id,
             'partner_id': vendor_2.id,
-            'cost_price': 1560000.0,
+            'price': 1560000.0,
             'delay': 7,
         })
-        self.assertEqual(vline_1.supplierinfo_id.product_tmpl_id, prod.product_tmpl_id)
-        self.assertEqual(vline_1.supplierinfo_id.price, 1520000.0)
+        self.assertIn(sinfo_1, child_m.seller_ids)
+        self.assertEqual(sinfo_1.product_tmpl_id, prod.product_tmpl_id)
+        self.assertEqual(sinfo_1.price, 1520000.0)
         self.assertIn(vendor_1, child_m.vendors)
         self.assertIn(vendor_2, child_m.vendors)
 
-        vline_1.write({'cost_price': 1545000.0})
-        self.assertEqual(vline_1.supplierinfo_id.price, 1545000.0)
+        sinfo_1.write({'price': 1545000.0})
+        self.assertEqual(child_m.seller_ids.filtered(lambda s: s == sinfo_1).price, 1545000.0)
 
-        # Removing vendor line unlinks synced supplierinfo & removes vendor
-        sup_2_id = vline_2.supplierinfo_id.id
-        vline_2.unlink()
+        # Removing supplierinfo line removes vendor from model.vendors
+        sup_2_id = sinfo_2.id
+        sinfo_2.unlink()
         self.assertFalse(self.env['product.supplierinfo'].sudo().browse(sup_2_id).exists())
         self.assertNotIn(vendor_2, child_m.vendors)
 
@@ -5558,10 +5612,11 @@ class TestAutomobileDealershipWorkflow(TransactionCase):
         child_m.invalidate_recordset(['stock_quant_ids', 'qty_available'])
         q2 = child_m.stock_quant_ids.filtered(lambda q: q.lot_id == lot_2)[:1]
         self.assertTrue(q2)
-        self.assertFalse(q2.fleet_vehicle_id)
+        self.assertTrue(q2.fleet_vehicle_id)
+        veh_2 = q2.fleet_vehicle_id
         create_act = q2.action_create_showroom_vehicle()
         self.assertEqual(create_act['res_model'], 'fleet.vehicle')
-        veh_2 = self.env['fleet.vehicle'].browse(create_act['res_id'])
+        self.assertEqual(create_act['res_id'], veh_2.id)
         self.assertTrue(veh_2.exists())
         self.assertEqual(veh_2.lot_id, lot_2)
         self.assertEqual(veh_2.vin_sn, 'CHS-T25-002')
@@ -5572,7 +5627,7 @@ class TestAutomobileDealershipWorkflow(TransactionCase):
 
         # 4. Views contain expected Vendor, On-Hand Stock, and Engine No. elements
         model_arch = self.env['fleet.vehicle.model'].get_view(view_type='form')['arch']
-        self.assertIn('name="vendor_line_ids"', model_arch)
+        self.assertIn('name="seller_ids"', model_arch)
         self.assertIn('name="page_on_hand_stock"', model_arch)
         self.assertIn('name="stock_quant_ids"', model_arch)
         self.assertIn('name="action_create_showroom_vehicle"', model_arch)
@@ -5958,7 +6013,7 @@ class TestAutomobileTradeInPortal(HttpCase):
         plan = ins.line_ids[:1]
         brand = self.env['fleet.vehicle.model.brand'].sudo().create({'name': 'PortalInsBrand'})
         parent_m = self.env['fleet.vehicle.model'].sudo().create({'name': 'PortalCar', 'brand_id': brand.id, 'vehicle_type': 'car'})
-        child_m = self.env['fleet.vehicle.model'].sudo().create({'name': 'LX', 'brand_id': brand.id, 'parent_model': parent_m.id, 'vehicle_type': 'car'})
+        child_m = self.env['fleet.vehicle.model'].sudo().create({'name': 'LX', 'brand_id': brand.id, 'parent_model': parent_m.id, 'vehicle_type': 'car', 'base_list_price': 1000000.0})
         fleet_v = self.env['fleet.vehicle'].sudo().create({'model_id': child_m.id, 'vehicle_role': 'showroom_stock'})
         so = self.env['sale.order'].sudo().create({
             'partner_id': self.customer.id,
@@ -6063,6 +6118,7 @@ class TestAutomobileTradeInPortal(HttpCase):
             'vehicle_type': 'car',
             'default_fuel_type': 'electric',
             'color': 'Blue',
+            'base_list_price': 1500000.0,
         })
         demo_v = self.env['fleet.vehicle'].sudo().create({
             'model_id': child_m.id,

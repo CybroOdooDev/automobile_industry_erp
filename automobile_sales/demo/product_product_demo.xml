@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <odoo>
     <data noupdate="1">
-  <!-- Vehicle Accessories (Customization Products) -->
+        <!-- Demo Vehicle Accessories (Customisation Products) -->
         <record id="demo_accessory_floor_mats" model="product.product">
             <field name="name">3D All-Weather Floor Mats</field>
             <field name="default_code">ACC-MAT-3D</field>
@@ -55,7 +55,44 @@
             <field name="list_price">9500.0</field>
             <field name="standard_price">6000.0</field>
         </record>
+          <!-- Default Dealership Statutory & Registration Service Products -->
+        <record id="prod_service_rto_fee" model="product.product">
+            <field name="name">RTO Registration Service Fee</field>
+            <field name="default_code">AUTO-RTO-FEE</field>
+            <field name="type">service</field>
+            <field name="sale_ok" eval="True"/>
+            <field name="purchase_ok" eval="False"/>
+            <field name="list_price">12000.0</field>
+        </record>
 
+        <record id="prod_service_road_tax" model="product.product">
+            <field name="name">Road Tax (Statutory Service Fee)</field>
+            <field name="default_code">AUTO-ROAD-TAX</field>
+            <field name="type">service</field>
+            <field name="sale_ok" eval="True"/>
+            <field name="purchase_ok" eval="False"/>
+            <field name="list_price">0.0</field>
+        </record>
 
+        <record id="prod_service_insurance" model="product.product">
+            <field name="name">Comprehensive Vehicle Insurance</field>
+            <field name="default_code">AUTO-INSURANCE</field>
+            <field name="type">service</field>
+            <field name="sale_ok" eval="True"/>
+            <field name="purchase_ok" eval="False"/>
+            <field name="list_price">0.0</field>
+        </record>
+
+        <!-- Default License Plate (HSRP) Procurement Product -->
+        <record id="prod_hsrp_license_plate" model="product.product">
+            <field name="name">HSRP License Plate Set</field>
+            <field name="default_code">AUTO-HSRP-PLATE</field>
+            <field name="type">consu</field>
+            <field name="is_storable" eval="False"/>
+            <field name="sale_ok" eval="False"/>
+            <field name="purchase_ok" eval="True"/>
+            <field name="standard_price">1000.0</field>
+            <field name="list_price">1000.0</field>
+        </record>
     </data>
 </odoo>

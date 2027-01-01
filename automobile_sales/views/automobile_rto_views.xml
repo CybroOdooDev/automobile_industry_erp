@@ -192,12 +192,12 @@
                             <field name="is_fancy_number" widget="boolean_toggle" readonly="not is_editable"/>
                             <field name="fancy_requested_no"
                                    invisible="not is_fancy_number"
-                                   readonly="1"/>
+                                   readonly="not is_editable or fancy_status in ('allotted', 'fallback_regular')"/>
                             <field name="fancy_number_fee"
                                    widget="monetary"
                                    options="{'currency_field': 'currency_id'}"
                                    invisible="not is_fancy_number"
-                                   readonly="1"/>
+                                   readonly="not is_editable or fancy_status in ('allotted', 'fallback_regular')"/>
                             <field name="sale_order_id"
                                    readonly="not is_editable"
                                    domain="[('is_automobile_order', '=', True), ('state', '=', 'sale'), ('partner_id', '=?', partner_id), '|', ('rto_id', '=', False), ('rto_state', '=', 'cancelled')]"
@@ -384,7 +384,7 @@
                                            readonly="1"/>
                                     <field name="rc_number"
                                            readonly="not is_rc_editable"
-                                           placeholder="Auto-filled from plate number or enter RC No."/>
+                                           placeholder="Enter RC No."/>
                                     <field name="rc_issue_date" readonly="not is_rc_editable"/>
                                     <field name="rc_valid_upto" readonly="not is_rc_editable"/>
                                 </group>
@@ -485,7 +485,7 @@
         <field name="name">automobile.rto.registration.kanban</field>
         <field name="model">automobile.rto.registration</field>
         <field name="arch" type="xml">
-            <kanban default_group_by="state" sample="1">
+            <kanban default_group_by="state" records_draggable="0" sample="1">
                 <field name="currency_id"/>
                 <templates>
                     <t t-name="card">

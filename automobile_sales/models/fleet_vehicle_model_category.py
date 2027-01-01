@@ -34,3 +34,19 @@ class FleetVehicleModelCategory(models.Model):
             if category.doors < 0:
                 raise ValidationError(_('Number of Doors cannot be negative.'))
 
+    def write(self, vals):
+        """Propagate Seating Capacity and Number of Doors updates to models in this category."""
+        res = super().write(vals)
+        if {'seats', 'doors'} & set(vals):
+            Model = self.env['fleet.vehicle.model'].sudo()
+            for category in self:
+                models_rec = Model.search([('category_id', '=', category.id)])
+                if models_rec:
+                    updates = {}
+                    if 'seats' in vals:
+                        updates['seats'] = category.seats
+                    if 'doors' in vals:
+                        updates['doors'] = category.doors
+                    models_rec.with_context(skip_model_variant_sync=True).write(updates)
+        return res
+
