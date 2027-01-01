@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <data noupdate="1">
+        <record id="ir_cron_automobile_quotation_expiry" model="ir.cron">
+            <field name="name">Automobile: Check Quotation Expiry Reminders &amp; Auto-Cancel</field>
+            <field name="model_id" ref="sale.model_sale_order"/>
+            <field name="state">code</field>
+            <field name="code">model._cron_check_automobile_quotation_expiry()</field>
+            <field name="interval_number">1</field>
+            <field name="interval_type">days</field>
+            <field name="active" eval="True"/>
+        </record>
+
+        <record id="ir_cron_automobile_crm_lead_overdue_deadline" model="ir.cron">
+            <field name="name">Automobile: Notify Salesperson for Overdue CRM Leads</field>
+            <field name="model_id" ref="crm.model_crm_lead"/>
+            <field name="state">code</field>
+            <field name="code">model._cron_notify_overdue_deadline_leads()</field>
+            <field name="interval_number">1</field>
+            <field name="interval_type">days</field>
+            <field name="active" eval="True"/>
+        </record>
+
+        <record id="ir_cron_automobile_trade_in_inspection_deadline" model="ir.cron">
+            <field name="name">Automobile: Check Overdue Trade-In Inspection Deadlines</field>
+            <field name="model_id" ref="automobile_sales.model_automobile_trade_in"/>
+            <field name="state">code</field>
+            <field name="code">model._cron_check_trade_in_inspection_deadlines()</field>
+            <field name="interval_number">1</field>
+            <field name="interval_type">hours</field>
+            <field name="active" eval="True"/>
+        </record>
+    </data>
+</odoo>

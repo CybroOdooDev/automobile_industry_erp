@@ -342,6 +342,16 @@
                           action="crm.crm_stage_action"
                           groups="automobile_sales.group_automobile_sales_manager,automobile_sales.group_automobile_admin"
                           sequence="10"/>
+                <menuitem id="menu_auto_sales_teams"
+                          name="Sales Teams"
+                          action="sales_team.crm_team_action_config"
+                          groups="automobile_sales.group_automobile_sales_manager,automobile_sales.group_automobile_admin,base.group_system"
+                          sequence="15"/>
+                <menuitem id="menu_auto_crm_tags"
+                          name="Sales / CRM Tags"
+                          action="sales_team.sales_team_crm_tag_action"
+                          groups="automobile_sales.group_automobile_sales_manager,automobile_sales.group_automobile_admin,base.group_system"
+                          sequence="18"/>
                 <menuitem id="menu_auto_pdi_checklist_items"
                           name="PDI Checklist Items"
                           action="action_automobile_pdi_template"
@@ -377,6 +387,11 @@
                           action="action_automobile_airbag_types"
                           groups="automobile_sales.group_automobile_inventory_manager,fleet.fleet_group_manager,automobile_sales.group_automobile_admin,base.group_system"
                           sequence="40"/>
+                <menuitem id="menu_auto_vehicle_tags"
+                          name="Vehicle Tags"
+                          action="fleet.fleet_vehicle_tag_action"
+                          groups="automobile_sales.group_automobile_inventory_manager,fleet.fleet_group_manager,automobile_sales.group_automobile_admin,base.group_system"
+                          sequence="50"/>
             </menuitem>
             <menuitem id="menu_auto_config_insurance"
                       name="Insurance"

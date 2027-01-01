@@ -1427,22 +1427,29 @@ class StockPicking(models.Model):
         showroom_state = self.env.ref('automobile_sales.fleet_vehicle_state_showroom_stock', raise_if_not_found=False)
 
         vendor_partner = vendor or False
-        if not vendor_partner and self and len(self) == 1:
-            vendor_partner = (
-                (self.purchase_id.partner_id if hasattr(self, 'purchase_id') and self.purchase_id else False)
-                or (self.partner_id if self.picking_type_code == 'incoming' else False)
-            )
-        if not vendor_partner and lot:
+        purchase_order = False
+        if self and len(self) == 1:
+            if hasattr(self, 'purchase_id') and self.purchase_id:
+                purchase_order = self.purchase_id
+            if not vendor_partner:
+                vendor_partner = (
+                    (purchase_order.partner_id if purchase_order else False)
+                    or (self.partner_id if self.picking_type_code == 'incoming' else False)
+                )
+        if (not vendor_partner or not purchase_order) and lot:
             in_ml = self.env['stock.move.line'].sudo().search([
                 ('lot_id', '=', lot.id),
                 ('picking_id.picking_type_code', '=', 'incoming'),
                 ('state', '=', 'done'),
             ], order='id desc', limit=1)
             if in_ml and in_ml.picking_id:
-                vendor_partner = (
-                    (in_ml.picking_id.purchase_id.partner_id if in_ml.picking_id.purchase_id else False)
-                    or in_ml.picking_id.partner_id
-                )
+                if not purchase_order and in_ml.picking_id.purchase_id:
+                    purchase_order = in_ml.picking_id.purchase_id
+                if not vendor_partner:
+                    vendor_partner = (
+                        (in_ml.picking_id.purchase_id.partner_id if in_ml.picking_id.purchase_id else False)
+                        or in_ml.picking_id.partner_id
+                    )
 
         vehicle = FleetVehicle.browse()
         if lot:
@@ -1470,6 +1477,8 @@ class StockPicking(models.Model):
                 updates['engine_number'] = engine_no
             if vendor_partner and not vehicle.vendor_id:
                 updates['vendor_id'] = vendor_partner.id
+            if purchase_order and not vehicle.purchase_order_id:
+                updates['purchase_order_id'] = purchase_order.id
             if vehicle.vehicle_role == 'vendor_returned':
                 # Re-received from vendor: move back into Showroom Stock
                 updates['vehicle_role'] = 'showroom_stock'
@@ -1497,6 +1506,7 @@ class StockPicking(models.Model):
             'parent_model_id': model.parent_model.id if model.parent_model else False,
             'product_id': product.id,
             'vendor_id': vendor_partner.id if vendor_partner else False,
+            'purchase_order_id': purchase_order.id if purchase_order else False,
             'lot_id': lot.id if lot else False,
             'vin_sn': chassis_no or False,
             'engine_number': engine_no or False,

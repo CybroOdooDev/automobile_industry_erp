@@ -35,6 +35,7 @@
         'security/res_groups.xml',
         'security/ir.access.csv',
         'data/ir_sequence_data.xml',
+        'data/ir_cron_data.xml',
         'data/fleet_vehicle_model_category_data.xml',
         'data/fleet_vehicle_type_data.xml',
         'data/automobile_safety_feature_data.xml',

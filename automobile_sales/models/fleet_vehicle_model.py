@@ -41,59 +41,6 @@ CHILD_DISPLAY_INFO_FIELDS = {
     'power_unit',
 }
 
-class FleetVehicleModelAttributeLine(models.Model):
-    """Vehicle Model Variant Attribute Line model."""
-
-    _name = 'fleet.vehicle.model.attribute.line'
-    _description = 'Vehicle Model Variant Attribute Line'
-    _order = 'sequence, id'
-
-    model_id = fields.Many2one(
-        'fleet.vehicle.model',
-        string='Vehicle Model',
-        required=True,
-        ondelete='cascade',
-        index=True,
-    )
-    sequence = fields.Integer(default=10)
-    attribute_id = fields.Many2one(
-        'product.attribute',
-        string='Attribute',
-        required=True,
-        ondelete='restrict',
-    )
-    value_ids = fields.Many2many(
-        'product.attribute.value',
-        'fleet_vehicle_model_attr_val_rel',
-        'line_id',
-        'value_id',
-        string='Attribute Values',
-        domain="[('attribute_id', '=', attribute_id)]",
-        required=True,
-    )
-
-    @api.constrains('model_id', 'attribute_id')
-    def _check_unique_attribute_per_model(self):
-        """Validate constraints on unique attribute per model."""
-        for line in self:
-            dup = self.search([
-                ('id', '!=', line.id),
-                ('model_id', '=', line.model_id.id),
-                ('attribute_id', '=', line.attribute_id.id),
-            ], limit=1)
-            if dup:
-                raise ValidationError(_(
-                    'Attribute "%s" is already added on vehicle model %s.',
-                    line.attribute_id.name,
-                    line.model_id.display_name or line.model_id.name,
-                ))
-
-    @api.onchange('attribute_id')
-    def _onchange_attribute_id(self):
-        """Update dependent fields when attribute changes."""
-        for line in self:
-            line.value_ids = line.value_ids.filtered(lambda v: v.attribute_id == line.attribute_id)
-
 
 class FleetVehicleModel(models.Model):
     """Automobile dealership extensions for fleet.vehicle.model."""
@@ -153,13 +100,6 @@ class FleetVehicleModel(models.Model):
         domain="[('is_vehicle', '=', True)]",
         tracking=True,
         help='Storable vehicle product template/variant automatically synced with this Child Model for quotations, purchase orders, and serial-tracked stock.',
-    )
-    attribute_line_ids = fields.One2many(
-        'fleet.vehicle.model.attribute.line',
-        'model_id',
-        string='Variant Attributes',
-        copy=True,
-        help='Define variant attributes (such as Color or Trim) to generate distinct sellable Vehicle Product Variants under this Child Model.',
     )
     product_variant_ids = fields.One2many(
         'product.product',
@@ -848,9 +788,6 @@ class FleetVehicleModel(models.Model):
             child_models = models_rec.filtered('parent_model')
             for model in child_models:
                 model._ensure_vehicle_product()
-            to_sync = child_models.filtered(lambda m: m.attribute_line_ids)
-            if to_sync:
-                to_sync._sync_model_variants(sync_removals=True)
         return models_rec
 
     def write(self, vals):
@@ -912,9 +849,7 @@ class FleetVehicleModel(models.Model):
                     if child_updates:
                         model.child_model_ids.with_context(skip_model_variant_sync=True).write(child_updates)
             child_models = self.filtered('parent_model')
-            if 'attribute_line_ids' in vals and child_models:
-                child_models._sync_model_variants(sync_removals=True)
-            elif (CHILD_DISPLAY_INFO_FIELDS | {'base_list_price'}) & set(vals):
+            if (CHILD_DISPLAY_INFO_FIELDS | {'base_list_price'}) & set(vals):
                 for model in child_models:
                     model._ensure_vehicle_product()
                 for parent in self.filtered(lambda m: not m.parent_model and m.child_model_ids):

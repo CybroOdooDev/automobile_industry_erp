@@ -142,6 +142,7 @@
                             <field name="inspector_id" widget="many2one_avatar_user" groups="automobile_sales.group_trade_in_inspector" readonly="state != 'draft' or not is_editable"/>
                             <field name="inspection_location" readonly="state != 'draft' or not is_editable" placeholder="Showroom / Customer Address..."/>
                             <field name="inspection_datetime" readonly="state != 'draft' or not is_editable"/>
+                            <field name="inspection_deadline" readonly="state != 'draft' or not is_editable"/>
                             <field name="company_id" groups="base.group_multi_company" readonly="state != 'draft' or not is_editable"/>
                         </group>
                         <group string="Vehicle Details &amp; Valuation">
@@ -225,6 +226,7 @@
                 <field name="vehicle_year"/>
                 <field name="inspection_location" optional="show"/>
                 <field name="inspection_datetime" optional="show"/>
+                <field name="inspection_deadline" optional="show"/>
                 <field name="trade_employee_id" widget="many2one_avatar_user"/>
                 <field name="insurance_expiry_date" optional="hide"/>
                 <field name="fitness_end_date" optional="hide"/>

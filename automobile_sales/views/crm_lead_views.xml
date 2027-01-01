@@ -64,7 +64,7 @@
 
             <!-- Lock stage_id statusbar and editable fields once saved in Won stage -->
             <xpath expr="//header/field[@name='stage_id']" position="attributes">
-                <attribute name="readonly">won_status in ('won', 'lost') or not active</attribute>
+                <attribute name="readonly">is_won_locked or won_status == 'lost' or not active</attribute>
             </xpath>
             <xpath expr="//div[hasclass('oe_title')]//field[@name='name']" position="attributes">
                 <attribute name="readonly">is_won_locked</attribute>
@@ -177,6 +177,14 @@
 
             <xpath expr="//notebook" position="inside">
                 <page string="Vehicle Inquiry" name="automobile_inquiry">
+                    <field name="is_vehicle_out_of_stock" invisible="1"/>
+                    <field name="vehicle_stock_qty" invisible="1"/>
+                    <div class="alert alert-warning mb-3"
+                         role="alert"
+                         invisible="not fleet_model_id or not is_vehicle_out_of_stock">
+                        <strong>Vehicle Out of Stock:</strong>
+                        The selected Interested Vehicle Variant is currently not available in showroom stock.
+                    </div>
                     <group>
                         <group string="Vehicle Requirement &amp; Budget">
                             <field name="parent_fleet_model_id"

@@ -124,36 +124,7 @@
                     The Sales Order must be <strong>fully paid</strong> by the customer before this delivery can be validated.
                 </div>
             </xpath>
-            <xpath expr="//notebook" position="inside">
-                <field name="has_serial_engine_lines" invisible="1"/>
-                <page string="Chassis &amp; Engine Details"
-                      name="page_serial_engine_details"
-                      invisible="picking_type_code != 'incoming' or not has_serial_engine_lines">
-                    <field name="move_line_ids" nolabel="1" readonly="1">
-                        <list create="false" edit="false" delete="false">
-                            <field name="is_serial_engine_tracked" column_invisible="True"/>
-                            <field name="product_id" readonly="1"/>
-                            <field name="chassis_number"
-                                   string="Chassis No."
-                                   readonly="1"/>
-                            <field name="engine_number"
-                                   string="Engine No."
-                                   readonly="1"/>
-                            <field name="lot_name"
-                                   string="Serial No. (Auto Preview)"
-                                   readonly="1"
-                                   column_invisible="parent.state == 'done'"/>
-                            <field name="lot_id"
-                                   string="Serial Number"
-                                   readonly="1"
-                                   optional="show"/>
-                            <field name="quantity"
-                                   string="Quantity"
-                                   readonly="1"/>
-                        </list>
-                    </field>
-                </page>
-            </xpath>
+
         </field>
     </record>
 

@@ -33,6 +33,34 @@ class AutomobileQuotationController(http.Controller):
                 'title': _('Invalid or Expired Link'),
                 'message': _('We could not verify this quotation link. Please contact the dealership.'),
             })
+        if order._is_quotation_expired():
+            order._handle_expired_customer_approval_attempt()
+            salesperson = order._get_automobile_salesperson()
+            sp_name = salesperson.name if salesperson else _('your salesperson')
+            sp_contact = ' / '.join(
+                part for part in (
+                    salesperson.phone if salesperson else False,
+                    salesperson.email if salesperson else False,
+                ) if part
+            )
+            sp_label = f'{sp_name} ({sp_contact})' if sp_contact else sp_name
+            exp_str = str(order.validity_date) if order.validity_date else ''
+            return request.render('automobile_sales.quotation_portal_response', {
+                'valid': True,
+                'accepted': False,
+                'expired': True,
+                'salesperson': salesperson,
+                'order': order,
+                'title': _('Quotation Expired'),
+                'message': _(
+                    'Quotation %s expired%s and can no longer be approved or confirmed. '
+                    'Please contact your salesperson %s to create a new quotation.',
+                    order.name,
+                    f' on {exp_str}' if exp_str else '',
+                    sp_label,
+                ),
+                'rejection_reason': False,
+            })
         if order.state in ('draft', 'sent', 'sale') and order.manager_approval_state == 'approved' and order.customer_approval_state == 'pending':
             is_revision = order.state == 'sale'
             order.with_context(from_customer_portal=True).action_customer_accept_quotation()
@@ -83,6 +111,26 @@ class AutomobileQuotationController(http.Controller):
                 'order': None,
                 'title': _('Invalid or Expired Link'),
                 'message': _('We could not verify this quotation link. Please contact the dealership.'),
+            })
+
+        if order._is_quotation_expired():
+            if order.state in ('draft', 'sent'):
+                order._auto_cancel_expired_quotation()
+            salesperson = order._get_automobile_salesperson()
+            sp_name = salesperson.name if salesperson else _('your salesperson')
+            return request.render('automobile_sales.quotation_portal_response', {
+                'valid': True,
+                'accepted': False,
+                'expired': True,
+                'salesperson': salesperson,
+                'order': order,
+                'title': _('Quotation Expired'),
+                'message': _(
+                    'Quotation %s has expired and has been cancelled. Please contact your salesperson %s to create a new quotation.',
+                    order.name,
+                    sp_name,
+                ),
+                'rejection_reason': order.customer_rejection_reason,
             })
 
         awaiting = (

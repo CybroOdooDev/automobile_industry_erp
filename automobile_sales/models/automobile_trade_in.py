@@ -6,6 +6,7 @@ from datetime import datetime, timedelta
 import re
 import uuid
 
+from markupsafe import Markup
 import pytz
 
 from odoo import Command, api, fields, models, _
@@ -135,6 +136,18 @@ class AutomobileTradeIn(models.Model):
         string='Inspection Date & Time',
         default=fields.Datetime.now,
         tracking=True,
+    )
+    inspection_deadline = fields.Datetime(
+        string='Inspection Deadline',
+        tracking=True,
+        copy=False,
+        help='Deadline (must be greater than Inspection Date & Time) by which the Trade Employee must submit the inspection to the Trade-In Inspector.',
+    )
+    deadline_missed_activity_scheduled = fields.Boolean(
+        string='Overdue Call Activity Scheduled',
+        copy=False,
+        readonly=True,
+        help='True once a Call activity has been scheduled for the Trade-In Inspector after a missed inspection deadline.',
     )
     trade_employee_id = fields.Many2one(
         'res.users',
@@ -348,6 +361,29 @@ class AutomobileTradeIn(models.Model):
         if group:
             return [('share', '=', False), ('all_group_ids', 'in', [group.id])]
         return [('share', '=', False)]
+
+    @api.onchange('inspection_deadline', 'inspection_datetime')
+    def _onchange_inspection_deadline(self):
+        """Warn immediately if Inspection Deadline is not greater than Inspection Date & Time."""
+        for rec in self:
+            if rec.inspection_deadline and rec.inspection_datetime and rec.inspection_deadline <= rec.inspection_datetime:
+                rec.inspection_deadline = False
+                return {
+                    'warning': {
+                        'title': _('Invalid Inspection Deadline'),
+                        'message': _('Inspection Deadline must be greater than Inspection Date & Time.'),
+                    }
+                }
+
+    @api.constrains('inspection_deadline', 'inspection_datetime')
+    def _check_inspection_deadline_after_datetime(self):
+        """Ensure Inspection Deadline is strictly greater than Inspection Date & Time."""
+        for rec in self:
+            if rec.inspection_deadline and rec.inspection_datetime and rec.inspection_deadline <= rec.inspection_datetime:
+                raise ValidationError(_(
+                    'Inspection Deadline must be greater than Inspection Date & Time on Trade-In %s.',
+                    rec.name,
+                ))
 
     @api.constrains('trade_employee_id')
     def _check_trade_employee_group(self):
@@ -657,6 +693,10 @@ class AutomobileTradeIn(models.Model):
     def write(self, vals):
         """Update records while enforcing dealership workflow locks and syncs."""
         vals = dict(vals)
+        if 'inspection_deadline' in vals and 'deadline_missed_activity_scheduled' not in vals:
+            new_dl = fields.Datetime.to_datetime(vals['inspection_deadline']) if vals['inspection_deadline'] else False
+            if not new_dl or new_dl > fields.Datetime.now():
+                vals['deadline_missed_activity_scheduled'] = False
         is_job_card_only_link = bool(vals) and set(vals) <= {'job_card_id', 'sale_order_id'}
         if 'job_card_id' in vals and not self.env.context.get('skip_state_lock'):
             locked_jc = self.filtered(lambda r: r.state in ('applied', 'cancelled'))
@@ -808,7 +848,68 @@ class AutomobileTradeIn(models.Model):
             if not has_any_doc:
                 raise UserError(_('Please upload at least one inspection document or photo before submitting %s.', rec.name))
             rec.with_context(skip_state_lock=True).write({'state': 'submitted'})
+            rec.sudo().activity_feedback(['mail.mail_activity_data_call'])
             rec.message_post(body=_('Trade-in documents submitted by %s for Inspector review. Record is now locked for employees.', self.env.user.name))
+        return True
+
+    @api.model
+    def _cron_check_trade_in_inspection_deadlines(self):
+        """Scheduled check: if Trade Employee has not submitted before Inspection Deadline, schedule a Call activity for the Trade-In Inspector (Manager)."""
+        now = fields.Datetime.now()
+        today = fields.Date.context_today(self)
+        overdue = self.sudo().search([
+            ('state', '=', 'pending_inspection'),
+            ('inspection_deadline', '!=', False),
+            ('inspection_deadline', '<', now),
+            ('deadline_missed_activity_scheduled', '=', False),
+        ])
+        for rec in overdue:
+            manager = rec.inspector_id or self.env['res.users'].sudo().browse(self._default_inspector_id())
+            if not manager or not manager.exists():
+                continue
+            employee = rec.trade_employee_id
+            emp_name = employee.name if employee else _('Trade Employee')
+            emp_contact = ' / '.join(
+                part for part in (
+                    employee.partner_id.phone if employee and employee.partner_id else False,
+                    employee.email or (employee.partner_id.email if employee and employee.partner_id else False),
+                ) if part
+            ) or '-'
+            dl_str = fields.Datetime.to_string(rec.inspection_deadline)
+            note = Markup(
+                '<p><strong>%s</strong></p>'
+                '<ul>'
+                '<li><strong>%s</strong> %s</li>'
+                '<li><strong>%s</strong> %s (%s)</li>'
+                '<li><strong>%s</strong> %s</li>'
+                '<li><strong>%s</strong> %s</li>'
+                '</ul>'
+                '<p>%s</p>'
+            ) % (
+                _('Trade-In Inspection Deadline Missed — Call Employee'),
+                _('Trade-In:'), rec.name or '-',
+                _('Assigned Trade Employee:'), emp_name, emp_contact,
+                _('Vehicle:'), rec.vehicle_display or '-',
+                _('Inspection Deadline:'), dl_str,
+                _('The assigned Trade Employee has not submitted the inspection documents before the deadline. Please call the employee to follow up.'),
+            )
+            rec.sudo().activity_schedule(
+                act_type_xmlid='mail.mail_activity_data_call',
+                date_deadline=today,
+                summary=_('Call %s: Missed Inspection Deadline for %s', emp_name, rec.name),
+                note=note,
+                user_id=manager.id,
+            )
+            rec.sudo().with_context(skip_state_lock=True).write({
+                'deadline_missed_activity_scheduled': True,
+            })
+            rec.sudo().message_post(body=_(
+                'Inspection Deadline (%s) passed without submission by %s. '
+                'Scheduled a Call activity for %s to follow up with the employee.',
+                dl_str,
+                emp_name,
+                manager.name,
+            ))
         return True
 
     def _ensure_trade_in_fleet_unit(self):

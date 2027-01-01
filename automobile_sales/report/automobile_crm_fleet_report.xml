@@ -471,28 +471,6 @@
                     </div>
                 </div>
 
-                <div class="mt-3" t-if="doc.attribute_line_ids">
-                    <h5 class="border-bottom pb-1 mb-2">Variant Configuration Options</h5>
-                    <table class="table table-sm table-bordered">
-                        <thead>
-                            <tr style="background-color: #f8f9fa;">
-                                <th style="width: 30%;">Attribute</th>
-                                <th>Available Values</th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            <tr t-foreach="doc.attribute_line_ids" t-as="attr_line">
-                                <td><strong t-out="attr_line.attribute_id.name"/></td>
-                                <td>
-                                    <span t-foreach="attr_line.value_ids" t-as="val">
-                                        <span t-out="val.name"/><t t-if="not val_last">, </t>
-                                    </span>
-                                </td>
-                            </tr>
-                        </tbody>
-                    </table>
-                </div>
-
                 <div class="mt-3" t-if="doc.safety_feature_ids or doc.airbag_type_ids">
                     <h5 class="border-bottom pb-1 mb-2">Safety &amp; Features</h5>
                     <table class="table table-sm table-bordered">

@@ -83,6 +83,14 @@ class FleetVehicle(models.Model):
     model_id = fields.Many2one(
         domain="[('parent_model', '!=', False), ('parent_model', '=', parent_model_id)]",
     )
+    manager_id = fields.Many2one(
+        'res.users',
+        string='Fleet Manager',
+        domain=lambda self: self._get_inventory_manager_domain(),
+        default=lambda self: self._default_inventory_manager(),
+        tracking=True,
+        help='Inventory Manager responsible for this vehicle.',
+    )
     customer_id = fields.Many2one(
         'res.partner',
         string='Customer',
@@ -93,11 +101,30 @@ class FleetVehicle(models.Model):
     vendor_id = fields.Many2one(
         'res.partner',
         string='Vendor',
-        domain="[('is_company', '=', True)]",
+        domain="[('id', 'in', allowed_vendor_ids)]",
         copy=False,
         tracking=True,
         check_company=True,
-        help='Vendor / supplier from whom this vehicle was purchased.',
+        help='Vendor from the linked Purchase Order, or selectable from the Child Model vendors when no Purchase Order is connected.',
+    )
+    purchase_order_id = fields.Many2one(
+        'purchase.order',
+        string='Purchase Order',
+        copy=False,
+        readonly=True,
+        tracking=True,
+        help='Purchase Order from which this vehicle was received into stock.',
+    )
+    has_purchase_order = fields.Boolean(
+        string='Has Linked Purchase Order',
+        compute='_compute_purchase_order_and_vendors',
+        compute_sudo=True,
+    )
+    allowed_vendor_ids = fields.Many2many(
+        'res.partner',
+        string='Child Model Vendors',
+        compute='_compute_purchase_order_and_vendors',
+        compute_sudo=True,
     )
     vehicle_role = fields.Selection(
         selection=[
@@ -433,9 +460,54 @@ class FleetVehicle(models.Model):
     )
 
     @api.model
+    @api.model
+    def _get_inventory_manager_domain(self):
+        """Restrict Fleet Manager selection to active internal users in the Inventory Manager group."""
+        group = self.env.ref('automobile_sales.group_automobile_inventory_manager', raise_if_not_found=False)
+        if group:
+            return [('share', '=', False), ('all_group_ids', 'in', [group.id])]
+        return [('share', '=', False)]
+
+    @api.model
+    def _default_inventory_manager(self):
+        """Default Fleet Manager to the current Inventory Manager or first active Inventory Manager."""
+        group = self.env.ref('automobile_sales.group_automobile_inventory_manager', raise_if_not_found=False)
+        if not group:
+            return False
+        if (
+            not self.env.su
+            and not self.env.user.share
+            and self.env.user.has_group('automobile_sales.group_automobile_inventory_manager')
+        ):
+            return self.env.user
+        users = self.env['res.users'].sudo().search([
+            ('active', '=', True),
+            ('share', '=', False),
+            ('all_group_ids', 'in', [group.id]),
+        ], order='id asc')
+        dedicated = users.filtered(
+            lambda u: not u._is_system() and not u.has_group('automobile_sales.group_automobile_admin')
+        )
+        return (dedicated or users)[:1] or False
+
+    @api.constrains('manager_id')
+    def _check_manager_is_inventory_manager(self):
+        """Ensure Fleet Manager belongs to the Inventory Manager group."""
+        if self.env.context.get('install_mode'):
+            return
+        group = self.env.ref('automobile_sales.group_automobile_inventory_manager', raise_if_not_found=False)
+        if not group:
+            return
+        for rec in self.filtered('manager_id'):
+            if not rec.manager_id.sudo().has_group('automobile_sales.group_automobile_inventory_manager'):
+                raise ValidationError(_(
+                    'Fleet Manager %s must belong to the Inventory Manager group.',
+                    rec.manager_id.display_name,
+                ))
+
     def _expand_vehicle_roles(self, values, domain):
-        """Always display all Dealership Role stages in order in Kanban view."""
-        return [key for key, _label in self._fields['vehicle_role'].selection]
+        """Display dealership role stages in order in Kanban view (excluding Internal Fleet)."""
+        return [key for key, _label in self._fields['vehicle_role'].selection if key != 'internal_fleet']
 
     @api.model
     def _get_role_state_xmlids(self, role):
@@ -565,6 +637,59 @@ class FleetVehicle(models.Model):
         )
         return features.ids
 
+    @api.depends(
+        'purchase_order_id',
+        'lot_id',
+        'model_id',
+        'model_id.seller_ids.partner_id',
+        'model_id.vendors',
+        'product_id',
+        'product_id.seller_ids.partner_id',
+        'vendor_id',
+    )
+    def _compute_purchase_order_and_vendors(self):
+        """Determine whether a Purchase Order is linked and compute selectable vendors from the Child Model."""
+        MoveLine = self.env['stock.move.line'].sudo()
+        Partner = self.env['res.partner'].sudo()
+        for vehicle in self:
+            po = vehicle.sudo().purchase_order_id
+            if not po and vehicle.lot_id:
+                in_ml = MoveLine.search([
+                    ('lot_id', '=', vehicle.lot_id.id),
+                    ('picking_id.picking_type_code', '=', 'incoming'),
+                    ('picking_id.purchase_id', '!=', False),
+                    ('state', '=', 'done'),
+                ], order='id desc', limit=1)
+                if in_ml:
+                    po = in_ml.picking_id.purchase_id
+            vehicle.has_purchase_order = bool(po)
+            model = vehicle.sudo().model_id
+            allowed = Partner
+            if model:
+                allowed |= model.seller_ids.mapped('partner_id') | model.vendors
+            if vehicle.sudo().product_id:
+                allowed |= vehicle.sudo().product_id.seller_ids.mapped('partner_id')
+            if po and po.partner_id:
+                allowed |= po.partner_id
+            if po and vehicle.sudo().vendor_id:
+                allowed |= vehicle.sudo().vendor_id
+            vehicle.allowed_vendor_ids = allowed
+
+    @api.constrains('vendor_id', 'model_id', 'purchase_order_id')
+    def _check_vendor_from_child_model(self):
+        """When no Purchase Order is connected, ensure selected Vendor is configured on the Child Model."""
+        if self.env.context.get('install_mode'):
+            return
+        for vehicle in self.filtered(lambda v: v.vendor_id and v.model_id and not v.has_purchase_order):
+            allowed = vehicle.sudo().allowed_vendor_ids
+            if allowed and vehicle.vendor_id not in allowed:
+                raise ValidationError(_(
+                    'Vendor %s is not configured on Child Vehicle Model %s. Please select one of the Child Model vendors (%s).',
+                    vehicle.vendor_id.display_name,
+                    vehicle.model_id.display_name,
+                    ', '.join(allowed.mapped('display_name')),
+                ))
+
     @api.onchange('model_id')
     def _onchange_child_model_id(self):
         """Update dependent fields when child model changes."""
@@ -581,10 +706,18 @@ class FleetVehicle(models.Model):
                     else [Command.clear()]
                 )
                 vehicle.safety_feature_ids = [Command.set(self._compatible_model_feature_ids(vehicle.model_id))]
+                if not vehicle.has_purchase_order:
+                    child_vendors = vehicle.model_id.seller_ids.mapped('partner_id') | vehicle.model_id.vendors
+                    if vehicle.product_id:
+                        child_vendors |= vehicle.product_id.seller_ids.mapped('partner_id')
+                    if vehicle.vendor_id and vehicle.vendor_id not in child_vendors:
+                        vehicle.vendor_id = False
             else:
                 vehicle.has_airbags = False
                 vehicle.airbag_type_ids = [Command.clear()]
                 vehicle.safety_feature_ids = [Command.clear()]
+                if not vehicle.has_purchase_order:
+                    vehicle.vendor_id = False
 
     @api.depends('model_id', 'category_id', 'category_id.seats')
     def _compute_seats(self):
@@ -1382,3 +1515,61 @@ class FleetVehicle(models.Model):
             ))
         allotment.write({'fleet_vehicle_id': self.id})
         return True
+
+    def copy(self, default=None):
+        """Support duplicating a Fleet Vehicle when unique Chassis & Engine numbers are provided."""
+        if not self.env.su and not self._is_inventory_manager_user():
+            raise AccessError(_('Only an Inventory Manager can duplicate Fleet Vehicles.'))
+        default = dict(default or {})
+        default.setdefault('vehicle_role', 'showroom_stock')
+        if len(self) == 1 and self.product_id and 'product_id' not in default:
+            default['product_id'] = self.product_id.id
+        if (
+            default.get('vehicle_role') not in ('trade_in', 'internal_fleet', 'vendor_returned')
+            and (not (default.get('vin_sn') or '').strip() or not (default.get('engine_number') or '').strip())
+        ):
+            raise UserError(_(
+                'Please enter a unique Chassis Number and Engine Number when duplicating a Fleet Vehicle.'
+            ))
+        return super().copy(default=default)
+
+    def action_duplicate_vehicle(self):
+        """Open a new pre-filled Fleet Vehicle form so the user can enter a new Chassis & Engine Number."""
+        self.ensure_one()
+        if not self.env.su and not self._is_inventory_manager_user():
+            raise AccessError(_('Only an Inventory Manager can duplicate Fleet Vehicles.'))
+        showroom_state = self._get_default_state_for_role('showroom_stock')
+        ctx = dict(self.env.context)
+        ctx.update({
+            'default_parent_model_id': self.parent_model_id.id if self.parent_model_id else False,
+            'default_model_id': self.model_id.id if self.model_id else False,
+            'default_product_id': self.product_id.id if self.product_id else False,
+            'default_vendor_id': self.vendor_id.id if self.vendor_id else False,
+            'default_vehicle_role': 'showroom_stock',
+            'default_state_id': showroom_state.id if showroom_state else False,
+            'default_car_value': self.car_value,
+            'default_color': self.color,
+            'default_trailer_hook': self.trailer_hook,
+            'default_frame_type': self.frame_type,
+            'default_frame_size': self.frame_size,
+            'default_power_unit': self.power_unit,
+            'default_has_airbags': self.has_airbags,
+            'default_airbag_type_ids': [Command.set(self.airbag_type_ids.ids)],
+            'default_safety_feature_ids': [Command.set(self.safety_feature_ids.ids)],
+            'default_company_id': (self.company_id or self.env.company).id,
+            'default_vin_sn': False,
+            'default_engine_number': False,
+            'default_license_plate': False,
+            'default_lot_id': False,
+            'default_customer_id': False,
+            'default_sale_order_id': False,
+        })
+        return {
+            'name': _('Duplicate Fleet Vehicle'),
+            'type': 'ir.actions.act_window',
+            'res_model': 'fleet.vehicle',
+            'view_mode': 'form',
+            'views': [(False, 'form')],
+            'target': 'current',
+            'context': ctx,
+        }
