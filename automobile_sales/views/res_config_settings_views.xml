@@ -7,8 +7,8 @@
         <field name="inherit_id" ref="base.res_config_settings_view_form"/>
         <field name="arch" type="xml">
             <xpath expr="//form" position="inside">
-                <app data-string="Automobile Dealership" string="Automobile Dealership" name="automobile_sales" groups="automobile_sales.group_automobile_sales_manager">
-                    <block title="Test Drive Limits" name="automobile_dealership_limits">
+                <app data-string="Automobile Dealership" string="Automobile Dealership" name="automobile_sales" groups="automobile_sales.group_automobile_sales_manager,automobile_sales.group_service_manager,automobile_sales.group_automobile_admin,base.group_system">
+                    <block title="Test Drive Limits" name="automobile_dealership_limits" groups="automobile_sales.group_automobile_sales_manager,automobile_sales.group_automobile_admin,base.group_system">
                         <setting id="automobile_test_drive_limit"
                                  string="Default Test Drive KM Limit"
                                  help="Default distance limit per Test Drive Appointment.">
@@ -19,7 +19,7 @@
                         </setting>
                     </block>
 
-                    <block title="RTO &amp; HSRP License Plate Procurement" name="automobile_hsrp_procurement">
+                    <block title="RTO &amp; HSRP License Plate Procurement" name="automobile_hsrp_procurement" groups="automobile_sales.group_automobile_sales_manager,automobile_sales.group_automobile_admin,base.group_system">
                         <setting id="automobile_hsrp_defaults"
                                  string="Default HSRP Vendor &amp; Product"
                                  help="When a default HSRP Vendor is set, a Purchase Order is automatically created and confirmed as soon as RTO Registration is marked Registered.">

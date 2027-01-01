@@ -293,12 +293,12 @@
         <!-- 6. CONFIGURATION -->
         <menuitem id="menu_auto_config"
                   name="Configuration"
-                  groups="automobile_sales.group_automobile_sales_manager,automobile_sales.group_automobile_admin,automobile_sales.group_quality_inspector,automobile_sales.group_automobile_inventory_manager,fleet.fleet_group_manager,base.group_system"
+                  groups="automobile_sales.group_automobile_sales_manager,automobile_sales.group_service_manager,automobile_sales.group_automobile_admin,automobile_sales.group_quality_inspector,automobile_sales.group_automobile_inventory_manager,fleet.fleet_group_manager,base.group_system"
                   sequence="60">
             <menuitem id="menu_auto_settings"
                       name="Settings"
                       action="action_automobile_sales_config_settings"
-                      groups="base.group_system"
+                      groups="automobile_sales.group_service_manager,automobile_sales.group_automobile_admin,base.group_system"
                       sequence="10"/>
             <menuitem id="menu_auto_config_sales_quality"
                       name="Sales &amp; Quality"
