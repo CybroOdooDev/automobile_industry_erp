@@ -524,7 +524,7 @@ class AutomobileInsurancePolicy(models.Model):
             not_delivered_domain.append(('state_id', '!=', returned_state.id))
         for rec in self:
             order = rec.sale_order_id._origin
-            partner = rec.partner_id._origin
+            partner_id = rec.partner_id._origin.id or (rec.partner_id.id if isinstance(rec.partner_id.id, int) else False)
             current_vehicle = rec.fleet_vehicle_id._origin
             if order:
                 vehicles = order.fleet_vehicle_id | FleetVehicle.search([
@@ -557,20 +557,16 @@ class AutomobileInsurancePolicy(models.Model):
                 rec.available_parent_model_ids = parent_models
                 rec.available_fleet_model_ids = child_models
                 rec.available_fleet_vehicle_ids = vehicles
-            elif partner:
+            elif partner_id:
                 vehicles = FleetVehicle.search([
                     *not_delivered_domain,
                     '|',
                     ('insurance_policy_id', '=', False),
                     ('insurance_policy_id.state', 'in', ('rejected', 'cancelled')),
-                    '|', '|', '|',
-                    ('customer_id', '=', partner.id),
-                    ('driver_id', '=', partner.id),
-                    ('sale_order_id.partner_id', '=', partner.id),
-                    '&', '&',
-                    ('customer_id', '=', False),
-                    ('driver_id', '=', False),
-                    ('sale_order_id', '=', False),
+                    '|', '|',
+                    ('customer_id', '=', partner_id),
+                    ('driver_id', '=', partner_id),
+                    ('sale_order_id.partner_id', '=', partner_id),
                 ])
                 if current_vehicle and rec._origin and current_vehicle.insurance_policy_id == rec._origin:
                     vehicles |= current_vehicle

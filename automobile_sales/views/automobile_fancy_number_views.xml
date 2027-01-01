@@ -91,15 +91,14 @@
                     </div>
                     <group>
                         <group string="Vehicle &amp; Customer">
-
-                            <field name="partner_id" readonly="1"/>
-                            <field name="vehicle_product_id" readonly="1"/>
-                            <field name="fleet_vehicle_id" readonly="1"/>
                             <field name="rto_id"
                                    readonly="id or not can_manage_fancy"
                                    domain="[('state', 'in', ('draft', 'submitted', 'payment_requested', 'payment_initiated', 'registration')), ('fancy_number_id', '=', False)]"
                                    options="{'no_create': True, 'no_create_edit': True}"
                                    placeholder="Select RTO Registration..."/>
+                            <field name="partner_id" readonly="1"/>
+                            <field name="vehicle_product_id" readonly="1"/>
+                            <field name="fleet_vehicle_id" readonly="1"/>
                             <field name="sale_order_id" readonly="1"/>
                             <field name="company_id" groups="base.group_multi_company" readonly="1"/>
 
